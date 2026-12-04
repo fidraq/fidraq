@@ -160,12 +160,13 @@ dir = "proto"
 run = "buf lint"
 
 [tasks."lint:comments"]
-description = "Fail on comments in hand-written code (directives like //go: and //nolint are allowed)"
+description = "Fail on comments in hand-written code (directives like //go: and //nolint, sqlc -- name: lines and migrations are allowed)"
 run = '''
-files=$(git ls-files 'khazina/*.go' 'khazina/tests/e2e/*.ts' 'diwan/*.js' 'diwan/*.ts' 'diwan/public/*.js' 'diwan/src/*.ts' 'diwan/src/*.tsx' \
+files=$(git ls-files --cached --others --exclude-standard 'khazina/*.go' 'khazina/tests/e2e/*.ts' 'diwan/*.js' 'diwan/*.ts' 'diwan/public/*.js' 'diwan/src/*.ts' 'diwan/src/*.tsx' \
   | grep -vE '/transport/proto/|/src/gen/|/src/paraglide/|routeTree\.gen\.ts$|/components/ui/' \
   | xargs grep -L 'Code generated .* DO NOT EDIT')
 hits=$(echo "$files" | xargs grep -nE '^[[:space:]]*(//|/\*|\{/\*)|[[:space:]]//[[:space:]]' | grep -vE '//(go:|nolint)' || true)
+hits="$hits$(git ls-files --cached --others --exclude-standard 'khazina/internal/store/queries/*.sql' | xargs grep -nE -- '--' | grep -vE ':[0-9]+:-- name: ' || true)"
 [ -z "$hits" ] || { echo "$hits"; echo "comments are not allowed in hand-written code" >&2; exit 1; }
 '''
 
