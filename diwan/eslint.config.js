@@ -16,7 +16,6 @@ export default defineConfig([
       reactRefresh.configs.vite,
     ],
     rules: {
-      // shadcn files export their hooks and variants next to the component.
       'react-refresh/only-export-components': [
         'error',
         { allowConstantExport: true, allowExportNames: ['buttonVariants', 'useSidebar', 'useDirection', 'useLanguage'] },
@@ -28,7 +27,6 @@ export default defineConfig([
     },
   },
   {
-    // The router plugin (autoCodeSplitting) moves each route component into its own module.
     files: ['src/routes/**'],
     rules: { 'react-refresh/only-export-components': 'off' },
   },

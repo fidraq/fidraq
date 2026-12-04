@@ -147,7 +147,6 @@ function WorkspaceSwitcher({ organizations, activeProjectId }: { organizations: 
                     <span>{project.name}</span>
                   </DropdownMenuItem>
                 ))}
-                {/* Divider between orgs */}
                 {organizations.indexOf(org) < organizations.length - 1 && (
                   <DropdownMenuSeparator />
                 )}

@@ -1,4 +1,3 @@
-// Package seed builds test data through the real store queries, so seeds break when the schema does.
 package seed
 
 import (

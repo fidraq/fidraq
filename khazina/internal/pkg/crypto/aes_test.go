@@ -52,7 +52,6 @@ func TestDecryptInvalidCiphertext(t *testing.T) {
 	_, err := rand.Read(key)
 	require.NoError(t, err)
 
-	// Too short ciphertext
 	_, err = Decrypt([]byte("short"), key)
 	require.Error(t, err)
 }
@@ -79,6 +78,5 @@ func TestEncryptProducesDifferentCiphertext(t *testing.T) {
 	encrypted2, err := Encrypt(plaintext, key)
 	require.NoError(t, err)
 
-	// Due to random nonce, ciphertexts should be different
 	require.NotEqual(t, encrypted1, encrypted2)
 }

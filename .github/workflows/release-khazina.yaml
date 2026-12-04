@@ -9,11 +9,11 @@ permissions:
   packages: write
 
 jobs:
-  test:
-    uses: ./.github/workflows/reusable-test.yaml
+  check:
+    uses: ./.github/workflows/reusable-check.yaml
 
   build:
-    needs: test
+    needs: check
     uses: ./.github/workflows/reusable-build.yaml
     secrets: inherit
     with:

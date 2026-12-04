@@ -4,7 +4,6 @@ import { PostgreSqlContainer } from '@testcontainers/postgresql';
 import { GenericContainer, Network, Wait } from 'testcontainers';
 import { DB_CONFIG, generateTestEncryptionKey, generateTestJWTKey } from './fixtures/config';
 import { startTunnel } from './fixtures/tunnel';
-import { waitForHealthCheck } from './fixtures/health';
 
 async function globalSetup() {
   console.log('🔑 Generating test secrets...');
@@ -69,9 +68,6 @@ async function globalSetup() {
   const { process: tunnelProcess, publicUrl } = await startTunnel(localPort);
 
   console.log(`✅ App is live at: ${publicUrl}`);
-
-  // TODO: see if this is needed later, but for now it causes issues more than it solves
-  //await waitForHealthCheck(`${publicUrl}/health`, 60_000);
 
   process.env.KHAZINA_TEST_ENCRYPTION_KEY = encryptionKey;
   process.env.KHAZINA_TEST_DATABASE_URL = databaseUrl;

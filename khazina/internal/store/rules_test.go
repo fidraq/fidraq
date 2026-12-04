@@ -14,8 +14,6 @@ import (
 	"github.com/fidraq/fidraq/khazina/internal/testutil/seed"
 )
 
-// The money rules Postgres enforces on its own (design doc, section 5). Each test breaks one.
-
 const (
 	foreignKeyViolation = "23503"
 	uniqueViolation     = "23505"
@@ -115,7 +113,6 @@ func TestCapturingWithoutCapturingAtRefused(t *testing.T) {
 	w := newWorld(t)
 	attempt := w.seed.Attempt(w.intent, w.gateway.ID)
 
-	// UpdatePaymentAttempt always stamps capturing_at, so only a hand-written update can skip it.
 	_, err := w.db.Pool.Exec(w.ctx, `UPDATE payment_attempts SET status = 'capturing' WHERE id = $1`, attempt.ID)
 	requireRefused(t, err, checkViolation)
 }

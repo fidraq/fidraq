@@ -12,16 +12,14 @@ import (
 	"github.com/spf13/viper"
 )
 
-// Config is read from environment variables only.
 type Config struct {
-	DatabaseURL   string `mapstructure:"DATABASE_URL"`
-	Port          int    `mapstructure:"PORT"`
-	EncryptionKey string `mapstructure:"ENCRYPTION_KEY"`
-	Emailer       string `mapstructure:"EMAILER"`
-	ResendAPIKey  string `mapstructure:"RESEND_API_KEY"`
-	DashboardURL  string `mapstructure:"DASHBOARD_URL"`
-	JWTPrivateKey string `mapstructure:"JWT_PRIVATE_KEY"`
-	// Comma-separated IPs or CIDRs of our own proxies; empty trusts none (design 5.11).
+	DatabaseURL    string `mapstructure:"DATABASE_URL"`
+	Port           int    `mapstructure:"PORT"`
+	EncryptionKey  string `mapstructure:"ENCRYPTION_KEY"`
+	Emailer        string `mapstructure:"EMAILER"`
+	ResendAPIKey   string `mapstructure:"RESEND_API_KEY"`
+	DashboardURL   string `mapstructure:"DASHBOARD_URL"`
+	JWTPrivateKey  string `mapstructure:"JWT_PRIVATE_KEY"`
 	TrustedProxies string `mapstructure:"TRUSTED_PROXIES"`
 }
 

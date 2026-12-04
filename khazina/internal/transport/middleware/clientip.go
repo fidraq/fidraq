@@ -6,8 +6,6 @@ import (
 	"strings"
 )
 
-// ClientIP replaces r.RemoteAddr with the client's IP. X-Forwarded-For is read only while the
-// sender is a trusted proxy, walking right to left, so a client cannot choose its own address (design 5.11).
 func ClientIP(trusted []netip.Prefix) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

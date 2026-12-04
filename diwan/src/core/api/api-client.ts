@@ -10,8 +10,6 @@ declare global {
   }
 }
 
-// Production sets apiUrl at container start (public/config.js, Caddyfile);
-// dev falls back to VITE_API_URL from mise.toml.
 const apiUrl = window.__FIDRAQ_CONFIG__?.apiUrl || import.meta.env.VITE_API_URL;
 if (!apiUrl) {
   throw new Error("API URL is not configured: set API_URL (prod) or VITE_API_URL (dev)");
@@ -23,7 +21,6 @@ const baseTransportOpts: ConnectTransportOptions = {
 
 const nakedTransport = createConnectTransport(baseTransportOpts)
 export const refreshClient = createClient(AuthService, nakedTransport);
-
 
 export const transport = createConnectTransport({
   ...baseTransportOpts,

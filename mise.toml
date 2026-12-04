@@ -159,17 +159,32 @@ description = "buf lint on the protos"
 dir = "proto"
 run = "buf lint"
 
+[tasks."lint:comments"]
+description = "Fail on comments in hand-written code (directives like //go: and //nolint are allowed)"
+run = '''
+files=$(git ls-files 'khazina/*.go' 'khazina/tests/e2e/*.ts' 'diwan/*.js' 'diwan/*.ts' 'diwan/public/*.js' 'diwan/src/*.ts' 'diwan/src/*.tsx' \
+  | grep -vE '/transport/proto/|/src/gen/|/src/paraglide/|routeTree\.gen\.ts$|/components/ui/' \
+  | xargs grep -L 'Code generated .* DO NOT EDIT')
+hits=$(echo "$files" | xargs grep -nE '^[[:space:]]*(//|/\*|\{/\*)|[[:space:]]//[[:space:]]' | grep -vE '//(go:|nolint)' || true)
+[ -z "$hits" ] || { echo "$hits"; echo "comments are not allowed in hand-written code" >&2; exit 1; }
+'''
+
 [tasks.lint]
 description = "Lint everything"
-depends = ["lint:khazina", "lint:diwan", "lint:proto"]
+depends = ["lint:khazina", "lint:diwan", "lint:proto", "lint:comments"]
 
 [tasks."check:gen"]
-description = "Fail if generated code differs from what mise run gen produces (run on a clean tree)"
-depends = ["gen"]
+description = "Fail if mise run gen changes any file, so committed generated code is never stale"
 run = '''
-changes=$(git status --porcelain -- khazina diwan proto)
-[ -z "$changes" ] || { echo "$changes"; echo "generated code is stale: run mise run gen and commit the result" >&2; exit 1; }
+snapshot() { git status --porcelain -- khazina diwan proto; git diff -- khazina diwan proto; }
+before=$(snapshot | shasum)
+mise run gen
+[ "$before" = "$(snapshot | shasum)" ] || { git status --short -- khazina diwan proto; echo "generated code was stale: mise run gen updated it, commit the result" >&2; exit 1; }
 '''
+
+[tasks.check]
+description = "Everything CI checks: fresh generated code, then lint and tests in parallel"
+run = ["mise run check:gen", "mise run lint ::: test"]
 
 # ---------------------------------------------------------------------------
 # migrations (production runs `khazina migrate` as its own step; dev:khazina runs it before starting)
