@@ -6,10 +6,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fidraq/fidraq/khazina/internal/store"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
+
+	"github.com/fidraq/fidraq/khazina/internal/store"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 )

@@ -5,11 +5,12 @@ import (
 	"errors"
 
 	"connectrpc.com/connect"
+	"github.com/rs/zerolog/log"
+
 	"github.com/fidraq/fidraq/khazina/internal/identity"
 	fidraqcontext "github.com/fidraq/fidraq/khazina/internal/pkg/context"
 	authpbv1 "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/auth/v1"
 	"github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/auth/v1/authpbv1connect"
-	"github.com/rs/zerolog/log"
 )
 
 var errInternal = errors.New("internal server error")

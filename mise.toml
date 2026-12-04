@@ -14,6 +14,7 @@ sqlc = "1.30.0"
 "go:github.com/go-delve/delve/cmd/dlv" = "1.26.1"
 "aqua:golang-migrate/migrate" = "4.19.1"
 hurl = "8.0.1"
+"go:github.com/golangci/golangci-lint/v2/cmd/golangci-lint" = "2.14.0"
 
 # Dev defaults only. Production sets the same variables in its own environment.
 [env]
@@ -132,12 +133,19 @@ depends = ["gen:sql", "gen:proto"]
 # lint
 # ---------------------------------------------------------------------------
 
+[tasks."lint:khazina"]
+description = "golangci-lint on khazina"
+dir = "khazina"
+run = "golangci-lint run ./..."
+
+[tasks."lint:diwan"]
+description = "eslint on diwan"
+dir = "diwan"
+run = "bun install --frozen-lockfile && bun run lint"
+
 [tasks.lint]
-description = "go vet + diwan eslint"
-run = [
-  "cd khazina && go vet ./...",
-  "cd diwan && bun install --frozen-lockfile && bun run lint",
-]
+description = "Lint everything"
+depends = ["lint:khazina", "lint:diwan"]
 
 # ---------------------------------------------------------------------------
 # migrations (production runs `khazina migrate` as its own step; dev:khazina runs it before starting)

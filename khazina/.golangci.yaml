@@ -1,0 +1,60 @@
+version: "2"
+
+linters:
+  default: standard
+  enable:
+    - depguard
+    - gocognit
+    - bodyclose
+    - errorlint
+    - misspell
+    - unconvert
+    - unparam
+  settings:
+    errcheck:
+      exclude-functions:
+        - (github.com/jackc/pgx/v5.Tx).Rollback
+        - (*database/sql.DB).Close
+    gocognit:
+      min-complexity: 20
+    depguard:
+      rules:
+        identity:
+          files: ["**/internal/identity/**"]
+          deny:
+            - pkg: github.com/fidraq/fidraq/khazina/internal/payments
+              desc: identity must not depend on payments (design 6.5)
+            - pkg: github.com/fidraq/fidraq/khazina/internal/transport
+              desc: business code must not depend on transport (design 6.5)
+        payments:
+          files: ["**/internal/payments/**"]
+          deny:
+            - pkg: github.com/fidraq/fidraq/khazina/internal/identity
+              desc: payments gets the caller from transport, not from identity (design 6.5)
+            - pkg: github.com/fidraq/fidraq/khazina/internal/transport
+              desc: business code must not depend on transport (design 6.5)
+            - pkg: google.golang.org/protobuf
+              desc: payments speaks Go types, transport maps protobuf (design 6.5)
+            - pkg: connectrpc.com
+              desc: payments speaks Go types, transport maps RPC (design 6.5)
+        clients:
+          files: ["**/internal/clients/**"]
+          deny:
+            - pkg: github.com/fidraq/fidraq/khazina/internal/payments
+              desc: clients know nothing about payments; adapters use clients
+            - pkg: github.com/fidraq/fidraq/khazina/internal/identity
+              desc: clients know nothing about business areas
+  exclusions:
+    generated: strict
+    rules:
+      - path: _test\.go
+        linters: [gocognit, unparam]
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/fidraq/fidraq
