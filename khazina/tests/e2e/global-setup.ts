@@ -30,12 +30,23 @@ async function globalSetup() {
     .fromDockerfile(path.resolve(__dirname, '../..'), 'Dockerfile')
     .build();
 
+  const containerDatabaseUrl = `postgres://${DB_CONFIG.user}:${DB_CONFIG.password}@db:${DB_CONFIG.port}/${DB_CONFIG.database}?sslmode=disable`;
+
+  console.log('🗄️  Running migrations...');
+  await payImage
+    .withNetwork(sharedNetwork)
+    .withEnvironment({ DATABASE_URL: containerDatabaseUrl })
+    .withCommand(['/main', 'migrate'])
+    .withWaitStrategy(Wait.forOneShotStartup())
+    .start();
+
   console.log('💰 Starting khazina...');
   const payPort = 8080;
   const payContainer = await payImage
     .withNetwork(sharedNetwork)
+    .withCommand(['/main'])
     .withEnvironment({
-      DATABASE_URL: `postgres://${DB_CONFIG.user}:${DB_CONFIG.password}@db:${DB_CONFIG.port}/${DB_CONFIG.database}?sslmode=disable`,
+      DATABASE_URL: containerDatabaseUrl,
       PORT: payPort.toString(),
       ENCRYPTION_KEY: encryptionKey,
       JWT_PRIVATE_KEY: jwtKey,

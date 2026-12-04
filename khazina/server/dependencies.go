@@ -4,10 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"connectrpc.com/connect"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/resendlabs/resend-go"
-	"github.com/rs/zerolog/log"
 
 	"github.com/fidraq/fidraq/khazina/internal/clients/email"
 	"github.com/fidraq/fidraq/khazina/internal/config"
@@ -17,15 +15,11 @@ import (
 	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard"
 	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard/authv1"
 	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard/workspacev1"
-	"github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/auth/v1/authpbv1connect"
-	"github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/workspace/v1/workspacepbv1connect"
 )
 
 type dependencies struct {
-	dbPool                *pgxpool.Pool
-	dashboardAuthSvc      authpbv1connect.AuthServiceHandler
-	dashboardWorkspaceSvc workspacepbv1connect.WorkspaceServiceHandler
-	authInterceptor       connect.UnaryInterceptorFunc
+	dbPool    *pgxpool.Pool
+	dashboard dashboard.Handlers
 }
 
 func (d *dependencies) Cleanup() {
@@ -33,12 +27,6 @@ func (d *dependencies) Cleanup() {
 }
 
 func InitDependencies(ctx context.Context, cfg *config.Config) (*dependencies, error) {
-	log.Info().Msg("running database migrations...")
-	if err := store.RunMigrations(cfg.DatabaseURL); err != nil {
-		return nil, fmt.Errorf("failed to run migrations: %w", err)
-	}
-	log.Info().Msg("migrations completed")
-
 	poolConfig, err := pgxpool.ParseConfig(cfg.DatabaseURL)
 	if err != nil {
 		return nil, fmt.Errorf("unable to parse db config: %w", err)
@@ -64,10 +52,12 @@ func InitDependencies(ctx context.Context, cfg *config.Config) (*dependencies, e
 	id := identity.New(dbPool, queries, emailer, email.NewTemplates(cfg.DashboardURL), jwtIssuer, jwtVerifier)
 
 	return &dependencies{
-		dbPool:                dbPool,
-		dashboardAuthSvc:      authv1.New(id.Auth),
-		dashboardWorkspaceSvc: workspacev1.New(id.Organizations),
-		authInterceptor:       dashboard.NewAuthTokenInterceptor(jwtVerifier),
+		dbPool: dbPool,
+		dashboard: dashboard.Handlers{
+			Auth:            authv1.New(id.Auth),
+			Workspace:       workspacev1.New(id.Organizations),
+			AuthInterceptor: dashboard.NewAuthTokenInterceptor(jwtVerifier),
+		},
 	}, nil
 }
 

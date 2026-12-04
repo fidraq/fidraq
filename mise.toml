@@ -73,7 +73,7 @@ run = "docker compose up -d --wait db"
 description = "Run khazina on :8080, restarting on changes"
 depends = ["setup", "dev:db"]
 dir = "khazina"
-run = "mise exec -- watchexec --restart --exts go,sql -- 'go run .'"
+run = "mise exec -- watchexec --restart --exts go,sql -- 'go run . migrate && go run .'"
 
 [tasks."dev:diwan"]
 description = "Run diwan on :5173"
@@ -140,7 +140,7 @@ run = [
 ]
 
 # ---------------------------------------------------------------------------
-# migrations (khazina also applies them automatically on startup)
+# migrations (production runs `khazina migrate` as its own step; dev:khazina runs it before starting)
 # ---------------------------------------------------------------------------
 
 [tasks."migrate:create"]
