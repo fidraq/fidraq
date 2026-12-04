@@ -11,8 +11,6 @@ bun = "1.4.3"
 buf = "1.73.0"
 watchexec = "2.8.0"
 sqlc = "1.30.0"
-"aqua:a-h/templ" = "0.3.943" # must match github.com/a-h/templ in khazina/go.mod (checked by check:templ)
-mockery = "3.7.0"
 "go:github.com/go-delve/delve/cmd/dlv" = "1.26.1"
 "aqua:golang-migrate/migrate" = "4.19.1"
 hurl = "8.0.1"
@@ -46,7 +44,6 @@ ensure() {
 }
 
 ensure ENCRYPTION_KEY "openssl rand -base64 32"
-ensure VERIFY_DOMAIN_SECRET "openssl rand -hex 16"
 ensure JWT_PRIVATE_KEY "openssl genrsa 2048 2>/dev/null | base64 | tr -d '\n'"
 ensure RESEND_API_KEY "true" 'Only needed with EMAILER = "resend"'
 ensure KHAZINA_TEST_MPGS_BASE_URL "echo https://credimax.gateway.mastercard.com" "MPGS test merchant, used by the e2e tests"
@@ -74,9 +71,9 @@ run = "docker compose up -d --wait db"
 
 [tasks."dev:khazina"]
 description = "Run khazina on :8080, restarting on changes"
-depends = ["setup", "dev:db", "check:templ"]
+depends = ["setup", "dev:db"]
 dir = "khazina"
-run = "mise exec -- watchexec --restart --exts go,templ,sql --ignore '*_templ.go' -- 'templ generate && go run .'"
+run = "mise exec -- watchexec --restart --exts go,sql -- 'go run .'"
 
 [tasks."dev:diwan"]
 description = "Run diwan on :5173"
@@ -122,29 +119,6 @@ description = "Generate Go from SQL queries (sqlc)"
 dir = "khazina"
 run = "sqlc generate"
 
-[tasks."check:templ"]
-description = "Fail if the templ CLI and the templ library in go.mod differ"
-dir = "khazina"
-run = '''
-lib=$(go list -m github.com/a-h/templ | awk '{print $2}')
-cli=$(templ version)
-if [ "$lib" != "$cli" ]; then
-  echo "templ mismatch: go.mod has $lib, mise has $cli. Update aqua:a-h/templ in mise.toml." >&2
-  exit 1
-fi
-'''
-
-[tasks."gen:templ"]
-description = "Generate Go from .templ files"
-depends = ["check:templ"]
-dir = "khazina"
-run = "templ generate"
-
-[tasks."gen:mocks"]
-description = "Generate mocks (mockery)"
-dir = "khazina"
-run = "mockery"
-
 [tasks."gen:proto"]
 description = "Generate Go + TS from protos (buf)"
 dir = "proto"
@@ -152,7 +126,7 @@ run = "buf generate"
 
 [tasks.gen]
 description = "Run all code generation"
-depends = ["gen:sql", "gen:templ", "gen:mocks", "gen:proto"]
+depends = ["gen:sql", "gen:proto"]
 
 # ---------------------------------------------------------------------------
 # lint
@@ -160,7 +134,6 @@ depends = ["gen:sql", "gen:templ", "gen:mocks", "gen:proto"]
 
 [tasks.lint]
 description = "go vet + diwan eslint"
-depends = ["check:templ"]
 run = [
   "cd khazina && go vet ./...",
   "cd diwan && bun install --frozen-lockfile && bun run lint",

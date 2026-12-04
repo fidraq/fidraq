@@ -11,14 +11,13 @@ import (
 
 // Config is read from environment variables only.
 type Config struct {
-	DatabaseURL        string `mapstructure:"DATABASE_URL"`
-	Port               int    `mapstructure:"PORT"`
-	EncryptionKey      string `mapstructure:"ENCRYPTION_KEY"`
-	VerifyDomainSecret string `mapstructure:"VERIFY_DOMAIN_SECRET"`
-	Emailer            string `mapstructure:"EMAILER"`
-	ResendAPIKey       string `mapstructure:"RESEND_API_KEY"`
-	DashboardURL       string `mapstructure:"DASHBOARD_URL"`
-	JWTPrivateKey      string `mapstructure:"JWT_PRIVATE_KEY"`
+	DatabaseURL   string `mapstructure:"DATABASE_URL"`
+	Port          int    `mapstructure:"PORT"`
+	EncryptionKey string `mapstructure:"ENCRYPTION_KEY"`
+	Emailer       string `mapstructure:"EMAILER"`
+	ResendAPIKey  string `mapstructure:"RESEND_API_KEY"`
+	DashboardURL  string `mapstructure:"DASHBOARD_URL"`
+	JWTPrivateKey string `mapstructure:"JWT_PRIVATE_KEY"`
 }
 
 func LoadConfig() (*Config, error) {
@@ -65,9 +64,6 @@ func (c *Config) Validate() error {
 	}
 	if len(key) != 32 {
 		return errors.New("ENCRYPTION_KEY must be 32 bytes (256-bit)")
-	}
-	if c.VerifyDomainSecret == "" {
-		return errors.New("VERIFY_DOMAIN_SECRET is required")
 	}
 	return nil
 }

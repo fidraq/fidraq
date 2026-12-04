@@ -7,250 +7,243 @@ package store
 
 import (
 	"context"
+	"time"
 
 	"github.com/fidraq/fidraq/khazina/internal/pkg/money"
 	"github.com/google/uuid"
 )
 
 const createPaymentIntent = `-- name: CreatePaymentIntent :one
-INSERT INTO payment_intents (invoice_id, project_id, gateway_account_id, gateway_setup_reference, payment_method, payer_ip, payer_user_agent, idempotency_key, amount_minor, currency)
-  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-  RETURNING id, invoice_id, project_id, gateway_account_id, amount_minor, currency, status, payment_method, gateway_setup_reference, payer_ip, payer_user_agent, idempotency_key, expires_at, created_at, updated_at, deleted_at
+INSERT INTO payment_intents (account_id, environment, amount_minor, currency, description, external_id)
+VALUES ($1, $2, $3, $4, $5, $6)
+RETURNING id, account_id, environment, amount_minor, currency, status, cancellation_reason, description, external_id, succeeded_at, canceled_at, created_at, updated_at
 `
 
 type CreatePaymentIntentParams struct {
-	InvoiceID             uuid.UUID
-	ProjectID             uuid.UUID
-	GatewayAccountID      uuid.UUID
-	GatewaySetupReference *string
-	PaymentMethod         PaymentMethod
-	PayerIp               string
-	PayerUserAgent        string
-	IdempotencyKey        string
-	AmountMinor           money.MinorAmount
-	Currency              money.Currency
+	AccountID   uuid.UUID
+	Environment Environment
+	AmountMinor money.MinorAmount
+	Currency    money.Currency
+	Description *string
+	ExternalID  *string
 }
 
 func (q *Queries) CreatePaymentIntent(ctx context.Context, arg CreatePaymentIntentParams) (PaymentIntent, error) {
 	row := q.db.QueryRow(ctx, createPaymentIntent,
-		arg.InvoiceID,
-		arg.ProjectID,
-		arg.GatewayAccountID,
-		arg.GatewaySetupReference,
-		arg.PaymentMethod,
-		arg.PayerIp,
-		arg.PayerUserAgent,
-		arg.IdempotencyKey,
+		arg.AccountID,
+		arg.Environment,
 		arg.AmountMinor,
 		arg.Currency,
+		arg.Description,
+		arg.ExternalID,
 	)
 	var i PaymentIntent
 	err := row.Scan(
 		&i.ID,
-		&i.InvoiceID,
-		&i.ProjectID,
-		&i.GatewayAccountID,
+		&i.AccountID,
+		&i.Environment,
 		&i.AmountMinor,
 		&i.Currency,
 		&i.Status,
-		&i.PaymentMethod,
-		&i.GatewaySetupReference,
-		&i.PayerIp,
-		&i.PayerUserAgent,
-		&i.IdempotencyKey,
-		&i.ExpiresAt,
+		&i.CancellationReason,
+		&i.Description,
+		&i.ExternalID,
+		&i.SucceededAt,
+		&i.CanceledAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.DeletedAt,
 	)
 	return i, err
 }
 
-const getPaymentIntentByID = `-- name: GetPaymentIntentByID :one
-SELECT id, invoice_id, project_id, gateway_account_id, amount_minor, currency, status, payment_method, gateway_setup_reference, payer_ip, payer_user_agent, idempotency_key, expires_at, created_at, updated_at, deleted_at FROM payment_intents
-WHERE id = $1 LIMIT 1
+const getPaymentIntent = `-- name: GetPaymentIntent :one
+SELECT id, account_id, environment, amount_minor, currency, status, cancellation_reason, description, external_id, succeeded_at, canceled_at, created_at, updated_at FROM payment_intents WHERE id = $1
 `
 
-func (q *Queries) GetPaymentIntentByID(ctx context.Context, id uuid.UUID) (PaymentIntent, error) {
-	row := q.db.QueryRow(ctx, getPaymentIntentByID, id)
+func (q *Queries) GetPaymentIntent(ctx context.Context, id uuid.UUID) (PaymentIntent, error) {
+	row := q.db.QueryRow(ctx, getPaymentIntent, id)
 	var i PaymentIntent
 	err := row.Scan(
 		&i.ID,
-		&i.InvoiceID,
-		&i.ProjectID,
-		&i.GatewayAccountID,
+		&i.AccountID,
+		&i.Environment,
 		&i.AmountMinor,
 		&i.Currency,
 		&i.Status,
-		&i.PaymentMethod,
-		&i.GatewaySetupReference,
-		&i.PayerIp,
-		&i.PayerUserAgent,
-		&i.IdempotencyKey,
-		&i.ExpiresAt,
+		&i.CancellationReason,
+		&i.Description,
+		&i.ExternalID,
+		&i.SucceededAt,
+		&i.CanceledAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.DeletedAt,
 	)
 	return i, err
 }
 
-const getPaymentIntentByIDAndProject = `-- name: GetPaymentIntentByIDAndProject :one
-SELECT id, invoice_id, project_id, gateway_account_id, amount_minor, currency, status, payment_method, gateway_setup_reference, payer_ip, payer_user_agent, idempotency_key, expires_at, created_at, updated_at, deleted_at FROM payment_intents
-WHERE id = $1 AND project_id = $2 LIMIT 1
+const getPaymentIntentForUser = `-- name: GetPaymentIntentForUser :one
+SELECT pi.id, pi.account_id, pi.environment, pi.amount_minor, pi.currency, pi.status, pi.cancellation_reason, pi.description, pi.external_id, pi.succeeded_at, pi.canceled_at, pi.created_at, pi.updated_at FROM payment_intents pi
+WHERE pi.id = $1
+  AND pi.account_id IN (
+    SELECT a.id FROM accounts a
+    JOIN organization_members m ON m.organization_id = a.organization_id
+    WHERE m.user_id = $2
+  )
 `
 
-type GetPaymentIntentByIDAndProjectParams struct {
-	ID        uuid.UUID
-	ProjectID uuid.UUID
+type GetPaymentIntentForUserParams struct {
+	ID     uuid.UUID
+	UserID uuid.UUID
 }
 
-func (q *Queries) GetPaymentIntentByIDAndProject(ctx context.Context, arg GetPaymentIntentByIDAndProjectParams) (PaymentIntent, error) {
-	row := q.db.QueryRow(ctx, getPaymentIntentByIDAndProject, arg.ID, arg.ProjectID)
+func (q *Queries) GetPaymentIntentForUser(ctx context.Context, arg GetPaymentIntentForUserParams) (PaymentIntent, error) {
+	row := q.db.QueryRow(ctx, getPaymentIntentForUser, arg.ID, arg.UserID)
 	var i PaymentIntent
 	err := row.Scan(
 		&i.ID,
-		&i.InvoiceID,
-		&i.ProjectID,
-		&i.GatewayAccountID,
+		&i.AccountID,
+		&i.Environment,
 		&i.AmountMinor,
 		&i.Currency,
 		&i.Status,
-		&i.PaymentMethod,
-		&i.GatewaySetupReference,
-		&i.PayerIp,
-		&i.PayerUserAgent,
-		&i.IdempotencyKey,
-		&i.ExpiresAt,
+		&i.CancellationReason,
+		&i.Description,
+		&i.ExternalID,
+		&i.SucceededAt,
+		&i.CanceledAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.DeletedAt,
 	)
 	return i, err
 }
 
-const getPaymentIntentByIDAndProjectAndInvoiceForNoKeyUpdate = `-- name: GetPaymentIntentByIDAndProjectAndInvoiceForNoKeyUpdate :one
-SELECT id, invoice_id, project_id, gateway_account_id, amount_minor, currency, status, payment_method, gateway_setup_reference, payer_ip, payer_user_agent, idempotency_key, expires_at, created_at, updated_at, deleted_at FROM payment_intents
-WHERE id = $1 AND project_id = $2 AND invoice_id = $3 LIMIT 1
-FOR NO KEY UPDATE
+const listPaymentIntentsForUser = `-- name: ListPaymentIntentsForUser :many
+SELECT pi.id, pi.account_id, pi.environment, pi.amount_minor, pi.currency, pi.status, pi.cancellation_reason, pi.description, pi.external_id, pi.succeeded_at, pi.canceled_at, pi.created_at, pi.updated_at FROM payment_intents pi
+WHERE pi.account_id = $1
+  AND pi.environment = $2
+  AND pi.account_id IN (
+    SELECT a.id FROM accounts a
+    JOIN organization_members m ON m.organization_id = a.organization_id
+    WHERE m.user_id = $3
+  )
+  AND ($4::payment_intent_status IS NULL OR pi.status = $4)
+  AND ($5::text IS NULL OR pi.external_id = $5)
+  AND ($6::timestamptz IS NULL OR pi.created_at < $6)
+ORDER BY pi.created_at DESC
+LIMIT $7
 `
 
-type GetPaymentIntentByIDAndProjectAndInvoiceForNoKeyUpdateParams struct {
-	ID        uuid.UUID
-	ProjectID uuid.UUID
-	InvoiceID uuid.UUID
+type ListPaymentIntentsForUserParams struct {
+	AccountID       uuid.UUID
+	Environment     Environment
+	UserID          uuid.UUID
+	Status          NullPaymentIntentStatus
+	ExternalID      *string
+	BeforeCreatedAt *time.Time
+	PageSize        int32
 }
 
-func (q *Queries) GetPaymentIntentByIDAndProjectAndInvoiceForNoKeyUpdate(ctx context.Context, arg GetPaymentIntentByIDAndProjectAndInvoiceForNoKeyUpdateParams) (PaymentIntent, error) {
-	row := q.db.QueryRow(ctx, getPaymentIntentByIDAndProjectAndInvoiceForNoKeyUpdate, arg.ID, arg.ProjectID, arg.InvoiceID)
+func (q *Queries) ListPaymentIntentsForUser(ctx context.Context, arg ListPaymentIntentsForUserParams) ([]PaymentIntent, error) {
+	rows, err := q.db.Query(ctx, listPaymentIntentsForUser,
+		arg.AccountID,
+		arg.Environment,
+		arg.UserID,
+		arg.Status,
+		arg.ExternalID,
+		arg.BeforeCreatedAt,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PaymentIntent
+	for rows.Next() {
+		var i PaymentIntent
+		if err := rows.Scan(
+			&i.ID,
+			&i.AccountID,
+			&i.Environment,
+			&i.AmountMinor,
+			&i.Currency,
+			&i.Status,
+			&i.CancellationReason,
+			&i.Description,
+			&i.ExternalID,
+			&i.SucceededAt,
+			&i.CanceledAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockPaymentIntent = `-- name: LockPaymentIntent :one
+SELECT id, account_id, environment, amount_minor, currency, status, cancellation_reason, description, external_id, succeeded_at, canceled_at, created_at, updated_at FROM payment_intents WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockPaymentIntent(ctx context.Context, id uuid.UUID) (PaymentIntent, error) {
+	row := q.db.QueryRow(ctx, lockPaymentIntent, id)
 	var i PaymentIntent
 	err := row.Scan(
 		&i.ID,
-		&i.InvoiceID,
-		&i.ProjectID,
-		&i.GatewayAccountID,
+		&i.AccountID,
+		&i.Environment,
 		&i.AmountMinor,
 		&i.Currency,
 		&i.Status,
-		&i.PaymentMethod,
-		&i.GatewaySetupReference,
-		&i.PayerIp,
-		&i.PayerUserAgent,
-		&i.IdempotencyKey,
-		&i.ExpiresAt,
+		&i.CancellationReason,
+		&i.Description,
+		&i.ExternalID,
+		&i.SucceededAt,
+		&i.CanceledAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.DeletedAt,
 	)
 	return i, err
 }
 
-const getPaymentIntentByIdempotencyKeyAndProject = `-- name: GetPaymentIntentByIdempotencyKeyAndProject :one
-SELECT id, invoice_id, project_id, gateway_account_id, amount_minor, currency, status, payment_method, gateway_setup_reference, payer_ip, payer_user_agent, idempotency_key, expires_at, created_at, updated_at, deleted_at FROM payment_intents
-WHERE project_id = $1
-AND idempotency_key = $2
-LIMIT 1
-`
-
-type GetPaymentIntentByIdempotencyKeyAndProjectParams struct {
-	ProjectID      uuid.UUID
-	IdempotencyKey string
-}
-
-func (q *Queries) GetPaymentIntentByIdempotencyKeyAndProject(ctx context.Context, arg GetPaymentIntentByIdempotencyKeyAndProjectParams) (PaymentIntent, error) {
-	row := q.db.QueryRow(ctx, getPaymentIntentByIdempotencyKeyAndProject, arg.ProjectID, arg.IdempotencyKey)
-	var i PaymentIntent
-	err := row.Scan(
-		&i.ID,
-		&i.InvoiceID,
-		&i.ProjectID,
-		&i.GatewayAccountID,
-		&i.AmountMinor,
-		&i.Currency,
-		&i.Status,
-		&i.PaymentMethod,
-		&i.GatewaySetupReference,
-		&i.PayerIp,
-		&i.PayerUserAgent,
-		&i.IdempotencyKey,
-		&i.ExpiresAt,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.DeletedAt,
-	)
-	return i, err
-}
-
-const invoiceHasOtherCapturingPaymentIntent = `-- name: InvoiceHasOtherCapturingPaymentIntent :one
-SELECT EXISTS (
-  SELECT 1 FROM payment_intents
-  WHERE invoice_id = $1
-    AND id != $2
-    AND status = 'capturing'
-    AND deleted_at IS NULL
-)
-`
-
-type InvoiceHasOtherCapturingPaymentIntentParams struct {
-	InvoiceID uuid.UUID
-	ID        uuid.UUID
-}
-
-func (q *Queries) InvoiceHasOtherCapturingPaymentIntent(ctx context.Context, arg InvoiceHasOtherCapturingPaymentIntentParams) (bool, error) {
-	row := q.db.QueryRow(ctx, invoiceHasOtherCapturingPaymentIntent, arg.InvoiceID, arg.ID)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
-}
-
-const updatePaymentIntentGatewaySetupReference = `-- name: UpdatePaymentIntentGatewaySetupReference :exec
+const updatePaymentIntentStatus = `-- name: UpdatePaymentIntentStatus :one
 UPDATE payment_intents
-SET gateway_setup_reference = $2
-WHERE id = $1
-`
-
-type UpdatePaymentIntentGatewaySetupReferenceParams struct {
-	ID                    uuid.UUID
-	GatewaySetupReference *string
-}
-
-func (q *Queries) UpdatePaymentIntentGatewaySetupReference(ctx context.Context, arg UpdatePaymentIntentGatewaySetupReferenceParams) error {
-	_, err := q.db.Exec(ctx, updatePaymentIntentGatewaySetupReference, arg.ID, arg.GatewaySetupReference)
-	return err
-}
-
-const updatePaymentIntentStatus = `-- name: UpdatePaymentIntentStatus :exec
-UPDATE payment_intents
-SET status = $2
-WHERE id = $1
+SET status = $1,
+    cancellation_reason = $2,
+    succeeded_at = CASE WHEN $1 = 'succeeded' THEN NOW() ELSE succeeded_at END,
+    canceled_at = CASE WHEN $1 = 'canceled' THEN NOW() ELSE canceled_at END,
+    updated_at = NOW()
+WHERE id = $3
+RETURNING id, account_id, environment, amount_minor, currency, status, cancellation_reason, description, external_id, succeeded_at, canceled_at, created_at, updated_at
 `
 
 type UpdatePaymentIntentStatusParams struct {
-	ID     uuid.UUID
-	Status PaymentIntentStatus
+	Status             PaymentIntentStatus
+	CancellationReason NullPaymentIntentCancellationReason
+	ID                 uuid.UUID
 }
 
-func (q *Queries) UpdatePaymentIntentStatus(ctx context.Context, arg UpdatePaymentIntentStatusParams) error {
-	_, err := q.db.Exec(ctx, updatePaymentIntentStatus, arg.ID, arg.Status)
-	return err
+func (q *Queries) UpdatePaymentIntentStatus(ctx context.Context, arg UpdatePaymentIntentStatusParams) (PaymentIntent, error) {
+	row := q.db.QueryRow(ctx, updatePaymentIntentStatus, arg.Status, arg.CancellationReason, arg.ID)
+	var i PaymentIntent
+	err := row.Scan(
+		&i.ID,
+		&i.AccountID,
+		&i.Environment,
+		&i.AmountMinor,
+		&i.Currency,
+		&i.Status,
+		&i.CancellationReason,
+		&i.Description,
+		&i.ExternalID,
+		&i.SucceededAt,
+		&i.CanceledAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }

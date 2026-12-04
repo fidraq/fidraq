@@ -7,10 +7,10 @@ import (
 	"strings"
 
 	"connectrpc.com/connect"
-	"github.com/google/uuid"
 	fidraqcontext "github.com/fidraq/fidraq/khazina/internal/pkg/context"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/jwt"
 	"github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/auth/v1/authpbv1connect"
+	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 )
 
@@ -57,7 +57,7 @@ func NewAuthTokenInterceptor(tv *jwt.Verifier) connect.UnaryInterceptorFunc {
 				log.Ctx(ctx).Error().Err(err).Msg("failed to parse subject claim as uuid")
 				return nil, connect.NewError(connect.CodeInternal, ErrInternal)
 			}
-			ctx = fidraqcontext.WithCustomerID(ctx, userID)
+			ctx = fidraqcontext.WithUserID(ctx, userID)
 
 			sessionID, err := uuid.Parse(claims.SessionID)
 			if err != nil {

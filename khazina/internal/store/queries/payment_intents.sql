@@ -1,42 +1,44 @@
 -- name: CreatePaymentIntent :one
-INSERT INTO payment_intents (invoice_id, project_id, gateway_account_id, gateway_setup_reference, payment_method, payer_ip, payer_user_agent, idempotency_key, amount_minor, currency)
-  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-  RETURNING *;
+INSERT INTO payment_intents (account_id, environment, amount_minor, currency, description, external_id)
+VALUES ($1, $2, $3, $4, $5, $6)
+RETURNING *;
 
--- name: GetPaymentIntentByIdempotencyKeyAndProject :one
-SELECT * FROM payment_intents
-WHERE project_id = $1
-AND idempotency_key = $2
-LIMIT 1;
+-- name: GetPaymentIntent :one
+SELECT * FROM payment_intents WHERE id = $1;
 
--- name: GetPaymentIntentByID :one
-SELECT * FROM payment_intents
-WHERE id = $1 LIMIT 1;
+-- name: GetPaymentIntentForUser :one
+SELECT pi.* FROM payment_intents pi
+WHERE pi.id = sqlc.arg(id)
+  AND pi.account_id IN (
+    SELECT a.id FROM accounts a
+    JOIN organization_members m ON m.organization_id = a.organization_id
+    WHERE m.user_id = sqlc.arg(user_id)
+  );
 
--- name: GetPaymentIntentByIDAndProject :one
-SELECT * FROM payment_intents
-WHERE id = $1 AND project_id = $2 LIMIT 1;
+-- name: LockPaymentIntent :one
+SELECT * FROM payment_intents WHERE id = $1 FOR UPDATE;
 
--- name: UpdatePaymentIntentGatewaySetupReference :exec
+-- name: ListPaymentIntentsForUser :many
+SELECT pi.* FROM payment_intents pi
+WHERE pi.account_id = sqlc.arg(account_id)
+  AND pi.environment = sqlc.arg(environment)
+  AND pi.account_id IN (
+    SELECT a.id FROM accounts a
+    JOIN organization_members m ON m.organization_id = a.organization_id
+    WHERE m.user_id = sqlc.arg(user_id)
+  )
+  AND (sqlc.narg(status)::payment_intent_status IS NULL OR pi.status = sqlc.narg(status))
+  AND (sqlc.narg(external_id)::text IS NULL OR pi.external_id = sqlc.narg(external_id))
+  AND (sqlc.narg(before_created_at)::timestamptz IS NULL OR pi.created_at < sqlc.narg(before_created_at))
+ORDER BY pi.created_at DESC
+LIMIT sqlc.arg(page_size);
+
+-- name: UpdatePaymentIntentStatus :one
 UPDATE payment_intents
-SET gateway_setup_reference = $2
-WHERE id = $1;
-
--- name: UpdatePaymentIntentStatus :exec
-UPDATE payment_intents
-SET status = $2
-WHERE id = $1;
-
--- name: GetPaymentIntentByIDAndProjectAndInvoiceForNoKeyUpdate :one
-SELECT * FROM payment_intents
-WHERE id = $1 AND project_id = $2 AND invoice_id = $3 LIMIT 1
-FOR NO KEY UPDATE;
-
--- name: InvoiceHasOtherCapturingPaymentIntent :one
-SELECT EXISTS (
-  SELECT 1 FROM payment_intents
-  WHERE invoice_id = $1
-    AND id != $2
-    AND status = 'capturing'
-    AND deleted_at IS NULL
-);
+SET status = sqlc.arg(status),
+    cancellation_reason = sqlc.narg(cancellation_reason),
+    succeeded_at = CASE WHEN sqlc.arg(status) = 'succeeded' THEN NOW() ELSE succeeded_at END,
+    canceled_at = CASE WHEN sqlc.arg(status) = 'canceled' THEN NOW() ELSE canceled_at END,
+    updated_at = NOW()
+WHERE id = sqlc.arg(id)
+RETURNING *;

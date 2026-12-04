@@ -618,10 +618,15 @@ internal/payments/
   links.go        Links     → PaymentLinkService
   jobs.go         Jobs      → PaymentJobs (River workers only)
   gateways.go     Gateways  → GatewayService (the dashboard)
-  interfaces.go   the service interfaces (mocks are generated from them)
+  interfaces.go   the service interfaces
   adapter.go      the GatewayAdapter interface, Step, and the recording transport
-  mpgs/           the MPGS adapter
+  mpgs/           the MPGS adapter: maps MPGS answers to steps (6.7, 6.8)
+
+internal/clients/mpgs/
+                  a plain MPGS client: typed requests and responses, HTTP and auth, nothing about payments
 ```
+
+Each gateway is two layers. The client speaks the provider's API and knows nothing of attempts or steps; its contract tests run against the provider's sandbox. The adapter uses the client and holds every money decision. The client stays under `internal/` for now; if another project ever wants it, it moves to a public module of its own.
 
 ```go
 type Payments struct {

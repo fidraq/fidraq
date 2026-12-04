@@ -29,7 +29,7 @@ func main() {
 	}
 	defer deps.Cleanup()
 
-	r := server.BuildRouter(cfg, deps)
+	r := server.BuildRouter(deps)
 
 	server.RunServer(ctx, cfg, r)
 }

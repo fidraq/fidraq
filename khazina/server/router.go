@@ -11,30 +11,20 @@ import (
 	"github.com/rs/cors"
 	"github.com/rs/zerolog/log"
 
-	"github.com/fidraq/fidraq/khazina/internal/config"
-	"github.com/fidraq/fidraq/khazina/internal/transport/checkout"
-	saftamiddleware "github.com/fidraq/fidraq/khazina/internal/transport/middleware"
+	fidraqmiddleware "github.com/fidraq/fidraq/khazina/internal/transport/middleware"
 	"github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/auth/v1/authpbv1connect"
-	"github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/project/v1/projectpbv1connect"
 	"github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/workspace/v1/workspacepbv1connect"
 )
 
-func BuildRouter(cfg *config.Config, deps *dependencies) *chi.Mux {
+func BuildRouter(deps *dependencies) *chi.Mux {
 	r := chi.NewRouter()
 
 	r.Use(middleware.RequestID)
 	r.Use(middleware.RealIP)
 	r.Use(middleware.Recoverer)
-	r.Use(saftamiddleware.ZeroLogger)
+	r.Use(fidraqmiddleware.ZeroLogger)
 
 	mountHealthCheck(r, deps)
-
-	r.Group(func(webRouter chi.Router) {
-		webRouter.Use(saftamiddleware.DynamicCORS(deps.tenantSvc))
-		webRouter.Use(saftamiddleware.TenantResolver(deps.tenantSvc))
-
-		mountWebRoutes(webRouter, cfg, deps)
-	})
 
 	r.Group(func(dashRouter chi.Router) {
 		dashRouter.Use(cors.AllowAll().Handler)
@@ -56,23 +46,6 @@ func mountHealthCheck(r chi.Router, deps *dependencies) {
 	})
 }
 
-func mountWebRoutes(r chi.Router, cfg *config.Config, deps *dependencies) {
-	h := checkout.New(deps.paymentSvc, deps.tenantSvc, deps.gatewaySvc, cfg.VerifyDomainSecret)
-
-	r.Get("/verify-domain", h.VerifyDomainHandler)
-	r.Get("/checkout/{invoice_id}", h.CheckoutPageHandler)
-	r.Post("/checkout/{invoice_id}/payment-intents", h.CreatePaymentIntentHandler)
-	r.Route("/checkout/{invoice_id}/payment-intents/{payment_intent_id}", func(r chi.Router) {
-		r.Route("/card-authentication", func(r chi.Router) {
-			r.Post("/prepare", h.PrepareCardAuthenticationHandler)
-			r.Post("/authenticate", h.AuthenticateCardholderHandler)
-			r.Post("/return", h.CardAuthenticationReturnHandler)
-			r.Post("/verify", h.VerifyCardAuthenticationHandler)
-		})
-		r.Post("/capture", h.CapturePaymentIntentHandler)
-	})
-}
-
 func mountDashboardRoutes(r chi.Router, deps *dependencies) {
 	interceptors := []connect.Interceptor{
 		deps.authInterceptor,
@@ -90,19 +63,12 @@ func mountDashboardRoutes(r chi.Router, deps *dependencies) {
 		connect.WithInterceptors(interceptors...),
 	)
 	r.Mount(dashboardWorkspacePath, dashboardWorkspaceHandler)
-
-	dashboardProjectPath, dashboardProjectHandler := projectpbv1connect.NewProjectServiceHandler(
-		deps.dashboardProjectSvc,
-		connect.WithInterceptors(interceptors...),
-	)
-	r.Mount(dashboardProjectPath, dashboardProjectHandler)
 }
 
 func mountReflection(r chi.Router) {
 	reflector := grpcreflect.NewStaticReflector(
 		authpbv1connect.AuthServiceName,
 		workspacepbv1connect.WorkspaceServiceName,
-		projectpbv1connect.ProjectServiceName,
 	)
 
 	v1Path, v1Handler := grpcreflect.NewHandlerV1(reflector)

@@ -21,7 +21,3 @@ export function generateTestJWTKey(): string {
   const key = execSync('openssl genrsa 2048 2>/dev/null', { encoding: 'utf-8' });
   return Buffer.from(key).toString('base64');
 }
-
-export function generateTestSecret(): string {
-  return crypto.randomBytes(32).toString('hex');
-}

@@ -2,7 +2,7 @@ import './fixtures/types';
 import path from 'path';
 import { PostgreSqlContainer } from '@testcontainers/postgresql';
 import { GenericContainer, Network, Wait } from 'testcontainers';
-import { DB_CONFIG, generateTestEncryptionKey, generateTestJWTKey, generateTestSecret } from './fixtures/config';
+import { DB_CONFIG, generateTestEncryptionKey, generateTestJWTKey } from './fixtures/config';
 import { startTunnel } from './fixtures/tunnel';
 import { waitForHealthCheck } from './fixtures/health';
 
@@ -10,7 +10,6 @@ async function globalSetup() {
   console.log('🔑 Generating test secrets...');
   const encryptionKey = generateTestEncryptionKey();
   const jwtKey = generateTestJWTKey();
-  const verifyDomainSecret = generateTestSecret();
 
   console.log('🛜 Starting shared network...');
   const sharedNetwork = await new Network().start();
@@ -39,7 +38,6 @@ async function globalSetup() {
       DATABASE_URL: `postgres://${DB_CONFIG.user}:${DB_CONFIG.password}@db:${DB_CONFIG.port}/${DB_CONFIG.database}?sslmode=disable`,
       PORT: payPort.toString(),
       ENCRYPTION_KEY: encryptionKey,
-      VERIFY_DOMAIN_SECRET: verifyDomainSecret,
       JWT_PRIVATE_KEY: jwtKey,
       EMAILER: 'stdout',
       DASHBOARD_URL: 'http://localhost:5173',

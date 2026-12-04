@@ -7,11 +7,226 @@ package store
 import (
 	"database/sql/driver"
 	"fmt"
+	"net/netip"
 	"time"
 
 	"github.com/fidraq/fidraq/khazina/internal/pkg/money"
 	"github.com/google/uuid"
 )
+
+type AuthenticationMethod string
+
+const (
+	AuthenticationMethodThreeDSecure AuthenticationMethod = "three_d_secure"
+	AuthenticationMethodDevice       AuthenticationMethod = "device"
+	AuthenticationMethodNone         AuthenticationMethod = "none"
+)
+
+func (e *AuthenticationMethod) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = AuthenticationMethod(s)
+	case string:
+		*e = AuthenticationMethod(s)
+	default:
+		return fmt.Errorf("unsupported scan type for AuthenticationMethod: %T", src)
+	}
+	return nil
+}
+
+type NullAuthenticationMethod struct {
+	AuthenticationMethod AuthenticationMethod
+	Valid                bool // Valid is true if AuthenticationMethod is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullAuthenticationMethod) Scan(value interface{}) error {
+	if value == nil {
+		ns.AuthenticationMethod, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.AuthenticationMethod.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullAuthenticationMethod) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.AuthenticationMethod), nil
+}
+
+type AuthenticationStatus string
+
+const (
+	AuthenticationStatusAuthenticated AuthenticationStatus = "authenticated"
+	AuthenticationStatusAttempted     AuthenticationStatus = "attempted"
+	AuthenticationStatusFailed        AuthenticationStatus = "failed"
+	AuthenticationStatusUnavailable   AuthenticationStatus = "unavailable"
+)
+
+func (e *AuthenticationStatus) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = AuthenticationStatus(s)
+	case string:
+		*e = AuthenticationStatus(s)
+	default:
+		return fmt.Errorf("unsupported scan type for AuthenticationStatus: %T", src)
+	}
+	return nil
+}
+
+type NullAuthenticationStatus struct {
+	AuthenticationStatus AuthenticationStatus
+	Valid                bool // Valid is true if AuthenticationStatus is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullAuthenticationStatus) Scan(value interface{}) error {
+	if value == nil {
+		ns.AuthenticationStatus, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.AuthenticationStatus.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullAuthenticationStatus) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.AuthenticationStatus), nil
+}
+
+type CheckoutSessionStatus string
+
+const (
+	CheckoutSessionStatusOpen     CheckoutSessionStatus = "open"
+	CheckoutSessionStatusComplete CheckoutSessionStatus = "complete"
+	CheckoutSessionStatusExpired  CheckoutSessionStatus = "expired"
+	CheckoutSessionStatusCanceled CheckoutSessionStatus = "canceled"
+)
+
+func (e *CheckoutSessionStatus) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = CheckoutSessionStatus(s)
+	case string:
+		*e = CheckoutSessionStatus(s)
+	default:
+		return fmt.Errorf("unsupported scan type for CheckoutSessionStatus: %T", src)
+	}
+	return nil
+}
+
+type NullCheckoutSessionStatus struct {
+	CheckoutSessionStatus CheckoutSessionStatus
+	Valid                 bool // Valid is true if CheckoutSessionStatus is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullCheckoutSessionStatus) Scan(value interface{}) error {
+	if value == nil {
+		ns.CheckoutSessionStatus, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.CheckoutSessionStatus.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullCheckoutSessionStatus) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.CheckoutSessionStatus), nil
+}
+
+type Environment string
+
+const (
+	EnvironmentSandbox    Environment = "sandbox"
+	EnvironmentProduction Environment = "production"
+)
+
+func (e *Environment) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = Environment(s)
+	case string:
+		*e = Environment(s)
+	default:
+		return fmt.Errorf("unsupported scan type for Environment: %T", src)
+	}
+	return nil
+}
+
+type NullEnvironment struct {
+	Environment Environment
+	Valid       bool // Valid is true if Environment is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullEnvironment) Scan(value interface{}) error {
+	if value == nil {
+		ns.Environment, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.Environment.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullEnvironment) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.Environment), nil
+}
+
+type GatewayType string
+
+const (
+	GatewayTypeMpgs GatewayType = "mpgs"
+)
+
+func (e *GatewayType) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = GatewayType(s)
+	case string:
+		*e = GatewayType(s)
+	default:
+		return fmt.Errorf("unsupported scan type for GatewayType: %T", src)
+	}
+	return nil
+}
+
+type NullGatewayType struct {
+	GatewayType GatewayType
+	Valid       bool // Valid is true if GatewayType is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullGatewayType) Scan(value interface{}) error {
+	if value == nil {
+		ns.GatewayType, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.GatewayType.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullGatewayType) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.GatewayType), nil
+}
 
 type OrganizationRole string
 
@@ -56,6 +271,234 @@ func (ns NullOrganizationRole) Value() (driver.Value, error) {
 	return string(ns.OrganizationRole), nil
 }
 
+type PaymentAttemptCancellationReason string
+
+const (
+	PaymentAttemptCancellationReasonMerchantCanceled PaymentAttemptCancellationReason = "merchant_canceled"
+	PaymentAttemptCancellationReasonCustomerCanceled PaymentAttemptCancellationReason = "customer_canceled"
+)
+
+func (e *PaymentAttemptCancellationReason) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = PaymentAttemptCancellationReason(s)
+	case string:
+		*e = PaymentAttemptCancellationReason(s)
+	default:
+		return fmt.Errorf("unsupported scan type for PaymentAttemptCancellationReason: %T", src)
+	}
+	return nil
+}
+
+type NullPaymentAttemptCancellationReason struct {
+	PaymentAttemptCancellationReason PaymentAttemptCancellationReason
+	Valid                            bool // Valid is true if PaymentAttemptCancellationReason is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullPaymentAttemptCancellationReason) Scan(value interface{}) error {
+	if value == nil {
+		ns.PaymentAttemptCancellationReason, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.PaymentAttemptCancellationReason.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullPaymentAttemptCancellationReason) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.PaymentAttemptCancellationReason), nil
+}
+
+type PaymentAttemptStatus string
+
+const (
+	PaymentAttemptStatusCreated        PaymentAttemptStatus = "created"
+	PaymentAttemptStatusRequiresAction PaymentAttemptStatus = "requires_action"
+	PaymentAttemptStatusProcessing     PaymentAttemptStatus = "processing"
+	PaymentAttemptStatusCapturing      PaymentAttemptStatus = "capturing"
+	PaymentAttemptStatusSucceeded      PaymentAttemptStatus = "succeeded"
+	PaymentAttemptStatusFailed         PaymentAttemptStatus = "failed"
+	PaymentAttemptStatusExpired        PaymentAttemptStatus = "expired"
+	PaymentAttemptStatusCanceled       PaymentAttemptStatus = "canceled"
+)
+
+func (e *PaymentAttemptStatus) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = PaymentAttemptStatus(s)
+	case string:
+		*e = PaymentAttemptStatus(s)
+	default:
+		return fmt.Errorf("unsupported scan type for PaymentAttemptStatus: %T", src)
+	}
+	return nil
+}
+
+type NullPaymentAttemptStatus struct {
+	PaymentAttemptStatus PaymentAttemptStatus
+	Valid                bool // Valid is true if PaymentAttemptStatus is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullPaymentAttemptStatus) Scan(value interface{}) error {
+	if value == nil {
+		ns.PaymentAttemptStatus, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.PaymentAttemptStatus.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullPaymentAttemptStatus) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.PaymentAttemptStatus), nil
+}
+
+type PaymentIntentCancellationReason string
+
+const (
+	PaymentIntentCancellationReasonMerchantCanceled PaymentIntentCancellationReason = "merchant_canceled"
+	PaymentIntentCancellationReasonExpired          PaymentIntentCancellationReason = "expired"
+)
+
+func (e *PaymentIntentCancellationReason) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = PaymentIntentCancellationReason(s)
+	case string:
+		*e = PaymentIntentCancellationReason(s)
+	default:
+		return fmt.Errorf("unsupported scan type for PaymentIntentCancellationReason: %T", src)
+	}
+	return nil
+}
+
+type NullPaymentIntentCancellationReason struct {
+	PaymentIntentCancellationReason PaymentIntentCancellationReason
+	Valid                           bool // Valid is true if PaymentIntentCancellationReason is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullPaymentIntentCancellationReason) Scan(value interface{}) error {
+	if value == nil {
+		ns.PaymentIntentCancellationReason, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.PaymentIntentCancellationReason.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullPaymentIntentCancellationReason) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.PaymentIntentCancellationReason), nil
+}
+
+type PaymentIntentStatus string
+
+const (
+	PaymentIntentStatusRequiresPaymentMethod PaymentIntentStatus = "requires_payment_method"
+	PaymentIntentStatusRequiresAction        PaymentIntentStatus = "requires_action"
+	PaymentIntentStatusProcessing            PaymentIntentStatus = "processing"
+	PaymentIntentStatusSucceeded             PaymentIntentStatus = "succeeded"
+	PaymentIntentStatusCanceled              PaymentIntentStatus = "canceled"
+)
+
+func (e *PaymentIntentStatus) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = PaymentIntentStatus(s)
+	case string:
+		*e = PaymentIntentStatus(s)
+	default:
+		return fmt.Errorf("unsupported scan type for PaymentIntentStatus: %T", src)
+	}
+	return nil
+}
+
+type NullPaymentIntentStatus struct {
+	PaymentIntentStatus PaymentIntentStatus
+	Valid               bool // Valid is true if PaymentIntentStatus is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullPaymentIntentStatus) Scan(value interface{}) error {
+	if value == nil {
+		ns.PaymentIntentStatus, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.PaymentIntentStatus.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullPaymentIntentStatus) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.PaymentIntentStatus), nil
+}
+
+type PaymentMethodType string
+
+const (
+	PaymentMethodTypeCard     PaymentMethodType = "card"
+	PaymentMethodTypeApplePay PaymentMethodType = "apple_pay"
+)
+
+func (e *PaymentMethodType) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = PaymentMethodType(s)
+	case string:
+		*e = PaymentMethodType(s)
+	default:
+		return fmt.Errorf("unsupported scan type for PaymentMethodType: %T", src)
+	}
+	return nil
+}
+
+type NullPaymentMethodType struct {
+	PaymentMethodType PaymentMethodType
+	Valid             bool // Valid is true if PaymentMethodType is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullPaymentMethodType) Scan(value interface{}) error {
+	if value == nil {
+		ns.PaymentMethodType, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.PaymentMethodType.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullPaymentMethodType) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.PaymentMethodType), nil
+}
+
+type Account struct {
+	ID             uuid.UUID
+	OrganizationID uuid.UUID
+	Name           string
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	DeletedAt      *time.Time
+}
+
 type AuthIntent struct {
 	ID        uuid.UUID
 	Email     string
@@ -64,77 +507,54 @@ type AuthIntent struct {
 	CreatedAt time.Time
 }
 
-type Customer struct {
-	ID        uuid.UUID
-	Name      string
-	Email     string
-	CreatedAt time.Time
-	UpdatedAt time.Time
-	DeletedAt *time.Time
+type CheckoutSession struct {
+	ID              uuid.UUID
+	AccountID       uuid.UUID
+	Environment     Environment
+	PaymentIntentID uuid.UUID
+	PaymentLinkID   *uuid.UUID
+	Status          CheckoutSessionStatus
+	CustomerEmail   *string
+	CustomerName    *string
+	CustomerPhone   *string
+	ExpiresAt       time.Time
+	CompletedAt     *time.Time
+	CanceledAt      *time.Time
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
 }
 
-type CustomerSession struct {
-	ID             uuid.UUID
-	CustomerID     uuid.UUID
-	CurrentJtiHash []byte
-	ExpiresAt      time.Time
-	CreatedAt      time.Time
+type Gateway struct {
+	ID                    uuid.UUID
+	AccountID             uuid.UUID
+	Environment           Environment
+	Type                  GatewayType
+	Name                  string
+	Config                []byte
+	Secret                []byte
+	Capabilities          []byte
+	CapabilitiesCheckedAt *time.Time
+	IsActive              bool
+	CreatedAt             time.Time
+	UpdatedAt             time.Time
+	DeletedAt             *time.Time
 }
 
-type GatewayAccount struct {
-	ID            uuid.UUID
-	ProjectID     uuid.UUID
-	ConnectorType ConnectorType
-	AccountName   string
-	Config        []byte
-	Secret        []byte
-	IsActive      bool
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
-	DeletedAt     *time.Time
-}
-
-type GatewayOperation struct {
+type GatewayRequest struct {
 	ID               uuid.UUID
-	PaymentIntentID  uuid.UUID
-	InvoiceID        uuid.UUID
-	ProjectID        uuid.UUID
-	GatewayAccountID uuid.UUID
-	OperationType    GatewayOperationType
-	GatewayReference string
-	Status           GatewayOperationStatus
-	RawRequest       []byte
-	RawResponse      []byte
-	CreatedAt        time.Time
-	UpdatedAt        time.Time
-	DeletedAt        *time.Time
-}
-
-type Invoice struct {
-	ID            uuid.UUID
-	ProjectID     uuid.UUID
-	AmountMinor   money.MinorAmount
-	Currency      money.Currency
-	Status        InvoiceStatus
-	ExternalID    *string
-	CustomerEmail *string
-	CustomerName  *string
-	Description   *string
-	PaidAt        *time.Time
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
-	DeletedAt     *time.Time
-}
-
-type InvoiceItem struct {
-	ID             uuid.UUID
-	InvoiceID      uuid.UUID
-	Name           string
-	Description    *string
-	Quantity       int32
-	UnitPriceMinor money.MinorAmount
-	AmountMinor    money.MinorAmount
-	CreatedAt      time.Time
+	AccountID        uuid.UUID
+	Environment      Environment
+	GatewayID        uuid.UUID
+	PaymentIntentID  *uuid.UUID
+	PaymentAttemptID *uuid.UUID
+	Method           string
+	Url              string
+	RequestBody      *string
+	ResponseBody     *string
+	HttpStatus       *int16
+	Error            *string
+	StartedAt        time.Time
+	FinishedAt       *time.Time
 }
 
 type Organization struct {
@@ -145,39 +565,82 @@ type Organization struct {
 	DeletedAt *time.Time
 }
 
-type OrganizationCustomer struct {
+type OrganizationMember struct {
 	OrganizationID uuid.UUID
-	CustomerID     uuid.UUID
+	UserID         uuid.UUID
 	Role           OrganizationRole
 	CreatedAt      time.Time
 }
 
-type PaymentIntent struct {
-	ID                    uuid.UUID
-	InvoiceID             uuid.UUID
-	ProjectID             uuid.UUID
-	GatewayAccountID      uuid.UUID
-	AmountMinor           money.MinorAmount
-	Currency              money.Currency
-	Status                PaymentIntentStatus
-	PaymentMethod         PaymentMethod
-	GatewaySetupReference *string
-	PayerIp               string
-	PayerUserAgent        string
-	IdempotencyKey        string
-	ExpiresAt             time.Time
-	CreatedAt             time.Time
-	UpdatedAt             time.Time
-	DeletedAt             *time.Time
+type PaymentAttempt struct {
+	ID                   uuid.UUID
+	AccountID            uuid.UUID
+	Environment          Environment
+	PaymentIntentID      uuid.UUID
+	GatewayID            uuid.UUID
+	PaymentMethodType    PaymentMethodType
+	Status               PaymentAttemptStatus
+	CancellationReason   NullPaymentAttemptCancellationReason
+	GatewayData          []byte
+	NextAction           []byte
+	PaymentMethodDetails []byte
+	AuthenticationMethod NullAuthenticationMethod
+	AuthenticationStatus NullAuthenticationStatus
+	ECI                  *string
+	LiabilityShift       *bool
+	FailureCode          *string
+	GatewayFailureCode   *string
+	PayerIP              netip.Addr
+	PayerUserAgent       string
+	IdempotencyKey       string
+	ExpiresAt            time.Time
+	CapturingAt          *time.Time
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
 }
 
-type Project struct {
+type PaymentIntent struct {
+	ID                 uuid.UUID
+	AccountID          uuid.UUID
+	Environment        Environment
+	AmountMinor        money.MinorAmount
+	Currency           money.Currency
+	Status             PaymentIntentStatus
+	CancellationReason NullPaymentIntentCancellationReason
+	Description        *string
+	ExternalID         *string
+	SucceededAt        *time.Time
+	CanceledAt         *time.Time
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+}
+
+type PaymentLink struct {
+	ID          uuid.UUID
+	AccountID   uuid.UUID
+	Environment Environment
+	AmountMinor money.MinorAmount
+	Currency    money.Currency
+	Description string
+	IsActive    bool
+	ExpiresAt   *time.Time
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+type User struct {
+	ID        uuid.UUID
+	Name      string
+	Email     string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	DeletedAt *time.Time
+}
+
+type UserSession struct {
 	ID             uuid.UUID
-	OrganizationID uuid.UUID
-	Name           string
-	Environment    ProjectEnvironment
-	CustomDomain   *string
+	UserID         uuid.UUID
+	CurrentJtiHash []byte
+	ExpiresAt      time.Time
 	CreatedAt      time.Time
-	UpdatedAt      time.Time
-	DeletedAt      *time.Time
 }

@@ -11,71 +11,67 @@ import (
 	"github.com/google/uuid"
 )
 
-const createOrganizationForCustomer = `-- name: CreateOrganizationForCustomer :one
-WITH new_org AS (
+const createOrganizationWithOwner = `-- name: CreateOrganizationWithOwner :one
+WITH organization AS (
   INSERT INTO organizations (name)
-  VALUES ($1)
-  RETURNING id, name, created_at, updated_at, deleted_at
+  VALUES ($2)
+  RETURNING id
 )
-INSERT INTO organization_customer (organization_id, customer_id, role)
-SELECT new_org.id, $2, $3
-FROM new_org
+INSERT INTO organization_members (organization_id, user_id, role)
+SELECT organization.id, $1, 'owner'
+FROM organization
 RETURNING organization_id
 `
 
-type CreateOrganizationForCustomerParams struct {
-	Name       string
-	CustomerID uuid.UUID
-	Role       OrganizationRole
+type CreateOrganizationWithOwnerParams struct {
+	UserID uuid.UUID
+	Name   string
 }
 
-func (q *Queries) CreateOrganizationForCustomer(ctx context.Context, arg CreateOrganizationForCustomerParams) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, createOrganizationForCustomer, arg.Name, arg.CustomerID, arg.Role)
+func (q *Queries) CreateOrganizationWithOwner(ctx context.Context, arg CreateOrganizationWithOwnerParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, createOrganizationWithOwner, arg.UserID, arg.Name)
 	var organization_id uuid.UUID
 	err := row.Scan(&organization_id)
 	return organization_id, err
 }
 
-const listOrganizationsWithProjectsForCustomer = `-- name: ListOrganizationsWithProjectsForCustomer :many
+const listOrganizationsWithAccountsForUser = `-- name: ListOrganizationsWithAccountsForUser :many
 SELECT
-  o.id AS org_id,
-  o.name AS org_name,
-  oc.role AS role,
-  p.id AS project_id,
-  p.name AS project_name,
-  p.environment AS environment
+  o.id AS organization_id,
+  o.name AS organization_name,
+  m.role,
+  a.id AS account_id,
+  a.name AS account_name
 FROM organizations o
-JOIN organization_customer oc ON oc.organization_id = o.id AND oc.customer_id = $1
-LEFT JOIN projects p ON p.organization_id = o.id AND p.deleted_at IS NULL
+JOIN organization_members m ON m.organization_id = o.id AND m.user_id = $1
+LEFT JOIN accounts a ON a.organization_id = o.id AND a.deleted_at IS NULL
 WHERE o.deleted_at IS NULL
-ORDER BY o.created_at, p.created_at
+ORDER BY o.created_at, a.created_at
 `
 
-type ListOrganizationsWithProjectsForCustomerRow struct {
-	OrgID       uuid.UUID
-	OrgName     string
-	Role        OrganizationRole
-	ProjectID   uuid.UUID
-	ProjectName *string
-	Environment ProjectEnvironment
+type ListOrganizationsWithAccountsForUserRow struct {
+	OrganizationID   uuid.UUID
+	OrganizationName string
+	Role             OrganizationRole
+	AccountID        *uuid.UUID
+	AccountName      *string
 }
 
-func (q *Queries) ListOrganizationsWithProjectsForCustomer(ctx context.Context, customerID uuid.UUID) ([]ListOrganizationsWithProjectsForCustomerRow, error) {
-	rows, err := q.db.Query(ctx, listOrganizationsWithProjectsForCustomer, customerID)
+func (q *Queries) ListOrganizationsWithAccountsForUser(ctx context.Context, userID uuid.UUID) ([]ListOrganizationsWithAccountsForUserRow, error) {
+	rows, err := q.db.Query(ctx, listOrganizationsWithAccountsForUser, userID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListOrganizationsWithProjectsForCustomerRow
+	var items []ListOrganizationsWithAccountsForUserRow
 	for rows.Next() {
-		var i ListOrganizationsWithProjectsForCustomerRow
+		var i ListOrganizationsWithAccountsForUserRow
 		if err := rows.Scan(
-			&i.OrgID,
-			&i.OrgName,
+			&i.OrganizationID,
+			&i.OrganizationName,
 			&i.Role,
-			&i.ProjectID,
-			&i.ProjectName,
-			&i.Environment,
+			&i.AccountID,
+			&i.AccountName,
 		); err != nil {
 			return nil, err
 		}
@@ -85,23 +81,4 @@ func (q *Queries) ListOrganizationsWithProjectsForCustomer(ctx context.Context, 
 		return nil, err
 	}
 	return items, nil
-}
-
-const verifyCustomerProjectAccess = `-- name: VerifyCustomerProjectAccess :one
-SELECT 1 FROM organization_customer oc
-JOIN projects p ON p.organization_id = oc.organization_id
-WHERE oc.customer_id = $1 AND p.id = $2 AND p.deleted_at IS NULL
-LIMIT 1
-`
-
-type VerifyCustomerProjectAccessParams struct {
-	CustomerID uuid.UUID
-	ID         uuid.UUID
-}
-
-func (q *Queries) VerifyCustomerProjectAccess(ctx context.Context, arg VerifyCustomerProjectAccessParams) (int32, error) {
-	row := q.db.QueryRow(ctx, verifyCustomerProjectAccess, arg.CustomerID, arg.ID)
-	var column_1 int32
-	err := row.Scan(&column_1)
-	return column_1, err
 }

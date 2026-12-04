@@ -5,7 +5,7 @@ import (
 	"errors"
 
 	"connectrpc.com/connect"
-	"github.com/fidraq/fidraq/khazina/internal/app/auth"
+	"github.com/fidraq/fidraq/khazina/internal/identity"
 	fidraqcontext "github.com/fidraq/fidraq/khazina/internal/pkg/context"
 	authpbv1 "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/auth/v1"
 	"github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/auth/v1/authpbv1connect"
@@ -15,17 +15,17 @@ import (
 var errInternal = errors.New("internal server error")
 
 type service struct {
-	auth auth.AuthService
+	auth identity.AuthService
 }
 
-func New(auth auth.AuthService) authpbv1connect.AuthServiceHandler {
+func New(auth identity.AuthService) authpbv1connect.AuthServiceHandler {
 	return &service{
 		auth: auth,
 	}
 }
 
 func (s *service) InitiateAuth(ctx context.Context, r *connect.Request[authpbv1.InitiateAuthRequest]) (*connect.Response[authpbv1.InitiateAuthResponse], error) {
-	_, err := s.auth.InitiateAuth(ctx, auth.InitiateAuthRequest{
+	_, err := s.auth.InitiateAuth(ctx, identity.InitiateAuthRequest{
 		Email: r.Msg.Email,
 	})
 	if err != nil {
@@ -39,11 +39,11 @@ func (s *service) InitiateAuth(ctx context.Context, r *connect.Request[authpbv1.
 }
 
 func (s *service) CompleteAuth(ctx context.Context, r *connect.Request[authpbv1.CompleteAuthRequest]) (*connect.Response[authpbv1.CompleteAuthResponse], error) {
-	resp, err := s.auth.CompleteAuth(ctx, auth.CompleteAuthRequest{
+	resp, err := s.auth.CompleteAuth(ctx, identity.CompleteAuthRequest{
 		Token: r.Msg.Token,
 	})
 	if err != nil {
-		if errors.Is(err, auth.ErrAuthIntentTokenInvalid) {
+		if errors.Is(err, identity.ErrAuthIntentTokenInvalid) {
 			log.Ctx(ctx).Info().Msg("invalid auth token attempt")
 			return nil, connect.NewError(connect.CodeInvalidArgument, nil)
 		}
@@ -61,19 +61,19 @@ func (s *service) CompleteAuth(ctx context.Context, r *connect.Request[authpbv1.
 }
 
 func (s *service) RefreshToken(ctx context.Context, r *connect.Request[authpbv1.RefreshTokenRequest]) (*connect.Response[authpbv1.RefreshTokenResponse], error) {
-	resp, err := s.auth.RefreshToken(ctx, auth.RefreshTokenRequest{
+	resp, err := s.auth.RefreshToken(ctx, identity.RefreshTokenRequest{
 		Token: r.Msg.RefreshToken,
 	})
 	if err != nil {
-		if errors.Is(err, auth.ErrSessionExpired) {
+		if errors.Is(err, identity.ErrSessionExpired) {
 			log.Ctx(ctx).Info().Msg("token is expired")
 			return nil, connect.NewError(connect.CodeUnauthenticated, nil)
 		}
-		if errors.Is(err, auth.ErrSessionRevoked) {
+		if errors.Is(err, identity.ErrSessionRevoked) {
 			log.Ctx(ctx).Info().Msg("token is revoked")
 			return nil, connect.NewError(connect.CodeUnauthenticated, nil)
 		}
-		if errors.Is(err, auth.ErrInvalidArgument) {
+		if errors.Is(err, identity.ErrInvalidArgument) {
 			log.Ctx(ctx).Info().Msg("invalid argument")
 			return nil, connect.NewError(connect.CodeInvalidArgument, nil)
 		}
@@ -97,15 +97,15 @@ func (s *service) Logout(ctx context.Context, r *connect.Request[authpbv1.Logout
 		return nil, connect.NewError(connect.CodeUnauthenticated, nil)
 	}
 
-	customerID, err := fidraqcontext.CustomerID(ctx)
+	userID, err := fidraqcontext.UserID(ctx)
 	if err != nil {
-		log.Ctx(ctx).Error().Err(err).Msg("failed to get customer id from context")
+		log.Ctx(ctx).Error().Err(err).Msg("failed to get user id from context")
 		return nil, connect.NewError(connect.CodeUnauthenticated, nil)
 	}
 
-	_, err = s.auth.Logout(ctx, auth.LogoutRequest{
-		SessionID:  sessionID,
-		CustomerID: customerID,
+	_, err = s.auth.Logout(ctx, identity.LogoutRequest{
+		SessionID: sessionID,
+		UserID:    userID,
 	})
 	if err != nil {
 		log.Ctx(ctx).Error().Err(err).Msg("failed to call Logout")
