@@ -143,7 +143,6 @@ func StatusParams(attempt store.PaymentAttempt, status store.PaymentAttemptStatu
 		GatewayData:   attempt.GatewayData,
 		CapturingAt:   attempt.CapturingAt,
 		CaptureSentAt: attempt.CaptureSentAt,
-		Version:       attempt.Version + 1,
 	}
 }
 

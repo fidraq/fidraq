@@ -126,7 +126,7 @@ func (c *core) start(ctx context.Context, attemptID uuid.UUID, in gateway.StartI
 			claimed, err = l.write(ctx, expiry(current))
 			return err
 		}
-		claimed, err = l.q.MarkPaymentAttemptStarted(ctx, store.MarkPaymentAttemptStartedParams{ID: attemptID, StartedAt: &l.now, Version: current.Version + 1})
+		claimed, err = l.q.MarkPaymentAttemptStarted(ctx, store.MarkPaymentAttemptStartedParams{ID: attemptID, StartedAt: &l.now})
 		won = err == nil
 		return err
 	})

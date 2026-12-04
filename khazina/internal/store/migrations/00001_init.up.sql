@@ -273,7 +273,7 @@ CREATE TABLE payment_attempts (
 
     -- No default: the insert sets 15 minutes from now, or the session's expiry if that is sooner.
     expires_at TIMESTAMPTZ NOT NULL,
-    -- Bumped by Go on every write; a gateway answer is applied only to the version it was asked about.
+    -- Raised by one in every UPDATE query, never set from Go; a gateway answer is applied only to the version it was asked about.
     version BIGINT NOT NULL DEFAULT 0,
     -- When we committed to sending the capture, just before the call. NULL while capturing means the gateway
     -- reported a payment we never asked for, so reconcile's not-found rule must never fail it: a person decides.

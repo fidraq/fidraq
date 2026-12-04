@@ -439,19 +439,18 @@ func (q *Queries) LockPaymentAttempts(ctx context.Context, paymentIntentID uuid.
 
 const markPaymentAttemptStarted = `-- name: MarkPaymentAttemptStarted :one
 UPDATE payment_attempts
-SET started_at = $1, version = $2, updated_at = NOW()
-WHERE id = $3
+SET started_at = $1, version = version + 1, updated_at = NOW()
+WHERE id = $2
 RETURNING id, account_id, environment, payment_intent_id, gateway_id, payment_method_type, status, cancellation_reason, gateway_data, next_action, payment_method_details, authentication_method, authentication_status, eci, liability_shift, failure_code, gateway_failure_code, payer_ip, payer_user_agent, idempotency_key, expires_at, version, capture_sent_at, started_at, capturing_at, created_at, updated_at
 `
 
 type MarkPaymentAttemptStartedParams struct {
 	StartedAt *time.Time
-	Version   int64
 	ID        uuid.UUID
 }
 
 func (q *Queries) MarkPaymentAttemptStarted(ctx context.Context, arg MarkPaymentAttemptStartedParams) (PaymentAttempt, error) {
-	row := q.db.QueryRow(ctx, markPaymentAttemptStarted, arg.StartedAt, arg.Version, arg.ID)
+	row := q.db.QueryRow(ctx, markPaymentAttemptStarted, arg.StartedAt, arg.ID)
 	var i PaymentAttempt
 	err := row.Scan(
 		&i.ID,
@@ -500,9 +499,9 @@ SET status = $1,
     gateway_failure_code = $11,
     capturing_at = $12,
     capture_sent_at = $13,
-    version = $14,
+    version = version + 1,
     updated_at = NOW()
-WHERE id = $15
+WHERE id = $14
 RETURNING id, account_id, environment, payment_intent_id, gateway_id, payment_method_type, status, cancellation_reason, gateway_data, next_action, payment_method_details, authentication_method, authentication_status, eci, liability_shift, failure_code, gateway_failure_code, payer_ip, payer_user_agent, idempotency_key, expires_at, version, capture_sent_at, started_at, capturing_at, created_at, updated_at
 `
 
@@ -520,7 +519,6 @@ type UpdatePaymentAttemptParams struct {
 	GatewayFailureCode   *string
 	CapturingAt          *time.Time
 	CaptureSentAt        *time.Time
-	Version              int64
 	ID                   uuid.UUID
 }
 
@@ -539,7 +537,6 @@ func (q *Queries) UpdatePaymentAttempt(ctx context.Context, arg UpdatePaymentAtt
 		arg.GatewayFailureCode,
 		arg.CapturingAt,
 		arg.CaptureSentAt,
-		arg.Version,
 		arg.ID,
 	)
 	var i PaymentAttempt

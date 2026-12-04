@@ -222,6 +222,5 @@ func attemptUpdate(a store.PaymentAttempt) store.UpdatePaymentAttemptParams {
 		GatewayFailureCode:   a.GatewayFailureCode,
 		CapturingAt:          a.CapturingAt,
 		CaptureSentAt:        a.CaptureSentAt,
-		Version:              a.Version + 1,
 	}
 }
