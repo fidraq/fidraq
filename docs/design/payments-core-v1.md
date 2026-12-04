@@ -1,6 +1,6 @@
 # Payments core v1
 
-Status: draft, frozen for final review. New ideas go to section 10, not into v1.
+Status: approved for v0.1, December 2026. New ideas go to section 10, not into v1. When the code proves this document wrong, the document is fixed in the same commit as the code.
 
 Scope: the `payments` bounded context in khazina, for the v0.1 release.
 
@@ -122,7 +122,7 @@ A canceled intent always has a `cancellation_reason`, enforced by a check constr
   `acs_url` is the issuer's challenge page (the bank's Access Control Server) and `creq` the encoded challenge request to post to it: standard EMV 3-D Secure values, so any gateway can fill them. `html` is the gateway's ready-made snippet that does the same, when it provides one. A client uses either: our hosted checkout renders it in an iframe; a custom UI may use an iframe, a popup or a full-page redirect. Source: [Authenticate Payer](https://credimax.gateway.mastercard.com/api/documentation/apiDocumentation/rest-json/version/100/operation/Authentication%3a%20%20Authenticate%20Payer.html) (`authentication.redirect.html`, `authentication.redirect.customizedHtml.3ds2.acsUrl` and `.cReq`).
 
   Later kinds are additive: `three_d_secure_device_check` (the invisible 3DS Method HTML that [Initiate Authentication](https://credimax.gateway.mastercard.com/api/documentation/apiDocumentation/rest-json/version/100/operation/Authentication%3a%20%20Initiate%20Authentication.html) returns, which v0 does not render and which helps banks approve without a challenge), `redirect` (Benefit, KNET), `enter_otp` (STC Pay).
-- `payment_method_details`: what we show, normalized by the adapter. A typed tagged union shared by everyone: exactly one branch is set, matching `payment_method_type` (`{"card": {"brand", "last4", "exp_month", "exp_year", "funding", "country"}}`, later `{"apple_pay": {...}}`). In the protos it becomes a `oneof`.
+- `payment_method_details`: what we show, normalized by the adapter. A typed tagged union shared by everyone: exactly one branch is set, matching `payment_method_type` (`{"card": {"brand", "local_brand", "last4", "exp_month", "exp_year", "funding", "country"}}`, later `{"apple_pay": {...}}`). In the protos it becomes a `oneof`. `local_brand` is a domestic network on a co-badged card (`mada`), so the checkout and dashboard can show its logo; MPGS reports it in the session as `localBrand` (`MADA_MASTERCARD`, `MADA_VISA`). `country` is the issuer's country, which MPGS returns only in the PAY answer (`sourceOfFunds.provided.card.issuerCountryCode`), not in the session, so it is filled in when the capture returns.
 
 Naming: columns of the `gateways` table are not prefixed (`gateways.type`, `gateways.name`); columns elsewhere that refer to a gateway are (`gateway_id`, `gateway_data`).
 
@@ -219,7 +219,7 @@ The rule that makes this work: **an adapter must be able to reconcile from the a
 - MPGS: we choose the ids, so they are deterministic and nothing is saved before the call. The order id is the attempt id, written as its plain UUID (36 characters, only hex digits and hyphens) and not as the `att_` form, whose mixed case we have not checked MPGS keeps apart; inside that order the authentication transaction is `auth` (both authentication calls share it) and the payment is `capture`. MPGS only requires ids to be unique within an order ([Pay](https://credimax.gateway.mastercard.com/api/documentation/apiDocumentation/rest-json/version/100/operation/Transaction%3a%20%20Pay.html): "Each transaction on the order must have a unique id that identifies that transaction", 1 to 40 characters). Reconcile reads the payment with [Retrieve Transaction](https://credimax.gateway.mastercard.com/api/documentation/apiDocumentation/rest-json/version/100/operation/Transaction%3a%20%20Retrieve%20Transaction.html) (`GET .../order/{orderid}/transaction/{transactionid}`), whose response includes `order.status` and `transaction.type`.
 - We never send the same transaction id twice. MPGS's docs do not say what happens if an id is reused, so the design does not depend on it. MPGS also says a failed operation needs a new id for any retry ([Pay](https://credimax.gateway.mastercard.com/api/documentation/apiDocumentation/rest-json/version/100/operation/Transaction%3a%20%20Pay.html): "If you attempt an operation and it fails ..., then you need a new id for each retry"). We never retry inside an attempt: a failed capture fails the attempt, and the customer's next try is a new attempt, which is a new order with fresh ids. After a timeout, reconcile only reads; it never resends.
 - Gateways that assign their own ids: we send the attempt id as their merchant reference (CyberSource: `clientReferenceInformation.code`, verified), and reconcile searches by it.
-- The merchant needs this id too. Refunds and voids happen in the bank's portal in v0.1, so the payment's page in the dashboard shows the gateway order id of the attempt that succeeded, ready to copy and search there. So that the bank's own reports can be matched the other way, the adapter also sends the intent's `external_id`, when there is one, as MPGS's `order.reference` (its length limit is unverified, section 8).
+- The merchant needs this id too. Refunds and voids happen in the bank's portal in v0.1, so the payment's page in the dashboard shows the gateway order id of the attempt that succeeded, ready to copy and search there. So that the bank's own reports can be matched the other way, the adapter also sends the intent's `external_id`, when there is one, as MPGS's `order.reference`. MPGS accepts at most 40 characters there (confirmed on the sandbox: "must be less than 41"), so an `external_id` longer than that is left out, never cut.
 
 ### 5.3 Payment requests and links
 
@@ -286,7 +286,7 @@ Canceling is refused while an attempt is `capturing` or after one `succeeded`: a
 | The gateway is down during authentication | The call gets no response or an error; no money can move before capture, so the attempt `failed` and the customer can retry. |
 | The gateway is down during capture | 5.2: the attempt stays `capturing`, reconcile decides. |
 | Customer tries a second method after the first failed | A new attempt with the new `payment_method_type`; attempts never change type. |
-| Customer tries again with a card after a failed attempt | The checkout prepares a fresh MPGS session and the customer enters the card again. MPGS's [Create Session](https://credimax.gateway.mastercard.com/api/documentation/apiDocumentation/rest-json/version/100/operation/Session%3a%20Create%20Session.html) docs describe a session as temporary storage for request fields but do not say whether it can be reused across orders, so we do not reuse it. Custom UIs do the same by calling Prepare again. |
+| Customer tries again with a card after a failed attempt | The checkout prepares a fresh MPGS session and the customer enters the card again. MPGS's [Create Session](https://credimax.gateway.mastercard.com/api/documentation/apiDocumentation/rest-json/version/100/operation/Session%3a%20Create%20Session.html) docs describe a session as temporary storage for request fields but do not say whether it can be reused across orders. On the sandbox a session reused for a second order authenticates but its PAY is refused, because the card's security code is gone after the first use ("A CSC value is required"). So we never reuse one. Custom UIs do the same by calling Prepare again. |
 
 ### 5.9 What the client shows
 
@@ -308,8 +308,8 @@ A `complete` session shows "Paid"; an `expired` or `canceled` session explains w
 - While the attempt is `created`, `processing`, `requires_action` or `capturing`, the page polls `GetAttempt` every two seconds and switches screens when the status changes. While the attempt is `processing`, it also calls `ContinueAttempt` at most every 5 seconds, so a "check later" answer from the gateway is read again (6.8). `GetAttempt` only reads our database; `ContinueAttempt` asks the gateway. Streaming can replace polling later.
 - Creating an attempt is refused while another attempt on the intent is active, unless the customer takes over (5.4). Nothing is canceled automatically. `customer_canceled` is set only when a client cancels: the cancel button, switching method in the same tab (cancel the current attempt, then start the new one), or taking over. A closed tab's attempt simply expires.
 - The page always shows the intent's active attempt: `CheckoutSessionService.Get` returns it, so any tab, reload or other device opens straight on its screen, and the card form appears only when none is active. Opening never creates an attempt; only Pay does. After creating one, the page puts its id in the URL (`/c/cs_...?attempt=att_...`), so a reload also shows how a finished attempt ended. Attempt ids are random like session ids, so knowing one grants the same limited powers as the session URL (5.10).
-- If a saved challenge cannot be shown again (the bank may refuse a second open), the page offers Pay here instead: cancel the attempt and start a new one with a fresh challenge. To be confirmed on the sandbox (section 8).
-- If the bank's challenge times out while the page is open, the 3-D Secure standard has the bank send a final "not authenticated" answer back through the iframe, so the attempt fails with `authentication_failed` and the page offers a retry. This comes from the 3-D Secure standard, not MPGS's docs; it is to be confirmed on the sandbox (section 8).
+- If a saved challenge cannot be shown again (the bank may refuse a second open), the page offers Pay here instead: cancel the attempt and start a new one with a fresh challenge. On the Credimax sandbox a saved challenge opened a second time in a new tab worked, and completing it there authenticated the payment. The sandbox's emulator is not a real bank (MPGS: the test cards "do not replicate the behavior of Access Control Servers"), so the fallback stays.
+- A challenge left alone may never answer. On the Credimax sandbox a challenge left untouched for 12 minutes sent nothing back, and MPGS still reported `AUTHENTICATION_PENDING`. So the design does not wait for the bank: the challenge screen always has its cancel button, and an attempt nobody finishes expires after 15 minutes (5.6), freeing the intent for a new try.
 
 ### 5.10 Who can act on a session
 
@@ -663,39 +663,48 @@ How the MPGS adapter turns a PAY response into a step. Every PAY request sets `o
 
 Before trusting any response, the adapter checks that it matches the request: order id, transaction id, transaction type `PAYMENT`, amount and currency. A mismatch is treated as unknown and alerts.
 
-| MPGS response | Attempt | Notes |
-|---|---|---|
-| `SUCCESS` + `APPROVED` | `succeeded` | |
-| `SUCCESS` + `APPROVED_PENDING_SETTLEMENT` or `APPROVED_AUTO` | `succeeded` | Both are approvals in the docs ("Transaction Approved - pending batch settlement", "automatically approved by the gateway"). |
-| `FAILURE` + `DECLINED`, `REFERRED`, `DECLINED_DO_NOT_CONTACT` | `failed`, `card_declined` | |
-| `FAILURE` + `INSUFFICIENT_FUNDS` | `failed`, `insufficient_funds` | |
-| `FAILURE` + `EXPIRED_CARD` | `failed`, `expired_card` | |
-| `FAILURE` + `INVALID_CSC`, `DECLINED_CSC` | `failed`, `incorrect_cvc` | |
-| `FAILURE` + `AUTHENTICATION_FAILED`, `NOT_ENROLLED_3D_SECURE` | `failed`, `authentication_failed` | |
-| `FAILURE` + `BLOCKED` | `failed`, `blocked` | Risk or 3-D Secure blocking rules. |
-| `FAILURE` + `ABORTED`, `CANCELLED` | `failed`, `customer_aborted` | |
-| `FAILURE` + `EXCEEDED_RETRY_LIMIT` | `failed`, `retry_limit_exceeded` | |
-| `FAILURE` + `NOT_SUPPORTED` | `failed`, `card_not_supported` | |
-| `FAILURE` + `DECLINED_AVS`, `DECLINED_AVS_CSC`, `DECLINED_PAYMENT_PLAN`, `DECLINED_PIN_REQUIRED`, `DECLINED_INVALID_PIN` | `failed`, `card_declined` | Rare for online card payments. |
-| `FAILURE` + `LOCK_FAILURE` | stays `capturing` | "Order locked - another transaction is in progress for this order". The order is this attempt, so something is happening on it and the outcome is unknown; reconcile decides. We never resend. |
-| `PARTIALLY_APPROVED` | stays `capturing`, alert | Should never happen: every PAY sends `order.acceptPartialAmount: false`, and the docs say that without it "the transaction will be rejected" when the full amount is not available. If it arrives anyway, money may have moved for a lesser amount, so a person checks it. |
-| `PENDING`, `UNKNOWN`, or codes `SUBMITTED`, `PENDING`, `TIMED_OUT`, `UNKNOWN`, `ACQUIRER_SYSTEM_ERROR`, `SYSTEM_ERROR` | stays `capturing` | Reconcile decides (5.2). |
-| `ERROR` with cause `INVALID_REQUEST` | `failed`, `processing_error` | The request was rejected and not processed; it is our bug, so it also alerts. |
-| `ERROR` with cause `SERVER_BUSY`, `SERVER_FAILED`, `REQUEST_REJECTED` | stays `capturing` | Not documented as "nothing happened", so it is treated as unknown. |
-| No response (timeout, connection reset) | stays `capturing` | 5.2. |
-| The request was never sent: the transport's trace (`net/http/httptrace`) shows no request bytes were written, as with a DNS, dial or TLS handshake error | `failed`, `processing_error` | Nothing reached the gateway, so nothing can have been charged, and the customer retries at once instead of waiting out the 10 minutes below. Any doubt about whether bytes left is the row above. |
+Every PAY sends the customer's public IP as `device.ipAddress` (the attempt's `payer_ip`). On the Credimax sandbox a PAY without it, or with a private address such as `127.0.0.1`, is `BLOCKED` by the bank's own risk rule `MSO_IP_COUNTRY` (the country cannot be found), and the same PAY with a public IP is approved. So reading the right client IP (5.11, `TRUSTED_PROXIES`) decides whether payments work at all, and a local development setup must send a public IP on purpose.
 
-**Reconcile.** The job is generic: it finds attempts whose `capturing_at` is over a minute old and calls the adapter's `Status`. The logic is per gateway, inside the adapter. For MPGS, `Status` calls [Retrieve Transaction](https://credimax.gateway.mastercard.com/api/documentation/apiDocumentation/rest-json/version/100/operation/Transaction%3a%20%20Retrieve%20Transaction.html) for transaction `capture` in order `<attempt id>`, checks it matches the attempt, and maps it with the same table. If the answer is still uncertain, the attempt stays `capturing`, the job retries with backoff, and after an hour it alerts a person.
+Whether a PAY is over is read from two fields, not from the gateway code: the transaction's `result` and the order's `totalCapturedAmount`, which every PAY and Retrieve answer carries. The gateway code only chooses the failure code. On the sandbox every simulated failure (`DECLINED`, `EXPIRED_CARD`, `TIMED_OUT`, `ACQUIRER_SYSTEM_ERROR`, `UNSPECIFIED_FAILURE`, `UNKNOWN`) came back as `result: FAILURE` with the order `FAILED` and nothing captured, and Retrieve Transaction gives the same answer afterwards. Deciding by the gateway code alone would have kept `TIMED_OUT` and `UNKNOWN` capturing forever, because reconcile would keep reading the same final failure.
+
+| `result` | Order's `totalCapturedAmount` | Attempt |
+|---|---|---|
+| `SUCCESS` | the full amount | `succeeded` |
+| `FAILURE` | 0 | `failed`, with the failure code from the table below. The two later re-checks (below) run as they do for not found, so a capture that turns up anyway alerts. |
+| anything else | | stays `capturing`; reconcile reads again, and after an hour a person is alerted (6.9). Every PAY sends `order.acceptPartialAmount: false`, so a capture for less than the full amount cannot happen; if it ever did, it lands here and is never shown as paid. |
+| `ERROR`, cause `INVALID_REQUEST` | (no order in the answer) | `failed`, `processing_error`, alert: the request was rejected and not processed, so it is our bug |
+| `ERROR`, any other cause (`SERVER_FAILED`, `SERVER_BUSY`, ...) | (no order in the answer) | stays `capturing`: not documented as "nothing happened" |
+| no response (timeout, connection reset) | | stays `capturing` (5.2) |
+| never sent: the transport's trace (`net/http/httptrace`) shows no request bytes were written, as with a DNS, dial or TLS handshake error | | `failed`, `processing_error`. Nothing reached the gateway, so nothing can have been charged, and the customer retries at once. Any doubt about whether bytes left is the row above. |
+
+Failure codes for a final `FAILURE`:
+
+| Gateway code | Failure code |
+|---|---|
+| `DECLINED`, `REFERRED`, `DECLINED_DO_NOT_CONTACT`, `DECLINED_AVS`, `DECLINED_AVS_CSC`, `DECLINED_PAYMENT_PLAN`, `DECLINED_PIN_REQUIRED`, `DECLINED_INVALID_PIN` | `card_declined` |
+| `INSUFFICIENT_FUNDS` | `insufficient_funds` |
+| `EXPIRED_CARD` | `expired_card` |
+| `INVALID_CSC`, `DECLINED_CSC` | `incorrect_cvc` |
+| `AUTHENTICATION_FAILED`, `NOT_ENROLLED_3D_SECURE` | `authentication_failed` |
+| `BLOCKED` | `blocked` (risk rules, the merchant's or the bank's) |
+| `ABORTED`, `CANCELLED` | `customer_aborted` |
+| `EXCEEDED_RETRY_LIMIT` | `retry_limit_exceeded` |
+| `NOT_SUPPORTED` | `card_not_supported` |
+| anything else (`TIMED_OUT`, `ACQUIRER_SYSTEM_ERROR`, `SYSTEM_ERROR`, `UNSPECIFIED_FAILURE`, `UNKNOWN`, `LOCK_FAILURE`, ...) | `processing_error` |
+
+MPGS also refuses a second charge on an order by itself: on the sandbox a second PAY with a new transaction id on a captured order is rejected ("Order already has an existing successful initial transaction"), and repeating the same transaction id returns the first payment without charging again (`totalCapturedAmount` stays at the amount). The design does not rely on either, since we never send a second PAY on an attempt (5.2), but both are a safety net behind ours.
+
+**Reconcile.** The job is generic: it finds attempts whose `capturing_at` is over a minute old and calls the adapter's `Status`. The logic is per gateway, inside the adapter. For MPGS, `Status` calls [Retrieve Transaction](https://credimax.gateway.mastercard.com/api/documentation/apiDocumentation/rest-json/version/100/operation/Transaction%3a%20%20Retrieve%20Transaction.html) for transaction `capture` in order `<attempt id>`, checks it matches the attempt, and decides with the same two tables. If the answer is still uncertain, the attempt stays `capturing`, the job retries with backoff, and after an hour it alerts a person.
 
 **Not found.** MPGS answers a missing transaction with HTTP 400 and `{"result": "ERROR", "error": {"cause": "INVALID_REQUEST", "explanation": "Unable to find order <order> and transaction <transaction> for merchant <merchant>"}}` (confirmed on the Credimax sandbox; `khazina/internal/clients/mpgs/hurl/retrieve-transaction.hurl` repeats the check). `INVALID_REQUEST` also means a malformed request, so this reading is only used for our own retrieve call; anything else unexpected alerts instead of guessing.
 
 Not found is not final at once, because a PAY can still land after our call gave up. It is final only when `capturing_at` is more than 10 minutes old; then the attempt is `failed` with `processing_error`. The clock is `capturing_at`, not the request log, which fails open. The PAY call's HTTP timeout (30 seconds) must stay far below this window.
 
-Failing it is still a bet, so it is checked twice more. In the same transaction ([transactional enqueueing](https://riverqueue.com/docs/transactional-enqueueing)), reconcile schedules two River jobs, an hour and a day later ([scheduled jobs](https://riverqueue.com/docs/scheduled-jobs)), that read the capture again. If it turns up, they alert; they never change the attempt themselves, and a person handles it.
+Failing it is still a bet, so it is checked twice more, and so is every capture failed because MPGS answered `FAILURE`. In the same transaction ([transactional enqueueing](https://riverqueue.com/docs/transactional-enqueueing)), reconcile schedules two River jobs, an hour and a day later ([scheduled jobs](https://riverqueue.com/docs/scheduled-jobs)), that read the capture again. If it turns up, they alert; they never change the attempt themselves, and a person handles it.
 
 ### 6.8 MPGS authentication mapping
 
-Authentication uses [Initiate Authentication](https://credimax.gateway.mastercard.com/api/documentation/apiDocumentation/rest-json/version/100/operation/Authentication%3a%20%20Initiate%20Authentication.html) and then [Authenticate Payer](https://credimax.gateway.mastercard.com/api/documentation/apiDocumentation/rest-json/version/100/operation/Authentication%3a%20%20Authenticate%20Payer.html), which must use "the same orderId and transactionId submitted on the Initiate Authentication operation" (the shared `auth` transaction). The adapter reads `response.gatewayRecommendation` and `transaction.authenticationStatus`:
+Authentication uses [Initiate Authentication](https://credimax.gateway.mastercard.com/api/documentation/apiDocumentation/rest-json/version/100/operation/Authentication%3a%20%20Initiate%20Authentication.html) and then [Authenticate Payer](https://credimax.gateway.mastercard.com/api/documentation/apiDocumentation/rest-json/version/100/operation/Authentication%3a%20%20Authenticate%20Payer.html), which must use "the same orderId and transactionId submitted on the Initiate Authentication operation" (the shared `auth` transaction). The adapter reads `transaction.authenticationStatus` and `response.gatewayRecommendation`. One answer usually carries both, so the rows are checked from top to bottom and the first match wins: the authentication status is always read before the recommendation. On the Credimax sandbox a failed challenge returns `AUTHENTICATION_FAILED` together with `DO_NOT_PROCEED` (and gateway code `DECLINED`); read in the other order, every failed OTP would show the customer "Card declined".
 
 | MPGS | Step |
 |---|---|
@@ -703,16 +712,30 @@ Authentication uses [Initiate Authentication](https://credimax.gateway.mastercar
 | `AUTHENTICATION_PENDING` with challenge data | `requires_action` with `three_d_secure_challenge` |
 | `AUTHENTICATION_SUCCESSFUL` | `authentication_status = authenticated`, then capture |
 | `AUTHENTICATION_ATTEMPTED` | `authentication_status = attempted`, then capture |
-| `AUTHENTICATION_FAILED`, `AUTHENTICATION_REJECTED` | `failed`, `authentication_failed` (the docs: "You should not proceed with this transaction") |
-| recommendation `DO_NOT_PROCEED` or `DO_NOT_PROCEED_ABANDON_ORDER` | `failed`, `card_declined` |
-| recommendation `CHECK_TRANSACTION_STATUS_LATER` | stays `processing`; the checkout calls `ContinueAttempt` again while it polls (5.9). If the tab is closed, the attempt expires; no money has moved. |
+| `AUTHENTICATION_FAILED`, `AUTHENTICATION_REJECTED` | `failed`, `authentication_failed` (the docs: "You should not proceed with this transaction"). If `authentication.3ds2.challengeCancel` is present, `customer_aborted` instead. |
 | `AUTHENTICATION_EXEMPT` | capture with `liability_shift = false`: an exemption from 3-D Secure was granted, so the merchant keeps the fraud liability. Rare outside Europe. |
 | `AUTHENTICATION_UNAVAILABLE` | `failed`, `authentication_unavailable`: 3-D Secure could not run, so no payment goes through unprotected. This is a business decision: it gives up some sales, often on foreign cards, so the merchant never carries the fraud liability. A per-merchant setting to accept these can come later. |
 | `AUTHENTICATION_NOT_SUPPORTED` | `failed`, `authentication_unavailable`, for the same reason. |
+| any other status, recommendation `CHECK_TRANSACTION_STATUS_LATER` | stays `processing`; the checkout calls `ContinueAttempt` again while it polls (5.9). If the tab is closed, the attempt expires; no money has moved. |
+| any other status, recommendation `DO_NOT_PROCEED` or `DO_NOT_PROCEED_ABANDON_ORDER` | `failed`, `card_declined` |
+| anything else | `failed`, `processing_error`, and it alerts: no money moves during authentication, so failing is safe, and the alert shows us a case this table missed |
+
+What the sandbox showed (`5123456789012346` frictionless, `5123450000000008` challenge, December 2026):
+
+- Frictionless: Authenticate Payer answers at once with `SUCCESS`, `PROCEED`, `AUTHENTICATION_SUCCESSFUL`, `3ds2.transactionStatus = Y` and `payerInteraction = NOT_REQUIRED`. The ECI is in `authentication.3ds.acsEci`.
+- That frictionless answer still carries an `authentication.redirect.html`: a form that posts the result to our return URL. Nothing needs it, because the API answer already holds the result, so the adapter ignores it and the checkout never renders it. If it ever were rendered, the return POST would find the attempt past `processing` and only read it (5.1).
+- Initiate Authentication returns the invisible 3DS Method HTML (`redirect.html`, `3ds2.methodSupported = SUPPORTED`) even when the challenge follows; v0.1 does not render it (section 4).
+- Cancelling at the bank and failing the challenge give the same answer, field for field (`AUTHENTICATION_FAILED`, `3ds2.transactionStatus = N`, `statusReasonCode = 04`), and `challengeCancel` is absent, although MPGS's test-card table lists `01` for a cancel. So the sandbox cannot tell them apart and both become `authentication_failed`; the `challengeCancel` row above takes effect if a live gateway sends it.
+- The return POST from the bank carries `order.id`, `transaction.id`, `result` and `response.gatewayRecommendation` in plain fields, plus an encrypted payload. The adapter ignores them and reads the transaction from MPGS (5.10).
 
 ### 6.9 Errors
 
-An alert in v0.1 is an error-level log line with a fixed `alert` field and the ids involved (for example `alert=capture_unresolved attempt=att_...`), so any log tool can notify on it. Alerts fire for: an attempt `capturing` for over an hour, a capture that turns up after its attempt failed (6.7), a gateway response that does not match its request, `PARTIALLY_APPROVED`, an unexpected `ERROR` from MPGS, and internal errors.
+An alert in v0.1 is an error-level log line with a fixed `alert` field and the ids involved (for example `alert=capture_unresolved attempt=att_...`), so any log tool can notify on it. A log line alone wakes nobody, so alerts also reach people in two ways:
+
+- The operator, whoever runs Fidraq (us for hosted Fidraq, the self-hoster otherwise): when the optional `ALERT_WEBHOOK_URL` setting is set, each alert is also POSTed there as JSON (`{"alert": "capture_unresolved", "attempt_id": "att_...", "account_id": "...", "support_code": "...", "at": "..."}`), which Slack, Discord, Telegram bridges or any small script can receive. The POST has a short timeout and fails open, like the request log: an alert that cannot be delivered never slows a payment down.
+- The merchant: a payment whose attempt has been `capturing` for over an hour shows "Needs attention: we are confirming this payment with your bank" on its page and in the payments list. It is read from `capturing_at`, so it needs no column of its own.
+
+Alerts fire for: an attempt `capturing` for over an hour, a capture that turns up after its attempt failed (6.7), a gateway response that does not match its request, an unexpected `ERROR` from MPGS, and internal errors. An MPGS `ERROR` with cause `SERVER_FAILED` carries a `supportCode` ("Please contact customer support quoting the support code"); the alert line includes it, so it can be handed to the bank without digging through the request log, where it is also kept.
 
 Roles exist in the schema but are not enforced in v0.1: every team member sees everything, including "Debug requests". When roles are enforced, raw requests become admin-only.
 
@@ -754,7 +777,7 @@ Connecting a gateway:
 
 1. The merchant enters a name, the MPGS host (for example `credimax.gateway.mastercard.com`), the merchant id and the API password.
 2. The gateway is saved inactive, with the password encrypted. It needs an id so its verification call is logged in `gateway_requests` like any other gateway-level call.
-3. Verification calls `Capabilities` with API version 100. A wrong password, a wrong host or a bank that does not support version 100 gives a clear error and the gateway stays inactive. Success stores `capabilities` and `capabilities_checked_at`.
+3. Verification calls `Capabilities` with API version 100. A wrong password, a wrong host or a bank that does not support version 100 gives a clear error and the gateway stays inactive. MPGS does not answer a wrong password with 401: on the sandbox it is HTTP 400 with `INVALID_REQUEST` and "Request does not match any supported operation", so the setup screen reads that answer to Payment Options Inquiry as "check the merchant id, password and host". Success stores `capabilities` and `capabilities_checked_at`.
 4. Activation, if no other gateway is active in that environment.
 
 Rules that keep payments in flight safe:
@@ -801,15 +824,11 @@ Every external fact this design relies on must come from the provider's official
 
 Facts already checked are stated where the design uses them, with their links (5.2, 5.8, 6.7, 6.8). This section lists only what is still open.
 
-Before the queries (rollout step 2), on the Credimax sandbox, because the answers can still change the state machine and the schema:
+The MPGS facts this design relies on were run against the Credimax sandbox in December 2026, with the official test cards, and each result is written where the design uses it: authentication answers (6.8), PAY outcomes, the payer IP rule and MPGS's own double-charge refusal (6.7), not found (6.7), the `order.reference` limit (5.2), session reuse (5.8), challenges left alone and opened twice (5.9), card details and mada (section 4), a wrong password (6.10). The sandbox's 3DS emulator is not a real issuer, so how a bank's challenge page behaves (timeouts, second opens) is confirmed for the emulator only, and the design keeps a fallback for each.
 
-- Wait out a 3-D Secure challenge and check that a final "not authenticated" answer comes back (5.9).
-- Pay with a card that passes 3-D Secure without a challenge and record what Authenticate Payer returns, to confirm the frictionless row of 6.8.
-- Reload during a 3-D Secure challenge and check that the saved challenge can be shown again (5.9).
+Open, to ask the acquiring bank before going live with it:
 
-Before the MPGS adapter (rollout step 3), from the official Pay docs:
-
-- Unverified: the length limit of `order.reference`. An `external_id` can be 255 characters; if MPGS allows less, the adapter leaves the reference out when it does not fit, and never cuts it (5.2).
+- mada on Mastercard. On the Credimax sandbox (a Bahraini merchant, BHD) a mada Mastercard card gets `AUTHENTICATION_NOT_SUPPORTED`, which 6.8 refuses, while mada Visa authenticates normally and mada-only cards are not accepted at all for BHD. A Saudi acquirer will route mada differently. If mada Mastercard cards cannot run 3-D Secure there, refusing them would refuse a large share of Saudi debit cards, and the per-merchant setting to accept unauthenticated payments (6.8) moves into v0.1.
 
 Accepted, handled by the design:
 
@@ -834,6 +853,13 @@ Adding an enum value (`ALTER TYPE ... ADD VALUE`) and the first use of that valu
 `main` keeps the old system working and serves as the reference and demo. The rewrite happens on `schema-redesign` in small commits, each building and passing its own tests; old code is deleted as new code replaces it. The branch merges when the end-to-end tests pass again.
 
 The design ships in two releases. v0.1.0 is everything here except Apple Pay (5.7), which waits on Apple's merchant certificates and the bank enabling wallets on the merchant's MID (section 8). v0.1.1 adds Apple Pay in its own pull request, from this same design.
+
+Tests exercise real behavior, not mocks, in four layers:
+
+- Integration tests on a real Postgres (the throwaway database `mise run test` already starts): services, `transition`, locks and races. Most tests live here.
+- The payments tests never touch MPGS. They run on the fake gateway adapter (step 3), which can approve, decline, time out after sending, or crash mid-call. The core knows only the `GatewayAdapter` interface, so the same tests hold for every gateway added later.
+- Each gateway adapter has its own contract tests against that gateway's sandbox, run on demand with credentials (for MPGS, the facts in section 8 turned into Go tests). If the provider changes behavior, a contract test fails before production does.
+- Playwright end-to-end tests: a real browser, a real 3-D Secure challenge, the whole flow.
 
 1. Schema
 2. Queries and sqlc
