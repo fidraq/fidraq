@@ -1,0 +1,784 @@
+package payments
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/rs/zerolog"
+	"github.com/stretchr/testify/require"
+
+	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
+	"github.com/fidraq/fidraq/khazina/internal/payments/gateway/gatewaytest"
+	"github.com/fidraq/fidraq/khazina/internal/pkg/ptr"
+	"github.com/fidraq/fidraq/khazina/internal/store"
+	"github.com/fidraq/fidraq/khazina/internal/testutil"
+	"github.com/fidraq/fidraq/khazina/internal/testutil/seed"
+)
+
+type checked struct {
+	gateway.Adapter
+	check func(context.Context) (gateway.Capabilities, error)
+}
+
+func (c checked) Capabilities(ctx context.Context) (gateway.Capabilities, error) {
+	return c.check(ctx)
+}
+
+type hold struct {
+	reached chan struct{}
+	release chan struct{}
+}
+
+type connectWorld struct {
+	t        *testing.T
+	ctx      context.Context
+	db       testutil.TestDB
+	q        *store.Queries
+	seed     *seed.Seed
+	gateways *Gateways
+	adapters *Adapters
+	key      []byte
+	account  store.Account
+	user     store.User
+	logs     *bytes.Buffer
+	mu       sync.Mutex
+	built    []Credentials
+	refused  map[string]bool
+	holds    map[string]*hold
+}
+
+func newConnectWorld(t *testing.T) *connectWorld {
+	db := testutil.SetupIsolatedDB(t)
+	q := store.New(db.Pool)
+	key := make([]byte, 32)
+	_, err := rand.Read(key)
+	require.NoError(t, err)
+	s := seed.New(t, db.Pool)
+	account, user := s.AccountWithOwner()
+	var logs bytes.Buffer
+	w := &connectWorld{
+		t: t, ctx: zerolog.New(&logs).WithContext(context.Background()), db: db, q: q, seed: s, key: key,
+		account: account, user: user, logs: &logs,
+		refused: map[string]bool{"wrong": true},
+		holds:   map[string]*hold{},
+	}
+	w.adapters = w.newAdapters()
+	w.gateways = New(db.Pool, q, w.adapters).Gateways
+	return w
+}
+
+func (w *connectWorld) newAdapters() *Adapters {
+	adapters, err := NewAdapters(AdaptersConfig{EncryptionKey: w.key, RequestLog: NewRequestLog(w.q)})
+	require.NoError(w.t, err)
+	kind := adapters.kinds[store.GatewayTypeMpgs]
+	kind.build = w.fake
+	adapters.kinds[store.GatewayTypeMpgs] = kind
+	return adapters
+}
+
+func (w *connectWorld) fake(c Credentials, _ *http.Client) (gateway.Adapter, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.built = append(w.built, c)
+	h := w.holds[c.Password]
+	delete(w.holds, c.Password)
+	fake := gatewaytest.New()
+	return checked{Adapter: fake, check: func(ctx context.Context) (gateway.Capabilities, error) {
+		if h != nil {
+			close(h.reached)
+			<-h.release
+		}
+		w.mu.Lock()
+		refused, unreachable := w.refused[c.Password], c.Password == "unreachable"
+		w.mu.Unlock()
+		switch {
+		case unreachable:
+			return gateway.Capabilities{}, fmt.Errorf("%w: dial tcp: no such host", gateway.ErrNotSent)
+		case refused:
+			fake.RefuseCredentials()
+		}
+		return fake.Capabilities(ctx)
+	}}, nil
+}
+
+func (w *connectWorld) holdNextCheck(password string) *hold {
+	h := &hold{reached: make(chan struct{}), release: make(chan struct{})}
+	w.mu.Lock()
+	w.holds[password] = h
+	w.mu.Unlock()
+	return h
+}
+
+func (w *connectWorld) refuse(password string, refused bool) {
+	w.mu.Lock()
+	w.refused[password] = refused
+	w.mu.Unlock()
+}
+
+func (w *connectWorld) builtPasswords() []string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	out := make([]string, 0, len(w.built))
+	for _, c := range w.built {
+		out = append(out, c.Password)
+	}
+	return out
+}
+
+func (w *connectWorld) request(password string) CreateGatewayRequest {
+	return CreateGatewayRequest{
+		UserID:      w.user.ID,
+		AccountID:   w.account.ID,
+		Environment: store.EnvironmentSandbox,
+		Type:        store.GatewayTypeMpgs,
+		Name:        "Credimax",
+		Credentials: Credentials{Host: " Credimax.Gateway.Mastercard.com ", MerchantID: " TEST1234 ", Password: password},
+	}
+}
+
+func (w *connectWorld) connect(password string) *Gateway {
+	w.t.Helper()
+	return w.connectMerchant(password, "TEST1234")
+}
+
+func (w *connectWorld) connectMerchant(password, merchantID string) *Gateway {
+	w.t.Helper()
+	r := w.request(password)
+	r.Credentials.MerchantID = merchantID
+	gw, err := w.gateways.Create(w.ctx, r)
+	require.NoError(w.t, err)
+	return gw
+}
+
+func (w *connectWorld) row(id uuid.UUID) store.Gateway {
+	w.t.Helper()
+	row, err := w.q.GetGateway(w.ctx, id)
+	require.NoError(w.t, err)
+	return row
+}
+
+func (w *connectWorld) storedPassword(id uuid.UUID) string {
+	w.t.Helper()
+	creds, err := w.adapters.credentials(w.row(id))
+	require.NoError(w.t, err)
+	return creds.Password
+}
+
+func (w *connectWorld) replaceSecret(id uuid.UUID, secret []byte) {
+	w.t.Helper()
+	row := w.row(id)
+	_, err := w.q.RotateGatewaySecret(w.ctx, store.RotateGatewaySecretParams{ID: id, Secret: secret, CheckedSecret: row.Secret, Capabilities: row.Capabilities})
+	require.NoError(w.t, err)
+}
+
+func (w *connectWorld) by(id uuid.UUID) GetGatewayRequest {
+	return GetGatewayRequest{UserID: w.user.ID, ID: id}
+}
+
+func waitFor(t *testing.T, h *hold) {
+	t.Helper()
+	select {
+	case <-h.reached:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the check never reached the gateway")
+	}
+}
+
+func TestConnectingAGatewayVerifiesIt(t *testing.T) {
+	w := newConnectWorld(t)
+
+	gw := w.connect("s3cret-pass")
+
+	require.Equal(t, "Credimax", gw.Name)
+	require.Equal(t, "credimax.gateway.mastercard.com", gw.Host)
+	require.Equal(t, "TEST1234", gw.MerchantID)
+	require.True(t, gw.PasswordSet)
+	require.False(t, gw.IsActive)
+	require.NotNil(t, gw.CapabilitiesCheckedAt)
+	require.Nil(t, gw.CheckFailedAt)
+	require.Empty(t, gw.CheckError)
+	require.Equal(t, gateway.Capabilities{CardBrands: []string{"mastercard", "visa"}, Currencies: []string{"BHD"}}, gw.Capabilities)
+	require.Equal(t, []Credentials{{Host: "credimax.gateway.mastercard.com", MerchantID: "TEST1234", Password: "s3cret-pass"}}, w.built)
+
+	row := w.row(gw.ID)
+	require.Equal(t, currentKeyVersion, row.Secret[0])
+	require.False(t, bytes.Contains(row.Secret, []byte("s3cret-pass")))
+	require.Equal(t, "s3cret-pass", w.storedPassword(gw.ID))
+}
+
+func TestAWrongPasswordIsRecordedAndCanBeFixed(t *testing.T) {
+	w := newConnectWorld(t)
+
+	gw, err := w.gateways.Create(w.ctx, w.request("wrong"))
+
+	require.Nil(t, gw)
+	require.ErrorIs(t, err, ErrInvalid)
+	require.ErrorIs(t, err, gateway.ErrInvalidCredentials)
+	var verr *VerificationError
+	require.ErrorAs(t, err, &verr)
+	require.Contains(t, verr.Reason, "check the merchant id, password and host")
+	require.Nil(t, verr.Gateway.CapabilitiesCheckedAt)
+	require.NotNil(t, verr.Gateway.CheckFailedAt)
+	require.Equal(t, verr.Reason, verr.Gateway.CheckError)
+	require.False(t, verr.Gateway.IsActive)
+	_, err = w.gateways.Activate(w.ctx, ActivateGatewayRequest(w.by(verr.Gateway.ID)))
+	require.ErrorIs(t, err, ErrConflict)
+
+	fixed, err := w.gateways.Update(w.ctx, UpdateGatewayRequest{UserID: w.user.ID, ID: verr.Gateway.ID, Password: ptr.To("right")})
+	require.NoError(t, err)
+	require.NotNil(t, fixed.CapabilitiesCheckedAt)
+	require.Nil(t, fixed.CheckFailedAt)
+	require.Empty(t, fixed.CheckError)
+	require.Equal(t, "right", w.storedPassword(fixed.ID))
+}
+
+func TestAnUnreachableGatewayIsAGatewayProblem(t *testing.T) {
+	w := newConnectWorld(t)
+
+	_, err := w.gateways.Create(w.ctx, w.request("unreachable"))
+
+	require.ErrorIs(t, err, ErrGateway)
+	require.NotErrorIs(t, err, ErrInvalid)
+	require.ErrorIs(t, err, gateway.ErrNotSent)
+	var verr *VerificationError
+	require.ErrorAs(t, err, &verr)
+	require.Contains(t, verr.Reason, "could not reach credimax.gateway.mastercard.com")
+}
+
+func TestARefusedRotationChangesNothing(t *testing.T) {
+	w := newConnectWorld(t)
+	gw := w.connect("old")
+	before := w.row(gw.ID)
+
+	_, err := w.gateways.Update(w.ctx, UpdateGatewayRequest{UserID: w.user.ID, ID: gw.ID, Name: ptr.To("New name"), Password: ptr.To("wrong")})
+
+	require.ErrorIs(t, err, gateway.ErrInvalidCredentials)
+	var verr *VerificationError
+	require.ErrorAs(t, err, &verr)
+	require.Equal(t, "Credimax", verr.Gateway.Name)
+	after := w.row(gw.ID)
+	require.Equal(t, before.Secret, after.Secret)
+	require.Equal(t, before.Name, after.Name)
+	require.Equal(t, before.CapabilitiesCheckedAt, after.CapabilitiesCheckedAt)
+	require.Nil(t, after.CheckFailedAt)
+}
+
+func TestARotationCanRenameInTheSameStep(t *testing.T) {
+	w := newConnectWorld(t)
+	gw := w.connect("old")
+
+	updated, err := w.gateways.Update(w.ctx, UpdateGatewayRequest{UserID: w.user.ID, ID: gw.ID, Name: ptr.To(" BBK "), Password: ptr.To("new")})
+
+	require.NoError(t, err)
+	require.Equal(t, "BBK", updated.Name)
+	require.Equal(t, "new", w.storedPassword(gw.ID))
+}
+
+func TestBadUpdatesWriteNothing(t *testing.T) {
+	w := newConnectWorld(t)
+	gw := w.connect("old")
+	before := w.row(gw.ID)
+
+	for name, r := range map[string]UpdateGatewayRequest{
+		"empty password with a name": {Name: ptr.To("Fine"), Password: ptr.To("")},
+		"empty name with a password": {Name: ptr.To(" "), Password: ptr.To("new")},
+		"empty name":                 {Name: ptr.To("")},
+	} {
+		r.UserID, r.ID = w.user.ID, gw.ID
+		_, err := w.gateways.Update(w.ctx, r)
+		require.ErrorIs(t, err, ErrInvalid, name)
+	}
+
+	after := w.row(gw.ID)
+	require.Equal(t, before.Name, after.Name)
+	require.Equal(t, before.Secret, after.Secret)
+	require.Equal(t, []string{"old"}, w.builtPasswords())
+}
+
+func TestRenamingKeepsThePassword(t *testing.T) {
+	w := newConnectWorld(t)
+	gw := w.connect("pass")
+	before := w.row(gw.ID)
+
+	renamed, err := w.gateways.Update(w.ctx, UpdateGatewayRequest{UserID: w.user.ID, ID: gw.ID, Name: ptr.To("  BBK  ")})
+
+	require.NoError(t, err)
+	require.Equal(t, "BBK", renamed.Name)
+	require.Equal(t, before.Secret, w.row(gw.ID).Secret)
+	require.Len(t, w.built, 1)
+}
+
+func TestAPasswordCanBeReplacedWhenTheOldOneCannotBeOpened(t *testing.T) {
+	w := newConnectWorld(t)
+	gw := w.connect("old")
+	_, err := w.gateways.Activate(w.ctx, ActivateGatewayRequest(w.by(gw.ID)))
+	require.NoError(t, err)
+	w.replaceSecret(gw.ID, []byte{9, 1, 2, 3})
+
+	_, err = w.gateways.RefreshCapabilities(w.ctx, RefreshCapabilitiesRequest(w.by(gw.ID)))
+	require.ErrorContains(t, err, "key version 9")
+	var verr *VerificationError
+	require.ErrorAs(t, err, &verr)
+	require.Equal(t, "the stored password cannot be read; set it again", verr.Gateway.CheckError)
+	require.NotNil(t, w.row(gw.ID).CheckFailedAt)
+	require.Contains(t, w.logs.String(), `"alert":"gateway_check_failed"`)
+
+	_, err = w.gateways.Update(w.ctx, UpdateGatewayRequest{UserID: w.user.ID, ID: gw.ID, Password: ptr.To("new")})
+
+	require.NoError(t, err)
+	require.Equal(t, "new", w.storedPassword(gw.ID))
+}
+
+func TestARefreshNeverUndoesARotation(t *testing.T) {
+	for name, oldRefusedByThen := range map[string]bool{
+		"old password still accepted":  false,
+		"old password already revoked": true,
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newConnectWorld(t)
+			gw := w.connect("old")
+			held := w.holdNextCheck("old")
+			refreshed := make(chan error, 1)
+			go func() {
+				_, err := w.gateways.RefreshCapabilities(w.ctx, RefreshCapabilitiesRequest(w.by(gw.ID)))
+				refreshed <- err
+			}()
+			waitFor(t, held)
+
+			_, err := w.gateways.Update(w.ctx, UpdateGatewayRequest{UserID: w.user.ID, ID: gw.ID, Password: ptr.To("new")})
+			require.NoError(t, err)
+			w.refuse("old", oldRefusedByThen)
+			close(held.release)
+
+			require.ErrorIs(t, <-refreshed, ErrConflict)
+			require.Equal(t, "new", w.storedPassword(gw.ID))
+			require.Nil(t, w.row(gw.ID).CheckFailedAt)
+		})
+	}
+}
+
+func TestTwoRotationsNeverLoseTheLaterOne(t *testing.T) {
+	w := newConnectWorld(t)
+	gw := w.connect("old")
+	held := w.holdNextCheck("first")
+	first := make(chan error, 1)
+	go func() {
+		_, err := w.gateways.Update(w.ctx, UpdateGatewayRequest{UserID: w.user.ID, ID: gw.ID, Password: ptr.To("first")})
+		first <- err
+	}()
+	waitFor(t, held)
+
+	_, err := w.gateways.Update(w.ctx, UpdateGatewayRequest{UserID: w.user.ID, ID: gw.ID, Password: ptr.To("second")})
+	require.NoError(t, err)
+	close(held.release)
+
+	require.ErrorIs(t, <-first, ErrConflict)
+	require.Equal(t, "second", w.storedPassword(gw.ID))
+}
+
+func TestAFailedRefreshIsRecordedAndAlerted(t *testing.T) {
+	w := newConnectWorld(t)
+	gw := w.connect("pass")
+	_, err := w.gateways.Activate(w.ctx, ActivateGatewayRequest(w.by(gw.ID)))
+	require.NoError(t, err)
+	w.refuse("pass", true)
+
+	_, err = w.gateways.RefreshCapabilities(w.ctx, RefreshCapabilitiesRequest(w.by(gw.ID)))
+
+	var verr *VerificationError
+	require.ErrorAs(t, err, &verr)
+	require.True(t, verr.Gateway.IsActive)
+	require.NotNil(t, verr.Gateway.CheckFailedAt)
+	require.Contains(t, verr.Gateway.CheckError, "check the merchant id, password and host")
+	require.Equal(t, gw.CapabilitiesCheckedAt, verr.Gateway.CapabilitiesCheckedAt)
+	require.Contains(t, w.logs.String(), `"alert":"gateway_check_failed"`)
+
+	_, err = w.gateways.Deactivate(w.ctx, DeactivateGatewayRequest(w.by(gw.ID)))
+	require.NoError(t, err)
+	_, err = w.gateways.Activate(w.ctx, ActivateGatewayRequest(w.by(gw.ID)))
+	require.ErrorIs(t, err, ErrConflict)
+	require.ErrorContains(t, err, "latest check")
+
+	w.refuse("pass", false)
+	healthy, err := w.gateways.RefreshCapabilities(w.ctx, RefreshCapabilitiesRequest(w.by(gw.ID)))
+	require.NoError(t, err)
+	require.Nil(t, healthy.CheckFailedAt)
+	require.Empty(t, healthy.CheckError)
+	_, err = w.gateways.Activate(w.ctx, ActivateGatewayRequest(w.by(gw.ID)))
+	require.NoError(t, err)
+}
+
+func TestAFailedRefreshOfAnInactiveGatewayDoesNotAlert(t *testing.T) {
+	w := newConnectWorld(t)
+	gw := w.connect("pass")
+	w.refuse("pass", true)
+
+	_, err := w.gateways.RefreshCapabilities(w.ctx, RefreshCapabilitiesRequest(w.by(gw.ID)))
+
+	require.ErrorIs(t, err, gateway.ErrInvalidCredentials)
+	require.NotContains(t, w.logs.String(), "gateway_check_failed")
+}
+
+func TestARefreshChecksWithTheStoredPassword(t *testing.T) {
+	w := newConnectWorld(t)
+	gw := w.connect("stored")
+
+	refreshed, err := w.gateways.RefreshCapabilities(w.ctx, RefreshCapabilitiesRequest(w.by(gw.ID)))
+
+	require.NoError(t, err)
+	require.Equal(t, []string{"stored", "stored"}, w.builtPasswords())
+	require.True(t, refreshed.CapabilitiesCheckedAt.After(*gw.CapabilitiesCheckedAt))
+}
+
+func TestConnectRefusesBadInput(t *testing.T) {
+	w := newConnectWorld(t)
+	for name, change := range map[string]func(*CreateGatewayRequest){
+		"host with scheme": func(r *CreateGatewayRequest) { r.Credentials.Host = "https://credimax.gateway.mastercard.com" },
+		"host with path":   func(r *CreateGatewayRequest) { r.Credentials.Host = "credimax.gateway.mastercard.com/api" },
+		"host with port":   func(r *CreateGatewayRequest) { r.Credentials.Host = "credimax.gateway.mastercard.com:8443" },
+		"another host":     func(r *CreateGatewayRequest) { r.Credentials.Host = "evil.example" },
+		"an internal ip":   func(r *CreateGatewayRequest) { r.Credentials.Host = "10.0.0.7" },
+		"no host":          func(r *CreateGatewayRequest) { r.Credentials.Host = "" },
+		"bad merchant id":  func(r *CreateGatewayRequest) { r.Credentials.MerchantID = "TEST 1" },
+		"no password":      func(r *CreateGatewayRequest) { r.Credentials.Password = "" },
+		"no name":          func(r *CreateGatewayRequest) { r.Name = "  " },
+		"long name":        func(r *CreateGatewayRequest) { r.Name = strings.Repeat("n", 101) },
+		"unknown type":     func(r *CreateGatewayRequest) { r.Type = "stripe" },
+		"unknown env":      func(r *CreateGatewayRequest) { r.Environment = "staging" },
+	} {
+		r := w.request("pass")
+		change(&r)
+		_, err := w.gateways.Create(w.ctx, r)
+		require.ErrorIs(t, err, ErrInvalid, name)
+	}
+	require.Empty(t, w.built)
+	list, err := w.gateways.List(w.ctx, ListGatewaysRequest{UserID: w.user.ID, AccountID: w.account.ID, Environment: store.EnvironmentSandbox})
+	require.NoError(t, err)
+	require.Empty(t, list)
+}
+
+func TestAStoredHostIsCheckedAgainBeforeUse(t *testing.T) {
+	w := newConnectWorld(t)
+	gw := w.connect("pass")
+	row := w.row(gw.ID)
+	row.Config = []byte(`{"host":"evil.example","merchant_id":"TEST1234"}`)
+
+	_, err := w.adapters.Adapter(w.ctx, row)
+
+	require.ErrorIs(t, err, ErrInvalid)
+	require.ErrorContains(t, err, "not a Mastercard Gateway host")
+	require.Equal(t, []string{"pass"}, w.builtPasswords())
+}
+
+func TestOnlyMembersSeeAGateway(t *testing.T) {
+	w := newConnectWorld(t)
+	gw := w.connect("pass")
+	_, stranger := w.seed.AccountWithOwner()
+	theirs := GetGatewayRequest{UserID: stranger.ID, ID: gw.ID}
+
+	r := w.request("pass")
+	r.UserID = stranger.ID
+	_, err := w.gateways.Create(w.ctx, r)
+	require.ErrorIs(t, err, ErrNotFound)
+
+	for name, call := range map[string]func() error{
+		"get": func() error { _, err := w.gateways.Get(w.ctx, theirs); return err },
+		"rename": func() error {
+			_, err := w.gateways.Update(w.ctx, UpdateGatewayRequest{UserID: stranger.ID, ID: gw.ID, Name: ptr.To("x")})
+			return err
+		},
+		"rotate": func() error {
+			_, err := w.gateways.Update(w.ctx, UpdateGatewayRequest{UserID: stranger.ID, ID: gw.ID, Password: ptr.To("x")})
+			return err
+		},
+		"activate":   func() error { _, err := w.gateways.Activate(w.ctx, ActivateGatewayRequest(theirs)); return err },
+		"deactivate": func() error { _, err := w.gateways.Deactivate(w.ctx, DeactivateGatewayRequest(theirs)); return err },
+		"refresh": func() error {
+			_, err := w.gateways.RefreshCapabilities(w.ctx, RefreshCapabilitiesRequest(theirs))
+			return err
+		},
+		"delete": func() error { return w.gateways.Delete(w.ctx, DeleteGatewayRequest(theirs)) },
+	} {
+		require.ErrorIs(t, call(), ErrNotFound, name)
+	}
+	list, err := w.gateways.List(w.ctx, ListGatewaysRequest{UserID: stranger.ID, AccountID: w.account.ID, Environment: store.EnvironmentSandbox})
+	require.NoError(t, err)
+	require.Empty(t, list)
+	require.Equal(t, "Credimax", w.row(gw.ID).Name)
+	require.Len(t, w.built, 1)
+}
+
+func TestADeletedAccountHidesItsGateways(t *testing.T) {
+	w := newConnectWorld(t)
+	gw := w.connect("pass")
+	_, err := w.db.Pool.Exec(w.ctx, "UPDATE accounts SET deleted_at = NOW() WHERE id = $1", w.account.ID)
+	require.NoError(t, err)
+
+	_, err = w.gateways.Get(w.ctx, w.by(gw.ID))
+	require.ErrorIs(t, err, ErrNotFound)
+	list, err := w.gateways.List(w.ctx, ListGatewaysRequest{UserID: w.user.ID, AccountID: w.account.ID, Environment: store.EnvironmentSandbox})
+	require.NoError(t, err)
+	require.Empty(t, list)
+}
+
+func TestOneActiveGatewayPerEnvironment(t *testing.T) {
+	w := newConnectWorld(t)
+	first := w.connectMerchant("pass", "TEST1")
+	second := w.connectMerchant("pass", "TEST2")
+	production := w.request("pass")
+	production.Environment = store.EnvironmentProduction
+	live, err := w.gateways.Create(w.ctx, production)
+	require.NoError(t, err)
+
+	active, err := w.gateways.Activate(w.ctx, ActivateGatewayRequest(w.by(first.ID)))
+	require.NoError(t, err)
+	require.True(t, active.IsActive)
+	again, err := w.gateways.Activate(w.ctx, ActivateGatewayRequest(w.by(first.ID)))
+	require.NoError(t, err)
+	require.True(t, again.IsActive)
+
+	_, err = w.gateways.Activate(w.ctx, ActivateGatewayRequest(w.by(second.ID)))
+	require.ErrorIs(t, err, ErrConflict)
+	require.ErrorContains(t, err, first.ID.String())
+	_, err = w.gateways.Activate(w.ctx, ActivateGatewayRequest(w.by(live.ID)))
+	require.NoError(t, err)
+
+	_, err = w.gateways.Deactivate(w.ctx, DeactivateGatewayRequest(w.by(first.ID)))
+	require.NoError(t, err)
+	_, err = w.gateways.Activate(w.ctx, ActivateGatewayRequest(w.by(second.ID)))
+	require.NoError(t, err)
+
+	list, err := w.gateways.List(w.ctx, ListGatewaysRequest{UserID: w.user.ID, AccountID: w.account.ID, Environment: store.EnvironmentSandbox})
+	require.NoError(t, err)
+	require.Len(t, list, 2)
+}
+
+func TestActivatingAtTheSameTimeLeavesOneActive(t *testing.T) {
+	w := newConnectWorld(t)
+	ids := []uuid.UUID{w.connectMerchant("pass", "TEST1").ID, w.connectMerchant("pass", "TEST2").ID, w.connectMerchant("pass", "TEST3").ID, w.connectMerchant("pass", "TEST4").ID}
+	errs := make(chan error, len(ids))
+	var start sync.WaitGroup
+	start.Add(1)
+	for _, id := range ids {
+		go func() {
+			start.Wait()
+			_, err := w.gateways.Activate(w.ctx, ActivateGatewayRequest(w.by(id)))
+			errs <- err
+		}()
+	}
+	start.Done()
+
+	won := 0
+	for range ids {
+		err := <-errs
+		if err == nil {
+			won++
+			continue
+		}
+		require.ErrorIs(t, err, ErrConflict)
+	}
+	require.Equal(t, 1, won)
+}
+
+func TestADeletedGatewayIsGoneForEveryCall(t *testing.T) {
+	w := newConnectWorld(t)
+	gw := w.connect("pass")
+	_, err := w.gateways.Activate(w.ctx, ActivateGatewayRequest(w.by(gw.ID)))
+	require.NoError(t, err)
+
+	require.NoError(t, w.gateways.Delete(w.ctx, DeleteGatewayRequest(w.by(gw.ID))))
+
+	row := w.row(gw.ID)
+	require.NotNil(t, row.DeletedAt)
+	require.False(t, row.IsActive)
+	for name, call := range map[string]func() error{
+		"get": func() error { _, err := w.gateways.Get(w.ctx, w.by(gw.ID)); return err },
+		"rename": func() error {
+			_, err := w.gateways.Update(w.ctx, UpdateGatewayRequest{UserID: w.user.ID, ID: gw.ID, Name: ptr.To("x")})
+			return err
+		},
+		"rotate": func() error {
+			_, err := w.gateways.Update(w.ctx, UpdateGatewayRequest{UserID: w.user.ID, ID: gw.ID, Password: ptr.To("x")})
+			return err
+		},
+		"activate": func() error { _, err := w.gateways.Activate(w.ctx, ActivateGatewayRequest(w.by(gw.ID))); return err },
+		"deactivate": func() error {
+			_, err := w.gateways.Deactivate(w.ctx, DeactivateGatewayRequest(w.by(gw.ID)))
+			return err
+		},
+		"refresh": func() error {
+			_, err := w.gateways.RefreshCapabilities(w.ctx, RefreshCapabilitiesRequest(w.by(gw.ID)))
+			return err
+		},
+		"delete": func() error { return w.gateways.Delete(w.ctx, DeleteGatewayRequest(w.by(gw.ID))) },
+	} {
+		require.ErrorIs(t, call(), ErrNotFound, name)
+	}
+}
+
+func TestADeleteDuringACheckIsNotUndone(t *testing.T) {
+	w := newConnectWorld(t)
+	gw := w.connect("pass")
+	held := w.holdNextCheck("pass")
+	refreshed := make(chan error, 1)
+	go func() {
+		_, err := w.gateways.RefreshCapabilities(w.ctx, RefreshCapabilitiesRequest(w.by(gw.ID)))
+		refreshed <- err
+	}()
+	waitFor(t, held)
+
+	require.NoError(t, w.gateways.Delete(w.ctx, DeleteGatewayRequest(w.by(gw.ID))))
+	close(held.release)
+
+	require.ErrorIs(t, <-refreshed, ErrNotFound)
+	require.NotNil(t, w.row(gw.ID).DeletedAt)
+}
+
+func TestARenameDuringACheckIsKept(t *testing.T) {
+	for name, check := range map[string]func(w *connectWorld, id uuid.UUID) error{
+		"refresh": func(w *connectWorld, id uuid.UUID) error {
+			_, err := w.gateways.RefreshCapabilities(w.ctx, RefreshCapabilitiesRequest(w.by(id)))
+			return err
+		},
+		"password only": func(w *connectWorld, id uuid.UUID) error {
+			_, err := w.gateways.Update(w.ctx, UpdateGatewayRequest{UserID: w.user.ID, ID: id, Password: ptr.To("pass")})
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newConnectWorld(t)
+			gw := w.connect("pass")
+			held := w.holdNextCheck("pass")
+			done := make(chan error, 1)
+			go func() { done <- check(w, gw.ID) }()
+			waitFor(t, held)
+
+			_, err := w.gateways.Update(w.ctx, UpdateGatewayRequest{UserID: w.user.ID, ID: gw.ID, Name: ptr.To("BBK")})
+			require.NoError(t, err)
+			close(held.release)
+
+			require.NoError(t, <-done)
+			require.Equal(t, "BBK", w.row(gw.ID).Name)
+		})
+	}
+}
+
+func TestActivationRefusesAGatewayWhoseCheckJustFailed(t *testing.T) {
+	w := newConnectWorld(t)
+	gw := w.connect("pass")
+	row := w.row(gw.ID)
+	_, err := w.q.SetGatewayCheckFailed(w.ctx, store.SetGatewayCheckFailedParams{ID: gw.ID, CheckedSecret: row.Secret, CheckError: ptr.To("refused")})
+	require.NoError(t, err)
+
+	_, err = w.q.ActivateGateway(w.ctx, gw.ID)
+
+	require.ErrorIs(t, err, pgx.ErrNoRows)
+	require.False(t, w.row(gw.ID).IsActive)
+}
+
+func TestTheSameMerchantCannotBeConnectedTwice(t *testing.T) {
+	w := newConnectWorld(t)
+	_, err := w.gateways.Create(w.ctx, w.request("wrong"))
+	require.ErrorIs(t, err, gateway.ErrInvalidCredentials)
+
+	_, err = w.gateways.Create(w.ctx, w.request("right"))
+	require.ErrorIs(t, err, ErrConflict)
+	require.ErrorContains(t, err, "set its password again")
+
+	production := w.request("right")
+	production.Environment = store.EnvironmentProduction
+	_, err = w.gateways.Create(w.ctx, production)
+	require.NoError(t, err)
+}
+
+func TestTheResolverDecryptsTheStoredPassword(t *testing.T) {
+	w := newConnectWorld(t)
+	gw := w.connect("for-payments")
+
+	adapter, err := w.adapters.Adapter(w.ctx, w.row(gw.ID))
+
+	require.NoError(t, err)
+	require.NotNil(t, adapter)
+	require.Equal(t, []string{"for-payments", "for-payments"}, w.builtPasswords())
+}
+
+func TestSecretsOpenOnlyForTheirOwnGateway(t *testing.T) {
+	w := newConnectWorld(t)
+	mine := w.connectMerchant("mine", "TEST1")
+	other := w.connectMerchant("other", "TEST2")
+	w.replaceSecret(other.ID, w.row(mine.ID).Secret)
+
+	_, err := w.adapters.Adapter(w.ctx, w.row(other.ID))
+	require.ErrorContains(t, err, "decrypt gateway")
+
+	sealed, err := w.adapters.seal(mine.ID, "pw")
+	require.NoError(t, err)
+	other9 := append([]byte{}, sealed...)
+	other9[0] = 9
+	_, err = w.adapters.open(mine.ID, other9)
+	require.ErrorContains(t, err, "key version 9")
+	tampered := append([]byte{}, sealed...)
+	tampered[len(tampered)-1] ^= 1
+	_, err = w.adapters.open(mine.ID, tampered)
+	require.Error(t, err)
+	_, err = w.adapters.open(mine.ID, []byte{1})
+	require.Error(t, err)
+
+	_, err = NewAdapters(AdaptersConfig{EncryptionKey: []byte("short"), RequestLog: NewRequestLog(w.q)})
+	require.Error(t, err)
+}
+
+func TestTheCheckIsRecordedInTheRequestLog(t *testing.T) {
+	w := newConnectWorld(t)
+	var asked []string
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.Method+" "+r.URL.Path)
+		rw.Header().Set("Content-Type", "application/json")
+		rw.WriteHeader(http.StatusCreated)
+		_, _ = rw.Write([]byte(`{"result":"SUCCESS","paymentTypes":{"card":{"cardTypes":[{"cardType":"MASTERCARD"}],"currencies":[{"currency":"BHD"}]}}}`))
+	}))
+	t.Cleanup(srv.Close)
+	transport := srv.Client().Transport.(*http.Transport).Clone()
+	transport.TLSClientConfig.ServerName = "example.com"
+	transport.DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, network, srv.Listener.Addr().String())
+	}
+	adapters, err := NewAdapters(AdaptersConfig{EncryptionKey: w.key, RequestLog: NewRequestLog(w.q)})
+	require.NoError(t, err)
+	adapters.transport = transport
+	gateways := New(w.db.Pool, w.q, adapters).Gateways
+	r := w.request("real-pass")
+	r.Credentials.Host = "test.gateway.mastercard.com"
+
+	gw, err := gateways.Create(w.ctx, r)
+
+	require.NoError(t, err)
+	require.Equal(t, []string{"mastercard"}, gw.Capabilities.CardBrands)
+	require.Equal(t, []string{"POST /api/rest/version/100/merchant/TEST1234/paymentOptionsInquiry"}, asked)
+	rows, err := w.q.ListGatewayRequestsForGateway(w.ctx, store.ListGatewayRequestsForGatewayParams{GatewayID: gw.ID, PageSize: 10})
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	require.Equal(t, w.account.ID, rows[0].AccountID)
+	require.Equal(t, store.EnvironmentSandbox, rows[0].Environment)
+	require.Nil(t, rows[0].PaymentIntentID)
+	require.Contains(t, rows[0].RequestHeaders, "Authorization: [redacted]")
+	require.NotContains(t, rows[0].RequestHeaders, "real-pass")
+	require.NotNil(t, rows[0].FinishedAt)
+}
+
+func TestVerificationReasons(t *testing.T) {
+	require.Contains(t, verificationReason(gateway.ErrNotSent, "nope.example"), "could not reach nope.example")
+	require.Contains(t, verificationReason(errors.New("odd"), "h"), "API version 100")
+}

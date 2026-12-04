@@ -23,6 +23,12 @@ func New(t *testing.T, db store.DBTX) *Seed {
 
 func (s *Seed) Account() store.Account {
 	s.t.Helper()
+	account, _ := s.AccountWithOwner()
+	return account
+}
+
+func (s *Seed) AccountWithOwner() (store.Account, store.User) {
+	s.t.Helper()
 	ctx := context.Background()
 
 	user, err := s.q.UpsertUserByEmail(ctx, store.UpsertUserByEmailParams{
@@ -43,13 +49,14 @@ func (s *Seed) Account() store.Account {
 
 	account, err := s.q.CreateAccount(ctx, store.CreateAccountParams{OrganizationID: organization.ID, Name: "Test Account"})
 	require.NoError(s.t, err)
-	return account
+	return account, user
 }
 
 func (s *Seed) UnverifiedGateway(accountID uuid.UUID, environment store.Environment) store.Gateway {
 	s.t.Helper()
 
 	gateway, err := s.q.CreateGateway(context.Background(), store.CreateGatewayParams{
+		ID:          uuid.New(),
 		AccountID:   accountID,
 		Environment: environment,
 		Type:        store.GatewayTypeMpgs,
@@ -66,10 +73,10 @@ func (s *Seed) Gateway(accountID uuid.UUID, environment store.Environment) store
 	ctx := context.Background()
 
 	gateway := s.UnverifiedGateway(accountID, environment)
-	_, err := s.q.SetGatewayVerified(ctx, store.SetGatewayVerifiedParams{
-		ID:           gateway.ID,
-		Secret:       gateway.Secret,
-		Capabilities: []byte(`{}`),
+	_, err := s.q.SetGatewayCapabilities(ctx, store.SetGatewayCapabilitiesParams{
+		ID:            gateway.ID,
+		CheckedSecret: gateway.Secret,
+		Capabilities:  []byte(`{}`),
 	})
 	require.NoError(s.t, err)
 

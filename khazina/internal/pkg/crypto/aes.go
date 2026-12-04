@@ -12,6 +12,14 @@ import (
 var ErrInvalidKey = errors.New("encryption key must be 32 bytes")
 
 func Encrypt(plaintext []byte, key []byte) ([]byte, error) {
+	return EncryptBound(plaintext, key, nil)
+}
+
+func Decrypt(ciphertext []byte, key []byte) ([]byte, error) {
+	return DecryptBound(ciphertext, key, nil)
+}
+
+func EncryptBound(plaintext, key, boundTo []byte) ([]byte, error) {
 	if len(key) != 32 {
 		return nil, ErrInvalidKey
 	}
@@ -31,10 +39,10 @@ func Encrypt(plaintext []byte, key []byte) ([]byte, error) {
 		return nil, err
 	}
 
-	return gcm.Seal(nonce, nonce, plaintext, nil), nil
+	return gcm.Seal(nonce, nonce, plaintext, boundTo), nil
 }
 
-func Decrypt(ciphertext []byte, key []byte) ([]byte, error) {
+func DecryptBound(ciphertext, key, boundTo []byte) ([]byte, error) {
 	if len(key) != 32 {
 		return nil, ErrInvalidKey
 	}
@@ -54,7 +62,7 @@ func Decrypt(ciphertext []byte, key []byte) ([]byte, error) {
 	}
 
 	nonce, ciphertext := ciphertext[:gcm.NonceSize()], ciphertext[gcm.NonceSize():]
-	return gcm.Open(nil, nonce, ciphertext, nil)
+	return gcm.Open(nil, nonce, ciphertext, boundTo)
 }
 
 func EncryptToBase64(plaintext []byte, key []byte) (string, error) {

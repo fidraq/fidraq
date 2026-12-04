@@ -1,6 +1,6 @@
 -- name: CreateGateway :one
-INSERT INTO gateways (account_id, environment, type, name, config, secret)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO gateways (id, account_id, environment, type, name, config, secret)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 RETURNING *;
 
 -- name: GetGateway :one
@@ -14,6 +14,7 @@ WHERE g.id = sqlc.arg(id)
     SELECT a.id FROM accounts a
     JOIN organization_members m ON m.organization_id = a.organization_id
     WHERE m.user_id = sqlc.arg(user_id)
+      AND a.deleted_at IS NULL
   );
 
 -- name: GetActiveGateway :one
@@ -29,6 +30,7 @@ WHERE g.account_id = sqlc.arg(account_id)
     SELECT a.id FROM accounts a
     JOIN organization_members m ON m.organization_id = a.organization_id
     WHERE m.user_id = sqlc.arg(user_id)
+      AND a.deleted_at IS NULL
   )
 ORDER BY g.created_at;
 
@@ -42,21 +44,29 @@ UPDATE gateways SET name = $2, updated_at = NOW()
 WHERE id = $1 AND deleted_at IS NULL
 RETURNING *;
 
--- name: SetGatewayVerified :one
-UPDATE gateways
-SET secret = $2, capabilities = $3, capabilities_checked_at = NOW(), updated_at = NOW()
-WHERE id = $1 AND deleted_at IS NULL
-RETURNING *;
-
 -- name: SetGatewayCapabilities :one
 UPDATE gateways
-SET capabilities = $2, capabilities_checked_at = NOW(), updated_at = NOW()
-WHERE id = $1 AND deleted_at IS NULL
+SET capabilities = sqlc.arg(capabilities),
+    capabilities_checked_at = NOW(), check_failed_at = NULL, check_error = NULL, updated_at = NOW()
+WHERE id = sqlc.arg(id) AND secret = sqlc.arg(checked_secret) AND deleted_at IS NULL
+RETURNING *;
+
+-- name: RotateGatewaySecret :one
+UPDATE gateways
+SET secret = sqlc.arg(secret), capabilities = sqlc.arg(capabilities),
+    capabilities_checked_at = NOW(), check_failed_at = NULL, check_error = NULL, updated_at = NOW()
+WHERE id = sqlc.arg(id) AND secret = sqlc.arg(checked_secret) AND deleted_at IS NULL
+RETURNING *;
+
+-- name: SetGatewayCheckFailed :one
+UPDATE gateways
+SET check_failed_at = NOW(), check_error = sqlc.arg(check_error), updated_at = NOW()
+WHERE id = sqlc.arg(id) AND secret = sqlc.arg(checked_secret) AND deleted_at IS NULL
 RETURNING *;
 
 -- name: ActivateGateway :one
 UPDATE gateways SET is_active = true, updated_at = NOW()
-WHERE id = $1 AND deleted_at IS NULL
+WHERE id = $1 AND deleted_at IS NULL AND capabilities_checked_at IS NOT NULL AND check_failed_at IS NULL
 RETURNING *;
 
 -- name: DeactivateGateway :one

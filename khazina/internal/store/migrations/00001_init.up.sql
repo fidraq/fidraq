@@ -120,6 +120,9 @@ CREATE TABLE gateways (
     -- What verification discovered from the gateway (card brands, currencies).
     capabilities JSONB NOT NULL DEFAULT '{}',
     capabilities_checked_at TIMESTAMPTZ,
+    -- Set when the latest check with the stored password failed; cleared by the next one that passes.
+    check_failed_at TIMESTAMPTZ,
+    check_error TEXT,
 
     is_active BOOLEAN NOT NULL DEFAULT false,
 
@@ -128,12 +131,17 @@ CREATE TABLE gateways (
     deleted_at TIMESTAMPTZ,
 
     CHECK (NOT is_active OR capabilities_checked_at IS NOT NULL),
+    CHECK ((check_failed_at IS NULL) = (check_error IS NULL)),
 
     UNIQUE (id, account_id, environment)
 );
 
 CREATE UNIQUE INDEX idx_gateways_one_active ON gateways (account_id, environment)
     WHERE is_active AND deleted_at IS NULL;
+
+-- One gateway per merchant account: a failed connect is fixed, not connected again.
+CREATE UNIQUE INDEX idx_gateways_one_per_merchant ON gateways (account_id, environment, type, (config->>'host'), (config->>'merchant_id'))
+    WHERE deleted_at IS NULL;
 
 -- ============================================================================
 -- PAYMENT INTENTS

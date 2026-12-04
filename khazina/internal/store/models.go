@@ -534,6 +534,8 @@ type Gateway struct {
 	Secret                []byte
 	Capabilities          []byte
 	CapabilitiesCheckedAt *time.Time
+	CheckFailedAt         *time.Time
+	CheckError            *string
 	IsActive              bool
 	CreatedAt             time.Time
 	UpdatedAt             time.Time

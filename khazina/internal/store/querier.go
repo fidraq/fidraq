@@ -63,9 +63,10 @@ type Querier interface {
 	MarkPaymentAttemptStarted(ctx context.Context, arg MarkPaymentAttemptStartedParams) (PaymentAttempt, error)
 	Now(ctx context.Context) (time.Time, error)
 	RenameGateway(ctx context.Context, arg RenameGatewayParams) (Gateway, error)
+	RotateGatewaySecret(ctx context.Context, arg RotateGatewaySecretParams) (Gateway, error)
 	RotateUserSession(ctx context.Context, arg RotateUserSessionParams) error
 	SetGatewayCapabilities(ctx context.Context, arg SetGatewayCapabilitiesParams) (Gateway, error)
-	SetGatewayVerified(ctx context.Context, arg SetGatewayVerifiedParams) (Gateway, error)
+	SetGatewayCheckFailed(ctx context.Context, arg SetGatewayCheckFailedParams) (Gateway, error)
 	StartGatewayRequest(ctx context.Context, arg StartGatewayRequestParams) (uuid.UUID, error)
 	UpdateCheckoutSessionStatus(ctx context.Context, arg UpdateCheckoutSessionStatusParams) (CheckoutSession, error)
 	UpdatePaymentAttempt(ctx context.Context, arg UpdatePaymentAttemptParams) (PaymentAttempt, error)

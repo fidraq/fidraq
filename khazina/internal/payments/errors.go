@@ -8,6 +8,7 @@ import (
 )
 
 var (
+	ErrInvalid     = errors.New("invalid")
 	ErrNotFound    = errors.New("not found")
 	ErrConflict    = errors.New("conflict")
 	ErrRateLimited = errors.New("rate limited")

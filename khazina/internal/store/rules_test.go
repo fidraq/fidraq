@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/require"
 
@@ -29,6 +30,7 @@ func requireRefused(t *testing.T, err error, code string) {
 
 type world struct {
 	ctx     context.Context
+	db      testutil.TestDB
 	q       *store.Queries
 	seed    *seed.Seed
 	account store.Account
@@ -46,6 +48,7 @@ func newWorld(t *testing.T) world {
 	require.NoError(t, err)
 	return world{
 		ctx:     context.Background(),
+		db:      db,
 		q:       q,
 		now:     now,
 		seed:    s,
@@ -125,6 +128,8 @@ func TestUnverifiedGatewayActivationRefused(t *testing.T) {
 	gateway := w.seed.UnverifiedGateway(w.account.ID, store.EnvironmentProduction)
 
 	_, err := w.q.ActivateGateway(w.ctx, gateway.ID)
+	require.ErrorIs(t, err, pgx.ErrNoRows)
+	_, err = w.db.Pool.Exec(w.ctx, "UPDATE gateways SET is_active = true WHERE id = $1", gateway.ID)
 	requireRefused(t, err, checkViolation)
 }
 

@@ -23,6 +23,23 @@ func TestEncryptDecrypt(t *testing.T) {
 	require.Equal(t, plaintext, decrypted)
 }
 
+func TestBoundCiphertextOpensOnlyForTheSameBinding(t *testing.T) {
+	key := make([]byte, 32)
+	_, err := rand.Read(key)
+	require.NoError(t, err)
+
+	sealed, err := EncryptBound([]byte("pw"), key, []byte("gateway-a"))
+	require.NoError(t, err)
+
+	plain, err := DecryptBound(sealed, key, []byte("gateway-a"))
+	require.NoError(t, err)
+	require.Equal(t, []byte("pw"), plain)
+	_, err = DecryptBound(sealed, key, []byte("gateway-b"))
+	require.Error(t, err)
+	_, err = Decrypt(sealed, key)
+	require.Error(t, err)
+}
+
 func TestEncryptDecryptBase64(t *testing.T) {
 	key := make([]byte, 32)
 	_, err := rand.Read(key)
