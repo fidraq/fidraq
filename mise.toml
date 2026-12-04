@@ -119,8 +119,14 @@ description = "Generate Go from SQL queries (sqlc)"
 dir = "khazina"
 run = "sqlc generate"
 
+[tasks."install:diwan"]
+description = "Install diwan's packages from the lockfile"
+dir = "diwan"
+run = "bun install --frozen-lockfile"
+
 [tasks."gen:i18n"]
 description = "Generate diwan's paraglide messages (Vite also does this in dev and build)"
+depends = ["install:diwan"]
 dir = "diwan"
 run = "bunx paraglide-js compile --silent --emit-ts-declarations --strategy cookie preferredLanguage baseLocale"
 
@@ -144,9 +150,9 @@ run = "golangci-lint run ./..."
 
 [tasks."lint:diwan"]
 description = "eslint and the type check on diwan"
-depends = ["gen:i18n"]
+depends = ["install:diwan", "gen:i18n"]
 dir = "diwan"
-run = ["bun install --frozen-lockfile", "bun run lint", "bunx tsc -b"]
+run = ["bun run lint", "bunx tsc -b"]
 
 [tasks."lint:proto"]
 description = "buf lint on the protos"
