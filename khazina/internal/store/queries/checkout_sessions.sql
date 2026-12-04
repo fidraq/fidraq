@@ -41,15 +41,15 @@ LIMIT sqlc.arg(page_size);
 
 -- name: UpdateCheckoutSessionStatus :one
 UPDATE checkout_sessions
-SET status = sqlc.arg(status)::checkout_session_status,
-    completed_at = CASE WHEN sqlc.arg(status)::checkout_session_status = 'complete' THEN NOW() ELSE completed_at END,
-    canceled_at = CASE WHEN sqlc.arg(status)::checkout_session_status = 'canceled' THEN NOW() ELSE canceled_at END,
+SET status = sqlc.arg(status),
+    completed_at = sqlc.narg(completed_at),
+    canceled_at = sqlc.narg(canceled_at),
     updated_at = NOW()
 WHERE id = sqlc.arg(id)
 RETURNING *;
 
 -- name: ListCheckoutSessionsToExpire :many
 SELECT id, payment_intent_id FROM checkout_sessions
-WHERE status = 'open' AND expires_at < NOW()
+WHERE status = 'open' AND expires_at < sqlc.arg(now)::timestamptz
 ORDER BY expires_at
-LIMIT $1;
+LIMIT sqlc.arg(page_size);

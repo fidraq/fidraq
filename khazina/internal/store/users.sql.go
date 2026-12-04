@@ -7,24 +7,15 @@ package store
 
 import (
 	"context"
-	"time"
 
 	"github.com/google/uuid"
 )
 
 const upsertUserByEmail = `-- name: UpsertUserByEmail :one
-WITH upserted AS (
-  INSERT INTO users (name, email)
-  VALUES ($1, $2)
-  ON CONFLICT (email) DO UPDATE SET email = users.email
-  RETURNING id, name, email, created_at, updated_at, deleted_at
-)
-SELECT
-  upserted.id, upserted.name, upserted.email, upserted.created_at, upserted.updated_at, upserted.deleted_at,
-  NOT EXISTS (
-    SELECT 1 FROM organization_members m WHERE m.user_id = upserted.id
-  ) AS needs_default_organization
-FROM upserted
+INSERT INTO users (name, email)
+VALUES ($1, $2)
+ON CONFLICT (email) DO UPDATE SET email = users.email
+RETURNING id, name, email, created_at, updated_at, deleted_at
 `
 
 type UpsertUserByEmailParams struct {
@@ -32,19 +23,9 @@ type UpsertUserByEmailParams struct {
 	Email string
 }
 
-type UpsertUserByEmailRow struct {
-	ID                       uuid.UUID
-	Name                     string
-	Email                    string
-	CreatedAt                time.Time
-	UpdatedAt                time.Time
-	DeletedAt                *time.Time
-	NeedsDefaultOrganization bool
-}
-
-func (q *Queries) UpsertUserByEmail(ctx context.Context, arg UpsertUserByEmailParams) (UpsertUserByEmailRow, error) {
+func (q *Queries) UpsertUserByEmail(ctx context.Context, arg UpsertUserByEmailParams) (User, error) {
 	row := q.db.QueryRow(ctx, upsertUserByEmail, arg.Name, arg.Email)
-	var i UpsertUserByEmailRow
+	var i User
 	err := row.Scan(
 		&i.ID,
 		&i.Name,
@@ -52,7 +33,17 @@ func (q *Queries) UpsertUserByEmail(ctx context.Context, arg UpsertUserByEmailPa
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
-		&i.NeedsDefaultOrganization,
 	)
 	return i, err
+}
+
+const userHasOrganization = `-- name: UserHasOrganization :one
+SELECT EXISTS (SELECT 1 FROM organization_members WHERE user_id = $1)
+`
+
+func (q *Queries) UserHasOrganization(ctx context.Context, userID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, userHasOrganization, userID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }

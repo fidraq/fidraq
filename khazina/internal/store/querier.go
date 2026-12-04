@@ -6,19 +6,21 @@ package store
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
 
 type Querier interface {
 	ActivateGateway(ctx context.Context, id uuid.UUID) (Gateway, error)
-	ConsumeAuthIntent(ctx context.Context, tokenHash []byte) (string, error)
+	AddOrganizationMember(ctx context.Context, arg AddOrganizationMemberParams) error
+	ConsumeAuthIntent(ctx context.Context, arg ConsumeAuthIntentParams) (string, error)
 	CountPaymentAttempts(ctx context.Context, paymentIntentID uuid.UUID) (int64, error)
 	CreateAccount(ctx context.Context, arg CreateAccountParams) (Account, error)
 	CreateAuthIntent(ctx context.Context, arg CreateAuthIntentParams) error
 	CreateCheckoutSession(ctx context.Context, arg CreateCheckoutSessionParams) (CheckoutSession, error)
 	CreateGateway(ctx context.Context, arg CreateGatewayParams) (Gateway, error)
-	CreateOrganizationWithOwner(ctx context.Context, arg CreateOrganizationWithOwnerParams) (uuid.UUID, error)
+	CreateOrganization(ctx context.Context, name string) (Organization, error)
 	CreatePaymentIntent(ctx context.Context, arg CreatePaymentIntentParams) (PaymentIntent, error)
 	CreatePaymentLink(ctx context.Context, arg CreatePaymentLinkParams) (PaymentLink, error)
 	CreateUserSession(ctx context.Context, arg CreateUserSessionParams) (UserSession, error)
@@ -43,21 +45,22 @@ type Querier interface {
 	InsertPaymentAttempt(ctx context.Context, arg InsertPaymentAttemptParams) (PaymentAttempt, error)
 	ListActiveGateways(ctx context.Context) ([]Gateway, error)
 	ListCheckoutSessionsForUser(ctx context.Context, arg ListCheckoutSessionsForUserParams) ([]CheckoutSession, error)
-	ListCheckoutSessionsToExpire(ctx context.Context, limit int32) ([]ListCheckoutSessionsToExpireRow, error)
-	ListExpiredPaymentAttempts(ctx context.Context, limit int32) ([]ListExpiredPaymentAttemptsRow, error)
+	ListCheckoutSessionsToExpire(ctx context.Context, arg ListCheckoutSessionsToExpireParams) ([]ListCheckoutSessionsToExpireRow, error)
+	ListExpiredPaymentAttempts(ctx context.Context, arg ListExpiredPaymentAttemptsParams) ([]ListExpiredPaymentAttemptsRow, error)
 	ListGatewayRequestsForGateway(ctx context.Context, arg ListGatewayRequestsForGatewayParams) ([]GatewayRequest, error)
 	ListGatewayRequestsForPaymentIntent(ctx context.Context, paymentIntentID *uuid.UUID) ([]GatewayRequest, error)
 	ListGatewaysForUser(ctx context.Context, arg ListGatewaysForUserParams) ([]Gateway, error)
 	ListOrganizationsWithAccountsForUser(ctx context.Context, userID uuid.UUID) ([]ListOrganizationsWithAccountsForUserRow, error)
 	ListPaymentAttempts(ctx context.Context, paymentIntentID uuid.UUID) ([]PaymentAttempt, error)
-	ListPaymentAttemptsToReconcile(ctx context.Context, limit int32) ([]ListPaymentAttemptsToReconcileRow, error)
+	ListPaymentAttemptsToReconcile(ctx context.Context, arg ListPaymentAttemptsToReconcileParams) ([]ListPaymentAttemptsToReconcileRow, error)
 	ListPaymentIntentsForUser(ctx context.Context, arg ListPaymentIntentsForUserParams) ([]PaymentIntent, error)
 	ListPaymentLinksForUser(ctx context.Context, arg ListPaymentLinksForUserParams) ([]PaymentLink, error)
-	ListStuckPaymentAttempts(ctx context.Context, limit int32) ([]ListStuckPaymentAttemptsRow, error)
+	ListStuckPaymentAttempts(ctx context.Context, arg ListStuckPaymentAttemptsParams) ([]ListStuckPaymentAttemptsRow, error)
 	LockCheckoutSession(ctx context.Context, id uuid.UUID) (CheckoutSession, error)
 	LockPaymentAttempts(ctx context.Context, paymentIntentID uuid.UUID) ([]PaymentAttempt, error)
 	LockPaymentIntent(ctx context.Context, id uuid.UUID) (PaymentIntent, error)
 	LockUserSession(ctx context.Context, arg LockUserSessionParams) (UserSession, error)
+	Now(ctx context.Context) (time.Time, error)
 	RenameGateway(ctx context.Context, arg RenameGatewayParams) (Gateway, error)
 	RotateUserSession(ctx context.Context, arg RotateUserSessionParams) error
 	SetGatewayCapabilities(ctx context.Context, arg SetGatewayCapabilitiesParams) (Gateway, error)
@@ -67,7 +70,8 @@ type Querier interface {
 	UpdatePaymentAttempt(ctx context.Context, arg UpdatePaymentAttemptParams) (PaymentAttempt, error)
 	UpdatePaymentIntentStatus(ctx context.Context, arg UpdatePaymentIntentStatusParams) (PaymentIntent, error)
 	UpdatePaymentLink(ctx context.Context, arg UpdatePaymentLinkParams) (PaymentLink, error)
-	UpsertUserByEmail(ctx context.Context, arg UpsertUserByEmailParams) (UpsertUserByEmailRow, error)
+	UpsertUserByEmail(ctx context.Context, arg UpsertUserByEmailParams) (User, error)
+	UserHasOrganization(ctx context.Context, userID uuid.UUID) (bool, error)
 }
 
 var _ Querier = (*Queries)(nil)

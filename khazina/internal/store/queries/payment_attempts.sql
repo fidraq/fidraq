@@ -3,8 +3,7 @@ INSERT INTO payment_attempts (
   account_id, environment, payment_intent_id, gateway_id, payment_method_type,
   payer_ip, payer_user_agent, idempotency_key, expires_at
 ) VALUES (
-  $1, $2, $3, $4, $5, $6, $7, $8,
-  LEAST(NOW() + INTERVAL '15 minutes', sqlc.arg(session_expires_at)::timestamptz)
+  $1, $2, $3, $4, $5, $6, $7, $8, $9
 )
 RETURNING *;
 
@@ -36,7 +35,7 @@ ORDER BY created_at;
 
 -- name: UpdatePaymentAttempt :one
 UPDATE payment_attempts
-SET status = sqlc.arg(status)::payment_attempt_status,
+SET status = sqlc.arg(status),
     cancellation_reason = sqlc.narg(cancellation_reason),
     gateway_data = sqlc.arg(gateway_data),
     next_action = sqlc.narg(next_action),
@@ -47,28 +46,25 @@ SET status = sqlc.arg(status)::payment_attempt_status,
     liability_shift = sqlc.narg(liability_shift),
     failure_code = sqlc.narg(failure_code),
     gateway_failure_code = sqlc.narg(gateway_failure_code),
-    capturing_at = CASE
-      WHEN sqlc.arg(status)::payment_attempt_status = 'capturing' AND capturing_at IS NULL THEN NOW()
-      ELSE capturing_at
-    END,
+    capturing_at = sqlc.narg(capturing_at),
     updated_at = NOW()
 WHERE id = sqlc.arg(id)
 RETURNING *;
 
 -- name: ListPaymentAttemptsToReconcile :many
 SELECT id, payment_intent_id FROM payment_attempts
-WHERE status = 'capturing' AND capturing_at < NOW() - INTERVAL '1 minute'
+WHERE status = 'capturing' AND capturing_at < sqlc.arg(captured_before)::timestamptz
 ORDER BY capturing_at
-LIMIT $1;
+LIMIT sqlc.arg(page_size);
 
 -- name: ListExpiredPaymentAttempts :many
 SELECT id, payment_intent_id FROM payment_attempts
-WHERE status IN ('created', 'requires_action', 'processing') AND expires_at < NOW()
+WHERE status IN ('created', 'requires_action', 'processing') AND expires_at < sqlc.arg(now)::timestamptz
 ORDER BY expires_at
-LIMIT $1;
+LIMIT sqlc.arg(page_size);
 
 -- name: ListStuckPaymentAttempts :many
 SELECT id, payment_intent_id FROM payment_attempts
-WHERE status = 'created' AND created_at < NOW() - INTERVAL '2 minutes'
+WHERE status = 'created' AND created_at < sqlc.arg(created_before)
 ORDER BY created_at
-LIMIT $1;
+LIMIT sqlc.arg(page_size);

@@ -31,13 +31,17 @@ func (s *Seed) Account() store.Account {
 	})
 	require.NoError(s.t, err)
 
-	organizationID, err := s.q.CreateOrganizationWithOwner(ctx, store.CreateOrganizationWithOwnerParams{
-		Name:   "Test Organization",
-		UserID: user.ID,
+	organization, err := s.q.CreateOrganization(ctx, "Test Organization")
+	require.NoError(s.t, err)
+
+	err = s.q.AddOrganizationMember(ctx, store.AddOrganizationMemberParams{
+		OrganizationID: organization.ID,
+		UserID:         user.ID,
+		Role:           store.OrganizationRoleOwner,
 	})
 	require.NoError(s.t, err)
 
-	account, err := s.q.CreateAccount(ctx, store.CreateAccountParams{OrganizationID: organizationID, Name: "Test Account"})
+	account, err := s.q.CreateAccount(ctx, store.CreateAccountParams{OrganizationID: organization.ID, Name: "Test Account"})
 	require.NoError(s.t, err)
 	return account
 }
@@ -87,7 +91,9 @@ func (s *Seed) PaymentIntent(accountID uuid.UUID, environment store.Environment)
 	return intent
 }
 
-func AttemptParams(intent store.PaymentIntent, gatewayID uuid.UUID) store.InsertPaymentAttemptParams {
+func (s *Seed) AttemptParams(intent store.PaymentIntent, gatewayID uuid.UUID) store.InsertPaymentAttemptParams {
+	s.t.Helper()
+
 	return store.InsertPaymentAttemptParams{
 		AccountID:         intent.AccountID,
 		Environment:       intent.Environment,
@@ -97,14 +103,14 @@ func AttemptParams(intent store.PaymentIntent, gatewayID uuid.UUID) store.Insert
 		PayerIP:           netip.MustParseAddr("212.26.0.1"),
 		PayerUserAgent:    "seed",
 		IdempotencyKey:    uuid.NewString(),
-		SessionExpiresAt:  time.Now().Add(time.Hour),
+		ExpiresAt:         s.now().Add(15 * time.Minute),
 	}
 }
 
 func (s *Seed) Attempt(intent store.PaymentIntent, gatewayID uuid.UUID) store.PaymentAttempt {
 	s.t.Helper()
 
-	attempt, err := s.q.InsertPaymentAttempt(context.Background(), AttemptParams(intent, gatewayID))
+	attempt, err := s.q.InsertPaymentAttempt(context.Background(), s.AttemptParams(intent, gatewayID))
 	require.NoError(s.t, err)
 	return attempt
 }
@@ -122,5 +128,31 @@ func StatusParams(attempt store.PaymentAttempt, status store.PaymentAttemptStatu
 		ID:          attempt.ID,
 		Status:      status,
 		GatewayData: attempt.GatewayData,
+		CapturingAt: attempt.CapturingAt,
 	}
+}
+
+func (s *Seed) CapturingParams(attempt store.PaymentAttempt) store.UpdatePaymentAttemptParams {
+	s.t.Helper()
+
+	params := StatusParams(attempt, store.PaymentAttemptStatusCapturing)
+	now := s.now()
+	params.CapturingAt = &now
+	return params
+}
+
+func (s *Seed) now() time.Time {
+	s.t.Helper()
+
+	now, err := s.q.Now(context.Background())
+	require.NoError(s.t, err)
+	return now
+}
+
+func (s *Seed) Capturing(attempt store.PaymentAttempt) store.PaymentAttempt {
+	s.t.Helper()
+
+	attempt, err := s.q.UpdatePaymentAttempt(context.Background(), s.CapturingParams(attempt))
+	require.NoError(s.t, err)
+	return attempt
 }

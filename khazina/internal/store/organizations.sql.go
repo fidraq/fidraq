@@ -11,28 +11,39 @@ import (
 	"github.com/google/uuid"
 )
 
-const createOrganizationWithOwner = `-- name: CreateOrganizationWithOwner :one
-WITH organization AS (
-  INSERT INTO organizations (name)
-  VALUES ($2)
-  RETURNING id
-)
+const addOrganizationMember = `-- name: AddOrganizationMember :exec
 INSERT INTO organization_members (organization_id, user_id, role)
-SELECT organization.id, $1, 'owner'
-FROM organization
-RETURNING organization_id
+VALUES ($1, $2, $3)
 `
 
-type CreateOrganizationWithOwnerParams struct {
-	UserID uuid.UUID
-	Name   string
+type AddOrganizationMemberParams struct {
+	OrganizationID uuid.UUID
+	UserID         uuid.UUID
+	Role           OrganizationRole
 }
 
-func (q *Queries) CreateOrganizationWithOwner(ctx context.Context, arg CreateOrganizationWithOwnerParams) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, createOrganizationWithOwner, arg.UserID, arg.Name)
-	var organization_id uuid.UUID
-	err := row.Scan(&organization_id)
-	return organization_id, err
+func (q *Queries) AddOrganizationMember(ctx context.Context, arg AddOrganizationMemberParams) error {
+	_, err := q.db.Exec(ctx, addOrganizationMember, arg.OrganizationID, arg.UserID, arg.Role)
+	return err
+}
+
+const createOrganization = `-- name: CreateOrganization :one
+INSERT INTO organizations (name)
+VALUES ($1)
+RETURNING id, name, created_at, updated_at, deleted_at
+`
+
+func (q *Queries) CreateOrganization(ctx context.Context, name string) (Organization, error) {
+	row := q.db.QueryRow(ctx, createOrganization, name)
+	var i Organization
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+	)
+	return i, err
 }
 
 const listOrganizationsWithAccountsForUser = `-- name: ListOrganizationsWithAccountsForUser :many

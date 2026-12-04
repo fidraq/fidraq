@@ -35,10 +35,10 @@ LIMIT sqlc.arg(page_size);
 
 -- name: UpdatePaymentIntentStatus :one
 UPDATE payment_intents
-SET status = sqlc.arg(status)::payment_intent_status,
+SET status = sqlc.arg(status),
     cancellation_reason = sqlc.narg(cancellation_reason),
-    succeeded_at = CASE WHEN sqlc.arg(status)::payment_intent_status = 'succeeded' THEN NOW() ELSE succeeded_at END,
-    canceled_at = CASE WHEN sqlc.arg(status)::payment_intent_status = 'canceled' THEN NOW() ELSE canceled_at END,
+    succeeded_at = sqlc.narg(succeeded_at),
+    canceled_at = sqlc.narg(canceled_at),
     updated_at = NOW()
 WHERE id = sqlc.arg(id)
 RETURNING *;

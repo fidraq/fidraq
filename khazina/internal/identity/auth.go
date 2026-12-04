@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -16,6 +17,11 @@ import (
 	"github.com/fidraq/fidraq/khazina/internal/clients/email"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/jwt"
 	"github.com/fidraq/fidraq/khazina/internal/store"
+)
+
+const (
+	authIntentLifetime  = 15 * time.Minute
+	userSessionLifetime = 30 * 24 * time.Hour
 )
 
 var (
@@ -67,9 +73,15 @@ func (a *Auth) InitiateAuth(ctx context.Context, r InitiateAuthRequest) (*Initia
 	token := uuid.New()
 	tokenHash := sha256.Sum256([]byte(token.String()))
 
-	err := a.queries.CreateAuthIntent(ctx, store.CreateAuthIntentParams{
+	now, err := a.queries.Now(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("read database time: %w", err)
+	}
+
+	err = a.queries.CreateAuthIntent(ctx, store.CreateAuthIntentParams{
 		Email:     r.Email,
 		TokenHash: tokenHash[:],
+		ExpiresAt: now.Add(authIntentLifetime),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("create auth intent: %w", err)
@@ -97,7 +109,12 @@ func (a *Auth) CompleteAuth(ctx context.Context, r CompleteAuthRequest) (*Comple
 	defer tx.Rollback(ctx)
 	q := a.queries.WithTx(tx)
 
-	userEmail, err := q.ConsumeAuthIntent(ctx, tokenHash[:])
+	now, err := q.Now(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("read database time: %w", err)
+	}
+
+	userEmail, err := q.ConsumeAuthIntent(ctx, store.ConsumeAuthIntentParams{TokenHash: tokenHash[:], Now: now})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrAuthIntentTokenInvalid
 	}
@@ -111,7 +128,11 @@ func (a *Auth) CompleteAuth(ctx context.Context, r CompleteAuthRequest) (*Comple
 		return nil, fmt.Errorf("upsert user: %w", err)
 	}
 
-	if user.NeedsDefaultOrganization {
+	hasOrganization, err := q.UserHasOrganization(ctx, user.ID)
+	if err != nil {
+		return nil, fmt.Errorf("check organizations: %w", err)
+	}
+	if !hasOrganization {
 		if err := createDefaultOrganization(ctx, q, user.ID, name); err != nil {
 			return nil, err
 		}
@@ -122,6 +143,7 @@ func (a *Auth) CompleteAuth(ctx context.Context, r CompleteAuthRequest) (*Comple
 	session, err := q.CreateUserSession(ctx, store.CreateUserSessionParams{
 		UserID:         user.ID,
 		CurrentJtiHash: jtiHash[:],
+		ExpiresAt:      now.Add(userSessionLifetime),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("create user session: %w", err)
@@ -140,16 +162,22 @@ func (a *Auth) CompleteAuth(ctx context.Context, r CompleteAuthRequest) (*Comple
 }
 
 func createDefaultOrganization(ctx context.Context, q store.TransactionQuerier, userID uuid.UUID, name string) error {
-	organizationID, err := q.CreateOrganizationWithOwner(ctx, store.CreateOrganizationWithOwnerParams{
-		Name:   fmt.Sprintf("%s's Organization", name),
-		UserID: userID,
-	})
+	organization, err := q.CreateOrganization(ctx, fmt.Sprintf("%s's Organization", name))
 	if err != nil {
 		return fmt.Errorf("create default organization: %w", err)
 	}
 
+	err = q.AddOrganizationMember(ctx, store.AddOrganizationMemberParams{
+		OrganizationID: organization.ID,
+		UserID:         userID,
+		Role:           store.OrganizationRoleOwner,
+	})
+	if err != nil {
+		return fmt.Errorf("add organization owner: %w", err)
+	}
+
 	_, err = q.CreateAccount(ctx, store.CreateAccountParams{
-		OrganizationID: organizationID,
+		OrganizationID: organization.ID,
 		Name:           "Default account",
 	})
 	if err != nil {
@@ -189,7 +217,12 @@ func (a *Auth) RefreshToken(ctx context.Context, r RefreshTokenRequest) (*Refres
 	defer tx.Rollback(ctx)
 	q := a.queries.WithTx(tx)
 
-	session, err := q.LockUserSession(ctx, store.LockUserSessionParams{ID: sessionID, UserID: userID})
+	now, err := q.Now(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("read database time: %w", err)
+	}
+
+	session, err := q.LockUserSession(ctx, store.LockUserSessionParams{ID: sessionID, UserID: userID, Now: now})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrSessionExpired
 	}
@@ -211,7 +244,12 @@ func (a *Auth) RefreshToken(ctx context.Context, r RefreshTokenRequest) (*Refres
 
 	newJti := uuid.New()
 	newJtiHash := sha256.Sum256([]byte(newJti.String()))
-	if err := q.RotateUserSession(ctx, store.RotateUserSessionParams{ID: sessionID, CurrentJtiHash: newJtiHash[:]}); err != nil {
+	err = q.RotateUserSession(ctx, store.RotateUserSessionParams{
+		ID:             sessionID,
+		CurrentJtiHash: newJtiHash[:],
+		ExpiresAt:      now.Add(userSessionLifetime),
+	})
+	if err != nil {
 		return nil, fmt.Errorf("rotate user session: %w", err)
 	}
 

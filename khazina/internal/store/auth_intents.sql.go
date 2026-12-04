@@ -7,17 +7,23 @@ package store
 
 import (
 	"context"
+	"time"
 )
 
 const consumeAuthIntent = `-- name: ConsumeAuthIntent :one
 DELETE FROM auth_intents
 WHERE token_hash = $1
-  AND expires_at > NOW()
+  AND expires_at > $2::timestamptz
 RETURNING email
 `
 
-func (q *Queries) ConsumeAuthIntent(ctx context.Context, tokenHash []byte) (string, error) {
-	row := q.db.QueryRow(ctx, consumeAuthIntent, tokenHash)
+type ConsumeAuthIntentParams struct {
+	TokenHash []byte
+	Now       time.Time
+}
+
+func (q *Queries) ConsumeAuthIntent(ctx context.Context, arg ConsumeAuthIntentParams) (string, error) {
+	row := q.db.QueryRow(ctx, consumeAuthIntent, arg.TokenHash, arg.Now)
 	var email string
 	err := row.Scan(&email)
 	return email, err
@@ -25,7 +31,7 @@ func (q *Queries) ConsumeAuthIntent(ctx context.Context, tokenHash []byte) (stri
 
 const createAuthIntent = `-- name: CreateAuthIntent :exec
 INSERT INTO auth_intents (email, token_hash, expires_at)
-VALUES ($1, $2, NOW() + INTERVAL '15 minutes')
+VALUES ($1, $2, $3)
 ON CONFLICT (email) DO UPDATE
 SET token_hash = EXCLUDED.token_hash,
     expires_at = EXCLUDED.expires_at
@@ -34,9 +40,10 @@ SET token_hash = EXCLUDED.token_hash,
 type CreateAuthIntentParams struct {
 	Email     string
 	TokenHash []byte
+	ExpiresAt time.Time
 }
 
 func (q *Queries) CreateAuthIntent(ctx context.Context, arg CreateAuthIntentParams) error {
-	_, err := q.db.Exec(ctx, createAuthIntent, arg.Email, arg.TokenHash)
+	_, err := q.db.Exec(ctx, createAuthIntent, arg.Email, arg.TokenHash, arg.ExpiresAt)
 	return err
 }

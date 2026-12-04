@@ -146,8 +146,7 @@ INSERT INTO payment_attempts (
   account_id, environment, payment_intent_id, gateway_id, payment_method_type,
   payer_ip, payer_user_agent, idempotency_key, expires_at
 ) VALUES (
-  $1, $2, $3, $4, $5, $6, $7, $8,
-  LEAST(NOW() + INTERVAL '15 minutes', $9::timestamptz)
+  $1, $2, $3, $4, $5, $6, $7, $8, $9
 )
 RETURNING id, account_id, environment, payment_intent_id, gateway_id, payment_method_type, status, cancellation_reason, gateway_data, next_action, payment_method_details, authentication_method, authentication_status, eci, liability_shift, failure_code, gateway_failure_code, payer_ip, payer_user_agent, idempotency_key, expires_at, capturing_at, created_at, updated_at
 `
@@ -161,7 +160,7 @@ type InsertPaymentAttemptParams struct {
 	PayerIP           netip.Addr
 	PayerUserAgent    string
 	IdempotencyKey    string
-	SessionExpiresAt  time.Time
+	ExpiresAt         time.Time
 }
 
 func (q *Queries) InsertPaymentAttempt(ctx context.Context, arg InsertPaymentAttemptParams) (PaymentAttempt, error) {
@@ -174,7 +173,7 @@ func (q *Queries) InsertPaymentAttempt(ctx context.Context, arg InsertPaymentAtt
 		arg.PayerIP,
 		arg.PayerUserAgent,
 		arg.IdempotencyKey,
-		arg.SessionExpiresAt,
+		arg.ExpiresAt,
 	)
 	var i PaymentAttempt
 	err := row.Scan(
@@ -208,18 +207,23 @@ func (q *Queries) InsertPaymentAttempt(ctx context.Context, arg InsertPaymentAtt
 
 const listExpiredPaymentAttempts = `-- name: ListExpiredPaymentAttempts :many
 SELECT id, payment_intent_id FROM payment_attempts
-WHERE status IN ('created', 'requires_action', 'processing') AND expires_at < NOW()
+WHERE status IN ('created', 'requires_action', 'processing') AND expires_at < $1::timestamptz
 ORDER BY expires_at
-LIMIT $1
+LIMIT $2
 `
+
+type ListExpiredPaymentAttemptsParams struct {
+	Now      time.Time
+	PageSize int32
+}
 
 type ListExpiredPaymentAttemptsRow struct {
 	ID              uuid.UUID
 	PaymentIntentID uuid.UUID
 }
 
-func (q *Queries) ListExpiredPaymentAttempts(ctx context.Context, limit int32) ([]ListExpiredPaymentAttemptsRow, error) {
-	rows, err := q.db.Query(ctx, listExpiredPaymentAttempts, limit)
+func (q *Queries) ListExpiredPaymentAttempts(ctx context.Context, arg ListExpiredPaymentAttemptsParams) ([]ListExpiredPaymentAttemptsRow, error) {
+	rows, err := q.db.Query(ctx, listExpiredPaymentAttempts, arg.Now, arg.PageSize)
 	if err != nil {
 		return nil, err
 	}
@@ -291,18 +295,23 @@ func (q *Queries) ListPaymentAttempts(ctx context.Context, paymentIntentID uuid.
 
 const listPaymentAttemptsToReconcile = `-- name: ListPaymentAttemptsToReconcile :many
 SELECT id, payment_intent_id FROM payment_attempts
-WHERE status = 'capturing' AND capturing_at < NOW() - INTERVAL '1 minute'
+WHERE status = 'capturing' AND capturing_at < $1::timestamptz
 ORDER BY capturing_at
-LIMIT $1
+LIMIT $2
 `
+
+type ListPaymentAttemptsToReconcileParams struct {
+	CapturedBefore time.Time
+	PageSize       int32
+}
 
 type ListPaymentAttemptsToReconcileRow struct {
 	ID              uuid.UUID
 	PaymentIntentID uuid.UUID
 }
 
-func (q *Queries) ListPaymentAttemptsToReconcile(ctx context.Context, limit int32) ([]ListPaymentAttemptsToReconcileRow, error) {
-	rows, err := q.db.Query(ctx, listPaymentAttemptsToReconcile, limit)
+func (q *Queries) ListPaymentAttemptsToReconcile(ctx context.Context, arg ListPaymentAttemptsToReconcileParams) ([]ListPaymentAttemptsToReconcileRow, error) {
+	rows, err := q.db.Query(ctx, listPaymentAttemptsToReconcile, arg.CapturedBefore, arg.PageSize)
 	if err != nil {
 		return nil, err
 	}
@@ -323,18 +332,23 @@ func (q *Queries) ListPaymentAttemptsToReconcile(ctx context.Context, limit int3
 
 const listStuckPaymentAttempts = `-- name: ListStuckPaymentAttempts :many
 SELECT id, payment_intent_id FROM payment_attempts
-WHERE status = 'created' AND created_at < NOW() - INTERVAL '2 minutes'
+WHERE status = 'created' AND created_at < $1
 ORDER BY created_at
-LIMIT $1
+LIMIT $2
 `
+
+type ListStuckPaymentAttemptsParams struct {
+	CreatedBefore time.Time
+	PageSize      int32
+}
 
 type ListStuckPaymentAttemptsRow struct {
 	ID              uuid.UUID
 	PaymentIntentID uuid.UUID
 }
 
-func (q *Queries) ListStuckPaymentAttempts(ctx context.Context, limit int32) ([]ListStuckPaymentAttemptsRow, error) {
-	rows, err := q.db.Query(ctx, listStuckPaymentAttempts, limit)
+func (q *Queries) ListStuckPaymentAttempts(ctx context.Context, arg ListStuckPaymentAttemptsParams) ([]ListStuckPaymentAttemptsRow, error) {
+	rows, err := q.db.Query(ctx, listStuckPaymentAttempts, arg.CreatedBefore, arg.PageSize)
 	if err != nil {
 		return nil, err
 	}
@@ -407,7 +421,7 @@ func (q *Queries) LockPaymentAttempts(ctx context.Context, paymentIntentID uuid.
 
 const updatePaymentAttempt = `-- name: UpdatePaymentAttempt :one
 UPDATE payment_attempts
-SET status = $1::payment_attempt_status,
+SET status = $1,
     cancellation_reason = $2,
     gateway_data = $3,
     next_action = $4,
@@ -418,12 +432,9 @@ SET status = $1::payment_attempt_status,
     liability_shift = $9,
     failure_code = $10,
     gateway_failure_code = $11,
-    capturing_at = CASE
-      WHEN $1::payment_attempt_status = 'capturing' AND capturing_at IS NULL THEN NOW()
-      ELSE capturing_at
-    END,
+    capturing_at = $12,
     updated_at = NOW()
-WHERE id = $12
+WHERE id = $13
 RETURNING id, account_id, environment, payment_intent_id, gateway_id, payment_method_type, status, cancellation_reason, gateway_data, next_action, payment_method_details, authentication_method, authentication_status, eci, liability_shift, failure_code, gateway_failure_code, payer_ip, payer_user_agent, idempotency_key, expires_at, capturing_at, created_at, updated_at
 `
 
@@ -439,6 +450,7 @@ type UpdatePaymentAttemptParams struct {
 	LiabilityShift       *bool
 	FailureCode          *string
 	GatewayFailureCode   *string
+	CapturingAt          *time.Time
 	ID                   uuid.UUID
 }
 
@@ -455,6 +467,7 @@ func (q *Queries) UpdatePaymentAttempt(ctx context.Context, arg UpdatePaymentAtt
 		arg.LiabilityShift,
 		arg.FailureCode,
 		arg.GatewayFailureCode,
+		arg.CapturingAt,
 		arg.ID,
 	)
 	var i PaymentAttempt

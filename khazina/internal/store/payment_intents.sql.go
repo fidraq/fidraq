@@ -212,23 +212,31 @@ func (q *Queries) LockPaymentIntent(ctx context.Context, id uuid.UUID) (PaymentI
 
 const updatePaymentIntentStatus = `-- name: UpdatePaymentIntentStatus :one
 UPDATE payment_intents
-SET status = $1::payment_intent_status,
+SET status = $1,
     cancellation_reason = $2,
-    succeeded_at = CASE WHEN $1::payment_intent_status = 'succeeded' THEN NOW() ELSE succeeded_at END,
-    canceled_at = CASE WHEN $1::payment_intent_status = 'canceled' THEN NOW() ELSE canceled_at END,
+    succeeded_at = $3,
+    canceled_at = $4,
     updated_at = NOW()
-WHERE id = $3
+WHERE id = $5
 RETURNING id, account_id, environment, amount_minor, currency, status, cancellation_reason, description, external_id, succeeded_at, canceled_at, created_at, updated_at
 `
 
 type UpdatePaymentIntentStatusParams struct {
 	Status             PaymentIntentStatus
 	CancellationReason NullPaymentIntentCancellationReason
+	SucceededAt        *time.Time
+	CanceledAt         *time.Time
 	ID                 uuid.UUID
 }
 
 func (q *Queries) UpdatePaymentIntentStatus(ctx context.Context, arg UpdatePaymentIntentStatusParams) (PaymentIntent, error) {
-	row := q.db.QueryRow(ctx, updatePaymentIntentStatus, arg.Status, arg.CancellationReason, arg.ID)
+	row := q.db.QueryRow(ctx, updatePaymentIntentStatus,
+		arg.Status,
+		arg.CancellationReason,
+		arg.SucceededAt,
+		arg.CanceledAt,
+		arg.ID,
+	)
 	var i PaymentIntent
 	err := row.Scan(
 		&i.ID,

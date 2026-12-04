@@ -221,18 +221,23 @@ func (q *Queries) ListCheckoutSessionsForUser(ctx context.Context, arg ListCheck
 
 const listCheckoutSessionsToExpire = `-- name: ListCheckoutSessionsToExpire :many
 SELECT id, payment_intent_id FROM checkout_sessions
-WHERE status = 'open' AND expires_at < NOW()
+WHERE status = 'open' AND expires_at < $1::timestamptz
 ORDER BY expires_at
-LIMIT $1
+LIMIT $2
 `
+
+type ListCheckoutSessionsToExpireParams struct {
+	Now      time.Time
+	PageSize int32
+}
 
 type ListCheckoutSessionsToExpireRow struct {
 	ID              uuid.UUID
 	PaymentIntentID uuid.UUID
 }
 
-func (q *Queries) ListCheckoutSessionsToExpire(ctx context.Context, limit int32) ([]ListCheckoutSessionsToExpireRow, error) {
-	rows, err := q.db.Query(ctx, listCheckoutSessionsToExpire, limit)
+func (q *Queries) ListCheckoutSessionsToExpire(ctx context.Context, arg ListCheckoutSessionsToExpireParams) ([]ListCheckoutSessionsToExpireRow, error) {
+	rows, err := q.db.Query(ctx, listCheckoutSessionsToExpire, arg.Now, arg.PageSize)
 	if err != nil {
 		return nil, err
 	}
@@ -279,21 +284,28 @@ func (q *Queries) LockCheckoutSession(ctx context.Context, id uuid.UUID) (Checko
 
 const updateCheckoutSessionStatus = `-- name: UpdateCheckoutSessionStatus :one
 UPDATE checkout_sessions
-SET status = $1::checkout_session_status,
-    completed_at = CASE WHEN $1::checkout_session_status = 'complete' THEN NOW() ELSE completed_at END,
-    canceled_at = CASE WHEN $1::checkout_session_status = 'canceled' THEN NOW() ELSE canceled_at END,
+SET status = $1,
+    completed_at = $2,
+    canceled_at = $3,
     updated_at = NOW()
-WHERE id = $2
+WHERE id = $4
 RETURNING id, account_id, environment, payment_intent_id, payment_link_id, status, customer_email, customer_name, customer_phone, expires_at, completed_at, canceled_at, created_at, updated_at
 `
 
 type UpdateCheckoutSessionStatusParams struct {
-	Status CheckoutSessionStatus
-	ID     uuid.UUID
+	Status      CheckoutSessionStatus
+	CompletedAt *time.Time
+	CanceledAt  *time.Time
+	ID          uuid.UUID
 }
 
 func (q *Queries) UpdateCheckoutSessionStatus(ctx context.Context, arg UpdateCheckoutSessionStatusParams) (CheckoutSession, error) {
-	row := q.db.QueryRow(ctx, updateCheckoutSessionStatus, arg.Status, arg.ID)
+	row := q.db.QueryRow(ctx, updateCheckoutSessionStatus,
+		arg.Status,
+		arg.CompletedAt,
+		arg.CanceledAt,
+		arg.ID,
+	)
 	var i CheckoutSession
 	err := row.Scan(
 		&i.ID,

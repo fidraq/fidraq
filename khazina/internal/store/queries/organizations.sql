@@ -1,13 +1,11 @@
--- name: CreateOrganizationWithOwner :one
-WITH organization AS (
-  INSERT INTO organizations (name)
-  VALUES (sqlc.arg(name))
-  RETURNING id
-)
+-- name: CreateOrganization :one
+INSERT INTO organizations (name)
+VALUES ($1)
+RETURNING *;
+
+-- name: AddOrganizationMember :exec
 INSERT INTO organization_members (organization_id, user_id, role)
-SELECT organization.id, sqlc.arg(user_id), 'owner'
-FROM organization
-RETURNING organization_id;
+VALUES ($1, $2, $3);
 
 -- name: ListOrganizationsWithAccountsForUser :many
 SELECT

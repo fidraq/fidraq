@@ -7,23 +7,25 @@ package store
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
 
 const createUserSession = `-- name: CreateUserSession :one
 INSERT INTO user_sessions (user_id, current_jti_hash, expires_at)
-VALUES ($1, $2, NOW() + INTERVAL '30 days')
+VALUES ($1, $2, $3)
 RETURNING id, user_id, current_jti_hash, expires_at, created_at
 `
 
 type CreateUserSessionParams struct {
 	UserID         uuid.UUID
 	CurrentJtiHash []byte
+	ExpiresAt      time.Time
 }
 
 func (q *Queries) CreateUserSession(ctx context.Context, arg CreateUserSessionParams) (UserSession, error) {
-	row := q.db.QueryRow(ctx, createUserSession, arg.UserID, arg.CurrentJtiHash)
+	row := q.db.QueryRow(ctx, createUserSession, arg.UserID, arg.CurrentJtiHash, arg.ExpiresAt)
 	var i UserSession
 	err := row.Scan(
 		&i.ID,
@@ -52,17 +54,18 @@ func (q *Queries) DeleteUserSession(ctx context.Context, arg DeleteUserSessionPa
 
 const lockUserSession = `-- name: LockUserSession :one
 SELECT id, user_id, current_jti_hash, expires_at, created_at FROM user_sessions
-WHERE id = $1 AND user_id = $2 AND expires_at > NOW()
+WHERE id = $1 AND user_id = $2 AND expires_at > $3::timestamptz
 FOR UPDATE
 `
 
 type LockUserSessionParams struct {
 	ID     uuid.UUID
 	UserID uuid.UUID
+	Now    time.Time
 }
 
 func (q *Queries) LockUserSession(ctx context.Context, arg LockUserSessionParams) (UserSession, error) {
-	row := q.db.QueryRow(ctx, lockUserSession, arg.ID, arg.UserID)
+	row := q.db.QueryRow(ctx, lockUserSession, arg.ID, arg.UserID, arg.Now)
 	var i UserSession
 	err := row.Scan(
 		&i.ID,
@@ -76,16 +79,17 @@ func (q *Queries) LockUserSession(ctx context.Context, arg LockUserSessionParams
 
 const rotateUserSession = `-- name: RotateUserSession :exec
 UPDATE user_sessions
-SET current_jti_hash = $2, expires_at = NOW() + INTERVAL '30 days'
+SET current_jti_hash = $2, expires_at = $3
 WHERE id = $1
 `
 
 type RotateUserSessionParams struct {
 	ID             uuid.UUID
 	CurrentJtiHash []byte
+	ExpiresAt      time.Time
 }
 
 func (q *Queries) RotateUserSession(ctx context.Context, arg RotateUserSessionParams) error {
-	_, err := q.db.Exec(ctx, rotateUserSession, arg.ID, arg.CurrentJtiHash)
+	_, err := q.db.Exec(ctx, rotateUserSession, arg.ID, arg.CurrentJtiHash, arg.ExpiresAt)
 	return err
 }

@@ -29,22 +29,25 @@ func requireRefused(t *testing.T, err error, code string) {
 
 type world struct {
 	ctx     context.Context
-	db      testutil.TestDB
 	q       *store.Queries
 	seed    *seed.Seed
 	account store.Account
 	gateway store.Gateway
 	intent  store.PaymentIntent
+	now     time.Time
 }
 
 func newWorld(t *testing.T) world {
 	db := testutil.SetupIsolatedDB(t)
 	s := seed.New(t, db.Pool)
 	account := s.Account()
+	q := store.New(db.Pool)
+	now, err := q.Now(context.Background())
+	require.NoError(t, err)
 	return world{
 		ctx:     context.Background(),
-		db:      db,
-		q:       store.New(db.Pool),
+		q:       q,
+		now:     now,
 		seed:    s,
 		account: account,
 		gateway: s.Gateway(account.ID, store.EnvironmentSandbox),
@@ -55,11 +58,11 @@ func newWorld(t *testing.T) world {
 func TestSecondCaptureRefused(t *testing.T) {
 	w := newWorld(t)
 	first := w.seed.Attempt(w.intent, w.gateway.ID)
-	w.seed.SetAttemptStatus(first, store.PaymentAttemptStatusCapturing)
+	first = w.seed.Capturing(first)
 	w.seed.SetAttemptStatus(first, store.PaymentAttemptStatusSucceeded)
 
 	second := w.seed.Attempt(w.intent, w.gateway.ID)
-	_, err := w.q.UpdatePaymentAttempt(w.ctx, seed.StatusParams(second, store.PaymentAttemptStatusCapturing))
+	_, err := w.q.UpdatePaymentAttempt(w.ctx, w.seed.CapturingParams(second))
 	requireRefused(t, err, uniqueViolation)
 }
 
@@ -67,7 +70,7 @@ func TestSecondActiveAttemptRefused(t *testing.T) {
 	w := newWorld(t)
 	w.seed.Attempt(w.intent, w.gateway.ID)
 
-	_, err := w.q.InsertPaymentAttempt(w.ctx, seed.AttemptParams(w.intent, w.gateway.ID))
+	_, err := w.q.InsertPaymentAttempt(w.ctx, w.seed.AttemptParams(w.intent, w.gateway.ID))
 	requireRefused(t, err, uniqueViolation)
 }
 
@@ -76,7 +79,7 @@ func TestGatewayFromAnotherAccountRefused(t *testing.T) {
 	other := w.seed.Account()
 	otherGateway := w.seed.Gateway(other.ID, store.EnvironmentSandbox)
 
-	_, err := w.q.InsertPaymentAttempt(w.ctx, seed.AttemptParams(w.intent, otherGateway.ID))
+	_, err := w.q.InsertPaymentAttempt(w.ctx, w.seed.AttemptParams(w.intent, otherGateway.ID))
 	requireRefused(t, err, foreignKeyViolation)
 }
 
@@ -84,18 +87,18 @@ func TestProductionGatewayForSandboxIntentRefused(t *testing.T) {
 	w := newWorld(t)
 	production := w.seed.Gateway(w.account.ID, store.EnvironmentProduction)
 
-	_, err := w.q.InsertPaymentAttempt(w.ctx, seed.AttemptParams(w.intent, production.ID))
+	_, err := w.q.InsertPaymentAttempt(w.ctx, w.seed.AttemptParams(w.intent, production.ID))
 	requireRefused(t, err, foreignKeyViolation)
 }
 
 func TestRepeatedIdempotencyKeyRefused(t *testing.T) {
 	w := newWorld(t)
-	first := seed.AttemptParams(w.intent, w.gateway.ID)
+	first := w.seed.AttemptParams(w.intent, w.gateway.ID)
 	_, err := w.q.InsertPaymentAttempt(w.ctx, first)
 	require.NoError(t, err)
 
 	otherIntent := w.seed.PaymentIntent(w.account.ID, store.EnvironmentSandbox)
-	second := seed.AttemptParams(otherIntent, w.gateway.ID)
+	second := w.seed.AttemptParams(otherIntent, w.gateway.ID)
 	second.IdempotencyKey = first.IdempotencyKey
 	_, err = w.q.InsertPaymentAttempt(w.ctx, second)
 	requireRefused(t, err, uniqueViolation)
@@ -113,7 +116,7 @@ func TestCapturingWithoutCapturingAtRefused(t *testing.T) {
 	w := newWorld(t)
 	attempt := w.seed.Attempt(w.intent, w.gateway.ID)
 
-	_, err := w.db.Pool.Exec(w.ctx, `UPDATE payment_attempts SET status = 'capturing' WHERE id = $1`, attempt.ID)
+	_, err := w.q.UpdatePaymentAttempt(w.ctx, seed.StatusParams(attempt, store.PaymentAttemptStatusCapturing))
 	requireRefused(t, err, checkViolation)
 }
 
@@ -135,31 +138,29 @@ func TestCanceledIntentWithoutReasonRefused(t *testing.T) {
 	requireRefused(t, err, checkViolation)
 }
 
-func TestStatusUpdatesStampTheirTime(t *testing.T) {
+func TestSucceededIntentWithoutSucceededAtRefused(t *testing.T) {
 	w := newWorld(t)
 
-	intent, err := w.q.UpdatePaymentIntentStatus(w.ctx, store.UpdatePaymentIntentStatusParams{
+	_, err := w.q.UpdatePaymentIntentStatus(w.ctx, store.UpdatePaymentIntentStatusParams{
 		ID:     w.intent.ID,
 		Status: store.PaymentIntentStatusSucceeded,
 	})
-	require.NoError(t, err)
-	require.NotNil(t, intent.SucceededAt)
+	requireRefused(t, err, checkViolation)
+}
 
+func TestCompleteSessionWithoutCompletedAtRefused(t *testing.T) {
+	w := newWorld(t)
 	session, err := w.q.CreateCheckoutSession(w.ctx, store.CreateCheckoutSessionParams{
 		AccountID:       w.account.ID,
 		Environment:     w.intent.Environment,
 		PaymentIntentID: w.intent.ID,
-		ExpiresAt:       time.Now().Add(time.Hour),
+		ExpiresAt:       w.now.Add(time.Hour),
 	})
 	require.NoError(t, err)
-	session, err = w.q.UpdateCheckoutSessionStatus(w.ctx, store.UpdateCheckoutSessionStatusParams{
+
+	_, err = w.q.UpdateCheckoutSessionStatus(w.ctx, store.UpdateCheckoutSessionStatusParams{
 		ID:     session.ID,
 		Status: store.CheckoutSessionStatusComplete,
 	})
-	require.NoError(t, err)
-	require.NotNil(t, session.CompletedAt)
-
-	attempt := w.seed.Attempt(w.seed.PaymentIntent(w.account.ID, store.EnvironmentSandbox), w.gateway.ID)
-	attempt = w.seed.SetAttemptStatus(attempt, store.PaymentAttemptStatusCapturing)
-	require.NotNil(t, attempt.CapturingAt)
+	requireRefused(t, err, checkViolation)
 }
