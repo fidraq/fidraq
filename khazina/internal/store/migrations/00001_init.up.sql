@@ -177,10 +177,10 @@ CREATE TABLE payment_intents (
 CREATE INDEX idx_payment_intents_external_id ON payment_intents (account_id, environment, external_id)
     WHERE external_id IS NOT NULL;
 
-CREATE INDEX idx_payment_intents_list ON payment_intents (account_id, environment, created_at DESC);
+CREATE INDEX idx_payment_intents_list ON payment_intents (account_id, environment, created_at DESC, id DESC);
 
 -- The dashboard's default view (succeeded only): link clicks leave many unpaid intents behind.
-CREATE INDEX idx_payment_intents_list_by_status ON payment_intents (account_id, environment, status, created_at DESC);
+CREATE INDEX idx_payment_intents_list_by_status ON payment_intents (account_id, environment, status, created_at DESC, id DESC);
 
 -- ============================================================================
 -- PAYMENT LINKS
@@ -204,6 +204,8 @@ CREATE TABLE payment_links (
     UNIQUE (id, account_id, environment)
 );
 
+CREATE INDEX idx_payment_links_list ON payment_links (account_id, environment, created_at DESC, id DESC);
+
 -- ============================================================================
 -- CHECKOUT SESSIONS
 -- ============================================================================
@@ -217,6 +219,7 @@ CREATE TABLE checkout_sessions (
 
     status checkout_session_status NOT NULL DEFAULT 'open',
 
+    -- Set by the merchant or by the link page before the session exists, and locked for the customer.
     customer_email VARCHAR(320),
     customer_name VARCHAR(100),
     -- E.164, for example +97333123456.
@@ -241,6 +244,7 @@ CREATE TABLE checkout_sessions (
 
 CREATE INDEX idx_checkout_sessions_payment_link ON checkout_sessions (payment_link_id)
     WHERE payment_link_id IS NOT NULL;
+CREATE INDEX idx_checkout_sessions_list ON checkout_sessions (account_id, environment, created_at DESC, id DESC);
 
 -- ============================================================================
 -- PAYMENT ATTEMPTS
@@ -278,6 +282,13 @@ CREATE TABLE payment_attempts (
     payer_user_agent TEXT NOT NULL,
 
     idempotency_key VARCHAR(64) NOT NULL,
+    -- SHA-256 of what the request asked for; a replayed key with a different request is refused.
+    request_hash BYTEA NOT NULL CHECK (octet_length(request_hash) = 32),
+
+    -- What the customer typed for this attempt, filling what the session left empty.
+    customer_email VARCHAR(320),
+    customer_name VARCHAR(100),
+    customer_phone VARCHAR(20),
 
     -- No default: the insert sets 15 minutes from now, or the session's expiry if that is sooner.
     expires_at TIMESTAMPTZ NOT NULL,
@@ -297,7 +308,7 @@ CREATE TABLE payment_attempts (
     CHECK ((status = 'canceled') = (cancellation_reason IS NOT NULL)),
     CHECK (status NOT IN ('capturing', 'succeeded') OR capturing_at IS NOT NULL),
 
-    UNIQUE (account_id, environment, idempotency_key),
+    CONSTRAINT payment_attempts_idempotency_key UNIQUE (account_id, environment, idempotency_key),
     UNIQUE (id, account_id, environment),
     UNIQUE (id, payment_intent_id),
     FOREIGN KEY (payment_intent_id, account_id, environment)
@@ -356,6 +367,6 @@ CREATE TABLE gateway_requests (
         REFERENCES payment_attempts(id, payment_intent_id)
 );
 
-CREATE INDEX idx_gateway_requests_payment_intent ON gateway_requests (payment_intent_id, started_at)
+CREATE INDEX idx_gateway_requests_payment_intent ON gateway_requests (payment_intent_id, started_at DESC, id DESC)
     WHERE payment_intent_id IS NOT NULL;
-CREATE INDEX idx_gateway_requests_gateway ON gateway_requests (gateway_id, started_at);
+CREATE INDEX idx_gateway_requests_gateway ON gateway_requests (gateway_id, started_at DESC, id DESC);

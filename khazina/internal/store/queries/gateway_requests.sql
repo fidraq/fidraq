@@ -14,12 +14,14 @@ WHERE id = $1;
 
 -- name: ListGatewayRequestsForPaymentIntent :many
 SELECT * FROM gateway_requests
-WHERE payment_intent_id = $1
-ORDER BY started_at;
+WHERE payment_intent_id = sqlc.arg(payment_intent_id)
+  AND (sqlc.narg(before_id)::uuid IS NULL OR (started_at, id) < (sqlc.narg(before_started_at)::timestamptz, sqlc.narg(before_id)))
+ORDER BY started_at DESC, id DESC
+LIMIT sqlc.arg(page_size);
 
 -- name: ListGatewayRequestsForGateway :many
 SELECT * FROM gateway_requests
 WHERE gateway_id = sqlc.arg(gateway_id)
-  AND (sqlc.narg(before_started_at)::timestamptz IS NULL OR started_at < sqlc.narg(before_started_at))
-ORDER BY started_at DESC
+  AND (sqlc.narg(before_id)::uuid IS NULL OR (started_at, id) < (sqlc.narg(before_started_at)::timestamptz, sqlc.narg(before_id)))
+ORDER BY started_at DESC, id DESC
 LIMIT sqlc.arg(page_size);

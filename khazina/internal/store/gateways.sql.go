@@ -473,3 +473,32 @@ func (q *Queries) SetGatewayCheckFailed(ctx context.Context, arg SetGatewayCheck
 	)
 	return i, err
 }
+
+const shareLockActiveGateway = `-- name: ShareLockActiveGateway :one
+SELECT id, account_id, environment, type, name, config, secret, capabilities, capabilities_checked_at, check_failed_at, check_error, is_active, created_at, updated_at, deleted_at FROM gateways
+WHERE id = $1 AND is_active AND deleted_at IS NULL
+FOR SHARE
+`
+
+func (q *Queries) ShareLockActiveGateway(ctx context.Context, id uuid.UUID) (Gateway, error) {
+	row := q.db.QueryRow(ctx, shareLockActiveGateway, id)
+	var i Gateway
+	err := row.Scan(
+		&i.ID,
+		&i.AccountID,
+		&i.Environment,
+		&i.Type,
+		&i.Name,
+		&i.Config,
+		&i.Secret,
+		&i.Capabilities,
+		&i.CapabilitiesCheckedAt,
+		&i.CheckFailedAt,
+		&i.CheckError,
+		&i.IsActive,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+	)
+	return i, err
+}

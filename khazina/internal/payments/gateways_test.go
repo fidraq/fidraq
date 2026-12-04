@@ -69,13 +69,13 @@ func newConnectWorld(t *testing.T) *connectWorld {
 	account, user := s.AccountWithOwner()
 	var logs bytes.Buffer
 	w := &connectWorld{
-		t: t, ctx: zerolog.New(&logs).WithContext(context.Background()), db: db, q: q, seed: s, key: key,
+		t: t, ctx: WithCaller(zerolog.New(&logs).WithContext(context.Background()), User{UserID: user.ID}), db: db, q: q, seed: s, key: key,
 		account: account, user: user, logs: &logs,
 		refused: map[string]bool{"wrong": true},
 		holds:   map[string]*hold{},
 	}
 	w.adapters = w.newAdapters()
-	w.gateways = New(db.Pool, q, w.adapters).Gateways
+	w.gateways = w.service(w.adapters)
 	return w
 }
 
@@ -86,6 +86,12 @@ func (w *connectWorld) newAdapters() *Adapters {
 	kind.build = w.fake
 	adapters.kinds[store.GatewayTypeMpgs] = kind
 	return adapters
+}
+
+func (w *connectWorld) service(adapters *Adapters) *Gateways {
+	p, err := New(w.db.Pool, w.q, adapters, Config{CheckoutURL: "https://checkout.fidraq.test"})
+	require.NoError(w.t, err)
+	return p.Gateways
 }
 
 func (w *connectWorld) fake(c Credentials, _ *http.Client) (gateway.Adapter, error) {
@@ -139,7 +145,6 @@ func (w *connectWorld) builtPasswords() []string {
 
 func (w *connectWorld) request(password string) CreateGatewayRequest {
 	return CreateGatewayRequest{
-		UserID:      w.user.ID,
 		AccountID:   w.account.ID,
 		Environment: store.EnvironmentSandbox,
 		Type:        store.GatewayTypeMpgs,
@@ -184,7 +189,7 @@ func (w *connectWorld) replaceSecret(id uuid.UUID, secret []byte) {
 }
 
 func (w *connectWorld) by(id uuid.UUID) GetGatewayRequest {
-	return GetGatewayRequest{UserID: w.user.ID, ID: id}
+	return GetGatewayRequest{ID: id}
 }
 
 func waitFor(t *testing.T, h *hold) {
@@ -236,7 +241,7 @@ func TestAWrongPasswordIsRecordedAndCanBeFixed(t *testing.T) {
 	_, err = w.gateways.Activate(w.ctx, ActivateGatewayRequest(w.by(verr.Gateway.ID)))
 	require.ErrorIs(t, err, ErrConflict)
 
-	fixed, err := w.gateways.Update(w.ctx, UpdateGatewayRequest{UserID: w.user.ID, ID: verr.Gateway.ID, Password: ptr.To("right")})
+	fixed, err := w.gateways.Update(w.ctx, UpdateGatewayRequest{ID: verr.Gateway.ID, Password: ptr.To("right")})
 	require.NoError(t, err)
 	require.NotNil(t, fixed.CapabilitiesCheckedAt)
 	require.Nil(t, fixed.CheckFailedAt)
@@ -262,7 +267,7 @@ func TestARefusedRotationChangesNothing(t *testing.T) {
 	gw := w.connect("old")
 	before := w.row(gw.ID)
 
-	_, err := w.gateways.Update(w.ctx, UpdateGatewayRequest{UserID: w.user.ID, ID: gw.ID, Name: ptr.To("New name"), Password: ptr.To("wrong")})
+	_, err := w.gateways.Update(w.ctx, UpdateGatewayRequest{ID: gw.ID, Name: ptr.To("New name"), Password: ptr.To("wrong")})
 
 	require.ErrorIs(t, err, gateway.ErrInvalidCredentials)
 	var verr *VerificationError
@@ -279,7 +284,7 @@ func TestARotationCanRenameInTheSameStep(t *testing.T) {
 	w := newConnectWorld(t)
 	gw := w.connect("old")
 
-	updated, err := w.gateways.Update(w.ctx, UpdateGatewayRequest{UserID: w.user.ID, ID: gw.ID, Name: ptr.To(" BBK "), Password: ptr.To("new")})
+	updated, err := w.gateways.Update(w.ctx, UpdateGatewayRequest{ID: gw.ID, Name: ptr.To(" BBK "), Password: ptr.To("new")})
 
 	require.NoError(t, err)
 	require.Equal(t, "BBK", updated.Name)
@@ -296,7 +301,7 @@ func TestBadUpdatesWriteNothing(t *testing.T) {
 		"empty name with a password": {Name: ptr.To(" "), Password: ptr.To("new")},
 		"empty name":                 {Name: ptr.To("")},
 	} {
-		r.UserID, r.ID = w.user.ID, gw.ID
+		r.ID = gw.ID
 		_, err := w.gateways.Update(w.ctx, r)
 		require.ErrorIs(t, err, ErrInvalid, name)
 	}
@@ -312,7 +317,7 @@ func TestRenamingKeepsThePassword(t *testing.T) {
 	gw := w.connect("pass")
 	before := w.row(gw.ID)
 
-	renamed, err := w.gateways.Update(w.ctx, UpdateGatewayRequest{UserID: w.user.ID, ID: gw.ID, Name: ptr.To("  BBK  ")})
+	renamed, err := w.gateways.Update(w.ctx, UpdateGatewayRequest{ID: gw.ID, Name: ptr.To("  BBK  ")})
 
 	require.NoError(t, err)
 	require.Equal(t, "BBK", renamed.Name)
@@ -335,7 +340,7 @@ func TestAPasswordCanBeReplacedWhenTheOldOneCannotBeOpened(t *testing.T) {
 	require.NotNil(t, w.row(gw.ID).CheckFailedAt)
 	require.Contains(t, w.logs.String(), `"alert":"gateway_check_failed"`)
 
-	_, err = w.gateways.Update(w.ctx, UpdateGatewayRequest{UserID: w.user.ID, ID: gw.ID, Password: ptr.To("new")})
+	_, err = w.gateways.Update(w.ctx, UpdateGatewayRequest{ID: gw.ID, Password: ptr.To("new")})
 
 	require.NoError(t, err)
 	require.Equal(t, "new", w.storedPassword(gw.ID))
@@ -357,7 +362,7 @@ func TestARefreshNeverUndoesARotation(t *testing.T) {
 			}()
 			waitFor(t, held)
 
-			_, err := w.gateways.Update(w.ctx, UpdateGatewayRequest{UserID: w.user.ID, ID: gw.ID, Password: ptr.To("new")})
+			_, err := w.gateways.Update(w.ctx, UpdateGatewayRequest{ID: gw.ID, Password: ptr.To("new")})
 			require.NoError(t, err)
 			w.refuse("old", oldRefusedByThen)
 			close(held.release)
@@ -375,12 +380,12 @@ func TestTwoRotationsNeverLoseTheLaterOne(t *testing.T) {
 	held := w.holdNextCheck("first")
 	first := make(chan error, 1)
 	go func() {
-		_, err := w.gateways.Update(w.ctx, UpdateGatewayRequest{UserID: w.user.ID, ID: gw.ID, Password: ptr.To("first")})
+		_, err := w.gateways.Update(w.ctx, UpdateGatewayRequest{ID: gw.ID, Password: ptr.To("first")})
 		first <- err
 	}()
 	waitFor(t, held)
 
-	_, err := w.gateways.Update(w.ctx, UpdateGatewayRequest{UserID: w.user.ID, ID: gw.ID, Password: ptr.To("second")})
+	_, err := w.gateways.Update(w.ctx, UpdateGatewayRequest{ID: gw.ID, Password: ptr.To("second")})
 	require.NoError(t, err)
 	close(held.release)
 
@@ -464,7 +469,7 @@ func TestConnectRefusesBadInput(t *testing.T) {
 		require.ErrorIs(t, err, ErrInvalid, name)
 	}
 	require.Empty(t, w.built)
-	list, err := w.gateways.List(w.ctx, ListGatewaysRequest{UserID: w.user.ID, AccountID: w.account.ID, Environment: store.EnvironmentSandbox})
+	list, err := w.gateways.List(w.ctx, ListGatewaysRequest{AccountID: w.account.ID, Environment: store.EnvironmentSandbox})
 	require.NoError(t, err)
 	require.Empty(t, list)
 }
@@ -486,34 +491,33 @@ func TestOnlyMembersSeeAGateway(t *testing.T) {
 	w := newConnectWorld(t)
 	gw := w.connect("pass")
 	_, stranger := w.seed.AccountWithOwner()
-	theirs := GetGatewayRequest{UserID: stranger.ID, ID: gw.ID}
+	sctx := WithCaller(w.ctx, User{UserID: stranger.ID})
+	theirs := GetGatewayRequest{ID: gw.ID}
 
-	r := w.request("pass")
-	r.UserID = stranger.ID
-	_, err := w.gateways.Create(w.ctx, r)
+	_, err := w.gateways.Create(sctx, w.request("pass"))
 	require.ErrorIs(t, err, ErrNotFound)
 
 	for name, call := range map[string]func() error{
-		"get": func() error { _, err := w.gateways.Get(w.ctx, theirs); return err },
+		"get": func() error { _, err := w.gateways.Get(sctx, theirs); return err },
 		"rename": func() error {
-			_, err := w.gateways.Update(w.ctx, UpdateGatewayRequest{UserID: stranger.ID, ID: gw.ID, Name: ptr.To("x")})
+			_, err := w.gateways.Update(sctx, UpdateGatewayRequest{ID: gw.ID, Name: ptr.To("x")})
 			return err
 		},
 		"rotate": func() error {
-			_, err := w.gateways.Update(w.ctx, UpdateGatewayRequest{UserID: stranger.ID, ID: gw.ID, Password: ptr.To("x")})
+			_, err := w.gateways.Update(sctx, UpdateGatewayRequest{ID: gw.ID, Password: ptr.To("x")})
 			return err
 		},
-		"activate":   func() error { _, err := w.gateways.Activate(w.ctx, ActivateGatewayRequest(theirs)); return err },
-		"deactivate": func() error { _, err := w.gateways.Deactivate(w.ctx, DeactivateGatewayRequest(theirs)); return err },
+		"activate":   func() error { _, err := w.gateways.Activate(sctx, ActivateGatewayRequest(theirs)); return err },
+		"deactivate": func() error { _, err := w.gateways.Deactivate(sctx, DeactivateGatewayRequest(theirs)); return err },
 		"refresh": func() error {
-			_, err := w.gateways.RefreshCapabilities(w.ctx, RefreshCapabilitiesRequest(theirs))
+			_, err := w.gateways.RefreshCapabilities(sctx, RefreshCapabilitiesRequest(theirs))
 			return err
 		},
-		"delete": func() error { return w.gateways.Delete(w.ctx, DeleteGatewayRequest(theirs)) },
+		"delete": func() error { return w.gateways.Delete(sctx, DeleteGatewayRequest(theirs)) },
 	} {
 		require.ErrorIs(t, call(), ErrNotFound, name)
 	}
-	list, err := w.gateways.List(w.ctx, ListGatewaysRequest{UserID: stranger.ID, AccountID: w.account.ID, Environment: store.EnvironmentSandbox})
+	list, err := w.gateways.List(sctx, ListGatewaysRequest{AccountID: w.account.ID, Environment: store.EnvironmentSandbox})
 	require.NoError(t, err)
 	require.Empty(t, list)
 	require.Equal(t, "Credimax", w.row(gw.ID).Name)
@@ -528,7 +532,7 @@ func TestADeletedAccountHidesItsGateways(t *testing.T) {
 
 	_, err = w.gateways.Get(w.ctx, w.by(gw.ID))
 	require.ErrorIs(t, err, ErrNotFound)
-	list, err := w.gateways.List(w.ctx, ListGatewaysRequest{UserID: w.user.ID, AccountID: w.account.ID, Environment: store.EnvironmentSandbox})
+	list, err := w.gateways.List(w.ctx, ListGatewaysRequest{AccountID: w.account.ID, Environment: store.EnvironmentSandbox})
 	require.NoError(t, err)
 	require.Empty(t, list)
 }
@@ -560,7 +564,7 @@ func TestOneActiveGatewayPerEnvironment(t *testing.T) {
 	_, err = w.gateways.Activate(w.ctx, ActivateGatewayRequest(w.by(second.ID)))
 	require.NoError(t, err)
 
-	list, err := w.gateways.List(w.ctx, ListGatewaysRequest{UserID: w.user.ID, AccountID: w.account.ID, Environment: store.EnvironmentSandbox})
+	list, err := w.gateways.List(w.ctx, ListGatewaysRequest{AccountID: w.account.ID, Environment: store.EnvironmentSandbox})
 	require.NoError(t, err)
 	require.Len(t, list, 2)
 }
@@ -606,11 +610,11 @@ func TestADeletedGatewayIsGoneForEveryCall(t *testing.T) {
 	for name, call := range map[string]func() error{
 		"get": func() error { _, err := w.gateways.Get(w.ctx, w.by(gw.ID)); return err },
 		"rename": func() error {
-			_, err := w.gateways.Update(w.ctx, UpdateGatewayRequest{UserID: w.user.ID, ID: gw.ID, Name: ptr.To("x")})
+			_, err := w.gateways.Update(w.ctx, UpdateGatewayRequest{ID: gw.ID, Name: ptr.To("x")})
 			return err
 		},
 		"rotate": func() error {
-			_, err := w.gateways.Update(w.ctx, UpdateGatewayRequest{UserID: w.user.ID, ID: gw.ID, Password: ptr.To("x")})
+			_, err := w.gateways.Update(w.ctx, UpdateGatewayRequest{ID: gw.ID, Password: ptr.To("x")})
 			return err
 		},
 		"activate": func() error { _, err := w.gateways.Activate(w.ctx, ActivateGatewayRequest(w.by(gw.ID))); return err },
@@ -653,7 +657,7 @@ func TestARenameDuringACheckIsKept(t *testing.T) {
 			return err
 		},
 		"password only": func(w *connectWorld, id uuid.UUID) error {
-			_, err := w.gateways.Update(w.ctx, UpdateGatewayRequest{UserID: w.user.ID, ID: id, Password: ptr.To("pass")})
+			_, err := w.gateways.Update(w.ctx, UpdateGatewayRequest{ID: id, Password: ptr.To("pass")})
 			return err
 		},
 	} {
@@ -665,7 +669,7 @@ func TestARenameDuringACheckIsKept(t *testing.T) {
 			go func() { done <- check(w, gw.ID) }()
 			waitFor(t, held)
 
-			_, err := w.gateways.Update(w.ctx, UpdateGatewayRequest{UserID: w.user.ID, ID: gw.ID, Name: ptr.To("BBK")})
+			_, err := w.gateways.Update(w.ctx, UpdateGatewayRequest{ID: gw.ID, Name: ptr.To("BBK")})
 			require.NoError(t, err)
 			close(held.release)
 
@@ -758,7 +762,7 @@ func TestTheCheckIsRecordedInTheRequestLog(t *testing.T) {
 	adapters, err := NewAdapters(AdaptersConfig{EncryptionKey: w.key, RequestLog: NewRequestLog(w.q)})
 	require.NoError(t, err)
 	adapters.transport = transport
-	gateways := New(w.db.Pool, w.q, adapters).Gateways
+	gateways := w.service(adapters)
 	r := w.request("real-pass")
 	r.Credentials.Host = "test.gateway.mastercard.com"
 

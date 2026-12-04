@@ -42,7 +42,8 @@ func (c *core) cancelSession(ctx context.Context, sessionID uuid.UUID) error {
 	if err != nil {
 		return err
 	}
-	return c.inIntent(ctx, intentID, func(l *locked) error {
+	var expired bool
+	err = c.inIntent(ctx, intentID, func(l *locked) error {
 		switch l.session.Status {
 		case store.CheckoutSessionStatusCanceled:
 			return nil
@@ -50,11 +51,22 @@ func (c *core) cancelSession(ctx context.Context, sessionID uuid.UUID) error {
 		default:
 			return fmt.Errorf("%w: session %s is %s", ErrConflict, sessionID, l.session.Status)
 		}
+		if !l.session.ExpiresAt.After(l.now) {
+			var err error
+			expired, err = l.expireSession(ctx)
+			if err != nil || expired {
+				return err
+			}
+		}
 		if err := l.cancelByMerchant(ctx); err != nil {
 			return err
 		}
 		return l.writeSession(ctx, store.CheckoutSessionStatusCanceled)
 	})
+	if err == nil && expired {
+		return fmt.Errorf("%w: session %s has expired", ErrConflict, sessionID)
+	}
+	return err
 }
 
 func (l *locked) cancelByMerchant(ctx context.Context) error {
@@ -84,19 +96,24 @@ func (c *core) expireSession(ctx context.Context, sessionID uuid.UUID) error {
 		if l.session.Status != store.CheckoutSessionStatusOpen || l.session.ExpiresAt.After(l.now) {
 			return nil
 		}
-		if a := l.active(); a != nil && a.Status == capturing {
-			return nil
-		}
-		if !intentIsFinal(l.intent.Status) {
-			if err := l.endIntent(ctx, store.PaymentIntentCancellationReasonExpired); err != nil {
-				return err
-			}
-		}
-		if err := l.endOpenAttempts(ctx, expiry); err != nil {
-			return err
-		}
-		return l.writeSession(ctx, store.CheckoutSessionStatusExpired)
+		_, err := l.expireSession(ctx)
+		return err
 	})
+}
+
+func (l *locked) expireSession(ctx context.Context) (bool, error) {
+	if a := l.active(); a != nil && a.Status == capturing {
+		return false, nil
+	}
+	if !intentIsFinal(l.intent.Status) {
+		if err := l.endIntent(ctx, store.PaymentIntentCancellationReasonExpired); err != nil {
+			return false, err
+		}
+	}
+	if err := l.endOpenAttempts(ctx, expiry); err != nil {
+		return false, err
+	}
+	return true, l.writeSession(ctx, store.CheckoutSessionStatusExpired)
 }
 
 func (c *core) expireAttempt(ctx context.Context, attemptID uuid.UUID) error {

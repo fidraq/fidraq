@@ -8,11 +8,13 @@ import (
 )
 
 var (
-	ErrInvalid     = errors.New("invalid")
-	ErrNotFound    = errors.New("not found")
-	ErrConflict    = errors.New("conflict")
-	ErrRateLimited = errors.New("rate limited")
-	ErrGateway     = errors.New("gateway unavailable")
+	ErrInvalid             = errors.New("invalid")
+	ErrNotFound            = errors.New("not found")
+	ErrConflict            = errors.New("conflict")
+	ErrRateLimited         = errors.New("rate limited")
+	ErrGateway             = errors.New("gateway unavailable")
+	ErrIdempotencyMismatch = errors.New("idempotency key was used for another request")
+	ErrUnauthenticated     = errors.New("unauthenticated")
 
 	errImpossibleMove = errors.New("impossible move")
 )

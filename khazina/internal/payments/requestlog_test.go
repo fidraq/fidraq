@@ -99,7 +99,7 @@ func (w *recorderWorld) do(t *testing.T, c *http.Client, tags gateway.Tags, meth
 
 func (w *recorderWorld) rows(t *testing.T) []store.GatewayRequest {
 	t.Helper()
-	rows, err := w.q.ListGatewayRequestsForPaymentIntent(context.Background(), &w.intent.ID)
+	rows, err := w.q.ListGatewayRequestsForPaymentIntent(context.Background(), store.ListGatewayRequestsForPaymentIntentParams{PaymentIntentID: &w.intent.ID, PageSize: 100})
 	require.NoError(t, err)
 	return rows
 }
@@ -138,7 +138,7 @@ func TestRecorderWritesTheRowBeforeSending(t *testing.T) {
 	var seen []store.GatewayRequest
 	var seenErr error
 	w.handler = func(rw http.ResponseWriter, _ *http.Request) {
-		seen, seenErr = w.q.ListGatewayRequestsForPaymentIntent(context.Background(), &w.intent.ID)
+		seen, seenErr = w.q.ListGatewayRequestsForPaymentIntent(context.Background(), store.ListGatewayRequestsForPaymentIntentParams{PaymentIntentID: &w.intent.ID, PageSize: 100})
 		rw.WriteHeader(http.StatusOK)
 	}
 

@@ -17,10 +17,19 @@ WHERE s.id = sqlc.arg(id)
     SELECT a.id FROM accounts a
     JOIN organization_members m ON m.organization_id = a.organization_id
     WHERE m.user_id = sqlc.arg(user_id)
+      AND a.deleted_at IS NULL
   );
+
+-- name: GetCheckoutSessionForCustomer :one
+SELECT s.* FROM checkout_sessions s
+JOIN accounts a ON a.id = s.account_id
+WHERE s.id = $1 AND a.deleted_at IS NULL;
 
 -- name: GetCheckoutSessionByPaymentIntent :one
 SELECT * FROM checkout_sessions WHERE payment_intent_id = $1;
+
+-- name: ListCheckoutSessionsByPaymentIntentIDs :many
+SELECT * FROM checkout_sessions WHERE payment_intent_id = ANY(sqlc.arg(ids)::uuid[]);
 
 -- name: LockCheckoutSessionByPaymentIntent :one
 SELECT * FROM checkout_sessions WHERE payment_intent_id = $1 FOR UPDATE;
@@ -33,10 +42,11 @@ WHERE s.account_id = sqlc.arg(account_id)
     SELECT a.id FROM accounts a
     JOIN organization_members m ON m.organization_id = a.organization_id
     WHERE m.user_id = sqlc.arg(user_id)
+      AND a.deleted_at IS NULL
   )
   AND (sqlc.narg(payment_link_id)::uuid IS NULL OR s.payment_link_id = sqlc.narg(payment_link_id))
-  AND (sqlc.narg(before_created_at)::timestamptz IS NULL OR s.created_at < sqlc.narg(before_created_at))
-ORDER BY s.created_at DESC
+  AND (sqlc.narg(before_id)::uuid IS NULL OR (s.created_at, s.id) < (sqlc.narg(before_created_at)::timestamptz, sqlc.narg(before_id)))
+ORDER BY s.created_at DESC, s.id DESC
 LIMIT sqlc.arg(page_size);
 
 -- name: UpdateCheckoutSessionStatus :one

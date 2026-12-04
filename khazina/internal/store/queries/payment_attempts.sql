@@ -1,9 +1,10 @@
 -- name: InsertPaymentAttempt :one
 INSERT INTO payment_attempts (
   account_id, environment, payment_intent_id, gateway_id, payment_method_type,
-  payer_ip, payer_user_agent, idempotency_key, expires_at
+  payment_method_details, payer_ip, payer_user_agent, idempotency_key, expires_at,
+  customer_name, customer_phone, customer_email, request_hash
 ) VALUES (
-  $1, $2, $3, $4, $5, $6, $7, $8, $9
+  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14
 )
 RETURNING *;
 
@@ -28,10 +29,15 @@ FOR UPDATE;
 -- name: CountPaymentAttempts :one
 SELECT COUNT(*) FROM payment_attempts WHERE payment_intent_id = $1;
 
+-- name: ListPaymentAttemptsByIntentIDs :many
+SELECT * FROM payment_attempts
+WHERE payment_intent_id = ANY(sqlc.arg(ids)::uuid[])
+ORDER BY created_at, id;
+
 -- name: ListPaymentAttempts :many
 SELECT * FROM payment_attempts
 WHERE payment_intent_id = $1
-ORDER BY created_at;
+ORDER BY created_at, id;
 
 -- name: UpdatePaymentAttempt :one
 UPDATE payment_attempts

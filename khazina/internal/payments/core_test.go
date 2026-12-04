@@ -81,6 +81,7 @@ func (w *world) insert(intentID uuid.UUID) (store.PaymentAttempt, error) {
 		PayerIP:        netip.MustParseAddr("212.26.0.1"),
 		PayerUserAgent: "test",
 		IdempotencyKey: uuid.NewString(),
+		RequestHash:    make([]byte, 32),
 	})
 }
 
@@ -291,6 +292,7 @@ func (w *world) newAttempt(intentID uuid.UUID) newAttempt {
 		PayerIP:        netip.MustParseAddr("212.26.0.1"),
 		PayerUserAgent: "test",
 		IdempotencyKey: uuid.NewString(),
+		RequestHash:    make([]byte, 32),
 	}
 }
 

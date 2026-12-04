@@ -21,6 +21,11 @@ WHERE g.id = sqlc.arg(id)
 SELECT * FROM gateways
 WHERE account_id = $1 AND environment = $2 AND is_active AND deleted_at IS NULL;
 
+-- name: ShareLockActiveGateway :one
+SELECT * FROM gateways
+WHERE id = $1 AND is_active AND deleted_at IS NULL
+FOR SHARE;
+
 -- name: ListGatewaysForUser :many
 SELECT g.* FROM gateways g
 WHERE g.account_id = sqlc.arg(account_id)

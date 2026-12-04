@@ -57,6 +57,16 @@ func (ns NullAuthenticationMethod) Value() (driver.Value, error) {
 	return string(ns.AuthenticationMethod), nil
 }
 
+func (e AuthenticationMethod) Valid() bool {
+	switch e {
+	case AuthenticationMethodThreeDSecure,
+		AuthenticationMethodDevice,
+		AuthenticationMethodNone:
+		return true
+	}
+	return false
+}
+
 type AuthenticationStatus string
 
 const (
@@ -99,6 +109,17 @@ func (ns NullAuthenticationStatus) Value() (driver.Value, error) {
 		return nil, nil
 	}
 	return string(ns.AuthenticationStatus), nil
+}
+
+func (e AuthenticationStatus) Valid() bool {
+	switch e {
+	case AuthenticationStatusAuthenticated,
+		AuthenticationStatusAttempted,
+		AuthenticationStatusFailed,
+		AuthenticationStatusUnavailable:
+		return true
+	}
+	return false
 }
 
 type CheckoutSessionStatus string
@@ -145,6 +166,17 @@ func (ns NullCheckoutSessionStatus) Value() (driver.Value, error) {
 	return string(ns.CheckoutSessionStatus), nil
 }
 
+func (e CheckoutSessionStatus) Valid() bool {
+	switch e {
+	case CheckoutSessionStatusOpen,
+		CheckoutSessionStatusComplete,
+		CheckoutSessionStatusExpired,
+		CheckoutSessionStatusCanceled:
+		return true
+	}
+	return false
+}
+
 type Environment string
 
 const (
@@ -187,6 +219,15 @@ func (ns NullEnvironment) Value() (driver.Value, error) {
 	return string(ns.Environment), nil
 }
 
+func (e Environment) Valid() bool {
+	switch e {
+	case EnvironmentSandbox,
+		EnvironmentProduction:
+		return true
+	}
+	return false
+}
+
 type GatewayType string
 
 const (
@@ -226,6 +267,14 @@ func (ns NullGatewayType) Value() (driver.Value, error) {
 		return nil, nil
 	}
 	return string(ns.GatewayType), nil
+}
+
+func (e GatewayType) Valid() bool {
+	switch e {
+	case GatewayTypeMpgs:
+		return true
+	}
+	return false
 }
 
 type OrganizationRole string
@@ -271,6 +320,16 @@ func (ns NullOrganizationRole) Value() (driver.Value, error) {
 	return string(ns.OrganizationRole), nil
 }
 
+func (e OrganizationRole) Valid() bool {
+	switch e {
+	case OrganizationRoleOwner,
+		OrganizationRoleAdmin,
+		OrganizationRoleMember:
+		return true
+	}
+	return false
+}
+
 type PaymentAttemptCancellationReason string
 
 const (
@@ -311,6 +370,15 @@ func (ns NullPaymentAttemptCancellationReason) Value() (driver.Value, error) {
 		return nil, nil
 	}
 	return string(ns.PaymentAttemptCancellationReason), nil
+}
+
+func (e PaymentAttemptCancellationReason) Valid() bool {
+	switch e {
+	case PaymentAttemptCancellationReasonMerchantCanceled,
+		PaymentAttemptCancellationReasonCustomerCanceled:
+		return true
+	}
+	return false
 }
 
 type PaymentAttemptStatus string
@@ -361,6 +429,21 @@ func (ns NullPaymentAttemptStatus) Value() (driver.Value, error) {
 	return string(ns.PaymentAttemptStatus), nil
 }
 
+func (e PaymentAttemptStatus) Valid() bool {
+	switch e {
+	case PaymentAttemptStatusCreated,
+		PaymentAttemptStatusRequiresAction,
+		PaymentAttemptStatusProcessing,
+		PaymentAttemptStatusCapturing,
+		PaymentAttemptStatusSucceeded,
+		PaymentAttemptStatusFailed,
+		PaymentAttemptStatusExpired,
+		PaymentAttemptStatusCanceled:
+		return true
+	}
+	return false
+}
+
 type PaymentIntentCancellationReason string
 
 const (
@@ -401,6 +484,15 @@ func (ns NullPaymentIntentCancellationReason) Value() (driver.Value, error) {
 		return nil, nil
 	}
 	return string(ns.PaymentIntentCancellationReason), nil
+}
+
+func (e PaymentIntentCancellationReason) Valid() bool {
+	switch e {
+	case PaymentIntentCancellationReasonMerchantCanceled,
+		PaymentIntentCancellationReasonExpired:
+		return true
+	}
+	return false
 }
 
 type PaymentIntentStatus string
@@ -448,6 +540,18 @@ func (ns NullPaymentIntentStatus) Value() (driver.Value, error) {
 	return string(ns.PaymentIntentStatus), nil
 }
 
+func (e PaymentIntentStatus) Valid() bool {
+	switch e {
+	case PaymentIntentStatusRequiresPaymentMethod,
+		PaymentIntentStatusRequiresAction,
+		PaymentIntentStatusProcessing,
+		PaymentIntentStatusSucceeded,
+		PaymentIntentStatusCanceled:
+		return true
+	}
+	return false
+}
+
 type PaymentMethodType string
 
 const (
@@ -488,6 +592,15 @@ func (ns NullPaymentMethodType) Value() (driver.Value, error) {
 		return nil, nil
 	}
 	return string(ns.PaymentMethodType), nil
+}
+
+func (e PaymentMethodType) Valid() bool {
+	switch e {
+	case PaymentMethodTypeCard,
+		PaymentMethodTypeApplePay:
+		return true
+	}
+	return false
 }
 
 type Account struct {
@@ -597,6 +710,10 @@ type PaymentAttempt struct {
 	PayerIP              netip.Addr
 	PayerUserAgent       string
 	IdempotencyKey       string
+	RequestHash          []byte
+	CustomerEmail        *string
+	CustomerName         *string
+	CustomerPhone        *string
 	ExpiresAt            time.Time
 	Version              int64
 	CaptureSentAt        *time.Time

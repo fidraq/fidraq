@@ -53,28 +53,6 @@ func (q *Queries) CreatePaymentLink(ctx context.Context, arg CreatePaymentLinkPa
 	return i, err
 }
 
-const getPaymentLink = `-- name: GetPaymentLink :one
-SELECT id, account_id, environment, amount_minor, currency, description, is_active, expires_at, created_at, updated_at FROM payment_links WHERE id = $1
-`
-
-func (q *Queries) GetPaymentLink(ctx context.Context, id uuid.UUID) (PaymentLink, error) {
-	row := q.db.QueryRow(ctx, getPaymentLink, id)
-	var i PaymentLink
-	err := row.Scan(
-		&i.ID,
-		&i.AccountID,
-		&i.Environment,
-		&i.AmountMinor,
-		&i.Currency,
-		&i.Description,
-		&i.IsActive,
-		&i.ExpiresAt,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
 const getPaymentLinkForUser = `-- name: GetPaymentLinkForUser :one
 SELECT l.id, l.account_id, l.environment, l.amount_minor, l.currency, l.description, l.is_active, l.expires_at, l.created_at, l.updated_at FROM payment_links l
 WHERE l.id = $1
@@ -82,6 +60,7 @@ WHERE l.id = $1
     SELECT a.id FROM accounts a
     JOIN organization_members m ON m.organization_id = a.organization_id
     WHERE m.user_id = $2
+      AND a.deleted_at IS NULL
   )
 `
 
@@ -108,6 +87,30 @@ func (q *Queries) GetPaymentLinkForUser(ctx context.Context, arg GetPaymentLinkF
 	return i, err
 }
 
+const getPaymentLinkForVisitor = `-- name: GetPaymentLinkForVisitor :one
+SELECT l.id, l.account_id, l.environment, l.amount_minor, l.currency, l.description, l.is_active, l.expires_at, l.created_at, l.updated_at FROM payment_links l
+JOIN accounts a ON a.id = l.account_id
+WHERE l.id = $1 AND a.deleted_at IS NULL
+`
+
+func (q *Queries) GetPaymentLinkForVisitor(ctx context.Context, id uuid.UUID) (PaymentLink, error) {
+	row := q.db.QueryRow(ctx, getPaymentLinkForVisitor, id)
+	var i PaymentLink
+	err := row.Scan(
+		&i.ID,
+		&i.AccountID,
+		&i.Environment,
+		&i.AmountMinor,
+		&i.Currency,
+		&i.Description,
+		&i.IsActive,
+		&i.ExpiresAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const listPaymentLinksForUser = `-- name: ListPaymentLinksForUser :many
 SELECT l.id, l.account_id, l.environment, l.amount_minor, l.currency, l.description, l.is_active, l.expires_at, l.created_at, l.updated_at FROM payment_links l
 WHERE l.account_id = $1
@@ -116,16 +119,18 @@ WHERE l.account_id = $1
     SELECT a.id FROM accounts a
     JOIN organization_members m ON m.organization_id = a.organization_id
     WHERE m.user_id = $3
+      AND a.deleted_at IS NULL
   )
-  AND ($4::timestamptz IS NULL OR l.created_at < $4)
-ORDER BY l.created_at DESC
-LIMIT $5
+  AND ($4::uuid IS NULL OR (l.created_at, l.id) < ($5::timestamptz, $4))
+ORDER BY l.created_at DESC, l.id DESC
+LIMIT $6
 `
 
 type ListPaymentLinksForUserParams struct {
 	AccountID       uuid.UUID
 	Environment     Environment
 	UserID          uuid.UUID
+	BeforeID        *uuid.UUID
 	BeforeCreatedAt *time.Time
 	PageSize        int32
 }
@@ -135,6 +140,7 @@ func (q *Queries) ListPaymentLinksForUser(ctx context.Context, arg ListPaymentLi
 		arg.AccountID,
 		arg.Environment,
 		arg.UserID,
+		arg.BeforeID,
 		arg.BeforeCreatedAt,
 		arg.PageSize,
 	)
@@ -165,6 +171,50 @@ func (q *Queries) ListPaymentLinksForUser(ctx context.Context, arg ListPaymentLi
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockPaymentLink = `-- name: LockPaymentLink :one
+SELECT id, account_id, environment, amount_minor, currency, description, is_active, expires_at, created_at, updated_at FROM payment_links WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockPaymentLink(ctx context.Context, id uuid.UUID) (PaymentLink, error) {
+	row := q.db.QueryRow(ctx, lockPaymentLink, id)
+	var i PaymentLink
+	err := row.Scan(
+		&i.ID,
+		&i.AccountID,
+		&i.Environment,
+		&i.AmountMinor,
+		&i.Currency,
+		&i.Description,
+		&i.IsActive,
+		&i.ExpiresAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const shareLockPaymentLink = `-- name: ShareLockPaymentLink :one
+SELECT id, account_id, environment, amount_minor, currency, description, is_active, expires_at, created_at, updated_at FROM payment_links WHERE id = $1 FOR SHARE
+`
+
+func (q *Queries) ShareLockPaymentLink(ctx context.Context, id uuid.UUID) (PaymentLink, error) {
+	row := q.db.QueryRow(ctx, shareLockPaymentLink, id)
+	var i PaymentLink
+	err := row.Scan(
+		&i.ID,
+		&i.AccountID,
+		&i.Environment,
+		&i.AmountMinor,
+		&i.Currency,
+		&i.Description,
+		&i.IsActive,
+		&i.ExpiresAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }
 
 const updatePaymentLink = `-- name: UpdatePaymentLink :one

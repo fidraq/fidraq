@@ -40,19 +40,25 @@ func (q *Queries) FinishGatewayRequest(ctx context.Context, arg FinishGatewayReq
 const listGatewayRequestsForGateway = `-- name: ListGatewayRequestsForGateway :many
 SELECT id, account_id, environment, gateway_id, payment_intent_id, payment_attempt_id, method, url, request_headers, response_headers, request_body, response_body, http_status, error, started_at, finished_at FROM gateway_requests
 WHERE gateway_id = $1
-  AND ($2::timestamptz IS NULL OR started_at < $2)
-ORDER BY started_at DESC
-LIMIT $3
+  AND ($2::uuid IS NULL OR (started_at, id) < ($3::timestamptz, $2))
+ORDER BY started_at DESC, id DESC
+LIMIT $4
 `
 
 type ListGatewayRequestsForGatewayParams struct {
 	GatewayID       uuid.UUID
+	BeforeID        *uuid.UUID
 	BeforeStartedAt *time.Time
 	PageSize        int32
 }
 
 func (q *Queries) ListGatewayRequestsForGateway(ctx context.Context, arg ListGatewayRequestsForGatewayParams) ([]GatewayRequest, error) {
-	rows, err := q.db.Query(ctx, listGatewayRequestsForGateway, arg.GatewayID, arg.BeforeStartedAt, arg.PageSize)
+	rows, err := q.db.Query(ctx, listGatewayRequestsForGateway,
+		arg.GatewayID,
+		arg.BeforeID,
+		arg.BeforeStartedAt,
+		arg.PageSize,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -91,11 +97,25 @@ func (q *Queries) ListGatewayRequestsForGateway(ctx context.Context, arg ListGat
 const listGatewayRequestsForPaymentIntent = `-- name: ListGatewayRequestsForPaymentIntent :many
 SELECT id, account_id, environment, gateway_id, payment_intent_id, payment_attempt_id, method, url, request_headers, response_headers, request_body, response_body, http_status, error, started_at, finished_at FROM gateway_requests
 WHERE payment_intent_id = $1
-ORDER BY started_at
+  AND ($2::uuid IS NULL OR (started_at, id) < ($3::timestamptz, $2))
+ORDER BY started_at DESC, id DESC
+LIMIT $4
 `
 
-func (q *Queries) ListGatewayRequestsForPaymentIntent(ctx context.Context, paymentIntentID *uuid.UUID) ([]GatewayRequest, error) {
-	rows, err := q.db.Query(ctx, listGatewayRequestsForPaymentIntent, paymentIntentID)
+type ListGatewayRequestsForPaymentIntentParams struct {
+	PaymentIntentID *uuid.UUID
+	BeforeID        *uuid.UUID
+	BeforeStartedAt *time.Time
+	PageSize        int32
+}
+
+func (q *Queries) ListGatewayRequestsForPaymentIntent(ctx context.Context, arg ListGatewayRequestsForPaymentIntentParams) ([]GatewayRequest, error) {
+	rows, err := q.db.Query(ctx, listGatewayRequestsForPaymentIntent,
+		arg.PaymentIntentID,
+		arg.BeforeID,
+		arg.BeforeStartedAt,
+		arg.PageSize,
+	)
 	if err != nil {
 		return nil, err
 	}

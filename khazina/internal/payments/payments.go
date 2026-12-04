@@ -1,16 +1,44 @@
 package payments
 
 import (
+	"fmt"
+	"net/url"
+	"strings"
+
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/fidraq/fidraq/khazina/internal/store"
 )
 
+type Config struct {
+	CheckoutURL string
+}
+
 type Payments struct {
+	Intents  *Intents
+	Sessions *Sessions
+	Links    *Links
 	Gateways *Gateways
 }
 
-func New(db *pgxpool.Pool, q *store.Queries, adapters *Adapters) *Payments {
-	c := &core{db: db, queries: q, gateways: adapters}
-	return &Payments{Gateways: &Gateways{c: c, adapters: adapters}}
+func New(db *pgxpool.Pool, q *store.Queries, adapters *Adapters, cfg Config) (*Payments, error) {
+	checkoutURL, err := checkoutBase(cfg.CheckoutURL)
+	if err != nil {
+		return nil, err
+	}
+	c := &core{db: db, queries: q, gateways: adapters, checkoutURL: checkoutURL}
+	return &Payments{
+		Intents:  &Intents{c: c},
+		Sessions: &Sessions{c: c},
+		Links:    &Links{c: c},
+		Gateways: &Gateways{c: c, adapters: adapters},
+	}, nil
+}
+
+func checkoutBase(raw string) (string, error) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" && u.Scheme != "http" || u.Host == "" || u.RawQuery != "" || u.Fragment != "" || u.User != nil {
+		return "", fmt.Errorf("the checkout URL %q must be an http or https URL with a host and nothing after the path", raw)
+	}
+	return strings.TrimSuffix(u.String(), "/"), nil
 }

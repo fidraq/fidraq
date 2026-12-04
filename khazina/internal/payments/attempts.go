@@ -29,6 +29,17 @@ type newAttempt struct {
 	PayerIP        netip.Addr
 	PayerUserAgent string
 	IdempotencyKey string
+	Details        []byte
+	Customer       CustomerDetails
+	RequestHash    []byte
+}
+
+type keyUsedError struct {
+	Attempt store.PaymentAttempt
+}
+
+func (e *keyUsedError) Error() string {
+	return fmt.Sprintf("the idempotency key already made attempt %s", e.Attempt.ID)
 }
 
 type call struct {
@@ -51,6 +62,9 @@ func (c *core) insertAttempt(ctx context.Context, in newAttempt) (store.PaymentA
 func (c *core) takeOver(ctx context.Context, otherID uuid.UUID, in newAttempt) (store.PaymentAttempt, error) {
 	var inserted store.PaymentAttempt
 	err := c.inIntent(ctx, in.IntentID, func(l *locked) error {
+		if err := l.unusedKey(in.IdempotencyKey); err != nil {
+			return err
+		}
 		other, err := l.attempt(otherID)
 		if err != nil {
 			return err
@@ -85,27 +99,90 @@ func (l *locked) canInsert() error {
 	return nil
 }
 
+func (l *locked) unusedKey(key string) error {
+	for _, a := range l.attempts {
+		if a.IdempotencyKey == key {
+			return &keyUsedError{Attempt: a}
+		}
+	}
+	return nil
+}
+
+func (l *locked) customerFill(given CustomerDetails) (CustomerDetails, error) {
+	if l.session == nil {
+		return given, nil
+	}
+	return customerFill(sessionCustomer(*l.session), given)
+}
+
+func customerFill(locked, given CustomerDetails) (CustomerDetails, error) {
+	var fill CustomerDetails
+	var err error
+	if fill.Name, err = fillField("name", locked.Name, given.Name); err != nil {
+		return fill, err
+	}
+	if fill.Phone, err = fillField("phone number", locked.Phone, given.Phone); err != nil {
+		return fill, err
+	}
+	if fill.Email, err = fillField("email", locked.Email, given.Email); err != nil {
+		return fill, err
+	}
+	return fill, nil
+}
+
+func fillField(field, locked, given string) (string, error) {
+	switch {
+	case locked == "":
+		return given, nil
+	case given != "" && given != locked:
+		return "", fmt.Errorf("%w: the %s was given before the checkout opened and cannot be changed", ErrInvalid, field)
+	}
+	return "", nil
+}
+
 func (l *locked) insert(ctx context.Context, in newAttempt) (store.PaymentAttempt, error) {
+	if err := l.unusedKey(in.IdempotencyKey); err != nil {
+		return store.PaymentAttempt{}, err
+	}
 	if err := l.canInsert(); err != nil {
 		return store.PaymentAttempt{}, err
 	}
 	if a := l.active(); a != nil {
 		return store.PaymentAttempt{}, &ActiveAttemptError{Attempt: *a}
 	}
+	fill, err := l.customerFill(in.Customer)
+	if err != nil {
+		return store.PaymentAttempt{}, err
+	}
+	g, err := l.q.ShareLockActiveGateway(ctx, in.GatewayID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return store.PaymentAttempt{}, fmt.Errorf("%w: gateway %s is no longer active", ErrConflict, in.GatewayID)
+	}
+	if err != nil {
+		return store.PaymentAttempt{}, fmt.Errorf("lock gateway: %w", err)
+	}
+	if err := takes(g, l.intent.Currency); err != nil {
+		return store.PaymentAttempt{}, err
+	}
 	expiresAt := l.now.Add(attemptLifetime)
 	if l.session != nil && l.session.ExpiresAt.Before(expiresAt) {
 		expiresAt = l.session.ExpiresAt
 	}
 	a, err := l.q.InsertPaymentAttempt(ctx, store.InsertPaymentAttemptParams{
-		AccountID:         l.intent.AccountID,
-		Environment:       l.intent.Environment,
-		PaymentIntentID:   l.intent.ID,
-		GatewayID:         in.GatewayID,
-		PaymentMethodType: in.Method,
-		PayerIP:           in.PayerIP,
-		PayerUserAgent:    in.PayerUserAgent,
-		IdempotencyKey:    in.IdempotencyKey,
-		ExpiresAt:         expiresAt,
+		AccountID:            l.intent.AccountID,
+		Environment:          l.intent.Environment,
+		PaymentIntentID:      l.intent.ID,
+		GatewayID:            in.GatewayID,
+		PaymentMethodType:    in.Method,
+		PaymentMethodDetails: in.Details,
+		PayerIP:              in.PayerIP,
+		PayerUserAgent:       in.PayerUserAgent,
+		IdempotencyKey:       in.IdempotencyKey,
+		ExpiresAt:            expiresAt,
+		CustomerName:         orNil(fill.Name),
+		CustomerPhone:        orNil(fill.Phone),
+		CustomerEmail:        orNil(fill.Email),
+		RequestHash:          in.RequestHash,
 	})
 	if err != nil {
 		return store.PaymentAttempt{}, fmt.Errorf("insert attempt: %w", err)

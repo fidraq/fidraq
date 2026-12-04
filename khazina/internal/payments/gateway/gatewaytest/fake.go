@@ -43,6 +43,7 @@ var (
 
 type attempt struct {
 	outcome     Outcome
+	chosen      bool
 	started     bool
 	starts      int
 	challenged  bool
@@ -64,12 +65,14 @@ type hold struct {
 type Fake struct {
 	mu                 sync.Mutex
 	attempts           map[uuid.UUID]*attempt
+	byToken            map[string]Outcome
+	inspectHolds       map[string]*hold
 	refusesCredentials bool
 	capabilityChecks   int
 }
 
 func New() *Fake {
-	return &Fake{attempts: map[uuid.UUID]*attempt{}}
+	return &Fake{attempts: map[uuid.UUID]*attempt{}, byToken: map[string]Outcome{}, inspectHolds: map[string]*hold{}}
 }
 
 func (f *Fake) RefuseCredentials() {
@@ -97,7 +100,15 @@ func (f *Fake) Capabilities(context.Context) (gateway.Capabilities, error) {
 func (f *Fake) Will(attemptID uuid.UUID, o Outcome) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.get(attemptID).outcome = o
+	at := f.get(attemptID)
+	at.outcome = o
+	at.chosen = true
+}
+
+func (f *Fake) WillForToken(token string, o Outcome) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.byToken[token] = o
 }
 
 func (f *Fake) HoldStart(attemptID uuid.UUID) (reached <-chan struct{}, release func()) {
@@ -106,6 +117,17 @@ func (f *Fake) HoldStart(attemptID uuid.UUID) (reached <-chan struct{}, release 
 
 func (f *Fake) HoldCapture(attemptID uuid.UUID) (reached <-chan struct{}, release func()) {
 	return f.holdNext(attemptID, "capture")
+}
+
+func (f *Fake) HoldInspect(token string) (reached <-chan struct{}, release func()) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.inspectHolds[token] != nil {
+		panic(fmt.Sprintf("fake gateway: inspect of token %q is already held", token))
+	}
+	h := &hold{reached: make(chan struct{}), release: make(chan struct{})}
+	f.inspectHolds[token] = h
+	return h.reached, func() { h.once.Do(func() { close(h.release) }) }
 }
 
 func (f *Fake) holdNext(attemptID uuid.UUID, call string) (<-chan struct{}, func()) {
@@ -167,17 +189,29 @@ func (f *Fake) Prepare(_ context.Context, intent gateway.Intent, method gateway.
 }
 
 func (f *Fake) Inspect(_ context.Context, _ gateway.Intent, token string) (gateway.PaymentMethodDetails, error) {
+	f.mu.Lock()
+	h := f.inspectHolds[token]
+	delete(f.inspectHolds, token)
+	f.mu.Unlock()
+	if h != nil {
+		close(h.reached)
+		<-h.release
+	}
 	if token == InvalidToken {
 		return gateway.PaymentMethodDetails{}, gateway.ErrInvalidToken
 	}
 	return card(), nil
 }
 
-func (f *Fake) Start(_ context.Context, a gateway.Attempt, _ gateway.StartInput) (gateway.Step, error) {
+func (f *Fake) Start(_ context.Context, a gateway.Attempt, in gateway.StartInput) (gateway.Step, error) {
 	f.wait(a.ID, "start")
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	at := f.get(a.ID)
+	if o, ok := f.byToken[in.Token]; ok && !at.chosen {
+		at.outcome = o
+		at.chosen = true
+	}
 	at.starts++
 	if at.started {
 		return gateway.Step{}, fmt.Errorf("%w: start called twice", ErrOutOfOrder)

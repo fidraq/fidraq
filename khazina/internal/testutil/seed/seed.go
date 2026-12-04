@@ -76,7 +76,7 @@ func (s *Seed) Gateway(accountID uuid.UUID, environment store.Environment) store
 	_, err := s.q.SetGatewayCapabilities(ctx, store.SetGatewayCapabilitiesParams{
 		ID:            gateway.ID,
 		CheckedSecret: gateway.Secret,
-		Capabilities:  []byte(`{}`),
+		Capabilities:  []byte(`{"card_brands":["mastercard","visa"],"currencies":["BHD"]}`),
 	})
 	require.NoError(s.t, err)
 
@@ -123,6 +123,7 @@ func (s *Seed) AttemptParams(intent store.PaymentIntent, gatewayID uuid.UUID) st
 		PayerIP:           netip.MustParseAddr("212.26.0.1"),
 		PayerUserAgent:    "seed",
 		IdempotencyKey:    uuid.NewString(),
+		RequestHash:       make([]byte, 32),
 		ExpiresAt:         s.now().Add(15 * time.Minute),
 	}
 }

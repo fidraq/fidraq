@@ -49,15 +49,17 @@ func newSandboxWorld(t *testing.T) *sandboxWorld {
 	account, user := s.AccountWithOwner()
 	w := &sandboxWorld{
 		t: t, ctx: context.Background(), q: q, seed: s, adapters: adapters, account: account, user: user,
-		core:     &core{db: db.Pool, queries: q, gateways: adapters},
-		payments: New(db.Pool, q, adapters),
+		core: &core{db: db.Pool, queries: q, gateways: adapters},
 	}
+	w.payments, err = New(db.Pool, q, adapters, Config{CheckoutURL: "https://checkout.fidraq.test"})
+	require.NoError(t, err)
+	w.ctx = WithCaller(w.ctx, User{UserID: user.ID})
 	w.gateway, err = w.payments.Gateways.Create(w.ctx, CreateGatewayRequest{
-		UserID: user.ID, AccountID: account.ID, Environment: store.EnvironmentSandbox, Type: store.GatewayTypeMpgs,
+		AccountID: account.ID, Environment: store.EnvironmentSandbox, Type: store.GatewayTypeMpgs,
 		Name: "Credimax sandbox", Credentials: Credentials{Host: cfg.Host, MerchantID: cfg.MerchantID, Password: cfg.Password},
 	})
 	require.NoError(t, err)
-	_, err = w.payments.Gateways.Activate(w.ctx, ActivateGatewayRequest{UserID: user.ID, ID: w.gateway.ID})
+	_, err = w.payments.Gateways.Activate(w.ctx, ActivateGatewayRequest{ID: w.gateway.ID})
 	require.NoError(t, err)
 	return w
 }
@@ -73,6 +75,7 @@ func (w *sandboxWorld) pay(card string, expiry mpgstest.Expiry) (store.PaymentIn
 		PayerIP:        netip.MustParseAddr(mpgstest.PublicIP),
 		PayerUserAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
 		IdempotencyKey: uuid.NewString(),
+		RequestHash:    make([]byte, 32),
 	})
 	require.NoError(w.t, err)
 
@@ -107,7 +110,7 @@ func TestSandboxConnectingAWrongPasswordSaysSo(t *testing.T) {
 	cfg := mpgstest.Config(t)
 
 	_, err := w.payments.Gateways.Create(w.ctx, CreateGatewayRequest{
-		UserID: w.user.ID, AccountID: w.account.ID, Environment: store.EnvironmentProduction, Type: store.GatewayTypeMpgs,
+		AccountID: w.account.ID, Environment: store.EnvironmentProduction, Type: store.GatewayTypeMpgs,
 		Name: "Wrong", Credentials: Credentials{Host: cfg.Host, MerchantID: cfg.MerchantID, Password: "wrong"},
 	})
 
@@ -141,7 +144,7 @@ func TestSandboxFrictionlessPayment(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, succeeded, settled.Status)
 
-	rows, err := w.q.ListGatewayRequestsForPaymentIntent(w.ctx, &intent.ID)
+	rows, err := w.q.ListGatewayRequestsForPaymentIntent(w.ctx, store.ListGatewayRequestsForPaymentIntentParams{PaymentIntentID: &intent.ID, PageSize: 100})
 	require.NoError(t, err)
 	require.Len(t, rows, 4)
 	for _, r := range rows {

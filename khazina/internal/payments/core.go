@@ -21,9 +21,10 @@ type GatewayResolver interface {
 }
 
 type core struct {
-	db       *pgxpool.Pool
-	queries  *store.Queries
-	gateways GatewayResolver
+	db          *pgxpool.Pool
+	queries     *store.Queries
+	gateways    GatewayResolver
+	checkoutURL string
 }
 
 type locked struct {
@@ -32,6 +33,21 @@ type locked struct {
 	intent   store.PaymentIntent
 	session  *store.CheckoutSession
 	attempts []store.PaymentAttempt
+}
+
+func (c *core) inTx(ctx context.Context, fn func(q *store.Queries) error) error {
+	tx, err := c.db.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin: %w", err)
+	}
+	defer tx.Rollback(ctx)
+	if err := fn(c.queries.WithTx(tx)); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit: %w", err)
+	}
+	return nil
 }
 
 func (c *core) inIntent(ctx context.Context, intentID uuid.UUID, fn func(l *locked) error) error {

@@ -43,7 +43,6 @@ type Gateway struct {
 
 type (
 	CreateGatewayRequest struct {
-		UserID      uuid.UUID
 		AccountID   uuid.UUID
 		Environment store.Environment
 		Type        store.GatewayType
@@ -51,16 +50,13 @@ type (
 		Credentials Credentials
 	}
 	GetGatewayRequest struct {
-		UserID uuid.UUID
-		ID     uuid.UUID
+		ID uuid.UUID
 	}
 	ListGatewaysRequest struct {
-		UserID      uuid.UUID
 		AccountID   uuid.UUID
 		Environment store.Environment
 	}
 	UpdateGatewayRequest struct {
-		UserID   uuid.UUID
 		ID       uuid.UUID
 		Name     *string
 		Password *string
@@ -96,7 +92,11 @@ type Gateways struct {
 }
 
 func (g *Gateways) Create(ctx context.Context, r CreateGatewayRequest) (*Gateway, error) {
-	if _, err := g.c.queries.GetAccountForUser(ctx, store.GetAccountForUserParams{ID: r.AccountID, UserID: r.UserID}); err != nil {
+	user, err := userFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := g.c.queries.GetAccountForUser(ctx, store.GetAccountForUserParams{ID: r.AccountID, UserID: user.UserID}); err != nil {
 		return nil, notFound(err, "get account")
 	}
 	name, err := validName(r.Name)
@@ -141,7 +141,7 @@ func (g *Gateways) Create(ctx context.Context, r CreateGatewayRequest) (*Gateway
 }
 
 func (g *Gateways) Get(ctx context.Context, r GetGatewayRequest) (*Gateway, error) {
-	row, err := g.owned(ctx, r.UserID, r.ID)
+	row, err := g.owned(ctx, r.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -149,7 +149,14 @@ func (g *Gateways) Get(ctx context.Context, r GetGatewayRequest) (*Gateway, erro
 }
 
 func (g *Gateways) List(ctx context.Context, r ListGatewaysRequest) ([]Gateway, error) {
-	rows, err := g.c.queries.ListGatewaysForUser(ctx, store.ListGatewaysForUserParams{AccountID: r.AccountID, Environment: r.Environment, UserID: r.UserID})
+	user, err := userFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := validEnvironment(r.Environment); err != nil {
+		return nil, err
+	}
+	rows, err := g.c.queries.ListGatewaysForUser(ctx, store.ListGatewaysForUserParams{AccountID: r.AccountID, Environment: r.Environment, UserID: user.UserID})
 	if err != nil {
 		return nil, fmt.Errorf("list gateways: %w", err)
 	}
@@ -165,7 +172,7 @@ func (g *Gateways) List(ctx context.Context, r ListGatewaysRequest) ([]Gateway, 
 }
 
 func (g *Gateways) Update(ctx context.Context, r UpdateGatewayRequest) (*Gateway, error) {
-	row, err := g.owned(ctx, r.UserID, r.ID)
+	row, err := g.owned(ctx, r.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -236,7 +243,7 @@ func (g *Gateways) rotate(ctx context.Context, row store.Gateway, name *string, 
 }
 
 func (g *Gateways) RefreshCapabilities(ctx context.Context, r RefreshCapabilitiesRequest) (*Gateway, error) {
-	row, err := g.owned(ctx, r.UserID, r.ID)
+	row, err := g.owned(ctx, r.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -248,7 +255,7 @@ func (g *Gateways) RefreshCapabilities(ctx context.Context, r RefreshCapabilitie
 }
 
 func (g *Gateways) Activate(ctx context.Context, r ActivateGatewayRequest) (*Gateway, error) {
-	row, err := g.owned(ctx, r.UserID, r.ID)
+	row, err := g.owned(ctx, r.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -267,7 +274,7 @@ func (g *Gateways) Activate(ctx context.Context, r ActivateGatewayRequest) (*Gat
 		return nil, g.alreadyActive(ctx, row)
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
-		if _, err := g.owned(ctx, r.UserID, row.ID); err != nil {
+		if _, err := g.owned(ctx, row.ID); err != nil {
 			return nil, err
 		}
 		return nil, checkFailed(row.ID)
@@ -291,7 +298,7 @@ func (g *Gateways) alreadyActive(ctx context.Context, row store.Gateway) error {
 }
 
 func (g *Gateways) Deactivate(ctx context.Context, r DeactivateGatewayRequest) (*Gateway, error) {
-	row, err := g.owned(ctx, r.UserID, r.ID)
+	row, err := g.owned(ctx, r.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -303,7 +310,7 @@ func (g *Gateways) Deactivate(ctx context.Context, r DeactivateGatewayRequest) (
 }
 
 func (g *Gateways) Delete(ctx context.Context, r DeleteGatewayRequest) error {
-	row, err := g.owned(ctx, r.UserID, r.ID)
+	row, err := g.owned(ctx, r.ID)
 	if err != nil {
 		return err
 	}
@@ -392,8 +399,12 @@ func verificationReason(err error, host string) string {
 	}
 }
 
-func (g *Gateways) owned(ctx context.Context, userID, id uuid.UUID) (store.Gateway, error) {
-	row, err := g.c.queries.GetGatewayForUser(ctx, store.GetGatewayForUserParams{ID: id, UserID: userID})
+func (g *Gateways) owned(ctx context.Context, id uuid.UUID) (store.Gateway, error) {
+	user, err := userFrom(ctx)
+	if err != nil {
+		return store.Gateway{}, err
+	}
+	row, err := g.c.queries.GetGatewayForUser(ctx, store.GetGatewayForUserParams{ID: id, UserID: user.UserID})
 	if err != nil {
 		return store.Gateway{}, notFound(err, "get gateway")
 	}
@@ -408,8 +419,11 @@ func notFound(err error, what string) error {
 }
 
 func validName(name string) (string, error) {
-	name = strings.TrimSpace(name)
-	if name == "" || len([]rune(name)) > maxGatewayName {
+	name, err := validText("the name", name, maxGatewayName)
+	if err != nil {
+		return "", err
+	}
+	if name == "" {
 		return "", fmt.Errorf("%w: the name must be 1 to %d characters", ErrInvalid, maxGatewayName)
 	}
 	return name, nil

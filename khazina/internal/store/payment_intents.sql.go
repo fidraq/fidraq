@@ -88,6 +88,7 @@ WHERE pi.id = $1
     SELECT a.id FROM accounts a
     JOIN organization_members m ON m.organization_id = a.organization_id
     WHERE m.user_id = $2
+      AND a.deleted_at IS NULL
   )
 `
 
@@ -117,6 +118,44 @@ func (q *Queries) GetPaymentIntentForUser(ctx context.Context, arg GetPaymentInt
 	return i, err
 }
 
+const listPaymentIntentsByIDs = `-- name: ListPaymentIntentsByIDs :many
+SELECT id, account_id, environment, amount_minor, currency, status, cancellation_reason, description, external_id, succeeded_at, canceled_at, created_at, updated_at FROM payment_intents WHERE id = ANY($1::uuid[])
+`
+
+func (q *Queries) ListPaymentIntentsByIDs(ctx context.Context, ids []uuid.UUID) ([]PaymentIntent, error) {
+	rows, err := q.db.Query(ctx, listPaymentIntentsByIDs, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PaymentIntent
+	for rows.Next() {
+		var i PaymentIntent
+		if err := rows.Scan(
+			&i.ID,
+			&i.AccountID,
+			&i.Environment,
+			&i.AmountMinor,
+			&i.Currency,
+			&i.Status,
+			&i.CancellationReason,
+			&i.Description,
+			&i.ExternalID,
+			&i.SucceededAt,
+			&i.CanceledAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPaymentIntentsForUser = `-- name: ListPaymentIntentsForUser :many
 SELECT pi.id, pi.account_id, pi.environment, pi.amount_minor, pi.currency, pi.status, pi.cancellation_reason, pi.description, pi.external_id, pi.succeeded_at, pi.canceled_at, pi.created_at, pi.updated_at FROM payment_intents pi
 WHERE pi.account_id = $1
@@ -125,12 +164,13 @@ WHERE pi.account_id = $1
     SELECT a.id FROM accounts a
     JOIN organization_members m ON m.organization_id = a.organization_id
     WHERE m.user_id = $3
+      AND a.deleted_at IS NULL
   )
   AND ($4::payment_intent_status IS NULL OR pi.status = $4)
   AND ($5::text IS NULL OR pi.external_id = $5)
-  AND ($6::timestamptz IS NULL OR pi.created_at < $6)
-ORDER BY pi.created_at DESC
-LIMIT $7
+  AND ($6::uuid IS NULL OR (pi.created_at, pi.id) < ($7::timestamptz, $6))
+ORDER BY pi.created_at DESC, pi.id DESC
+LIMIT $8
 `
 
 type ListPaymentIntentsForUserParams struct {
@@ -139,6 +179,7 @@ type ListPaymentIntentsForUserParams struct {
 	UserID          uuid.UUID
 	Status          NullPaymentIntentStatus
 	ExternalID      *string
+	BeforeID        *uuid.UUID
 	BeforeCreatedAt *time.Time
 	PageSize        int32
 }
@@ -150,6 +191,7 @@ func (q *Queries) ListPaymentIntentsForUser(ctx context.Context, arg ListPayment
 		arg.UserID,
 		arg.Status,
 		arg.ExternalID,
+		arg.BeforeID,
 		arg.BeforeCreatedAt,
 		arg.PageSize,
 	)

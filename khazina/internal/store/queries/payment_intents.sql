@@ -13,7 +13,11 @@ WHERE pi.id = sqlc.arg(id)
     SELECT a.id FROM accounts a
     JOIN organization_members m ON m.organization_id = a.organization_id
     WHERE m.user_id = sqlc.arg(user_id)
+      AND a.deleted_at IS NULL
   );
+
+-- name: ListPaymentIntentsByIDs :many
+SELECT * FROM payment_intents WHERE id = ANY(sqlc.arg(ids)::uuid[]);
 
 -- name: LockPaymentIntent :one
 SELECT * FROM payment_intents WHERE id = $1 FOR UPDATE;
@@ -26,11 +30,12 @@ WHERE pi.account_id = sqlc.arg(account_id)
     SELECT a.id FROM accounts a
     JOIN organization_members m ON m.organization_id = a.organization_id
     WHERE m.user_id = sqlc.arg(user_id)
+      AND a.deleted_at IS NULL
   )
   AND (sqlc.narg(status)::payment_intent_status IS NULL OR pi.status = sqlc.narg(status))
   AND (sqlc.narg(external_id)::text IS NULL OR pi.external_id = sqlc.narg(external_id))
-  AND (sqlc.narg(before_created_at)::timestamptz IS NULL OR pi.created_at < sqlc.narg(before_created_at))
-ORDER BY pi.created_at DESC
+  AND (sqlc.narg(before_id)::uuid IS NULL OR (pi.created_at, pi.id) < (sqlc.narg(before_created_at)::timestamptz, sqlc.narg(before_id)))
+ORDER BY pi.created_at DESC, pi.id DESC
 LIMIT sqlc.arg(page_size);
 
 -- name: UpdatePaymentIntentStatus :one

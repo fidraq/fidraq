@@ -116,6 +116,34 @@ func (q *Queries) GetCheckoutSessionByPaymentIntent(ctx context.Context, payment
 	return i, err
 }
 
+const getCheckoutSessionForCustomer = `-- name: GetCheckoutSessionForCustomer :one
+SELECT s.id, s.account_id, s.environment, s.payment_intent_id, s.payment_link_id, s.status, s.customer_email, s.customer_name, s.customer_phone, s.expires_at, s.completed_at, s.canceled_at, s.created_at, s.updated_at FROM checkout_sessions s
+JOIN accounts a ON a.id = s.account_id
+WHERE s.id = $1 AND a.deleted_at IS NULL
+`
+
+func (q *Queries) GetCheckoutSessionForCustomer(ctx context.Context, id uuid.UUID) (CheckoutSession, error) {
+	row := q.db.QueryRow(ctx, getCheckoutSessionForCustomer, id)
+	var i CheckoutSession
+	err := row.Scan(
+		&i.ID,
+		&i.AccountID,
+		&i.Environment,
+		&i.PaymentIntentID,
+		&i.PaymentLinkID,
+		&i.Status,
+		&i.CustomerEmail,
+		&i.CustomerName,
+		&i.CustomerPhone,
+		&i.ExpiresAt,
+		&i.CompletedAt,
+		&i.CanceledAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getCheckoutSessionForUser = `-- name: GetCheckoutSessionForUser :one
 SELECT s.id, s.account_id, s.environment, s.payment_intent_id, s.payment_link_id, s.status, s.customer_email, s.customer_name, s.customer_phone, s.expires_at, s.completed_at, s.canceled_at, s.created_at, s.updated_at FROM checkout_sessions s
 WHERE s.id = $1
@@ -123,6 +151,7 @@ WHERE s.id = $1
     SELECT a.id FROM accounts a
     JOIN organization_members m ON m.organization_id = a.organization_id
     WHERE m.user_id = $2
+      AND a.deleted_at IS NULL
   )
 `
 
@@ -153,6 +182,45 @@ func (q *Queries) GetCheckoutSessionForUser(ctx context.Context, arg GetCheckout
 	return i, err
 }
 
+const listCheckoutSessionsByPaymentIntentIDs = `-- name: ListCheckoutSessionsByPaymentIntentIDs :many
+SELECT id, account_id, environment, payment_intent_id, payment_link_id, status, customer_email, customer_name, customer_phone, expires_at, completed_at, canceled_at, created_at, updated_at FROM checkout_sessions WHERE payment_intent_id = ANY($1::uuid[])
+`
+
+func (q *Queries) ListCheckoutSessionsByPaymentIntentIDs(ctx context.Context, ids []uuid.UUID) ([]CheckoutSession, error) {
+	rows, err := q.db.Query(ctx, listCheckoutSessionsByPaymentIntentIDs, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CheckoutSession
+	for rows.Next() {
+		var i CheckoutSession
+		if err := rows.Scan(
+			&i.ID,
+			&i.AccountID,
+			&i.Environment,
+			&i.PaymentIntentID,
+			&i.PaymentLinkID,
+			&i.Status,
+			&i.CustomerEmail,
+			&i.CustomerName,
+			&i.CustomerPhone,
+			&i.ExpiresAt,
+			&i.CompletedAt,
+			&i.CanceledAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listCheckoutSessionsForUser = `-- name: ListCheckoutSessionsForUser :many
 SELECT s.id, s.account_id, s.environment, s.payment_intent_id, s.payment_link_id, s.status, s.customer_email, s.customer_name, s.customer_phone, s.expires_at, s.completed_at, s.canceled_at, s.created_at, s.updated_at FROM checkout_sessions s
 WHERE s.account_id = $1
@@ -161,11 +229,12 @@ WHERE s.account_id = $1
     SELECT a.id FROM accounts a
     JOIN organization_members m ON m.organization_id = a.organization_id
     WHERE m.user_id = $3
+      AND a.deleted_at IS NULL
   )
   AND ($4::uuid IS NULL OR s.payment_link_id = $4)
-  AND ($5::timestamptz IS NULL OR s.created_at < $5)
-ORDER BY s.created_at DESC
-LIMIT $6
+  AND ($5::uuid IS NULL OR (s.created_at, s.id) < ($6::timestamptz, $5))
+ORDER BY s.created_at DESC, s.id DESC
+LIMIT $7
 `
 
 type ListCheckoutSessionsForUserParams struct {
@@ -173,6 +242,7 @@ type ListCheckoutSessionsForUserParams struct {
 	Environment     Environment
 	UserID          uuid.UUID
 	PaymentLinkID   *uuid.UUID
+	BeforeID        *uuid.UUID
 	BeforeCreatedAt *time.Time
 	PageSize        int32
 }
@@ -183,6 +253,7 @@ func (q *Queries) ListCheckoutSessionsForUser(ctx context.Context, arg ListCheck
 		arg.Environment,
 		arg.UserID,
 		arg.PaymentLinkID,
+		arg.BeforeID,
 		arg.BeforeCreatedAt,
 		arg.PageSize,
 	)

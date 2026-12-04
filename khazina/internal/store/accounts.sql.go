@@ -36,6 +36,24 @@ func (q *Queries) CreateAccount(ctx context.Context, arg CreateAccountParams) (A
 	return i, err
 }
 
+const getAccount = `-- name: GetAccount :one
+SELECT id, organization_id, name, created_at, updated_at, deleted_at FROM accounts WHERE id = $1 AND deleted_at IS NULL
+`
+
+func (q *Queries) GetAccount(ctx context.Context, id uuid.UUID) (Account, error) {
+	row := q.db.QueryRow(ctx, getAccount, id)
+	var i Account
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.Name,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+	)
+	return i, err
+}
+
 const getAccountForUser = `-- name: GetAccountForUser :one
 SELECT a.id, a.organization_id, a.name, a.created_at, a.updated_at, a.deleted_at FROM accounts a
 JOIN organization_members m ON m.organization_id = a.organization_id

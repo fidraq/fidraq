@@ -1,0 +1,283 @@
+package payments
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/fidraq/fidraq/khazina/internal/store"
+)
+
+type (
+	CreatePaymentLinkRequest struct {
+		AccountID   uuid.UUID
+		Environment store.Environment
+		Money       Money
+		Description string
+		ExpiresAt   *time.Time
+	}
+	GetPaymentLinkRequest struct {
+		ID uuid.UUID
+	}
+	ShowPaymentLinkRequest struct {
+		ID uuid.UUID
+	}
+	ListPaymentLinksRequest struct {
+		AccountID   uuid.UUID
+		Environment store.Environment
+		Page        Page
+	}
+	UpdatePaymentLinkRequest struct {
+		ID          uuid.UUID
+		IsActive    *bool
+		ExpiresAt   *time.Time
+		ClearExpiry bool
+	}
+	OpenPaymentLinkRequest struct {
+		ID       uuid.UUID
+		Customer CustomerDetails
+	}
+)
+
+type Links struct {
+	c *core
+}
+
+func (l *Links) Create(ctx context.Context, r CreatePaymentLinkRequest) (*PaymentLink, error) {
+	user, err := userFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := l.c.queries.GetAccountForUser(ctx, store.GetAccountForUserParams{ID: r.AccountID, UserID: user.UserID}); err != nil {
+		return nil, notFound(err, "get account")
+	}
+	if err := validEnvironment(r.Environment); err != nil {
+		return nil, err
+	}
+	amount, currency, err := r.Money.parse()
+	if err != nil {
+		return nil, err
+	}
+	description, err := validLines("the description", r.Description, maxDescription)
+	if err != nil {
+		return nil, err
+	}
+	if description == "" {
+		return nil, fmt.Errorf("%w: a link needs a description, shown to the customer", ErrInvalid)
+	}
+	if err := l.c.futureExpiry(ctx, r.ExpiresAt); err != nil {
+		return nil, err
+	}
+	if _, err := l.c.payableGateway(ctx, r.AccountID, r.Environment, currency); err != nil {
+		return nil, err
+	}
+	row, err := l.c.queries.CreatePaymentLink(ctx, store.CreatePaymentLinkParams{
+		AccountID:   r.AccountID,
+		Environment: r.Environment,
+		AmountMinor: amount,
+		Currency:    currency,
+		Description: description,
+		ExpiresAt:   r.ExpiresAt,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("create link: %w", err)
+	}
+	link := toLink(row)
+	return &link, nil
+}
+
+func (l *Links) Get(ctx context.Context, r GetPaymentLinkRequest) (*PaymentLink, error) {
+	user, err := userFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	row, err := l.c.linkFor(ctx, user, r.ID)
+	if err != nil {
+		return nil, err
+	}
+	link := toLink(row)
+	return &link, nil
+}
+
+func (l *Links) Show(ctx context.Context, r ShowPaymentLinkRequest) (*LinkPage, error) {
+	visitor, err := visitorFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	row, err := l.c.linkFor(ctx, visitor, r.ID)
+	if err != nil {
+		return nil, err
+	}
+	account, err := l.c.queries.GetAccount(ctx, row.AccountID)
+	if err != nil {
+		return nil, notFound(err, "get account")
+	}
+	now, err := l.c.now(ctx)
+	if err != nil {
+		return nil, err
+	}
+	_, closed := openUntil(row, now)
+	return &LinkPage{ID: row.ID, MerchantName: account.Name, Amount: row.AmountMinor, Currency: row.Currency, Description: row.Description, Available: closed == nil}, nil
+}
+
+func (l *Links) List(ctx context.Context, r ListPaymentLinksRequest) ([]PaymentLink, error) {
+	user, err := userFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := validEnvironment(r.Environment); err != nil {
+		return nil, err
+	}
+	size, err := r.Page.size()
+	if err != nil {
+		return nil, err
+	}
+	beforeAt, beforeID := r.Page.before()
+	rows, err := l.c.queries.ListPaymentLinksForUser(ctx, store.ListPaymentLinksForUserParams{
+		AccountID:       r.AccountID,
+		Environment:     r.Environment,
+		UserID:          user.UserID,
+		BeforeCreatedAt: beforeAt,
+		BeforeID:        beforeID,
+		PageSize:        size,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list links: %w", err)
+	}
+	out := make([]PaymentLink, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, toLink(row))
+	}
+	return out, nil
+}
+
+func (l *Links) Update(ctx context.Context, r UpdatePaymentLinkRequest) (*PaymentLink, error) {
+	user, err := userFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	switch {
+	case r.IsActive == nil && r.ExpiresAt == nil && !r.ClearExpiry:
+		return nil, fmt.Errorf("%w: nothing to change", ErrInvalid)
+	case r.ExpiresAt != nil && r.ClearExpiry:
+		return nil, fmt.Errorf("%w: set the expiry or clear it, not both", ErrInvalid)
+	}
+	owned, err := l.c.linkFor(ctx, user, r.ID)
+	if err != nil {
+		return nil, err
+	}
+	if err := l.c.futureExpiry(ctx, r.ExpiresAt); err != nil {
+		return nil, err
+	}
+	var row store.PaymentLink
+	err = l.c.inTx(ctx, func(q *store.Queries) error {
+		current, err := q.LockPaymentLink(ctx, owned.ID)
+		if err != nil {
+			return notFound(err, "lock link")
+		}
+		p := store.UpdatePaymentLinkParams{ID: current.ID, IsActive: current.IsActive, ExpiresAt: current.ExpiresAt}
+		if r.IsActive != nil {
+			p.IsActive = *r.IsActive
+		}
+		if r.ExpiresAt != nil {
+			p.ExpiresAt = r.ExpiresAt
+		}
+		if r.ClearExpiry {
+			p.ExpiresAt = nil
+		}
+		row, err = q.UpdatePaymentLink(ctx, p)
+		if err != nil {
+			return fmt.Errorf("update link: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	link := toLink(row)
+	return &link, nil
+}
+
+func (l *Links) Open(ctx context.Context, r OpenPaymentLinkRequest) (*CheckoutSession, error) {
+	visitor, err := visitorFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	shown, err := l.c.linkFor(ctx, visitor, r.ID)
+	if err != nil {
+		return nil, err
+	}
+	customer, err := r.Customer.clean()
+	if err != nil {
+		return nil, err
+	}
+	if customer.Name == "" || customer.Phone == "" {
+		return nil, fmt.Errorf("%w: the customer's name and phone number are required", ErrInvalid)
+	}
+	if _, err := l.c.payableGateway(ctx, shown.AccountID, shown.Environment, shown.Currency); err != nil {
+		return nil, err
+	}
+	var session CheckoutSession
+	err = l.c.inTx(ctx, func(q *store.Queries) error {
+		link, err := q.ShareLockPaymentLink(ctx, shown.ID)
+		if err != nil {
+			return notFound(err, "lock link")
+		}
+		now, err := q.Now(ctx)
+		if err != nil {
+			return fmt.Errorf("read the clock: %w", err)
+		}
+		expiresAt, err := openUntil(link, now)
+		if err != nil {
+			return err
+		}
+		session, err = createCheckout(ctx, q, newCheckout{
+			AccountID:   link.AccountID,
+			Environment: link.Environment,
+			Amount:      link.AmountMinor,
+			Currency:    link.Currency,
+			Description: link.Description,
+			LinkID:      &link.ID,
+			Customer:    customer,
+			ExpiresAt:   expiresAt,
+		})
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &session, nil
+}
+
+func openUntil(link store.PaymentLink, now time.Time) (time.Time, error) {
+	if !link.IsActive {
+		return time.Time{}, fmt.Errorf("%w: link %s is not active", ErrConflict, link.ID)
+	}
+	until := now.Add(sessionLifetime)
+	if link.ExpiresAt == nil {
+		return until, nil
+	}
+	if !link.ExpiresAt.After(now) {
+		return time.Time{}, fmt.Errorf("%w: link %s has expired", ErrConflict, link.ID)
+	}
+	if link.ExpiresAt.Before(until) {
+		return *link.ExpiresAt, nil
+	}
+	return until, nil
+}
+
+func (c *core) futureExpiry(ctx context.Context, at *time.Time) error {
+	if at == nil {
+		return nil
+	}
+	now, err := c.now(ctx)
+	if err != nil {
+		return err
+	}
+	if !at.After(now) {
+		return fmt.Errorf("%w: the expiry must be in the future", ErrInvalid)
+	}
+	return nil
+}

@@ -1,6 +1,39 @@
 package payments
 
-import "context"
+import (
+	"context"
+
+	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
+)
+
+type PaymentIntentService interface {
+	Get(ctx context.Context, r GetPaymentIntentRequest) (*PaymentIntent, error)
+	List(ctx context.Context, r ListPaymentIntentsRequest) ([]PaymentIntent, error)
+	Cancel(ctx context.Context, r CancelPaymentIntentRequest) (*PaymentIntent, error)
+	CreateAttempt(ctx context.Context, r CreateAttemptRequest) (*CheckoutAttempt, error)
+	GetAttempt(ctx context.Context, r GetAttemptRequest) (*CheckoutAttempt, error)
+	ContinueAttempt(ctx context.Context, r ContinueAttemptRequest) (*CheckoutAttempt, error)
+	CancelAttempt(ctx context.Context, r CancelAttemptRequest) (*CheckoutAttempt, error)
+	ListAttempts(ctx context.Context, r ListAttemptsRequest) ([]Attempt, error)
+	ListGatewayRequests(ctx context.Context, r ListGatewayRequestsRequest) ([]GatewayRequest, error)
+}
+
+type CheckoutSessionService interface {
+	Create(ctx context.Context, r CreateCheckoutSessionRequest) (*CheckoutSession, error)
+	Get(ctx context.Context, r GetCheckoutSessionRequest) (*CheckoutView, error)
+	PrepareMethod(ctx context.Context, r PrepareMethodRequest) (*gateway.ClientConfig, error)
+	Cancel(ctx context.Context, r CancelCheckoutSessionRequest) (*CheckoutSession, error)
+	List(ctx context.Context, r ListCheckoutSessionsRequest) ([]CheckoutSession, error)
+}
+
+type PaymentLinkService interface {
+	Create(ctx context.Context, r CreatePaymentLinkRequest) (*PaymentLink, error)
+	Get(ctx context.Context, r GetPaymentLinkRequest) (*PaymentLink, error)
+	Show(ctx context.Context, r ShowPaymentLinkRequest) (*LinkPage, error)
+	List(ctx context.Context, r ListPaymentLinksRequest) ([]PaymentLink, error)
+	Update(ctx context.Context, r UpdatePaymentLinkRequest) (*PaymentLink, error)
+	Open(ctx context.Context, r OpenPaymentLinkRequest) (*CheckoutSession, error)
+}
 
 type GatewayService interface {
 	Create(ctx context.Context, r CreateGatewayRequest) (*Gateway, error)
@@ -13,4 +46,9 @@ type GatewayService interface {
 	RefreshCapabilities(ctx context.Context, r RefreshCapabilitiesRequest) (*Gateway, error)
 }
 
-var _ GatewayService = (*Gateways)(nil)
+var (
+	_ PaymentIntentService   = (*Intents)(nil)
+	_ CheckoutSessionService = (*Sessions)(nil)
+	_ PaymentLinkService     = (*Links)(nil)
+	_ GatewayService         = (*Gateways)(nil)
+)
