@@ -47,7 +47,15 @@ SET status = sqlc.arg(status),
     failure_code = sqlc.narg(failure_code),
     gateway_failure_code = sqlc.narg(gateway_failure_code),
     capturing_at = sqlc.narg(capturing_at),
+    capture_sent_at = sqlc.narg(capture_sent_at),
+    version = sqlc.arg(version),
     updated_at = NOW()
+WHERE id = sqlc.arg(id)
+RETURNING *;
+
+-- name: MarkPaymentAttemptStarted :one
+UPDATE payment_attempts
+SET started_at = sqlc.arg(started_at), version = sqlc.arg(version), updated_at = NOW()
 WHERE id = sqlc.arg(id)
 RETURNING *;
 

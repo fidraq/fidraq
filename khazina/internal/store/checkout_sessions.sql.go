@@ -256,12 +256,12 @@ func (q *Queries) ListCheckoutSessionsToExpire(ctx context.Context, arg ListChec
 	return items, nil
 }
 
-const lockCheckoutSession = `-- name: LockCheckoutSession :one
-SELECT id, account_id, environment, payment_intent_id, payment_link_id, status, customer_email, customer_name, customer_phone, expires_at, completed_at, canceled_at, created_at, updated_at FROM checkout_sessions WHERE id = $1 FOR UPDATE
+const lockCheckoutSessionByPaymentIntent = `-- name: LockCheckoutSessionByPaymentIntent :one
+SELECT id, account_id, environment, payment_intent_id, payment_link_id, status, customer_email, customer_name, customer_phone, expires_at, completed_at, canceled_at, created_at, updated_at FROM checkout_sessions WHERE payment_intent_id = $1 FOR UPDATE
 `
 
-func (q *Queries) LockCheckoutSession(ctx context.Context, id uuid.UUID) (CheckoutSession, error) {
-	row := q.db.QueryRow(ctx, lockCheckoutSession, id)
+func (q *Queries) LockCheckoutSessionByPaymentIntent(ctx context.Context, paymentIntentID uuid.UUID) (CheckoutSession, error) {
+	row := q.db.QueryRow(ctx, lockCheckoutSessionByPaymentIntent, paymentIntentID)
 	var i CheckoutSession
 	err := row.Scan(
 		&i.ID,

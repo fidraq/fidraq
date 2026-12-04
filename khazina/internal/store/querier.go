@@ -56,10 +56,11 @@ type Querier interface {
 	ListPaymentIntentsForUser(ctx context.Context, arg ListPaymentIntentsForUserParams) ([]PaymentIntent, error)
 	ListPaymentLinksForUser(ctx context.Context, arg ListPaymentLinksForUserParams) ([]PaymentLink, error)
 	ListStuckPaymentAttempts(ctx context.Context, arg ListStuckPaymentAttemptsParams) ([]ListStuckPaymentAttemptsRow, error)
-	LockCheckoutSession(ctx context.Context, id uuid.UUID) (CheckoutSession, error)
+	LockCheckoutSessionByPaymentIntent(ctx context.Context, paymentIntentID uuid.UUID) (CheckoutSession, error)
 	LockPaymentAttempts(ctx context.Context, paymentIntentID uuid.UUID) ([]PaymentAttempt, error)
 	LockPaymentIntent(ctx context.Context, id uuid.UUID) (PaymentIntent, error)
 	LockUserSession(ctx context.Context, arg LockUserSessionParams) (UserSession, error)
+	MarkPaymentAttemptStarted(ctx context.Context, arg MarkPaymentAttemptStartedParams) (PaymentAttempt, error)
 	Now(ctx context.Context) (time.Time, error)
 	RenameGateway(ctx context.Context, arg RenameGatewayParams) (Gateway, error)
 	RotateUserSession(ctx context.Context, arg RotateUserSessionParams) error

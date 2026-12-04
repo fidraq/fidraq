@@ -22,8 +22,8 @@ WHERE s.id = sqlc.arg(id)
 -- name: GetCheckoutSessionByPaymentIntent :one
 SELECT * FROM checkout_sessions WHERE payment_intent_id = $1;
 
--- name: LockCheckoutSession :one
-SELECT * FROM checkout_sessions WHERE id = $1 FOR UPDATE;
+-- name: LockCheckoutSessionByPaymentIntent :one
+SELECT * FROM checkout_sessions WHERE payment_intent_id = $1 FOR UPDATE;
 
 -- name: ListCheckoutSessionsForUser :many
 SELECT s.* FROM checkout_sessions s

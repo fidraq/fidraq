@@ -596,6 +596,9 @@ type PaymentAttempt struct {
 	PayerUserAgent       string
 	IdempotencyKey       string
 	ExpiresAt            time.Time
+	Version              int64
+	CaptureSentAt        *time.Time
+	StartedAt            *time.Time
 	CapturingAt          *time.Time
 	CreatedAt            time.Time
 	UpdatedAt            time.Time

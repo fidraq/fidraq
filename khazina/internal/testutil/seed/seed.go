@@ -91,6 +91,19 @@ func (s *Seed) PaymentIntent(accountID uuid.UUID, environment store.Environment)
 	return intent
 }
 
+func (s *Seed) Session(intent store.PaymentIntent) store.CheckoutSession {
+	s.t.Helper()
+
+	session, err := s.q.CreateCheckoutSession(context.Background(), store.CreateCheckoutSessionParams{
+		AccountID:       intent.AccountID,
+		Environment:     intent.Environment,
+		PaymentIntentID: intent.ID,
+		ExpiresAt:       s.now().Add(24 * time.Hour),
+	})
+	require.NoError(s.t, err)
+	return session
+}
+
 func (s *Seed) AttemptParams(intent store.PaymentIntent, gatewayID uuid.UUID) store.InsertPaymentAttemptParams {
 	s.t.Helper()
 
@@ -125,10 +138,12 @@ func (s *Seed) SetAttemptStatus(attempt store.PaymentAttempt, status store.Payme
 
 func StatusParams(attempt store.PaymentAttempt, status store.PaymentAttemptStatus) store.UpdatePaymentAttemptParams {
 	return store.UpdatePaymentAttemptParams{
-		ID:          attempt.ID,
-		Status:      status,
-		GatewayData: attempt.GatewayData,
-		CapturingAt: attempt.CapturingAt,
+		ID:            attempt.ID,
+		Status:        status,
+		GatewayData:   attempt.GatewayData,
+		CapturingAt:   attempt.CapturingAt,
+		CaptureSentAt: attempt.CaptureSentAt,
+		Version:       attempt.Version + 1,
 	}
 }
 
@@ -138,6 +153,7 @@ func (s *Seed) CapturingParams(attempt store.PaymentAttempt) store.UpdatePayment
 	params := StatusParams(attempt, store.PaymentAttemptStatusCapturing)
 	now := s.now()
 	params.CapturingAt = &now
+	params.CaptureSentAt = &now
 	return params
 }
 

@@ -214,7 +214,8 @@ CREATE TABLE checkout_sessions (
     -- E.164, for example +97333123456.
     customer_phone VARCHAR(20),
 
-    expires_at TIMESTAMPTZ NOT NULL DEFAULT (NOW() + INTERVAL '24 hours'),
+    -- No default: the service sets it from the database clock, 24 hours or the link's expiry.
+    expires_at TIMESTAMPTZ NOT NULL,
     completed_at TIMESTAMPTZ,
     canceled_at TIMESTAMPTZ,
 
@@ -272,6 +273,13 @@ CREATE TABLE payment_attempts (
 
     -- No default: the insert sets 15 minutes from now, or the session's expiry if that is sooner.
     expires_at TIMESTAMPTZ NOT NULL,
+    -- Bumped by Go on every write; a gateway answer is applied only to the version it was asked about.
+    version BIGINT NOT NULL DEFAULT 0,
+    -- When we committed to sending the capture, just before the call. NULL while capturing means the gateway
+    -- reported a payment we never asked for, so reconcile's not-found rule must never fail it: a person decides.
+    capture_sent_at TIMESTAMPTZ,
+    -- When Start was claimed: a second Start never reaches the gateway, so no transaction id is sent twice.
+    started_at TIMESTAMPTZ,
     -- When the attempt entered capturing. Reconcile and the one-hour alert measure from it.
     capturing_at TIMESTAMPTZ,
 
