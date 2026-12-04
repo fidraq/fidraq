@@ -91,10 +91,11 @@ type RequestLog interface {
 type Redaction struct {
 	AllowedHeaders []string
 	AllowedQuery   []string
-	Body           func([]byte) []byte
+	RequestBody    func([]byte) []byte
+	ResponseBody   func([]byte) []byte
 }
 
-func NewHTTPClient(requestLog RequestLog, redaction Redaction, timeout time.Duration) *http.Client {
+func NewHTTPClient(requestLog RequestLog, redaction Redaction, timeout time.Duration, next http.RoundTripper) *http.Client {
 	allowed := slices.Clone(defaultAllowedHeader)
 	for _, name := range redaction.AllowedHeaders {
 		allowed = append(allowed, http.CanonicalHeaderKey(name))
@@ -105,11 +106,12 @@ func NewHTTPClient(requestLog RequestLog, redaction Redaction, timeout time.Dura
 		},
 		Transport: &recorder{
 			timeout:      timeout,
-			next:         http.DefaultTransport,
+			next:         next,
 			log:          requestLog,
 			allowed:      allowed,
 			allowedQuery: redaction.AllowedQuery,
-			redact:       redaction.Body,
+			redactSent:   redaction.RequestBody,
+			redactAnswer: redaction.ResponseBody,
 		},
 	}
 }
@@ -120,7 +122,8 @@ type recorder struct {
 	log          RequestLog
 	allowed      []string
 	allowedQuery []string
-	redact       func([]byte) []byte
+	redactSent   func([]byte) []byte
+	redactAnswer func([]byte) []byte
 }
 
 func (rec *recorder) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -155,10 +158,14 @@ func (rec *recorder) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 
 	respBody, err := readResponse(resp)
+	loggedBody := respBody
+	if rec.redactAnswer != nil {
+		loggedBody = rec.redactAnswer(bytes.Clone(respBody))
+	}
 	answer := LoggedResponse{
 		HTTPStatus: &resp.StatusCode,
 		Headers:    ptr.To(rec.headers(resp.Header)),
-		Body:       ptr.To(string(respBody)),
+		Body:       ptr.To(string(loggedBody)),
 	}
 	if err != nil {
 		answer.Error = ptr.To(err.Error())
@@ -181,8 +188,8 @@ func (rec *recorder) start(req *http.Request, tags Tags, body []byte) (uuid.UUID
 		Headers: rec.headers(req.Header),
 	}
 	if body != nil {
-		if rec.redact != nil {
-			body = rec.redact(bytes.Clone(body))
+		if rec.redactSent != nil {
+			body = rec.redactSent(bytes.Clone(body))
 		}
 		logged.Body = ptr.To(string(body))
 	}

@@ -66,7 +66,7 @@ func newRecorderWorld(t *testing.T) *recorderWorld {
 }
 
 func (w *recorderWorld) client(redaction gateway.Redaction) *http.Client {
-	return gateway.NewHTTPClient(payments.NewRequestLog(w.q), redaction, 5*time.Second)
+	return gateway.NewHTTPClient(payments.NewRequestLog(w.q), redaction, 5*time.Second, http.DefaultTransport)
 }
 
 type answer struct {
@@ -211,7 +211,7 @@ func TestRecorderRedactsTheBody(t *testing.T) {
 		b, _ := io.ReadAll(r.Body)
 		received = string(b)
 	}
-	redaction := gateway.Redaction{Body: func(b []byte) []byte {
+	redaction := gateway.Redaction{RequestBody: func(b []byte) []byte {
 		return bytes.ReplaceAll(b, []byte("tok_secret"), []byte("[redacted]"))
 	}}
 
@@ -220,6 +220,23 @@ func TestRecorderRedactsTheBody(t *testing.T) {
 
 	require.Equal(t, `{"paymentToken":"tok_secret"}`, received)
 	require.Equal(t, `{"paymentToken":"[redacted]"}`, *w.onlyRow(t).RequestBody)
+}
+
+func TestRecorderRedactsTheAnswer(t *testing.T) {
+	w := newRecorderWorld(t)
+	w.handler = func(rw http.ResponseWriter, _ *http.Request) {
+		_, _ = rw.Write([]byte(`{"session":{"key":"k_secret"}}`))
+	}
+	redaction := gateway.Redaction{ResponseBody: func(b []byte) []byte {
+		copy(b[bytes.Index(b, []byte("k_secret")):], "XXXXXXXX")
+		return b
+	}}
+
+	got, err := w.send(t, w.client(redaction), w.server.URL, `{}`)
+	require.NoError(t, err)
+
+	require.Equal(t, `{"session":{"key":"k_secret"}}`, got.body)
+	require.Equal(t, `{"session":{"key":"XXXXXXXX"}}`, *w.onlyRow(t).ResponseBody)
 }
 
 func TestRecorderKeepsAnHTMLErrorPage(t *testing.T) {
@@ -345,7 +362,7 @@ func TestRecorderNeverRedactsWhatIsSent(t *testing.T) {
 		b, _ := io.ReadAll(r.Body)
 		received = string(b)
 	}
-	inPlace := gateway.Redaction{Body: func(b []byte) []byte {
+	inPlace := gateway.Redaction{RequestBody: func(b []byte) []byte {
 		copy(b[bytes.Index(b, []byte("tok_secret")):], "XXXXXXXXXX")
 		return b
 	}}
@@ -364,7 +381,7 @@ func TestRecorderTimesOutASlowGatewayAsMaybeSent(t *testing.T) {
 	w.handler = func(_ http.ResponseWriter, _ *http.Request) {
 		<-release
 	}
-	c := gateway.NewHTTPClient(payments.NewRequestLog(w.q), gateway.Redaction{}, 200*time.Millisecond)
+	c := gateway.NewHTTPClient(payments.NewRequestLog(w.q), gateway.Redaction{}, 200*time.Millisecond, http.DefaultTransport)
 
 	_, err := w.send(t, c, w.server.URL, `{"apiOperation":"PAY"}`)
 	require.ErrorIs(t, err, context.DeadlineExceeded)
@@ -386,7 +403,7 @@ func TestRecorderTimesOutAStuckHandshakeAsNotSent(t *testing.T) {
 			t.Cleanup(func() { _ = conn.Close() })
 		}
 	}()
-	c := gateway.NewHTTPClient(payments.NewRequestLog(w.q), gateway.Redaction{}, 200*time.Millisecond)
+	c := gateway.NewHTTPClient(payments.NewRequestLog(w.q), gateway.Redaction{}, 200*time.Millisecond, http.DefaultTransport)
 
 	_, err = w.send(t, c, "https://"+silent.Addr().String()+"/pay", `{"apiOperation":"PAY"}`)
 	require.ErrorIs(t, err, gateway.ErrNotSent)
