@@ -113,15 +113,16 @@ A canceled intent always has a `cancellation_reason`, enforced by a check constr
 ### JSON fields on attempts
 
 - `gateway_data`: the adapter's private state between steps, versioned with `"v"`. For MPGS it holds the card-form session id and the 3-D Secure details MPGS returns; ids we can recompute (5.2) are not stored. This is the Memento pattern: the adapter writes and reads it, the core stores and returns it as `json.RawMessage` without looking inside. Rules: anything the core needs comes out as an explicit field instead; no card data or credentials ever go in it; an unknown `v` is a loud error, never a guess.
-- `next_action`: what the customer must do now, saved so a reload or a custom UI can show it again. Set when the attempt enters `requires_action`, cleared when it leaves. Like `payment_method_details`, it is a tagged union: the one field that is set is the type, with no separate `type` field, matching a protobuf `oneof`. In Go it is a struct of optional pointers with a `Validate()` (exactly one set) and a `Kind()` helper. v0.1 has one kind:
+- `next_action`: what the customer must do now, saved so a reload or a custom UI can show it again. Set when the attempt enters `requires_action`, cleared when it leaves. Like `payment_method_details`, it is a tagged union: the one field that is set is the type, with no separate `type` field, matching a protobuf `oneof`. In Go it is a struct of optional pointers with a `Validate()` (exactly one set, an absolute https URL) and a `Kind()` helper. The kinds describe how the page shows the customer the next screen, not which gateway asked for it. v0.1 has two:
 
   ```json
-  {"three_d_secure_challenge": {"acs_url": "https://bank.example/acs", "creq": "eyJ...", "html": "<div>...</div>"}}
+  {"form_post": {"url": "https://bank.example/acs", "fields": {"creq": "eyJ..."}}}
+  {"redirect": {"url": "https://hooks.gateway.example/3ds/abc"}}
   ```
 
-  `acs_url` is the issuer's challenge page (the bank's Access Control Server) and `creq` the encoded challenge request to post to it: standard EMV 3-D Secure values, so any gateway can fill them. `html` is the gateway's ready-made snippet that does the same, when it provides one. A client uses either: our hosted checkout renders it in an iframe; a custom UI may use an iframe, a popup or a full-page redirect. Source: [Authenticate Payer](https://credimax.gateway.mastercard.com/api/documentation/apiDocumentation/rest-json/version/100/operation/Authentication%3a%20%20Authenticate%20Payer.html) (`authentication.redirect.html`, `authentication.redirect.customizedHtml.3ds2.acsUrl` and `.cReq`).
+  `form_post` means "post these fields to this URL in a frame": the page builds a hidden form and submits it into an iframe. MPGS gives the issuer's challenge page (the bank's Access Control Server) and the EMV challenge request, so `url` is the ACS URL and `fields` is `{"creq": ...}` ([Authenticate Payer](https://credimax.gateway.mastercard.com/api/documentation/apiDocumentation/rest-json/version/100/operation/Authentication%3a%20%20Authenticate%20Payer.html), `authentication.redirect.customizedHtml.3ds2.acsUrl` and `.cReq`). Cybersource's step-up is the same kind: `stepUpUrl` with a `JWT` field ([step-up iframe](https://developer.cybersource.com/docs/cybs/en-us/payer-authentication/developer/all/rest/payer-auth/pa2-ccdc-stepup-frame-intro.html)). `redirect` means "open this URL", in an iframe or as a full-page redirect, with nothing to post: Stripe's `redirect_to_url` ([3DS flow](https://docs.stripe.com/payments/3d-secure/authentication-flow)) and Checkout.com's `_links.redirect` ([Payments API](https://www.checkout.com/docs/payments/accept-payments/accept-a-payment-using-the-payments-api)) are this kind, and so are Benefit and KNET later. MPGS's ready-made `authentication.redirect.html` snippet is not stored: it does the same as the form post, and one way to render keeps every client simple. Payloads only a gateway's own SDK can read (Stripe's `use_stripe_sdk`) are never used; adapters ask for the redirect form instead.
 
-  Later kinds are additive: `three_d_secure_device_check` (the invisible 3DS Method HTML that [Initiate Authentication](https://credimax.gateway.mastercard.com/api/documentation/apiDocumentation/rest-json/version/100/operation/Authentication%3a%20%20Initiate%20Authentication.html) returns, which v0 does not render and which helps banks approve without a challenge), `redirect` (Benefit, KNET), `enter_otp` (STC Pay).
+  Later kinds are additive: `collect_device_data` (a hidden iframe form post before authentication: the 3DS Method HTML [Initiate Authentication](https://credimax.gateway.mastercard.com/api/documentation/apiDocumentation/rest-json/version/100/operation/Authentication%3a%20%20Initiate%20Authentication.html) returns, which v0.1 does not render, and Cybersource's [device data collection](https://developer.cybersource.com/docs/cybs/en-us/payer-authentication/developer/all/rest/payer-auth/pa2-ccdc-ddc-intro.html), which it requires), `enter_otp` (STC Pay).
 - `payment_method_details`: what we show, normalized by the adapter. A typed tagged union shared by everyone: exactly one branch is set, matching `payment_method_type` (`{"card": {"brand", "local_brand", "last4", "exp_month", "exp_year", "funding", "country"}}`, later `{"apple_pay": {...}}`). In the protos it becomes a `oneof`. `local_brand` is a domestic network on a co-badged card (`mada`), so the checkout and dashboard can show its logo; MPGS reports it in the session as `localBrand` (`MADA_MASTERCARD`, `MADA_VISA`). `country` is the issuer's country, which MPGS returns only in the PAY answer (`sourceOfFunds.provided.card.issuerCountryCode`), not in the session, so it is filled in when the capture returns.
 
 Naming: columns of the `gateways` table are not prefixed (`gateways.type`, `gateways.name`); columns elsewhere that refer to a gateway are (`gateway_id`, `gateway_data`).
@@ -184,7 +185,7 @@ sequenceDiagram
 2. The customer types the card into MPGS hosted fields (card data goes to MPGS, never to us) and clicks Pay, which calls `CreateAttempt` with the intent id, the card token (for MPGS, the session id), the browser details 3-D Secure needs (screen size, color depth, language, time zone), and an idempotency key. `PaymentIntentService.CreateAttempt`:
    - looks up the idempotency key first: a repeated key returns the stored attempt (6.4), so a double click never reaches the checks below and never sees `ErrConflict`;
    - checks the session is open and the intent is not paid;
-   - retrieves the MPGS session from the server: it belongs to this merchant and holds card details (brand, last 4 → `payment_method_details`);
+   - checks the token with the gateway (`adapter.Inspect`; for MPGS, retrieve the session): it belongs to this merchant and holds card details (brand, last 4 → `payment_method_details`). An invalid token is refused here, before any attempt exists;
    - inserts the attempt (`created`) in one transaction that locks the intent and checks again, because the gateway call above took time and the intent may have been canceled or paid meanwhile: the session is still open, the intent is still payable, no other attempt is active, and fewer than 10 attempts exist (5.11). The amount comes from the intent, never the browser;
    - calls `adapter.Start(attempt)`: MPGS `INITIATE_AUTHENTICATION`, then `AUTHENTICATE_PAYER` with the browser details, two calls in a row (HTTP calls logged automatically, tagged with the attempt);
    - applies the returned step through `transition`: `gateway_data`, `payment_method_details`, and `requires_action` with `next_action` = 3-D Secure challenge. With frictionless 3-D Secure there is no challenge: the step is `processing` with the result, and `CreateAttempt` goes on to step 4 itself.
@@ -418,37 +419,54 @@ A row the caller may not touch is `ErrNotFound`, so nothing leaks. For a `User`,
 
 ### 6.2 Gateway adapter
 
+The contract lives in `internal/payments/gateway` (6.6):
+
 ```go
-type GatewayAdapter interface {
-    Prepare(ctx context.Context, intent Intent, method MethodType) (ClientConfig, error) // render a method before any attempt
+type Adapter interface {
+    Prepare(ctx context.Context, intent Intent, method MethodType) (ClientConfig, error)
+    Inspect(ctx context.Context, intent Intent, token string) (PaymentMethodDetails, error)
     Start(ctx context.Context, a Attempt, in StartInput) (Step, error)
-    Continue(ctx context.Context, a Attempt, in ContinueInput) (Step, error)
+    Continue(ctx context.Context, a Attempt) (Step, error)
     Capture(ctx context.Context, a Attempt) (Step, error)
-    Status(ctx context.Context, a Attempt) (Step, error) // reconcile
+    Status(ctx context.Context, a Attempt) (Step, error)
 }
 
 type Step struct {
-    Status               AttemptStatus
+    Status               Status
     NextAction           *NextAction
     GatewayData          json.RawMessage
     PaymentMethodDetails *PaymentMethodDetails
-    Authentication       *Authentication // method, status, eci, liability shift
-    Failure              *Failure        // our failure code and the gateway's raw code
+    Authentication       *Authentication
+    Failure              *Failure
 }
 ```
 
+- The contract has its own small types (`Status`, `MethodType`, the authentication enums) and never imports the database package; the core maps them to and from the stored values. A gateway status cannot even be `canceled` or `expired`: those are never a gateway's call.
+- `Prepare` renders a method before any attempt exists: the hosted fields' script URL, its integrity hash when the gateway gives one, and named parameters for the page's mount code (MPGS: `session`; Cybersource: the capture context, whose script URL and integrity hash come out of that token; Adyen: client key and environment). `Inspect` checks the token the browser sends back before an attempt is inserted, and returns the card details the gateway knows before payment (5.1). It returns `ErrInvalidToken` when the gateway can already tell the token is unknown, used up or another merchant's, so a junk token never costs one of the intent's 10 attempts. Not every gateway knows everything this early (Adyen gives only the brand before a payment), so later steps may fill in details. `StartInput` carries the card token, the browser details 3-D Secure needs and the return URL. `Continue` takes no input: after a challenge the adapter reads the result from the gateway itself. `Status` is reconcile's read; it returns `ErrTransactionNotFound` when the gateway has no record, which the 10-minute rule in 6.7 needs.
+- `Step.Validate()` refuses impossible steps before the core applies one: `requires_action` without a next action, `failed` without a failure, a next action with no kind or two, a URL that is not absolute https, and any failure code, authentication method or authentication status outside the known lists, which would otherwise reach the public API.
+- How a page uses all this (our hosted page, an embedded page, or elements on the merchant's own page) is the checkout's concern, not the adapter's: the calls are the same, only who mounts the `ClientConfig` and renders the `NextAction` changes.
+
 - Adapters never touch the database. They make their HTTP calls and return a step; the service applies it through `transition`.
-- Adapters are plain calls. The earlier design returned prepared commands (thunks) so the service could log each call and save its transaction id before sending. Both reasons are gone: the HTTP transport logs every call, and ids are deterministic or searchable (5.2).
+- Adapters are plain calls. The earlier design returned prepared commands (thunks) so the service could log each call and save its transaction id before sending. Both reasons are gone: the request recorder logs every call, and ids are deterministic or searchable (5.2).
 - Before `Capture`, the service commits the attempt as `capturing`. No database transaction is ever held open across a gateway call; a 30-second call would hold row locks for 30 seconds.
 - A step with status `capturing` means "ready to charge". Whichever call returned it (`Start` for frictionless 3-D Secure or Apple Pay, `Continue` after a challenge), the core runs the same internal capture: `transition` to `capturing`, then `adapter.Capture`, then `transition` to the result. An adapter never sends a money call from `Start` or `Continue`. Methods with no customer step in between, like Apple Pay, never call `Continue`.
 - Only the call whose move to `capturing` won may call `Capture`. The row lock lets exactly one win, so a second return POST finds the attempt already `capturing` and only reads it.
 - `Capture` runs with `context.WithoutCancel`, so a customer closing the tab never aborts a PAY in flight. A crash during the call is covered by reconcile (5.2).
 
-**Request logging.** Every adapter's HTTP client is wrapped in a recording transport (an `http.RoundTripper`). It writes a `gateway_requests` row before sending and finishes it after, tagged with the gateway, intent and attempt carried in the request context.
+**Request logging.** Logging every call is cross-cutting, so it lives in one place every call passes through: each adapter's HTTP client is wrapped in a recorder (an `http.RoundTripper`). The recorder knows nothing about Postgres; it calls a `RequestLog` interface (`Start` before sending, `Finish` after), and `dbRequestLog` is the only code that writes `gateway_requests`. The call is tagged with the account, gateway, intent and attempt, which the core puts in the request context (`gateway.WithTags`) before calling the adapter. A request without valid tags (account, gateway and environment set; an attempt only with its intent) is refused before it is sent, because it could not be logged.
 
-Headers are never logged: the MPGS API password travels in the `Authorization` header. Bodies are stored as they are for now; with hosted fields they contain no full card numbers. They are stored as text, not JSONB: a gateway in trouble may answer with an HTML error page, which JSONB would reject, and that answer is the one worth keeping. Body redaction is added when an adapter needs it; the adapter supplies it, because only it knows which fields of its payloads are sensitive. The first case is the Apple Pay payment token (5.7).
+The log is written synchronously and outside any transaction. The row exists before the request leaves, so a pod that dies mid-PAY still leaves "started, never finished" behind, and a rolled-back transaction cannot erase the record of a call that really happened.
 
-The log fails open: if writing a row fails, the request is still sent and the failure goes to application logs. The log is observability, never what keeps money safe; the attempt state and the deterministic ids are. Each log write has a short timeout so a slow database cannot slow payments down.
+Header names are always stored; values only for an allowlist (`Content-Type`, `Content-Length`, `Date`, `Retry-After`, plus what the adapter adds), and every other value reads `[redacted]`. An allowlist, not a blocklist: the MPGS API password travels in the `Authorization` header, and a new secret header from some future gateway stays hidden until someone decides it is safe. Bodies are stored as they are for now; with hosted fields they contain no full card numbers. They are stored as text, not JSONB: a gateway in trouble may answer with an HTML error page, which JSONB would reject, and that answer is the one worth keeping. Body redaction is added when an adapter needs it; the adapter supplies it, because only it knows which fields of its payloads are sensitive. The first case is the Apple Pay payment token (5.7).
+
+The log fails open: if writing a row fails, the request is still sent and the failure goes to application logs. The log is observability, never what keeps money safe; the attempt state and the deterministic ids are. Each log write has its own 2-second timeout, outside the call's own timeout, so a slow database adds at most 4 seconds to a call (start and finish) and never stops one: the call itself is never cut short by the log.
+
+The recorder also keeps the log honest:
+- Redirects are never followed. A gateway API has no reason to redirect, and following a 307 would replay a money call to another host; the 3xx answer is returned and logged as it is.
+- URLs are stored without user info, and query values read `[redacted]` unless the adapter allows the parameter, for the same reason headers use an allowlist.
+- Responses are read up to 1 MiB. A bigger answer is an error (`ErrResponseTooLarge`) with the first MiB kept, never a pod reading a stream into memory.
+- Text Postgres cannot store (a NUL byte, invalid UTF-8) is replaced by the Unicode replacement character before writing, so a strange answer still finishes its row instead of looking like a crash.
+- A request that fails before a connection exists (DNS, dial, TLS) returns `gateway.ErrNotSent`; anything after a connection is ambiguous (6.7). An untagged request is also `ErrNotSent`, since it never left.
 
 ### 6.3 Transition
 
@@ -458,7 +476,9 @@ How it is safe under concurrency: Postgres runs at its default isolation level (
 
 Inserting an attempt goes through the same core and the same locks. It locks the intent, checks under that lock that the intent can still take an attempt (5.1), inserts the row and sets the intent to `processing`, all in one transaction. A check made before the lock is only a fast refusal, never the decision.
 
-Time always comes from the database (`NOW()`), never from the server's clock, so expiry checks agree across all running pods.
+Time always comes from the database (`NOW()`), never from the server's clock, so expiry checks agree across all running pods. A transaction reads it once with `SELECT NOW()` (constant inside a transaction) and Go computes every timestamp and cutoff from it; expiry checks take that value as a parameter (`expires_at > $now`) instead of calling `NOW()` again. Stamps like `updated_at = NOW()` stay in SQL, since they decide nothing.
+
+Queries are plain: `SELECT`, `INSERT`, `UPDATE` and `DELETE` with filters, joins, ordering, limits and `FOR UPDATE`, every value passed in as a parameter. No `CASE`, CTEs or computed values; every decision is Go code inside an explicit transaction, where it can be read and tested. Postgres keeps two jobs: the constraints in section 4, which only refuse impossible states and never decide, and the membership filter on dashboard queries, so no query can forget who is asking. Optional list filters (`$status IS NULL OR status = $status`) count as filters, not decisions: they choose rows, never values.
 
 Every update query sets `updated_at = NOW()` itself; there are no triggers.
 
@@ -619,12 +639,16 @@ internal/payments/
   jobs.go         Jobs      → PaymentJobs (River workers only)
   gateways.go     Gateways  → GatewayService (the dashboard)
   interfaces.go   the service interfaces
-  adapter.go      the GatewayAdapter interface, Step, and the recording transport
+  requestlog.go   the RequestLog the recorder writes to: the only code writing gateway_requests
+  gateway/        the contract adapters implement: Adapter, Step, Attempt, failure codes, the recorder
+    gatewaytest/  the fake gateway, for tests only
   mpgs/           the MPGS adapter: maps MPGS answers to steps (6.7, 6.8)
 
 internal/clients/mpgs/
                   a plain MPGS client: typed requests and responses, HTTP and auth, nothing about payments
 ```
+
+The gateway contract is its own package so that adapters import it and never the core: an adapter cannot call `transition` or read a session, and the compiler enforces it (lint rules back this up). Dependencies point one way: `payments → gateway ← mpgs`.
 
 Each gateway is two layers. The client speaks the provider's API and knows nothing of attempts or steps; its contract tests run against the provider's sandbox. The adapter uses the client and holds every money decision. The client stays under `internal/` for now; if another project ever wants it, it moves to a public module of its own.
 
@@ -680,7 +704,7 @@ Whether a PAY is over is read from two fields, not from the gateway code: the tr
 | `ERROR`, cause `INVALID_REQUEST` | (no order in the answer) | `failed`, `processing_error`, alert: the request was rejected and not processed, so it is our bug |
 | `ERROR`, any other cause (`SERVER_FAILED`, `SERVER_BUSY`, ...) | (no order in the answer) | stays `capturing`: not documented as "nothing happened" |
 | no response (timeout, connection reset) | | stays `capturing` (5.2) |
-| never sent: the transport's trace (`net/http/httptrace`) shows no request bytes were written, as with a DNS, dial or TLS handshake error | | `failed`, `processing_error`. Nothing reached the gateway, so nothing can have been charged, and the customer retries at once. Any doubt about whether bytes left is the row above. |
+| never sent (`gateway.ErrNotSent`): the transport's trace (`net/http/httptrace`) shows no connection was ever made, as with a DNS, dial or TLS handshake error | | `failed`, `processing_error`. Nothing reached the gateway, so nothing can have been charged, and the customer retries at once. Any doubt about whether bytes left is the row above. |
 
 Failure codes for a final `FAILURE`:
 
@@ -714,7 +738,7 @@ Authentication uses [Initiate Authentication](https://credimax.gateway.mastercar
 | MPGS | Step |
 |---|---|
 | Initiate: `PROCEED` and `AUTHENTICATION_AVAILABLE` | call Authenticate Payer |
-| `AUTHENTICATION_PENDING` with challenge data | `requires_action` with `three_d_secure_challenge` |
+| `AUTHENTICATION_PENDING` with challenge data | `requires_action` with a `form_post` to the ACS URL with `creq` |
 | `AUTHENTICATION_SUCCESSFUL` | `authentication_status = authenticated`, then capture |
 | `AUTHENTICATION_ATTEMPTED` | `authentication_status = attempted`, then capture |
 | `AUTHENTICATION_FAILED`, `AUTHENTICATION_REJECTED` | `failed`, `authentication_failed` (the docs: "You should not proceed with this transaction"). If `authentication.3ds2.challengeCancel` is present, `customer_aborted` instead. |
@@ -813,7 +837,7 @@ Capabilities are refreshed by a daily job and by a "refresh" button.
 
 **Random transaction ids saved before each call.** Safe if saved in the same commit that sets `capturing`, but one more thing to get right. Deterministic ids need nothing saved.
 
-**Prepared commands (thunks) for gateway calls.** They let the service log and save ids before sending. Replaced by transport logging plus deterministic or searchable ids, which keep the same safety with less machinery.
+**Prepared commands (thunks) for gateway calls.** They let the service log and save ids before sending. Replaced by the request recorder plus deterministic or searchable ids, which keep the same safety with less machinery.
 
 **One name per role: "gateway" and "connector".** Two nouns for nearly one thing. Chosen instead: "gateway" everywhere in data and API (merchants say "payment gateway"; Spreedly uses it for every provider), and "gateway adapter" for the code.
 
@@ -868,7 +892,7 @@ Tests exercise real behavior, not mocks, in four layers:
 
 1. Schema
 2. Queries and sqlc
-3. Gateway adapter interface, the recording transport and the MPGS adapter, plus the gateway service (connect, verify, activate). Also a fake adapter, Go only and used by tests, that can be told to misbehave: answer after the timeout, never answer, decline, or report "not found" and then "approved". The money-safety tests in step 4 run on it.
+3. Gateway adapter interface, the request recorder and the MPGS adapter, plus the gateway service (connect, verify, activate). Also a fake adapter, Go only and used by tests, that can be told to misbehave: answer after the timeout, never answer, decline, or report "not found" and then "approved". The money-safety tests in step 4 run on it.
 4. `transition` and the money-safety tests (two captures racing, two tabs on one session)
 5. Services
 6. Checkout pages (templ, one component per action), prefixed public ids and the limits (5.11)
