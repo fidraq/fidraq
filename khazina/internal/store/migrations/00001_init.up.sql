@@ -171,6 +171,9 @@ CREATE INDEX idx_payment_intents_external_id ON payment_intents (account_id, env
 
 CREATE INDEX idx_payment_intents_list ON payment_intents (account_id, environment, created_at DESC);
 
+-- The dashboard's default view (succeeded only): link clicks leave many unpaid intents behind.
+CREATE INDEX idx_payment_intents_list_by_status ON payment_intents (account_id, environment, status, created_at DESC);
+
 -- ============================================================================
 -- PAYMENT LINKS
 -- ============================================================================
@@ -208,6 +211,8 @@ CREATE TABLE checkout_sessions (
 
     customer_email VARCHAR(320),
     customer_name VARCHAR(100),
+    -- E.164, for example +97333123456.
+    customer_phone VARCHAR(20),
 
     expires_at TIMESTAMPTZ NOT NULL DEFAULT (NOW() + INTERVAL '24 hours'),
     completed_at TIMESTAMPTZ,
@@ -257,8 +262,10 @@ CREATE TABLE payment_attempts (
     liability_shift BOOLEAN,
 
     failure_code VARCHAR(50),
+    -- The gateway's own code behind failure_code, kept here because the request log fails open.
+    gateway_failure_code VARCHAR(100),
 
-    payer_ip VARCHAR(50) NOT NULL,
+    payer_ip INET NOT NULL,
     payer_user_agent TEXT NOT NULL,
 
     idempotency_key VARCHAR(64) NOT NULL,
@@ -310,8 +317,9 @@ CREATE TABLE gateway_requests (
 
     method VARCHAR(10) NOT NULL,
     url TEXT NOT NULL,
-    request_body JSONB,
-    response_body JSONB,
+    -- Text, not JSONB: a failing gateway may answer with HTML, and that is the answer worth keeping.
+    request_body TEXT,
+    response_body TEXT,
     -- NULL when no response came back; error says why.
     http_status SMALLINT,
     error TEXT,
