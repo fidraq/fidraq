@@ -96,13 +96,12 @@ dir = "khazina"
 run = "go test ./... -count=1 -race"
 
 [tasks."test:e2e"]
-description = "Run Playwright e2e tests (needs MPGS test creds in mise.local.toml)"
-depends = ["setup"]
+description = "Run Playwright e2e tests against khazina in containers"
 dir = "khazina/tests/e2e"
 run = [
   "bun install --frozen-lockfile",
-  "bun playwright install chromium",
-  "mise exec -- bun playwright test -j 1",
+  "bun playwright install --with-deps chromium",
+  "bun playwright test -j 1",
 ]
 
 [tasks.mpgs]
@@ -120,6 +119,11 @@ description = "Generate Go from SQL queries (sqlc)"
 dir = "khazina"
 run = "sqlc generate"
 
+[tasks."gen:i18n"]
+description = "Generate diwan's paraglide messages (Vite also does this in dev and build)"
+dir = "diwan"
+run = "bunx paraglide-js compile --silent --emit-ts-declarations --strategy cookie preferredLanguage baseLocale"
+
 [tasks."gen:proto"]
 description = "Generate Go + TS from protos (buf)"
 dir = "proto"
@@ -127,7 +131,7 @@ run = "buf generate"
 
 [tasks.gen]
 description = "Run all code generation"
-depends = ["gen:sql", "gen:proto"]
+depends = ["gen:sql", "gen:proto", "gen:i18n"]
 
 # ---------------------------------------------------------------------------
 # lint
@@ -140,6 +144,7 @@ run = "golangci-lint run ./..."
 
 [tasks."lint:diwan"]
 description = "eslint and the type check on diwan"
+depends = ["gen:i18n"]
 dir = "diwan"
 run = ["bun install --frozen-lockfile", "bun run lint", "bunx tsc -b"]
 

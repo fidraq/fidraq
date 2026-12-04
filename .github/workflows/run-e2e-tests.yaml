@@ -7,25 +7,14 @@ on:
 jobs:
   test:
     timeout-minutes: 60
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
 
-      - uses: oven-sh/setup-bun@b7a1c7ccf290d58743029c4f6903da283811b979 # v2.1.0
-        with:
-          bun-version: latest
-
-      - name: Install dependencies
-        working-directory: khazina/tests/e2e
-        run: bun install --frozen-lockfile
-
-      - name: Install Playwright Browsers
-        working-directory: khazina/tests/e2e
-        run: bun run playwright install --with-deps
+      - uses: jdx/mise-action@e79ddf65a11cec7b0e882bedced08d6e976efb2d # v3.6.2
 
       - name: Run Playwright tests
-        working-directory: khazina/tests/e2e
-        run: bun run playwright test -j 1
+        run: mise run test:e2e
         env:
           KHAZINA_TEST_MPGS_BASE_URL: ${{ secrets.KHAZINA_TEST_MPGS_BASE_URL }}
           KHAZINA_TEST_MPGS_MERCHANT_ID: ${{ secrets.KHAZINA_TEST_MPGS_MERCHANT_ID }}
