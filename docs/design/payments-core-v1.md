@@ -36,6 +36,7 @@ Non-goals for v1 (the core is designed so they are additive later):
 - Secret API keys for merchants' servers. The Connect endpoints are live in v0.1 for the checkout and the dashboard; API keys, public docs and the promise not to break them come later.
 - Routing between several gateways.
 - Payment links with a limited number of payments (section 10).
+- Emails: receipts for customers and "you were paid" notifications for merchants (section 10). Until then the merchant sees payments, and who paid them (5.3), in the dashboard.
 
 ## 3. Vocabulary
 
@@ -136,9 +137,12 @@ Naming: columns of the `gateways` table are not prefixed (`gateways.type`, `gate
 - Idempotency keys are unique per account and environment.
 - A gateway request with an attempt also has that attempt's intent (a check and a composite foreign key).
 
+One rule is enforced in code, not by a constraint: an intent takes at most 10 attempts (5.11). They are counted under the intent's row lock when an attempt is inserted (6.3).
+
 ### Indexes
 
 - `payment_intents (account_id, environment, created_at DESC)` serves the dashboard's payments list. On 200,000 rows it ran in 0.1 ms instead of 9.8 ms without it.
+- `payment_intents (account_id, environment, status, created_at DESC)` serves the same list filtered by status. The dashboard opens on succeeded payments, because every click on a link leaves an unpaid intent behind; the other statuses are a filter away.
 - `payment_attempts (capturing_at) WHERE status = 'capturing'` serves the reconcile job. It only holds attempts that are capturing right now, so it stays tiny. The clock is `capturing_at`, set once when the attempt enters `capturing`, not `updated_at`, which any later write would reset.
 - `payment_intents (account_id, environment, external_id)` finds a payment by the caller's reference. It is not unique: one order may need several intents (a canceled one, then a new one). With the public API, merchants avoid duplicates with an idempotency key on create.
 - `gateway_requests (payment_intent_id, started_at)` and `(gateway_id, started_at)` serve the payment timeline and the gateway's own history.
@@ -155,8 +159,10 @@ sequenceDiagram
     participant I as Card issuer
 
     B->>F: GET /c/cs_x (CheckoutSessionService.Get)
+    F-->>B: Checkout page, no gateway call
+    B->>F: PrepareMethod (card), from the page's script
     F->>M: Create Session (adapter.Prepare)
-    F-->>B: Card form with MPGS hosted fields
+    F-->>B: MPGS session id, the script mounts the hosted fields
     B->>M: Card details, typed into hosted fields
     B->>F: CreateAttempt (intent id, card token, browser details, idempotency key)
     F->>M: Retrieve session (brand, last 4)
@@ -174,11 +180,12 @@ sequenceDiagram
     F-->>B: Paid
 ```
 
-1. `GET /c/cs_x`. `CheckoutSessionService.Get` returns the checkout view: merchant name, amount, description, and the methods to offer. Methods come from the active gateway's capabilities (stored in `gateways.capabilities`) filtered by the session's currency. For each method, the adapter's `Prepare` returns what the page needs to render it (for cards: an MPGS session id and the hosted fields script URL). The MPGS call is logged in `gateway_requests`, tagged with the intent. The page renders the card form and the Apple Pay button. No attempt exists.
+1. `GET /c/cs_x`. `CheckoutSessionService.Get` returns the checkout view: merchant name, amount, description, and the methods to offer. Methods come from the active gateway's capabilities (stored in `gateways.capabilities`) filtered by the session's currency. The GET itself never calls the gateway, so link previews (WhatsApp and other apps fetch `/c/cs_...` when a payment request is shared) and crawlers cost nothing. The page's script then calls `CheckoutSessionService.PrepareMethod` for each method, and the adapter's `Prepare` returns what the page needs to render it (for cards: an MPGS session id and the hosted fields script URL). The MPGS call is logged in `gateway_requests`, tagged with the intent. The page renders the card form and the Apple Pay button. No attempt exists.
 2. The customer types the card into MPGS hosted fields (card data goes to MPGS, never to us) and clicks Pay, which calls `CreateAttempt` with the intent id, the card token (for MPGS, the session id), the browser details 3-D Secure needs (screen size, color depth, language, time zone), and an idempotency key. `PaymentIntentService.CreateAttempt`:
+   - looks up the idempotency key first: a repeated key returns the stored attempt (6.4), so a double click never reaches the checks below and never sees `ErrConflict`;
    - checks the session is open and the intent is not paid;
    - retrieves the MPGS session from the server: it belongs to this merchant and holds card details (brand, last 4 → `payment_method_details`);
-   - inserts the attempt (`created`); the amount comes from the intent, never the browser;
+   - inserts the attempt (`created`) in one transaction that locks the intent and checks again, because the gateway call above took time and the intent may have been canceled or paid meanwhile: the session is still open, the intent is still payable, no other attempt is active, and fewer than 10 attempts exist (5.11). The amount comes from the intent, never the browser;
    - calls `adapter.Start(attempt)`: MPGS `INITIATE_AUTHENTICATION`, then `AUTHENTICATE_PAYER` with the browser details, two calls in a row (HTTP calls logged automatically, tagged with the attempt);
    - applies the returned step through `transition`: `gateway_data`, `payment_method_details`, and `requires_action` with `next_action` = 3-D Secure challenge. With frictionless 3-D Secure there is no challenge: the step is `processing` with the result, and `CreateAttempt` goes on to step 4 itself.
 3. The browser renders the challenge. When the customer finishes, the bank's page posts back (through MPGS) to our return URL, which we give MPGS as `authentication.redirectResponseUrl`: `POST {CHECKOUT_URL}/c/cs_x/attempts/att_y/return`. The endpoint needs no other authentication: it only triggers a fresh read of the result from the gateway, so a forged call cannot change any outcome (5.10). It replies with a tiny page that tells the checkout to refresh the attempt. `PaymentIntentService.ContinueAttempt` → `adapter.Continue` (reads the authentication result) → `transition` → `processing`.
@@ -209,15 +216,20 @@ No response before capture (preparing or authenticating) moves no money, so the 
 
 The rule that makes this work: **an adapter must be able to reconcile from the attempt alone**, without anything saved before the call.
 
-- MPGS: we choose the ids, so they are deterministic and nothing is saved before the call. The order id is the attempt id; inside that order the authentication transaction is `auth` (both authentication calls share it) and the payment is `capture`. MPGS only requires ids to be unique within an order ([Pay](https://credimax.gateway.mastercard.com/api/documentation/apiDocumentation/rest-json/version/100/operation/Transaction%3a%20%20Pay.html): "Each transaction on the order must have a unique id that identifies that transaction", 1 to 40 characters). Reconcile reads the payment with [Retrieve Transaction](https://credimax.gateway.mastercard.com/api/documentation/apiDocumentation/rest-json/version/100/operation/Transaction%3a%20%20Retrieve%20Transaction.html) (`GET .../order/{orderid}/transaction/{transactionid}`), whose response includes `order.status` and `transaction.type`.
+- MPGS: we choose the ids, so they are deterministic and nothing is saved before the call. The order id is the attempt id, written as its plain UUID (36 characters, only hex digits and hyphens) and not as the `att_` form, whose mixed case we have not checked MPGS keeps apart; inside that order the authentication transaction is `auth` (both authentication calls share it) and the payment is `capture`. MPGS only requires ids to be unique within an order ([Pay](https://credimax.gateway.mastercard.com/api/documentation/apiDocumentation/rest-json/version/100/operation/Transaction%3a%20%20Pay.html): "Each transaction on the order must have a unique id that identifies that transaction", 1 to 40 characters). Reconcile reads the payment with [Retrieve Transaction](https://credimax.gateway.mastercard.com/api/documentation/apiDocumentation/rest-json/version/100/operation/Transaction%3a%20%20Retrieve%20Transaction.html) (`GET .../order/{orderid}/transaction/{transactionid}`), whose response includes `order.status` and `transaction.type`.
 - We never send the same transaction id twice. MPGS's docs do not say what happens if an id is reused, so the design does not depend on it. MPGS also says a failed operation needs a new id for any retry ([Pay](https://credimax.gateway.mastercard.com/api/documentation/apiDocumentation/rest-json/version/100/operation/Transaction%3a%20%20Pay.html): "If you attempt an operation and it fails ..., then you need a new id for each retry"). We never retry inside an attempt: a failed capture fails the attempt, and the customer's next try is a new attempt, which is a new order with fresh ids. After a timeout, reconcile only reads; it never resends.
 - Gateways that assign their own ids: we send the attempt id as their merchant reference (CyberSource: `clientReferenceInformation.code`, verified), and reconcile searches by it.
+- The merchant needs this id too. Refunds and voids happen in the bank's portal in v0.1, so the payment's page in the dashboard shows the gateway order id of the attempt that succeeded, ready to copy and search there. So that the bank's own reports can be matched the other way, the adapter also sends the intent's `external_id`, when there is one, as MPGS's `order.reference` (its length limit is unverified, section 8).
 
 ### 5.3 Payment requests and links
 
 A one-time payment request is a checkout session the merchant creates in the dashboard, with a longer expiry if needed, and shares as `/c/cs_...` (for example on WhatsApp). A session has one intent and an intent is paid at most once (section 4), so a request opened by two people is still paid once: they are two tabs on one session (5.4).
 
-A payment link is reusable. `GET /l/plink_x` shows a page with a Pay button and creates nothing (link previews in WhatsApp and other apps must not create sessions). `POST` creates a fresh session and its intent and redirects to `/c/cs_...`. Every customer gets their own session, so links take no part in the money rules and `transition` never touches them.
+A payment link is reusable. `GET /l/plink_x` shows a page with a short form and a Pay button, and creates nothing (link previews in WhatsApp and other apps must not create sessions). `POST` creates a fresh session and its intent and redirects to `/c/cs_...`. Every customer gets their own session, so links take no part in the money rules and `transition` never touches them.
+
+Who paid: a link paid fifty times would otherwise be fifty identical rows. The link page asks for the customer's name and phone number (required) and email (optional), and `Open` saves them on the session (`customer_name`, `customer_phone`, `customer_email`). When the merchant creates the session (a payment request in the dashboard, or the API later), they may fill any of them in, and those are locked: the page shows them read-only and the customer fills in only what was left empty, as Stripe does with a Checkout Session's `customer_email`. On a reusable link nobody vouches for what the customer types, so it is a label for the dashboard, not an identity; a merchant matching payments to their own orders or customers uses `external_id`. The dashboard shows them in the payments list and on the payment's page.
+
+Creating a session, a payment request or a link is refused when the account has no active gateway in that environment (`ErrConflict`) or when the gateway's capabilities do not include the currency (`ErrInvalid`), and so is opening a link. Otherwise the customer would land on a page with nothing to pay with.
 
 ### 5.4 Two tabs on one session
 
@@ -241,6 +253,7 @@ Canceling is refused while an attempt is `capturing` or after one `succeeded`: a
 ### 5.6 Expiry
 
 - Attempts expire 15 minutes after creation, or when their session expires if that is sooner (`expires_at`). The expiry job (River, `ExpireAttempts`) moves open ones (`created`, `requires_action`, `processing`) to `expired`. The services also check `expires_at` on every call, so an attempt past its time is refused even before the job runs. Nobody resets anything by hand.
+- An attempt still `created` two minutes after it was inserted is `failed` with `processing_error` by the same job. `Start` is two gateway calls with a 30-second timeout each, so a live one has ended by then; an attempt still `created` means the server died in the middle. Nothing would ever resume it, and it would block the intent until it expired. No money can move before capture, so failing it is safe, and a `Start` that answers late finds the attempt final and is ignored.
 - Sessions expire after 24 hours by default. A session opened from a link expires at the earlier of 24 hours and the link's `expires_at`. A "request a payment" session can be given a longer expiry.
 - When a session expires unpaid, the job moves it to `expired`, cancels its intent with reason `expired`, and expires its open attempts. An attempt that is `capturing` is left to the reconcile job.
 - A link refuses new sessions once it is inactive or past its `expires_at`.
@@ -251,12 +264,13 @@ Canceling is refused while an attempt is `capturing` or after one `succeeded`: a
 - When the customer taps it, Apple asks for merchant validation. The browser asks our server, which calls Apple with the merchant identity certificate. The certificate never leaves the server.
 - After Face ID or Touch ID, the browser receives the payment token and sends it to our server. That creates the attempt (`payment_method_type = apple_pay`, `authentication_method = device`), and the server sends the token to MPGS.
 - The browser talks to our server for everything. The only data that goes straight to MPGS is card numbers typed into hosted fields.
+- The payment token travels in the body of our request to MPGS, so the MPGS adapter's body redaction (6.2) ships in the same release: the token is never written to `gateway_requests`.
 
 ### 5.8 Other outcomes
 
 | Scenario | What happens |
 |---|---|
-| Card declined | The adapter returns a declined step; the attempt `failed` with a stable `failure_code`; the gateway's raw answer is in the request log. The intent goes back to `requires_payment_method`; the customer can try again with a new attempt. |
+| Card declined | The adapter returns a declined step; the attempt `failed` with a stable `failure_code` and the gateway's own code in `gateway_failure_code`; the gateway's full answer is in the request log. The intent goes back to `requires_payment_method`; the customer can try again with a new attempt. |
 | Frictionless 3-D Secure (the bank approves without a challenge) | No `requires_action`: the attempt goes from `processing` straight to `capturing`. |
 | Customer fails or cancels the OTP | `authentication_status = failed`, the attempt `failed`. The customer can try another card. |
 | Customer closes the tab during 3DS | The attempt expires after 15 minutes (5.6). |
@@ -266,7 +280,9 @@ Canceling is refused while an attempt is `capturing` or after one `succeeded`: a
 | Session expired or canceled when opened | The page explains it; no form. For a link, opening the link again creates a fresh session. |
 | Link inactive or expired | `GET /l/...` shows why and offers no Pay button. |
 | Merchant cancels while the customer is on the page | Allowed before capture: the next step is refused and the page shows the session as canceled. Refused during or after capture (5.5). |
-| The gateway is down while preparing | That method is shown as unavailable; nothing is created. |
+| The gateway is down while preparing | `PrepareMethod` fails; that method is shown as unavailable; nothing is created. |
+| The intent already has 10 attempts | `CreateAttempt` is refused (`ErrRateLimited`); the page says to ask the merchant for a new link (5.11). |
+| The server dies in the middle of `Start` | The attempt is left `created` and is failed two minutes after it was inserted (5.6); the customer can try again. |
 | The gateway is down during authentication | The call gets no response or an error; no money can move before capture, so the attempt `failed` and the customer can retry. |
 | The gateway is down during capture | 5.2: the attempt stays `capturing`, reconcile decides. |
 | Customer tries a second method after the first failed | A new attempt with the new `payment_method_type`; attempts never change type. |
@@ -279,7 +295,8 @@ Any client, our hosted checkout or a merchant's own UI, builds on the same contr
 | Attempt | The customer sees | The customer can |
 |---|---|---|
 | none yet | the card form and the Apple Pay button | pay |
-| `created`, `processing` | "Verifying your card..." | wait |
+| `created` | "Verifying your card..." | wait; it moves on or fails within two minutes (5.6) |
+| `processing` | "Verifying your card..." | wait, or cancel (`customer_canceled`), so a gateway that keeps answering "check later" cannot hold the customer for 15 minutes |
 | `requires_action` | the bank's challenge from `next_action` | complete it, or cancel (the attempt becomes `canceled` with `customer_canceled`) |
 | `capturing` | "Confirming your payment...", with no cancel button | wait |
 | `succeeded` | the success screen | nothing more |
@@ -299,6 +316,20 @@ A `complete` session shows "Paid"; an `expired` or `canceled` session explains w
 The session URL (`/c/cs_...`) is the key, as with Stripe Checkout. Anyone who has it can see the merchant, amount and description, pay it, see a 3-D Secure challenge without being able to pass it, trigger a continue (which only re-reads the result from the gateway) or take over an in-progress attempt that is not capturing (minor griefing; the customer retries). None of this can move money wrongly: the gateway and the database decide every outcome. A session id acts only on its own intent and that intent's attempts, never on any other.
 
 Attempts are not tied to the browser that started them. The 3-D Secure return happens inside the bank's iframe, where browsers often block cookies, so a cookie-bound attempt secret would break real payments. The session id and the attempt id in the URL are the keys instead. URLs end up in logs, which is accepted because each id grants only the limited powers above. A stronger secret never goes in a URL: custom UIs built on the API later get a per-intent client secret, passed to their page in code.
+
+### 5.11 Limits
+
+The checkout and the link page are open to anyone holding a URL, so v0.1 ships with limits; they are not left for the public API's launch. Without them a link is a free card-testing tool against the merchant's MID, and one script can fill the database or flood the merchant's gateway.
+
+| Limit | Where it is enforced |
+|---|---|
+| 10 attempts per intent, for its whole life | In the insert transaction, under the intent's lock (5.1). Not per IP, so changing address does not get around it. |
+| Opening a link (`POST /l/plink_x`): 10 a minute per IP | Checkout transport |
+| `CreateAttempt`, `PrepareMethod`, `ContinueAttempt`: 30 a minute per IP, and 30 a minute per session | Checkout transport |
+
+A refused call is `ErrRateLimited` (6.9). The numbers are settings with these defaults. The per-IP and per-session counters live in memory in each pod, so with several pods the real limit is a little higher; that is fine for stopping abuse, and a shared store can replace them later. The client's IP is read from the proxy header only when the request comes from a proxy listed in the `TRUSTED_PROXIES` setting; otherwise it is the connection's address.
+
+`GetAttempt` only reads our database and is polled every two seconds, so it has no limit of its own.
 
 ## 6. Interfaces
 
@@ -329,7 +360,8 @@ type PaymentJobs interface {
 
 type CheckoutSessionService interface {
     Create(ctx, CreateCheckoutSessionRequest) (*CheckoutSession, error) // creates the intent too
-    Get(ctx, GetCheckoutSessionRequest) (*CheckoutView, error)           // what the page shows, including the active attempt
+    Get(ctx, GetCheckoutSessionRequest) (*CheckoutView, error)           // what the page shows, including the active attempt; never calls the gateway
+    PrepareMethod(ctx, PrepareMethodRequest) (*ClientConfig, error)      // adapter.Prepare for one method, called by the page's script (5.1)
     Cancel(ctx, CancelCheckoutSessionRequest) (*CheckoutSession, error)
 }
 
@@ -338,11 +370,13 @@ type PaymentLinkService interface {
     Get(ctx, GetPaymentLinkRequest) (*PaymentLink, error)       // the link page and the dashboard
     List(ctx, ListPaymentLinksRequest) (*PaymentLinkList, error)
     Update(ctx, UpdatePaymentLinkRequest) (*PaymentLink, error) // expiry, active
-    Open(ctx, OpenPaymentLinkRequest) (*CheckoutSession, error) // the POST from /l/plink_x
+    Open(ctx, OpenPaymentLinkRequest) (*CheckoutSession, error) // the POST from /l/plink_x, with the customer's name, phone and email (5.3)
 }
 ```
 
 These are Go interfaces with plain Go request and response types, internal and free to change. The protos (6.4) are the public contract: once launched they change only by adding. Handlers map between the two, as `transport/dashboard/*/mappers.go` does today. `PaymentJobs` has no RPC. `GatewayService` (6.10) is a dashboard-only Connect service for now; it may join the public API later, for headless setups. Exact fields are settled while writing the protos.
+
+In v0.1 every intent is created by a checkout session. `PaymentIntentService.Create` on its own is not exposed yet: `CreateAttempt` needs a session, so an intent without one could not be paid. It arrives with the per-intent client secret (5.10).
 
 Every call has a caller. The transport turns the request's credential into a `Caller` (6.4), a closed set of types the services switch on:
 
@@ -359,7 +393,7 @@ The interceptor puts it in the request context; services read it with `CallerFro
 
 | Caller | May call |
 |---|---|
-| `Customer` | `CheckoutSessionService.Get`, and `CreateAttempt`, `GetAttempt`, `ContinueAttempt`, `CancelAttempt` on that session's intent |
+| `Customer` | `CheckoutSessionService.Get` and `PrepareMethod`, and `CreateAttempt`, `GetAttempt`, `ContinueAttempt`, `CancelAttempt` on that session's intent |
 | `User`, `APIKey` | everything for their account, except the customer's attempt calls above |
 | `Job` | `PaymentJobs` |
 | none | the link page: `PaymentLinkService.Get` and `Open`, by the link id in the URL |
@@ -375,6 +409,7 @@ func canAccess(ctx context.Context, caller Caller, row Owned) error {
     case User:     // a member of the organization that owns the row's account
     case APIKey:   // the key's account is the row's account
     case Job:      return nil
+    default:       return ErrNotFound // a caller type added later is refused until it gets a case
     }
 }
 ```
@@ -411,7 +446,7 @@ type Step struct {
 
 **Request logging.** Every adapter's HTTP client is wrapped in a recording transport (an `http.RoundTripper`). It writes a `gateway_requests` row before sending and finishes it after, tagged with the gateway, intent and attempt carried in the request context.
 
-Headers are never logged: the MPGS API password travels in the `Authorization` header. Bodies are stored as they are for now; with hosted fields they contain no full card numbers. Body redaction is added when an adapter needs it; the adapter supplies it, because only it knows which fields of its payloads are sensitive.
+Headers are never logged: the MPGS API password travels in the `Authorization` header. Bodies are stored as they are for now; with hosted fields they contain no full card numbers. They are stored as text, not JSONB: a gateway in trouble may answer with an HTML error page, which JSONB would reject, and that answer is the one worth keeping. Body redaction is added when an adapter needs it; the adapter supplies it, because only it knows which fields of its payloads are sensitive. The first case is the Apple Pay payment token (5.7).
 
 The log fails open: if writing a row fails, the request is still sent and the failure goes to application logs. The log is observability, never what keeps money safe; the attempt state and the deterministic ids are. Each log write has a short timeout so a slow database cannot slow payments down.
 
@@ -420,6 +455,8 @@ The log fails open: if writing a row fails, the request is still sent and the fa
 One function in the payments package is the only code that writes attempt, intent and session status. It runs in one database transaction, locks rows in a fixed order (intent, then session, then attempts) so two transitions can never deadlock, validates the move, sets the fields below, and (later) writes outbox events. HTTP handlers, River jobs and provider callbacks all reach it through the services.
 
 How it is safe under concurrency: Postgres runs at its default isolation level (read committed), and `transition` takes row locks with `SELECT ... FOR UPDATE` in the fixed order above before reading the state it changes. Every path follows that order, including canceling and expiring a session: they read the session's intent id first (it never changes) and lock the intent before the session. The partial unique indexes back this up: even if two transactions raced, the database itself refuses a second capture.
+
+Inserting an attempt goes through the same core and the same locks. It locks the intent, checks under that lock that the intent can still take an attempt (5.1), inserts the row and sets the intent to `processing`, all in one transaction. A check made before the lock is only a fast refusal, never the decision.
 
 Time always comes from the database (`NOW()`), never from the server's clock, so expiry checks agree across all running pods.
 
@@ -432,13 +469,14 @@ Every update query sets `updated_at = NOW()` itself; there are no triggers.
 | `created` | `requires_action` | 3-D Secure needs a challenge | `next_action`, `gateway_data`, `payment_method_details` |
 | `created` | `processing` | frictionless 3-D Secure, or waiting for the result | `gateway_data`, `payment_method_details` |
 | `created` | `capturing` | a method with no authentication step (Apple Pay) | `authentication_method = device`, `payment_method_details`, `capturing_at` |
-| `created`, `requires_action`, `processing` | `failed` | declined or errored before capture | `failure_code`, authentication fields if known |
+| `created`, `requires_action`, `processing` | `failed` | declined or errored before capture, or left `created` for two minutes (5.6) | `failure_code`, `gateway_failure_code` if the gateway gave one, authentication fields if known |
 | `requires_action` | `processing` | the customer came back from the bank | `next_action = NULL` |
+| `processing` | `requires_action` | the gateway asks the customer for another step. No v0.1 flow does this, but the move is allowed from the start so later flows add no new transition: a challenge after "check later", a challenge after the 3-D Secure device check, an OTP after a redirect. | `next_action`, `gateway_data` |
 | `created`, `requires_action`, `processing` | `expired` | `expires_at` passed, or its session expired | `next_action = NULL` |
 | `processing` | `capturing` | authenticated | `authentication_method`, `authentication_status`, `eci`, `liability_shift`, `capturing_at` |
 | `created`, `requires_action`, `processing` | `canceled` | the merchant or the customer | `cancellation_reason`, `next_action = NULL` |
 | `capturing` | `succeeded` | approved | |
-| `capturing` | `failed` | a definite decline, or reconcile found nothing at the gateway more than 10 minutes after `capturing_at` (6.7) | `failure_code` |
+| `capturing` | `failed` | a definite decline, or reconcile found nothing at the gateway more than 10 minutes after `capturing_at` (6.7) | `failure_code`, `gateway_failure_code` if the gateway gave one |
 | `succeeded`, `failed`, `expired`, `canceled` | none | final | |
 
 `capturing` is never canceled or expired; only the gateway's answer ends it.
@@ -475,7 +513,7 @@ Every update query sets `updated_at = NOW()` itself; there are no triggers.
 
 ### 6.3.1 Failure codes
 
-Our own stable codes, part of the public API: few, snake_case, and only ever added, never renamed. They are Go constants stored as `VARCHAR`. The gateway's raw code is not stored on the attempt; it is in the request log's response body, shown in the dashboard's "Debug requests" section.
+Our own stable codes, part of the public API: few, snake_case, and only ever added, never renamed. They are Go constants stored as `VARCHAR`. The gateway's own code (for MPGS, `response.gatewayCode`) is stored next to ours in `gateway_failure_code`, so "why was this declined" can still be answered when the request log has a gap (it fails open, 6.2) or has been pruned. It is shown in the dashboard and is not part of the stable API. The gateway's full answer is in the request log's response body, in the dashboard's "Debug requests" section.
 
 | Code | Meaning |
 |---|---|
@@ -498,12 +536,12 @@ Our own stable codes, part of the public API: few, snake_case, and only ever add
 
   | Namespace | Called by | Credential | Contents |
   |---|---|---|---|
-  | `fidraq.checkout.v1` | the hosted checkout; custom UIs later | session id; an intent client secret later | the checkout view, and creating, reading, continuing and canceling attempts |
+  | `fidraq.checkout.v1` | the hosted checkout; custom UIs later | session id; an intent client secret later | the checkout view, preparing a method, and creating, reading, continuing and canceling attempts |
   | `fidraq.payments.v1` | the dashboard; merchants' servers later | dashboard login; API key later | intents, sessions, links: create, read, list, cancel |
   | `fidraq.dashboard.*` | the dashboard only | dashboard login | login, workspaces, projects. Private: may change at any time. |
 
   The dashboard uses the same payments API that merchants' servers will, so the two can never drift apart. A read both sides need (an intent) is two thin handlers on the same door.
-- The services carry `google.api.http` annotations from the start (for example `get: "/v1/payment_intents/{id}"`), which keeps the design resource-oriented. Connect ignores them; later, [Vanguard](https://github.com/connectrpc/vanguard-go) serves the same handlers as REST from them, and an OpenAPI spec is generated from the protos. Secret API keys, rate limits, `buf breaking` in CI and the public docs come with the launch, after v0.1. Until then the protos may change.
+- The services carry `google.api.http` annotations from the start (for example `get: "/v1/payment_intents/{id}"`), which keeps the design resource-oriented. Connect ignores them; later, [Vanguard](https://github.com/connectrpc/vanguard-go) serves the same handlers as REST from them, and an OpenAPI spec is generated from the protos. Secret API keys and their rate limits, `buf breaking` in CI and the public docs come with the launch, after v0.1. The checkout's own limits ship in v0.1 (5.11). Until then the protos may change.
 - Every credential is a bearer token ([RFC 6750](https://www.rfc-editor.org/rfc/rfc6750#section-1.2): "any party in possession of the token ... can use the token") in `Authorization: Bearer <token>`. Its shape says what it is: `cs_...` is a session (a `Customer`), a JWT is a dashboard login (a `User`, as today), and later `sk_...` is an API key (an `APIKey`; only its hash is stored, and it is looked up by that hash). Prefixes make tokens identifiable, which also lets secret scanners catch leaked keys ([GitHub](https://github.blog/engineering/platform-security/behind-githubs-new-authentication-token-formats/)). Credentials never go in request messages.
 - Each API has its own interceptor. It checks only that the credential is real (a signature, or a lookup) and builds the `Caller` (6.1); whether that caller may touch a row is decided in payments, which owns the rows.
 - The hosted checkout is a client of the checkout API, as custom UIs will be. Its small script reads the session id from its URL and sends it as the bearer token:
@@ -645,6 +683,7 @@ Before trusting any response, the adapter checks that it matches the request: or
 | `ERROR` with cause `INVALID_REQUEST` | `failed`, `processing_error` | The request was rejected and not processed; it is our bug, so it also alerts. |
 | `ERROR` with cause `SERVER_BUSY`, `SERVER_FAILED`, `REQUEST_REJECTED` | stays `capturing` | Not documented as "nothing happened", so it is treated as unknown. |
 | No response (timeout, connection reset) | stays `capturing` | 5.2. |
+| The request was never sent: the transport's trace (`net/http/httptrace`) shows no request bytes were written, as with a DNS, dial or TLS handshake error | `failed`, `processing_error` | Nothing reached the gateway, so nothing can have been charged, and the customer retries at once instead of waiting out the 10 minutes below. Any doubt about whether bytes left is the row above. |
 
 **Reconcile.** The job is generic: it finds attempts whose `capturing_at` is over a minute old and calls the adapter's `Status`. The logic is per gateway, inside the adapter. For MPGS, `Status` calls [Retrieve Transaction](https://credimax.gateway.mastercard.com/api/documentation/apiDocumentation/rest-json/version/100/operation/Transaction%3a%20%20Retrieve%20Transaction.html) for transaction `capture` in order `<attempt id>`, checks it matches the attempt, and maps it with the same table. If the answer is still uncertain, the attempt stays `capturing`, the job retries with backoff, and after an hour it alerts a person.
 
@@ -688,6 +727,7 @@ When `CreateAttempt` is refused because another attempt is active, the `ErrConfl
 | `ErrConflict` | `failed_precondition` | 409 | already paid, session expired or canceled, cancel while capturing, canceling a session's intent directly |
 | `ErrIdempotencyMismatch` | `already_exists` | 409 | the same idempotency key with a different request |
 | `ErrUnauthenticated` | `unauthenticated` | 401 | |
+| `ErrRateLimited` | `resource_exhausted` | 429 | too many attempts on an intent, too many calls from one IP or session (5.11) |
 | `ErrGateway` | `unavailable` | 503 | the gateway is down before anything was charged |
 | anything else | `internal` | 500 | our bug; it alerts |
 
@@ -761,11 +801,15 @@ Every external fact this design relies on must come from the provider's official
 
 Facts already checked are stated where the design uses them, with their links (5.2, 5.8, 6.7, 6.8). This section lists only what is still open.
 
-Before the MPGS adapter (rollout step 3), on the Credimax sandbox:
+Before the queries (rollout step 2), on the Credimax sandbox, because the answers can still change the state machine and the schema:
 
 - Wait out a 3-D Secure challenge and check that a final "not authenticated" answer comes back (5.9).
 - Pay with a card that passes 3-D Secure without a challenge and record what Authenticate Payer returns, to confirm the frictionless row of 6.8.
 - Reload during a 3-D Secure challenge and check that the saved challenge can be shown again (5.9).
+
+Before the MPGS adapter (rollout step 3), from the official Pay docs:
+
+- Unverified: the length limit of `order.reference`. An `external_id` can be 255 characters; if MPGS allows less, the adapter leaves the reference out when it does not fit, and never cuts it (5.2).
 
 Accepted, handled by the design:
 
@@ -779,7 +823,7 @@ Later, before the feature that needs them:
 - Apple Pay (v0.1.1): merchant certificates and domain verification; whether each bank enables wallets on the merchant's MID.
 - Co-badged cards (mada, Benefit with Visa or Mastercard): which network is used is often decided by the acquirer; the checkout may need separate buttons for local networks.
 - Unverified: how Benefit, KNET, BenefitPay and STC Pay work. Everything said about them in section 10 is general knowledge and must be checked against their official docs before any adapter is designed.
-- PCI DSS: card data only ever enters the gateway's hosted fields, which keeps scope small but not zero. Hosted Fidraq serves the page around those fields, so it is a service provider (at Visa Level 2, under 300,000 transactions a year: a yearly SAQ D for service providers and quarterly ASV scans); merchants using it fill SAQ A, whose v4.0.1 eligibility asks that their pages are protected against script attacks ([PCI SSC FAQ](https://pcisecuritystandards.org/faq/articles/Frequently_Asked_Question/how-does-an-e-commerce-merchant-meet-the-saq-a-eligibility-criteria-for-scripts)). Unverified against the official SAQ documents; read them and ask Credimax what they require before hosted Fidraq or `fidraq.js` goes live. PCI SSC forbids claiming "PCI compliant" or showing compliance logos ([FAQ](https://www.pcisecuritystandards.org/faq/articles/Frequently_Asked_Question/Does-PCI-SSC-provide-a-PCI-DSS-Compliant-logo)); the proof is an Attestation of Compliance shared on request.
+- PCI DSS: card data only ever enters the gateway's hosted fields, which keeps scope small but not zero. Hosted Fidraq serves the page around those fields, so it is a service provider (at Visa Level 2, under 300,000 transactions a year: a yearly SAQ D for service providers and quarterly ASV scans); merchants using it fill SAQ A, whose v4.0.1 eligibility asks that their pages are protected against script attacks ([PCI SSC FAQ](https://pcisecuritystandards.org/faq/articles/Frequently_Asked_Question/how-does-an-e-commerce-merchant-meet-the-saq-a-eligibility-criteria-for-scripts)). Also unverified: which SAQ a self-hosting merchant, or a merchant's own page using `fidraq.js`, falls under when the page that mounts MPGS's hosted fields is served by the merchant (SAQ A or the larger SAQ A-EP). Unverified against the official SAQ documents; read them and ask Credimax what they require before hosted Fidraq or `fidraq.js` goes live. PCI SSC forbids claiming "PCI compliant" or showing compliance logos ([FAQ](https://www.pcisecuritystandards.org/faq/articles/Frequently_Asked_Question/Does-PCI-SSC-provide-a-PCI-DSS-Compliant-logo)); the proof is an Attestation of Compliance shared on request.
 
 ## 9. Rollout
 
@@ -793,10 +837,10 @@ The design ships in two releases. v0.1.0 is everything here except Apple Pay (5.
 
 1. Schema
 2. Queries and sqlc
-3. Gateway adapter interface, the recording transport and the MPGS adapter, plus the gateway service (connect, verify, activate)
+3. Gateway adapter interface, the recording transport and the MPGS adapter, plus the gateway service (connect, verify, activate). Also a fake adapter, Go only and used by tests, that can be told to misbehave: answer after the timeout, never answer, decline, or report "not found" and then "approved". The money-safety tests in step 4 run on it.
 4. `transition` and the money-safety tests (two captures racing, two tabs on one session)
 5. Services
-6. Checkout pages (templ, one component per action) and prefixed public ids
+6. Checkout pages (templ, one component per action), prefixed public ids and the limits (5.11)
 7. River: reconcile with its later re-checks, expiry, and the daily capabilities refresh
 8. Dashboard: payments list and detail, payment requests, links, gateway setup
 9. End-to-end tests: update the existing three, add declined, failed OTP, link, two tabs
@@ -812,10 +856,12 @@ None of this is in v1. Each item is additive: new enum values, new tables or new
 - **Session modes and UI modes.** Sessions gain `mode` (`payment`, `setup`) with one foreign key per mode and a check that exactly the right one is set, never a polymorphic id; existing rows become `payment`. They also gain `ui_mode`, as in Stripe: `hosted_page` (v1), `embedded_page`, and `elements`, where the merchant draws the page and Fidraq still runs the session. `elements` comes with `fidraq.js`, served by the Fidraq server so it always matches its API version, with a small frontend adapter per gateway that mounts that gateway's hosted card fields (MPGS Hosted Session, CyberSource's equivalent) on the merchant's page; card data stays in the gateway's iframes. Merchants with their own order system skip sessions and drive an intent with a per-intent client secret.
 - **Local networks and co-badged cards.** mada works through MPGS as a card brand. Networks that need their own gateway (Benefit, KNET) appear as separate payment methods in the checkout, so the customer's button choice is the routing decision.
 - **More gateway adapters.** STC Pay and BenefitPay (approval in an app or by OTP), redirect-based gateways (Benefit, KNET), BNPL (needs an `authorized` status). Each one adds enum values and an adapter; attempt statuses, `next_action`, `gateway_data` and `payment_method_details` already cover them.
-- **Saved cards and recurring payments.** `payment_methods` (the card, gateway-neutral) → `payment_method_tokens` (one per gateway that stored it) → `mandates` (permission for future charges: one per subscription, created by a customer-present payment with 3-D Secure and used by merchant-initiated charges on the same gateway; the MPGS adapter maps a mandate to an MPGS "agreement"). Saving a card without charging it is a `setup_intents` flow, named after Stripe's SetupIntent: the same state machine style as payment intents, ending in a saved payment method and a mandate. Attempts gain `payment_method_id`, and `mandate_id` for charges made without the customer present; intents gain `setup_future_usage` for a "save this card" checkbox during a payment. `payer_ip` and `payer_user_agent` become nullable for charges without a customer present.
+- **Saved cards and recurring payments.** `payment_methods` (the card, gateway-neutral) → `payment_method_tokens` (one per gateway that stored it) → `mandates` (permission for future charges: one per subscription, created by a customer-present payment with 3-D Secure and used by merchant-initiated charges on the same gateway; the MPGS adapter maps a mandate to an MPGS "agreement"). Saving a card without charging it is a `setup_intents` flow, named after Stripe's SetupIntent: the same state machine style as payment intents, ending in a saved payment method and a mandate. Attempts gain `payment_method_id`, and `mandate_id` for charges made without the customer present; intents gain `setup_future_usage` for a "save this card" checkbox during a payment. `payer_ip` and `payer_user_agent` become nullable for charges without a customer present. Saved cards need someone to save them for, so a `customers` table arrives with them, created by the merchant through the API, with a nullable `payment_intents.customer_id`. It goes on the intent, not the session, because an intent is what is owed and saved-card charges have no session. The contact details on sessions stay as they are: a snapshot of what was entered on that page, never merged into customers.
 - **Inbound notifications.** A `gateway_notifications` table for callbacks from providers: the raw payload, signature check, the provider's event id (processed once) and processing status. Kept separate from `gateway_requests`, which logs our own calls, because notifications drive transitions and must be processed exactly once; the dashboard shows both in one timeline.
 - **Events and webhooks.** An outbox table written by `transition` in the same transaction, delivered by River workers.
 - **Refunds and voids** as one `refunds` table; the intent stays `succeeded`. The merchant only asks for a refund, and the adapter picks how: a void before the payment settles (cheaper, and the charge disappears from the customer's statement), otherwise a refund. Stripe works the same way: "Refunds issued shortly after the original charge appear in the form of a reversal instead of a refund" ([Refunds](https://docs.stripe.com/refunds)). MPGS: "Typically voids will only be successful when processed not long after the original transaction" ([Void](https://credimax.gateway.mastercard.com/api/documentation/apiDocumentation/rest-json/version/100/operation/Transaction%3a%20%20Void.html)). Same safety as capture: deterministic transaction ids, the state written before the call, reconcile for unknown outcomes, and never a refund after a void whose outcome is unknown.
+- **Emails.** A receipt for the customer and a "you were paid" notification for the merchant, sent by River jobs from the outbox events above.
+- **A test gateway.** The fake adapter from the tests (section 9) offered as a gateway type in the sandbox environment, so a self-hoster can try a full payment without any bank credentials. It adds a `gateway_type` value.
 - **API niceties.** `metadata` on intents, sessions and links; `success_url` and `return_url` on sessions; a "customer chooses the amount" link.
 - **Billing** as its own context: plans, subscriptions, invoices and dunning, calling payments under the rules in 6.5. Invoices in Saudi Arabia must be ZATCA-compliant, so issuing them stays with Zoho or a properly integrated billing module.
 - **Postgres schemas per context**, once there are two real contexts, moved with `ALTER TABLE ... SET SCHEMA`.
