@@ -36,7 +36,7 @@ ORDER BY created_at;
 
 -- name: UpdatePaymentAttempt :one
 UPDATE payment_attempts
-SET status = sqlc.arg(status),
+SET status = sqlc.arg(status)::payment_attempt_status,
     cancellation_reason = sqlc.narg(cancellation_reason),
     gateway_data = sqlc.arg(gateway_data),
     next_action = sqlc.narg(next_action),
@@ -48,7 +48,7 @@ SET status = sqlc.arg(status),
     failure_code = sqlc.narg(failure_code),
     gateway_failure_code = sqlc.narg(gateway_failure_code),
     capturing_at = CASE
-      WHEN sqlc.arg(status) = 'capturing' AND capturing_at IS NULL THEN NOW()
+      WHEN sqlc.arg(status)::payment_attempt_status = 'capturing' AND capturing_at IS NULL THEN NOW()
       ELSE capturing_at
     END,
     updated_at = NOW()

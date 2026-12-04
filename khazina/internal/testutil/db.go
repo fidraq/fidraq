@@ -2,13 +2,11 @@ package testutil
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/fidraq/fidraq/khazina/internal/store"
-	"github.com/go-testfixtures/testfixtures/v3"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
@@ -82,42 +80,4 @@ func SetupIsolatedDB(t *testing.T) TestDB {
 		Schema: schemaName,
 		DSN:    schemaDSN,
 	}
-}
-
-func SetupIsolatedDBWithFixtures(
-	t *testing.T,
-	fixturesDir string,
-) TestDB {
-	t.Helper()
-
-	db := SetupIsolatedDB(t)
-
-	LoadFixtures(t, db.DSN, fixturesDir)
-
-	return db
-}
-
-func LoadFixtures(
-	t *testing.T,
-	dsn string,
-	fixturesDir string,
-) {
-	t.Helper()
-
-	sqlDB, err := sql.Open("pgx", dsn)
-	require.NoError(t, err)
-
-	t.Cleanup(func() {
-		_ = sqlDB.Close()
-	})
-
-	fixtures, err := testfixtures.New(
-		testfixtures.Database(sqlDB),
-		testfixtures.Dialect("postgresql", testfixtures.RespectSearchPath()),
-		testfixtures.Directory(fixturesDir),
-	)
-	require.NoError(t, err)
-
-	err = fixtures.Load()
-	require.NoError(t, err)
 }

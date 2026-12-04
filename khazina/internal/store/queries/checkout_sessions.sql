@@ -41,9 +41,9 @@ LIMIT sqlc.arg(page_size);
 
 -- name: UpdateCheckoutSessionStatus :one
 UPDATE checkout_sessions
-SET status = sqlc.arg(status),
-    completed_at = CASE WHEN sqlc.arg(status) = 'complete' THEN NOW() ELSE completed_at END,
-    canceled_at = CASE WHEN sqlc.arg(status) = 'canceled' THEN NOW() ELSE canceled_at END,
+SET status = sqlc.arg(status)::checkout_session_status,
+    completed_at = CASE WHEN sqlc.arg(status)::checkout_session_status = 'complete' THEN NOW() ELSE completed_at END,
+    canceled_at = CASE WHEN sqlc.arg(status)::checkout_session_status = 'canceled' THEN NOW() ELSE canceled_at END,
     updated_at = NOW()
 WHERE id = sqlc.arg(id)
 RETURNING *;

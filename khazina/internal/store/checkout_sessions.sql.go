@@ -279,9 +279,9 @@ func (q *Queries) LockCheckoutSession(ctx context.Context, id uuid.UUID) (Checko
 
 const updateCheckoutSessionStatus = `-- name: UpdateCheckoutSessionStatus :one
 UPDATE checkout_sessions
-SET status = $1,
-    completed_at = CASE WHEN $1 = 'complete' THEN NOW() ELSE completed_at END,
-    canceled_at = CASE WHEN $1 = 'canceled' THEN NOW() ELSE canceled_at END,
+SET status = $1::checkout_session_status,
+    completed_at = CASE WHEN $1::checkout_session_status = 'complete' THEN NOW() ELSE completed_at END,
+    canceled_at = CASE WHEN $1::checkout_session_status = 'canceled' THEN NOW() ELSE canceled_at END,
     updated_at = NOW()
 WHERE id = $2
 RETURNING id, account_id, environment, payment_intent_id, payment_link_id, status, customer_email, customer_name, customer_phone, expires_at, completed_at, canceled_at, created_at, updated_at

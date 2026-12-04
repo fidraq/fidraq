@@ -407,7 +407,7 @@ func (q *Queries) LockPaymentAttempts(ctx context.Context, paymentIntentID uuid.
 
 const updatePaymentAttempt = `-- name: UpdatePaymentAttempt :one
 UPDATE payment_attempts
-SET status = $1,
+SET status = $1::payment_attempt_status,
     cancellation_reason = $2,
     gateway_data = $3,
     next_action = $4,
@@ -419,7 +419,7 @@ SET status = $1,
     failure_code = $10,
     gateway_failure_code = $11,
     capturing_at = CASE
-      WHEN $1 = 'capturing' AND capturing_at IS NULL THEN NOW()
+      WHEN $1::payment_attempt_status = 'capturing' AND capturing_at IS NULL THEN NOW()
       ELSE capturing_at
     END,
     updated_at = NOW()

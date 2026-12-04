@@ -212,10 +212,10 @@ func (q *Queries) LockPaymentIntent(ctx context.Context, id uuid.UUID) (PaymentI
 
 const updatePaymentIntentStatus = `-- name: UpdatePaymentIntentStatus :one
 UPDATE payment_intents
-SET status = $1,
+SET status = $1::payment_intent_status,
     cancellation_reason = $2,
-    succeeded_at = CASE WHEN $1 = 'succeeded' THEN NOW() ELSE succeeded_at END,
-    canceled_at = CASE WHEN $1 = 'canceled' THEN NOW() ELSE canceled_at END,
+    succeeded_at = CASE WHEN $1::payment_intent_status = 'succeeded' THEN NOW() ELSE succeeded_at END,
+    canceled_at = CASE WHEN $1::payment_intent_status = 'canceled' THEN NOW() ELSE canceled_at END,
     updated_at = NOW()
 WHERE id = $3
 RETURNING id, account_id, environment, amount_minor, currency, status, cancellation_reason, description, external_id, succeeded_at, canceled_at, created_at, updated_at
