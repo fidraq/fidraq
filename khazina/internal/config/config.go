@@ -3,7 +3,10 @@ package config
 import (
 	"encoding/base64"
 	"errors"
+	"fmt"
+	"net/netip"
 	"reflect"
+	"strings"
 
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/viper"
@@ -18,6 +21,8 @@ type Config struct {
 	ResendAPIKey  string `mapstructure:"RESEND_API_KEY"`
 	DashboardURL  string `mapstructure:"DASHBOARD_URL"`
 	JWTPrivateKey string `mapstructure:"JWT_PRIVATE_KEY"`
+	// Comma-separated IPs or CIDRs of our own proxies; empty trusts none (design 5.11).
+	TrustedProxies string `mapstructure:"TRUSTED_PROXIES"`
 }
 
 func LoadConfig() (*Config, error) {
@@ -65,7 +70,34 @@ func (c *Config) Validate() error {
 	if len(key) != 32 {
 		return errors.New("ENCRYPTION_KEY must be 32 bytes (256-bit)")
 	}
+	if _, err := c.ParseTrustedProxies(); err != nil {
+		return err
+	}
 	return nil
+}
+
+func (c *Config) ParseTrustedProxies() ([]netip.Prefix, error) {
+	var prefixes []netip.Prefix
+	for _, entry := range strings.Split(c.TrustedProxies, ",") {
+		entry = strings.TrimSpace(entry)
+		if entry == "" {
+			continue
+		}
+		if !strings.Contains(entry, "/") {
+			addr, err := netip.ParseAddr(entry)
+			if err != nil {
+				return nil, fmt.Errorf("TRUSTED_PROXIES: %q is not an IP or CIDR", entry)
+			}
+			prefixes = append(prefixes, netip.PrefixFrom(addr, addr.BitLen()))
+			continue
+		}
+		prefix, err := netip.ParsePrefix(entry)
+		if err != nil {
+			return nil, fmt.Errorf("TRUSTED_PROXIES: %q is not an IP or CIDR", entry)
+		}
+		prefixes = append(prefixes, prefix.Masked())
+	}
+	return prefixes, nil
 }
 
 func (c *Config) GetEncryptionKey() ([]byte, error) {

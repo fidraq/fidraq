@@ -14,7 +14,7 @@ func BuildRouter(deps *dependencies) *chi.Mux {
 	r := chi.NewRouter()
 
 	r.Use(middleware.RequestID)
-	r.Use(middleware.RealIP)
+	r.Use(fidraqmiddleware.ClientIP(deps.trustedProxies))
 	r.Use(middleware.Recoverer)
 	r.Use(fidraqmiddleware.ZeroLogger)
 

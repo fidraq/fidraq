@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"fmt"
+	"net/netip"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/resendlabs/resend-go"
@@ -18,8 +19,9 @@ import (
 )
 
 type dependencies struct {
-	dbPool    *pgxpool.Pool
-	dashboard dashboard.Handlers
+	dbPool         *pgxpool.Pool
+	trustedProxies []netip.Prefix
+	dashboard      dashboard.Handlers
 }
 
 func (d *dependencies) Cleanup() {
@@ -27,6 +29,11 @@ func (d *dependencies) Cleanup() {
 }
 
 func InitDependencies(ctx context.Context, cfg *config.Config) (*dependencies, error) {
+	trustedProxies, err := cfg.ParseTrustedProxies()
+	if err != nil {
+		return nil, err
+	}
+
 	poolConfig, err := pgxpool.ParseConfig(cfg.DatabaseURL)
 	if err != nil {
 		return nil, fmt.Errorf("unable to parse db config: %w", err)
@@ -52,7 +59,8 @@ func InitDependencies(ctx context.Context, cfg *config.Config) (*dependencies, e
 	id := identity.New(dbPool, queries, emailer, email.NewTemplates(cfg.DashboardURL), jwtIssuer, jwtVerifier)
 
 	return &dependencies{
-		dbPool: dbPool,
+		dbPool:         dbPool,
+		trustedProxies: trustedProxies,
 		dashboard: dashboard.Handlers{
 			Auth:            authv1.New(id.Auth),
 			Workspace:       workspacev1.New(id.Organizations),
