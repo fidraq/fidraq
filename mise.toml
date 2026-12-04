@@ -95,6 +95,12 @@ depends = ["test:db"]
 dir = "khazina"
 run = "go test ./... -count=1 -race"
 
+[tasks."test:mpgs"]
+description = "Run the MPGS contract tests against the Credimax sandbox (needs KHAZINA_TEST_MPGS_* in mise.local.toml); never part of check"
+depends = ["test:db"]
+dir = "khazina"
+run = "go test -tags sandbox -run Sandbox -count=1 -race ./..."
+
 [tasks."test:e2e"]
 description = "Run Playwright e2e tests against khazina in containers"
 dir = "khazina/tests/e2e"
