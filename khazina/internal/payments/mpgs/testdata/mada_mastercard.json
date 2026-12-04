@@ -1,0 +1,117 @@
+{
+  "attempt_id": "96c3689b-2151-4ba6-bad3-bec3b6bd7960",
+  "answers": [
+    {
+      "method": "POST",
+      "path": "session",
+      "status": 201,
+      "body": {
+        "merchant": "TESTMERCHANT",
+        "result": "SUCCESS",
+        "session": {
+          "aes256Key": "[redacted]",
+          "authenticationLimit": 5,
+          "id": "SESSION0002700190289L3495977F90",
+          "updateStatus": "NO_UPDATE",
+          "version": "fefd7b8401"
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "session/SESSION0002700190289L3495977F90",
+      "status": 200,
+      "body": {
+        "merchant": "TESTMERCHANT",
+        "session": {
+          "id": "SESSION0002700190289L3495977F90",
+          "updateStatus": "SUCCESS",
+          "version": "77c3618602"
+        },
+        "sourceOfFunds": {
+          "provided": {
+            "card": {
+              "brand": "MASTERCARD",
+              "expiry": {
+                "month": "1",
+                "year": "39"
+              },
+              "fundingMethod": "DEBIT",
+              "localBrand": "MADA_MASTERCARD",
+              "number": "529741xxxxxx9146",
+              "scheme": "MASTERCARD",
+              "securityCode": "xxx"
+            }
+          },
+          "type": "CARD"
+        },
+        "version": "100"
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "order/96c3689b-2151-4ba6-bad3-bec3b6bd7960/transaction/auth",
+      "status": 201,
+      "body": {
+        "authentication": {
+          "acceptVersions": "3DS1,3DS2,PASSKEY",
+          "channel": "PAYER_BROWSER",
+          "purpose": "PAYMENT_TRANSACTION",
+          "redirect": {
+            "html": "\u003cscript id=\"initiate-authentication-script\"\u003e\u003c/script\u003e"
+          },
+          "version": "NONE"
+        },
+        "encryptedData": {
+          "ciphertext": "FYM0a8nn5DO1ffVN8YBSyVme1JjogRq2zTms0o1Ajdd5k9D9OpWfew+8qnzfy7PCyEgMFjgMTBnOeurp2YkIi93A3ZnXe16sYXgL9mkf92Cw75NZUlgpXyh13fLLtncdlSm/4BKYdG26xZXq2gXswkMFBDELvBMJ92Bo49I84kdbqq+5cMrrj8xV/JPU/c7SP0M8e1O5kpwnNKjqWIzXtprlpWTQV6C32gzhuu18Fx+4IztPvOw6VThYbggVSBSKyJgvqOlyCjzoToV6Z6WBcHvpEa9KkEyQOJQd5tmV8mpO2sHqdrK/SO/Fd5r2w0ci",
+          "nonce": "MppOnajN0haACWzR",
+          "tag": "buIpj0Y5sauygoCRM+ZbQQ=="
+        },
+        "merchant": "TESTMERCHANT",
+        "order": {
+          "authenticationStatus": "AUTHENTICATION_NOT_SUPPORTED",
+          "creationTime": "2026-12-04T12:50:36.345Z",
+          "currency": "BHD",
+          "id": "96c3689b-2151-4ba6-bad3-bec3b6bd7960",
+          "lastUpdatedTime": "2026-12-04T12:50:36.328Z",
+          "merchantCategoryCode": "7392",
+          "status": "AUTHENTICATION_UNSUCCESSFUL",
+          "totalAuthorizedAmount": 0,
+          "totalCapturedAmount": 0,
+          "totalRefundedAmount": 0
+        },
+        "response": {
+          "gatewayCode": "DECLINED",
+          "gatewayRecommendation": "DO_NOT_PROCEED"
+        },
+        "result": "FAILURE",
+        "sourceOfFunds": {
+          "provided": {
+            "card": {
+              "brand": "MASTERCARD",
+              "expiry": {
+                "month": "1",
+                "year": "39"
+              },
+              "fundingMethod": "DEBIT",
+              "issuer": "RIYAD BANK",
+              "number": "529741xxxxxx9146",
+              "scheme": "MASTERCARD"
+            }
+          },
+          "type": "CARD"
+        },
+        "timeOfLastUpdate": "2026-12-04T12:50:36.328Z",
+        "timeOfRecord": "2026-12-04T12:50:36.345Z",
+        "transaction": {
+          "amount": 0,
+          "authenticationStatus": "AUTHENTICATION_NOT_SUPPORTED",
+          "currency": "BHD",
+          "id": "auth",
+          "type": "AUTHENTICATION"
+        },
+        "version": "100"
+      }
+    }
+  ]
+}

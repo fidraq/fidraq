@@ -62,12 +62,36 @@ type hold struct {
 }
 
 type Fake struct {
-	mu       sync.Mutex
-	attempts map[uuid.UUID]*attempt
+	mu                 sync.Mutex
+	attempts           map[uuid.UUID]*attempt
+	refusesCredentials bool
+	capabilityChecks   int
 }
 
 func New() *Fake {
 	return &Fake{attempts: map[uuid.UUID]*attempt{}}
+}
+
+func (f *Fake) RefuseCredentials() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.refusesCredentials = true
+}
+
+func (f *Fake) CapabilityChecks() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.capabilityChecks
+}
+
+func (f *Fake) Capabilities(context.Context) (gateway.Capabilities, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.capabilityChecks++
+	if f.refusesCredentials {
+		return gateway.Capabilities{}, fmt.Errorf("%w: fake gateway", gateway.ErrInvalidCredentials)
+	}
+	return gateway.Capabilities{CardBrands: []string{"mastercard", "visa"}, Currencies: []string{"BHD"}}, nil
 }
 
 func (f *Fake) Will(attemptID uuid.UUID, o Outcome) {
@@ -307,10 +331,9 @@ func authenticated() gateway.Step {
 		GatewayData:          gatewayData(),
 		PaymentMethodDetails: &details,
 		Authentication: &gateway.Authentication{
-			Method:         gateway.AuthenticationThreeDSecure,
-			Status:         ptr.To(gateway.AuthenticationAuthenticated),
-			ECI:            ptr.To("05"),
-			LiabilityShift: ptr.To(true),
+			Method: gateway.AuthenticationThreeDSecure,
+			Status: ptr.To(gateway.AuthenticationAuthenticated),
+			ECI:    ptr.To("05"),
 		},
 	}
 }

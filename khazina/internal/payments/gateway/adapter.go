@@ -14,6 +14,7 @@ import (
 var (
 	ErrTransactionNotFound = errors.New("gateway has no record of this transaction")
 	ErrInvalidToken        = errors.New("payment token is unknown, used up or not this merchant's")
+	ErrInvalidCredentials  = errors.New("the gateway refused the merchant id or password")
 )
 
 type Adapter interface {
@@ -23,6 +24,12 @@ type Adapter interface {
 	Continue(ctx context.Context, a Attempt) (Step, error)
 	Capture(ctx context.Context, a Attempt) (Step, error)
 	Status(ctx context.Context, a Attempt) (Step, error)
+	Capabilities(ctx context.Context) (Capabilities, error)
+}
+
+type Capabilities struct {
+	CardBrands []string `json:"card_brands"`
+	Currencies []string `json:"currencies"`
 }
 
 type MethodType string
@@ -43,6 +50,7 @@ type Attempt struct {
 	IntentID       uuid.UUID
 	AmountMinor    money.MinorAmount
 	Currency       money.Currency
+	Reference      string
 	GatewayData    json.RawMessage
 	PayerIP        netip.Addr
 	PayerUserAgent string

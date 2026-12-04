@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
+	"github.com/fidraq/fidraq/khazina/internal/pkg/ptr"
 	"github.com/fidraq/fidraq/khazina/internal/store"
 )
 
@@ -368,6 +369,7 @@ func (c *core) prepareCall(ctx context.Context, a store.PaymentAttempt) (call, e
 			IntentID:       a.PaymentIntentID,
 			AmountMinor:    intent.AmountMinor,
 			Currency:       intent.Currency,
+			Reference:      ptr.Deref(intent.ExternalID),
 			GatewayData:    a.GatewayData,
 			PayerIP:        a.PayerIP,
 			PayerUserAgent: a.PayerUserAgent,
