@@ -139,13 +139,26 @@ dir = "khazina"
 run = "golangci-lint run ./..."
 
 [tasks."lint:diwan"]
-description = "eslint on diwan"
+description = "eslint and the type check on diwan"
 dir = "diwan"
-run = "bun install --frozen-lockfile && bun run lint"
+run = ["bun install --frozen-lockfile", "bun run lint", "bunx tsc -b"]
+
+[tasks."lint:proto"]
+description = "buf lint on the protos"
+dir = "proto"
+run = "buf lint"
 
 [tasks.lint]
 description = "Lint everything"
-depends = ["lint:khazina", "lint:diwan"]
+depends = ["lint:khazina", "lint:diwan", "lint:proto"]
+
+[tasks."check:gen"]
+description = "Fail if generated code differs from what mise run gen produces (run on a clean tree)"
+depends = ["gen"]
+run = '''
+changes=$(git status --porcelain -- khazina diwan proto)
+[ -z "$changes" ] || { echo "$changes"; echo "generated code is stale: run mise run gen and commit the result" >&2; exit 1; }
+'''
 
 # ---------------------------------------------------------------------------
 # migrations (production runs `khazina migrate` as its own step; dev:khazina runs it before starting)

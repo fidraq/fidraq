@@ -63,7 +63,7 @@ export const authInterceptor: Interceptor = (next) => async (req) => {
 
       req.header.set("authorization", `Bearer ${newAccessToken}`);
       return next(req);
-    } catch (queueErr) {
+    } catch {
       throw err
     }
   }

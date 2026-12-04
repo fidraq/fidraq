@@ -11,9 +11,6 @@ jobs:
 
       - uses: jdx/mise-action@e79ddf65a11cec7b0e882bedced08d6e976efb2d # v3.6.2
 
-      - name: Lint
-        run: mise run lint:khazina
-
       - name: Test
         run: mise run test
 
