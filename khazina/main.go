@@ -16,6 +16,7 @@ import (
 func main() {
 	zerolog.TimeFieldFormat = time.RFC3339
 	log.Logger = zerolog.New(os.Stderr).With().Timestamp().Logger()
+	zerolog.DefaultContextLogger = &log.Logger
 
 	if len(os.Args) > 1 && os.Args[1] == "migrate" {
 		migrate()

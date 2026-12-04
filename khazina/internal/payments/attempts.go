@@ -1,0 +1,386 @@
+package payments
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/netip"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
+	"github.com/fidraq/fidraq/khazina/internal/store"
+)
+
+const (
+	attemptLifetime      = 15 * time.Minute
+	maxAttemptsPerIntent = 10
+	stuckAfter           = 2 * time.Minute
+	notFoundFinalAfter   = 10 * time.Minute
+)
+
+type newAttempt struct {
+	IntentID       uuid.UUID
+	GatewayID      uuid.UUID
+	Method         store.PaymentMethodType
+	PayerIP        netip.Addr
+	PayerUserAgent string
+	IdempotencyKey string
+}
+
+type call struct {
+	start   bool
+	attempt store.PaymentAttempt
+	adapter gateway.Adapter
+	input   gateway.Attempt
+}
+
+func (c *core) insertAttempt(ctx context.Context, in newAttempt) (store.PaymentAttempt, error) {
+	var inserted store.PaymentAttempt
+	err := c.inIntent(ctx, in.IntentID, func(l *locked) error {
+		var err error
+		inserted, err = l.insert(ctx, in)
+		return err
+	})
+	return inserted, err
+}
+
+func (c *core) takeOver(ctx context.Context, otherID uuid.UUID, in newAttempt) (store.PaymentAttempt, error) {
+	var inserted store.PaymentAttempt
+	err := c.inIntent(ctx, in.IntentID, func(l *locked) error {
+		other, err := l.attempt(otherID)
+		if err != nil {
+			return err
+		}
+		if other.Status == capturing {
+			return &ActiveAttemptError{Attempt: other}
+		}
+		if isOpen(other.Status) {
+			if _, err := l.write(ctx, cancellation(other, store.PaymentAttemptCancellationReasonCustomerCanceled)); err != nil {
+				return err
+			}
+		}
+		inserted, err = l.insert(ctx, in)
+		return err
+	})
+	return inserted, err
+}
+
+func (l *locked) canInsert() error {
+	if intentIsFinal(l.intent.Status) {
+		return fmt.Errorf("%w: intent %s is %s", ErrConflict, l.intent.ID, l.intent.Status)
+	}
+	if l.session != nil && l.session.Status != store.CheckoutSessionStatusOpen {
+		return fmt.Errorf("%w: session %s is %s", ErrConflict, l.session.ID, l.session.Status)
+	}
+	if l.session != nil && !l.session.ExpiresAt.After(l.now) {
+		return fmt.Errorf("%w: session %s has expired", ErrConflict, l.session.ID)
+	}
+	if len(l.attempts) >= maxAttemptsPerIntent {
+		return fmt.Errorf("%w: intent %s has used all %d attempts", ErrRateLimited, l.intent.ID, maxAttemptsPerIntent)
+	}
+	return nil
+}
+
+func (l *locked) insert(ctx context.Context, in newAttempt) (store.PaymentAttempt, error) {
+	if err := l.canInsert(); err != nil {
+		return store.PaymentAttempt{}, err
+	}
+	if a := l.active(); a != nil {
+		return store.PaymentAttempt{}, &ActiveAttemptError{Attempt: *a}
+	}
+	expiresAt := l.now.Add(attemptLifetime)
+	if l.session != nil && l.session.ExpiresAt.Before(expiresAt) {
+		expiresAt = l.session.ExpiresAt
+	}
+	a, err := l.q.InsertPaymentAttempt(ctx, store.InsertPaymentAttemptParams{
+		AccountID:         l.intent.AccountID,
+		Environment:       l.intent.Environment,
+		PaymentIntentID:   l.intent.ID,
+		GatewayID:         in.GatewayID,
+		PaymentMethodType: in.Method,
+		PayerIP:           in.PayerIP,
+		PayerUserAgent:    in.PayerUserAgent,
+		IdempotencyKey:    in.IdempotencyKey,
+		ExpiresAt:         expiresAt,
+	})
+	if err != nil {
+		return store.PaymentAttempt{}, fmt.Errorf("insert attempt: %w", err)
+	}
+	l.attempts = append(l.attempts, a)
+	return a, l.follow(ctx)
+}
+
+func (c *core) start(ctx context.Context, attemptID uuid.UUID, in gateway.StartInput) (store.PaymentAttempt, error) {
+	var claimed store.PaymentAttempt
+	var won bool
+	err := c.inAttempt(ctx, attemptID, func(l *locked, current store.PaymentAttempt) error {
+		claimed = current
+		if current.Status != created || current.StartedAt != nil {
+			return nil
+		}
+		var err error
+		if !current.ExpiresAt.After(l.now) {
+			claimed, err = l.write(ctx, expiry(current))
+			return err
+		}
+		claimed, err = l.q.MarkPaymentAttemptStarted(ctx, store.MarkPaymentAttemptStartedParams{ID: attemptID, StartedAt: &l.now, Version: current.Version + 1})
+		won = err == nil
+		return err
+	})
+	if err != nil || !won {
+		return claimed, err
+	}
+
+	cl, err := c.prepareCall(ctx, claimed)
+	if err != nil {
+		failedAttempt, failErr := c.afterAuthentication(ctx, call{start: true, attempt: claimed}, gateway.Step{}, err)
+		return failedAttempt, errors.Join(fmt.Errorf("%w: %w", ErrGateway, err), failErr)
+	}
+	cl.start = true
+	step, err := cl.adapter.Start(tagged(ctx, claimed), cl.input, in)
+	return c.afterAuthentication(ctx, cl, step, err)
+}
+
+func (c *core) resume(ctx context.Context, attemptID uuid.UUID) (store.PaymentAttempt, error) {
+	var a store.PaymentAttempt
+	err := c.inAttempt(ctx, attemptID, func(l *locked, current store.PaymentAttempt) error {
+		a = current
+		if !isOpen(current.Status) || current.ExpiresAt.After(l.now) {
+			return nil
+		}
+		var err error
+		a, err = l.write(ctx, expiry(current))
+		return err
+	})
+	if err != nil {
+		return a, err
+	}
+	if a.Status != requiresAction && a.Status != processing {
+		return a, nil
+	}
+	cl, err := c.prepareCall(ctx, a)
+	if err != nil {
+		return a, err
+	}
+	step, err := cl.adapter.Continue(tagged(ctx, a), cl.input)
+	return c.afterAuthentication(ctx, cl, step, err)
+}
+
+func (c *core) afterAuthentication(ctx context.Context, cl call, step gateway.Step, callErr error) (store.PaymentAttempt, error) {
+	asked := cl.attempt
+	if callErr != nil && !cl.start {
+		attemptLog(ctx, asked).Warn().Err(callErr).Msg("no answer from the gateway, the attempt stays open")
+		return asked, fmt.Errorf("%w: %w", ErrGateway, callErr)
+	}
+	a := asked
+	var won bool
+	err := c.inAttempt(ctx, asked.ID, func(l *locked, current store.PaymentAttempt) error {
+		a = current
+		logger := attemptLog(ctx, current)
+		p, paidEarly, err := authenticationUpdate(current, step, l.now)
+		switch {
+		case paidEarly && isOpen(current.Status):
+			logger.Error().Err(err).Str("alert", "paid_before_capture").Msg("gateway reported a payment before capture, left for reconcile")
+			a, err = l.write(ctx, p)
+			return err
+		case paidEarly && isEnded(current.Status):
+			logger.Error().Err(err).Str("alert", "capture_after_end").Str("status", string(current.Status)).Msg("the gateway reported a payment for an attempt we had already ended")
+			return nil
+		case !isOpen(current.Status) || current.Version != asked.Version:
+			logger.Info().Str("status", string(current.Status)).Msg("stale gateway answer ignored")
+			return nil
+		case !current.ExpiresAt.After(l.now):
+			a, err = l.write(ctx, expiry(current))
+			return err
+		}
+		if callErr != nil || err != nil {
+			logger.Error().Err(errors.Join(callErr, err)).Msg("authentication failed before any money moved")
+			p = processingError(current)
+		}
+		a, err = l.write(ctx, p)
+		won = err == nil && a.Status == capturing
+		return err
+	})
+	if err != nil || !won {
+		return a, err
+	}
+	cl.attempt = a
+	cl.input.GatewayData = a.GatewayData
+	return c.charge(ctx, cl)
+}
+
+func authenticationUpdate(current store.PaymentAttempt, step gateway.Step, now time.Time) (store.UpdatePaymentAttemptParams, bool, error) {
+	p, err := stepUpdate(current, step, now)
+	if err != nil && step.Status == gateway.StatusSucceeded {
+		p = attemptUpdate(current)
+		p.Status = capturing
+		p.NextAction = nil
+		p.CapturingAt = &now
+		return p, true, err
+	}
+	if err != nil {
+		return p, false, err
+	}
+	if p.Status == succeeded {
+		p.Status = capturing
+		p.CapturingAt = &now
+		return p, true, nil
+	}
+	if p.Status != current.Status && !canMove(current.Status, p.Status) {
+		return p, false, fmt.Errorf("%w: gateway moved attempt %s from %s to %s", errImpossibleMove, current.ID, current.Status, p.Status)
+	}
+	if p.Status == capturing && step.Authentication == nil {
+		return p, false, fmt.Errorf("gateway made attempt %s ready to charge without saying how it was authenticated", current.ID)
+	}
+	return p, false, nil
+}
+
+func (c *core) charge(ctx context.Context, cl call) (store.PaymentAttempt, error) {
+	ctx = context.WithoutCancel(ctx)
+	step, err := cl.adapter.Capture(tagged(ctx, cl.attempt), cl.input)
+	if errors.Is(err, gateway.ErrNotSent) {
+		return c.settleWithFailure(ctx, cl.attempt.ID, err)
+	}
+	if err != nil {
+		attemptLog(ctx, cl.attempt).Warn().Err(err).Msg("capture outcome unknown, left for reconcile")
+		return cl.attempt, nil
+	}
+	return c.settle(ctx, cl.attempt.ID, step)
+}
+
+func (c *core) reconcile(ctx context.Context, attemptID uuid.UUID) (store.PaymentAttempt, error) {
+	a, err := c.load(ctx, attemptID)
+	if err != nil {
+		return a, err
+	}
+	if a.Status != capturing {
+		return a, nil
+	}
+	cl, err := c.prepareCall(ctx, a)
+	if err != nil {
+		return a, err
+	}
+	step, err := cl.adapter.Status(tagged(ctx, a), cl.input)
+	if errors.Is(err, gateway.ErrTransactionNotFound) {
+		return c.settleNotFound(ctx, attemptID)
+	}
+	if err != nil {
+		return a, fmt.Errorf("%w: %w", ErrGateway, err)
+	}
+	return c.settle(ctx, attemptID, step)
+}
+
+func (c *core) settle(ctx context.Context, attemptID uuid.UUID, step gateway.Step) (store.PaymentAttempt, error) {
+	var a store.PaymentAttempt
+	err := c.inAttempt(ctx, attemptID, func(l *locked, current store.PaymentAttempt) error {
+		a = current
+		logger := attemptLog(ctx, current)
+		p, err := stepUpdate(current, step, l.now)
+		if current.Status != capturing {
+			if err == nil && p.Status == succeeded && isEnded(current.Status) {
+				logger.Error().Str("alert", "capture_after_end").Str("status", string(current.Status)).Msg("the gateway charged an attempt we had already ended")
+			}
+			return nil
+		}
+		if err != nil {
+			logger.Error().Err(err).Msg("unreadable capture answer, left for reconcile")
+			return nil
+		}
+		if p.Status == capturing {
+			return nil
+		}
+		if p.Status != succeeded && p.Status != failed {
+			logger.Error().Str("status", string(p.Status)).Msg("capture answered with an impossible status, left for reconcile")
+			return nil
+		}
+		a, err = l.write(ctx, p)
+		return err
+	})
+	return a, err
+}
+
+func (c *core) settleWithFailure(ctx context.Context, attemptID uuid.UUID, cause error) (store.PaymentAttempt, error) {
+	var a store.PaymentAttempt
+	err := c.inAttempt(ctx, attemptID, func(l *locked, current store.PaymentAttempt) error {
+		a = current
+		if current.Status != capturing {
+			return nil
+		}
+		attemptLog(ctx, current).Warn().Err(cause).Msg("capture never reached the gateway")
+		var err error
+		a, err = l.write(ctx, processingError(current))
+		return err
+	})
+	return a, err
+}
+
+func (c *core) settleNotFound(ctx context.Context, attemptID uuid.UUID) (store.PaymentAttempt, error) {
+	var a store.PaymentAttempt
+	err := c.inAttempt(ctx, attemptID, func(l *locked, current store.PaymentAttempt) error {
+		a = current
+		if current.Status != capturing || l.now.Sub(*current.CapturingAt) <= notFoundFinalAfter {
+			return nil
+		}
+		if current.CaptureSentAt == nil {
+			attemptLog(ctx, current).Warn().Msg("the gateway reported a payment we never captured and cannot find it now, a person decides")
+			return nil
+		}
+		attemptLog(ctx, current).Warn().Msg("gateway has no capture after ten minutes, failing the attempt")
+		var err error
+		a, err = l.write(ctx, processingError(current))
+		return err
+	})
+	return a, err
+}
+
+func (c *core) load(ctx context.Context, attemptID uuid.UUID) (store.PaymentAttempt, error) {
+	a, err := c.queries.GetPaymentAttempt(ctx, attemptID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return a, ErrNotFound
+	}
+	if err != nil {
+		return a, fmt.Errorf("get attempt: %w", err)
+	}
+	return a, nil
+}
+
+func (c *core) prepareCall(ctx context.Context, a store.PaymentAttempt) (call, error) {
+	intent, err := c.queries.GetPaymentIntent(ctx, a.PaymentIntentID)
+	if err != nil {
+		return call{}, fmt.Errorf("get intent: %w", err)
+	}
+	g, err := c.queries.GetGateway(ctx, a.GatewayID)
+	if err != nil {
+		return call{}, fmt.Errorf("get gateway: %w", err)
+	}
+	adapter, err := c.gateways.Adapter(ctx, g)
+	if err != nil {
+		return call{}, fmt.Errorf("resolve gateway %s: %w", g.ID, err)
+	}
+	return call{
+		attempt: a,
+		adapter: adapter,
+		input: gateway.Attempt{
+			ID:             a.ID,
+			IntentID:       a.PaymentIntentID,
+			AmountMinor:    intent.AmountMinor,
+			Currency:       intent.Currency,
+			GatewayData:    a.GatewayData,
+			PayerIP:        a.PayerIP,
+			PayerUserAgent: a.PayerUserAgent,
+		},
+	}, nil
+}
+
+func tagged(ctx context.Context, a store.PaymentAttempt) context.Context {
+	return gateway.WithTags(ctx, gateway.Tags{
+		AccountID:   a.AccountID,
+		Environment: gateway.Environment(a.Environment),
+		GatewayID:   a.GatewayID,
+		IntentID:    &a.PaymentIntentID,
+		AttemptID:   &a.ID,
+	})
+}
