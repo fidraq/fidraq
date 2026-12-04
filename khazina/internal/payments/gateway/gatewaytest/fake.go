@@ -21,10 +21,14 @@ const (
 	Decline
 	ChallengeThenApprove
 	ChallengeFails
+	PendingThenApprove
+	PendingThenChallenge
+	PendingTwiceThenApprove
 	TimeoutAfterCharging
 	NeverAnswers
 	CrashBeforeSending
 	NotFoundThenApprove
+	TimeoutThenDeclined
 )
 
 const (
@@ -40,10 +44,21 @@ var (
 type attempt struct {
 	outcome     Outcome
 	started     bool
+	starts      int
 	challenged  bool
+	pending     bool
+	continues   int
+	captures    int
+	holds       map[string]*hold
 	passed      bool
 	charges     int
 	statusCalls int
+}
+
+type hold struct {
+	reached chan struct{}
+	release chan struct{}
+	once    sync.Once
 }
 
 type Fake struct {
@@ -59,6 +74,56 @@ func (f *Fake) Will(attemptID uuid.UUID, o Outcome) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.get(attemptID).outcome = o
+}
+
+func (f *Fake) HoldStart(attemptID uuid.UUID) (reached <-chan struct{}, release func()) {
+	return f.holdNext(attemptID, "start")
+}
+
+func (f *Fake) HoldCapture(attemptID uuid.UUID) (reached <-chan struct{}, release func()) {
+	return f.holdNext(attemptID, "capture")
+}
+
+func (f *Fake) holdNext(attemptID uuid.UUID, call string) (<-chan struct{}, func()) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	at := f.get(attemptID)
+	if at.holds[call] != nil {
+		panic(fmt.Sprintf("fake gateway: %s of attempt %s is already held", call, attemptID))
+	}
+	h := &hold{reached: make(chan struct{}), release: make(chan struct{})}
+	at.holds[call] = h
+	return h.reached, func() { h.once.Do(func() { close(h.release) }) }
+}
+
+func (f *Fake) wait(attemptID uuid.UUID, call string) {
+	f.mu.Lock()
+	at := f.get(attemptID)
+	h := at.holds[call]
+	delete(at.holds, call)
+	f.mu.Unlock()
+	if h != nil {
+		close(h.reached)
+		<-h.release
+	}
+}
+
+func (f *Fake) Starts(attemptID uuid.UUID) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.get(attemptID).starts
+}
+
+func (f *Fake) Continues(attemptID uuid.UUID) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.get(attemptID).continues
+}
+
+func (f *Fake) Captures(attemptID uuid.UUID) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.get(attemptID).captures
 }
 
 func (f *Fake) Charges(attemptID uuid.UUID) int {
@@ -85,36 +150,47 @@ func (f *Fake) Inspect(_ context.Context, _ gateway.Intent, token string) (gatew
 }
 
 func (f *Fake) Start(_ context.Context, a gateway.Attempt, _ gateway.StartInput) (gateway.Step, error) {
+	f.wait(a.ID, "start")
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	at := f.get(a.ID)
+	at.starts++
 	if at.started {
 		return gateway.Step{}, fmt.Errorf("%w: start called twice", ErrOutOfOrder)
 	}
 	at.started = true
 
-	if at.outcome != ChallengeThenApprove && at.outcome != ChallengeFails {
+	switch at.outcome {
+	case ChallengeThenApprove, ChallengeFails:
+		at.challenged = true
+		return challenge(), nil
+	case PendingThenApprove, PendingThenChallenge, PendingTwiceThenApprove:
+		at.pending = true
+		return pending(), nil
+	default:
 		at.passed = true
 		return authenticated(), nil
 	}
-	at.challenged = true
-	details := card()
-	return gateway.Step{
-		Status:               gateway.StatusRequiresAction,
-		GatewayData:          gatewayData(),
-		PaymentMethodDetails: &details,
-		NextAction: &gateway.NextAction{FormPost: &gateway.FormPost{
-			URL:    "https://acs.fake.gateway.test/challenge",
-			Fields: map[string]string{"creq": "fake-creq"},
-		}},
-	}, nil
 }
 
 func (f *Fake) Continue(_ context.Context, a gateway.Attempt) (gateway.Step, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	at := f.get(a.ID)
-	if !at.challenged {
+	at.continues++
+	if at.pending {
+		if at.outcome == PendingTwiceThenApprove && at.continues == 1 {
+			return pending(), nil
+		}
+		at.pending = false
+		if at.outcome == PendingThenChallenge {
+			at.challenged = true
+			return challenge(), nil
+		}
+		at.passed = true
+		return authenticated(), nil
+	}
+	if !at.challenged && !at.passed {
 		return gateway.Step{}, fmt.Errorf("%w: continue without a challenge", ErrOutOfOrder)
 	}
 	if at.outcome == ChallengeFails {
@@ -125,14 +201,21 @@ func (f *Fake) Continue(_ context.Context, a gateway.Attempt) (gateway.Step, err
 }
 
 func (f *Fake) Capture(ctx context.Context, a gateway.Attempt) (gateway.Step, error) {
+	f.wait(a.ID, "capture")
 	f.mu.Lock()
 	at := f.get(a.ID)
 	if !at.passed {
 		f.mu.Unlock()
 		return gateway.Step{}, fmt.Errorf("%w: capture without a passed authentication", ErrOutOfOrder)
 	}
+	at.captures++
+	if at.captures > 1 {
+		f.mu.Unlock()
+		return gateway.Step{}, fmt.Errorf("%w: capture of attempt %s sent twice", ErrOutOfOrder, a.ID)
+	}
 	outcome := at.outcome
-	if outcome == Approve || outcome == ChallengeThenApprove || outcome == TimeoutAfterCharging {
+	switch outcome {
+	case Approve, ChallengeThenApprove, PendingThenApprove, PendingThenChallenge, PendingTwiceThenApprove, TimeoutAfterCharging:
 		at.charges++
 	}
 	f.mu.Unlock()
@@ -140,7 +223,7 @@ func (f *Fake) Capture(ctx context.Context, a gateway.Attempt) (gateway.Step, er
 	switch outcome {
 	case Decline:
 		return failed(gateway.FailureCardDeclined, "DECLINED"), nil
-	case TimeoutAfterCharging:
+	case TimeoutAfterCharging, TimeoutThenDeclined:
 		return gateway.Step{}, context.DeadlineExceeded
 	case NeverAnswers:
 		select {
@@ -170,7 +253,7 @@ func (f *Fake) Status(_ context.Context, a gateway.Attempt) (gateway.Step, error
 	switch {
 	case at.charges > 0:
 		return succeeded(), nil
-	case at.outcome == Decline && at.started:
+	case (at.outcome == Decline || at.outcome == TimeoutThenDeclined) && at.started:
 		return failed(gateway.FailureCardDeclined, "DECLINED"), nil
 	default:
 		return gateway.Step{}, gateway.ErrTransactionNotFound
@@ -180,7 +263,7 @@ func (f *Fake) Status(_ context.Context, a gateway.Attempt) (gateway.Step, error
 func (f *Fake) get(attemptID uuid.UUID) *attempt {
 	at, ok := f.attempts[attemptID]
 	if !ok {
-		at = &attempt{}
+		at = &attempt{holds: map[string]*hold{}}
 		f.attempts[attemptID] = at
 	}
 	return at
@@ -197,6 +280,24 @@ func card() gateway.PaymentMethodDetails {
 		ExpMonth: 12,
 		ExpYear:  2030,
 	}}
+}
+
+func challenge() gateway.Step {
+	details := card()
+	return gateway.Step{
+		Status:               gateway.StatusRequiresAction,
+		GatewayData:          gatewayData(),
+		PaymentMethodDetails: &details,
+		NextAction: &gateway.NextAction{FormPost: &gateway.FormPost{
+			URL:    "https://acs.fake.gateway.test/challenge",
+			Fields: map[string]string{"creq": "fake-creq"},
+		}},
+	}
+}
+
+func pending() gateway.Step {
+	details := card()
+	return gateway.Step{Status: gateway.StatusProcessing, GatewayData: gatewayData(), PaymentMethodDetails: &details}
 }
 
 func authenticated() gateway.Step {

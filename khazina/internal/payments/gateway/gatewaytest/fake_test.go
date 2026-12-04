@@ -18,6 +18,9 @@ func TestFakeStepsAreValid(t *testing.T) {
 		"decline":                gatewaytest.Decline,
 		"challenge then approve": gatewaytest.ChallengeThenApprove,
 		"challenge fails":        gatewaytest.ChallengeFails,
+		"pending then approve":   gatewaytest.PendingThenApprove,
+		"pending then challenge": gatewaytest.PendingThenChallenge,
+		"pending twice":          gatewaytest.PendingTwiceThenApprove,
 	}
 	for name, outcome := range outcomes {
 		t.Run(name, func(t *testing.T) {
@@ -29,7 +32,7 @@ func TestFakeStepsAreValid(t *testing.T) {
 			step, err := f.Start(ctx, a, gateway.StartInput{})
 			require.NoError(t, err)
 			require.NoError(t, step.Validate())
-			if step.Status == gateway.StatusRequiresAction {
+			for step.Status == gateway.StatusRequiresAction || step.Status == gateway.StatusProcessing {
 				step, err = f.Continue(ctx, a)
 				require.NoError(t, err)
 				require.NoError(t, step.Validate())
@@ -122,6 +125,18 @@ func TestFakeLedger(t *testing.T) {
 		_, err := f.Capture(deadline, a)
 		require.ErrorIs(t, err, context.DeadlineExceeded)
 		require.Equal(t, 0, f.Charges(a.ID))
+	})
+
+	t.Run("a second capture is refused whatever the outcome", func(t *testing.T) {
+		for _, o := range []gatewaytest.Outcome{gatewaytest.Approve, gatewaytest.Decline, gatewaytest.TimeoutThenDeclined} {
+			f := gatewaytest.New()
+			a := start(t, f, o)
+			_, _ = f.Capture(ctx, a)
+			charges := f.Charges(a.ID)
+			_, err := f.Capture(ctx, a)
+			require.ErrorIs(t, err, gatewaytest.ErrOutOfOrder)
+			require.Equal(t, charges, f.Charges(a.ID))
+		}
 	})
 
 	t.Run("out of order calls are refused", func(t *testing.T) {
