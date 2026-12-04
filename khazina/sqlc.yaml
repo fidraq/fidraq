@@ -13,6 +13,8 @@ sql:
         rename:
           payer_ip: PayerIP
           eci: ECI
+          url: URL
+          http_status: HTTPStatus
         overrides:
           - db_type: "uuid"
             go_type:

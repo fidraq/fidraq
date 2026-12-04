@@ -317,6 +317,9 @@ CREATE TABLE gateway_requests (
 
     method VARCHAR(10) NOT NULL,
     url TEXT NOT NULL,
+    -- Every header name; values only for headers on the allowlist, others read [redacted].
+    request_headers TEXT NOT NULL,
+    response_headers TEXT,
     -- Text, not JSONB: a failing gateway may answer with HTML, and that is the answer worth keeping.
     request_body TEXT,
     response_body TEXT,

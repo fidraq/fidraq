@@ -548,10 +548,12 @@ type GatewayRequest struct {
 	PaymentIntentID  *uuid.UUID
 	PaymentAttemptID *uuid.UUID
 	Method           string
-	Url              string
+	URL              string
+	RequestHeaders   string
+	ResponseHeaders  *string
 	RequestBody      *string
 	ResponseBody     *string
-	HttpStatus       *int16
+	HTTPStatus       *int16
 	Error            *string
 	StartedAt        time.Time
 	FinishedAt       *time.Time

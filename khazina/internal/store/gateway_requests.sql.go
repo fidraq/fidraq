@@ -14,21 +14,23 @@ import (
 
 const finishGatewayRequest = `-- name: FinishGatewayRequest :exec
 UPDATE gateway_requests
-SET http_status = $2, response_body = $3, error = $4, finished_at = NOW()
+SET http_status = $2, response_headers = $3, response_body = $4, error = $5, finished_at = NOW()
 WHERE id = $1
 `
 
 type FinishGatewayRequestParams struct {
-	ID           uuid.UUID
-	HttpStatus   *int16
-	ResponseBody *string
-	Error        *string
+	ID              uuid.UUID
+	HTTPStatus      *int16
+	ResponseHeaders *string
+	ResponseBody    *string
+	Error           *string
 }
 
 func (q *Queries) FinishGatewayRequest(ctx context.Context, arg FinishGatewayRequestParams) error {
 	_, err := q.db.Exec(ctx, finishGatewayRequest,
 		arg.ID,
-		arg.HttpStatus,
+		arg.HTTPStatus,
+		arg.ResponseHeaders,
 		arg.ResponseBody,
 		arg.Error,
 	)
@@ -36,7 +38,7 @@ func (q *Queries) FinishGatewayRequest(ctx context.Context, arg FinishGatewayReq
 }
 
 const listGatewayRequestsForGateway = `-- name: ListGatewayRequestsForGateway :many
-SELECT id, account_id, environment, gateway_id, payment_intent_id, payment_attempt_id, method, url, request_body, response_body, http_status, error, started_at, finished_at FROM gateway_requests
+SELECT id, account_id, environment, gateway_id, payment_intent_id, payment_attempt_id, method, url, request_headers, response_headers, request_body, response_body, http_status, error, started_at, finished_at FROM gateway_requests
 WHERE gateway_id = $1
   AND ($2::timestamptz IS NULL OR started_at < $2)
 ORDER BY started_at DESC
@@ -66,10 +68,12 @@ func (q *Queries) ListGatewayRequestsForGateway(ctx context.Context, arg ListGat
 			&i.PaymentIntentID,
 			&i.PaymentAttemptID,
 			&i.Method,
-			&i.Url,
+			&i.URL,
+			&i.RequestHeaders,
+			&i.ResponseHeaders,
 			&i.RequestBody,
 			&i.ResponseBody,
-			&i.HttpStatus,
+			&i.HTTPStatus,
 			&i.Error,
 			&i.StartedAt,
 			&i.FinishedAt,
@@ -85,7 +89,7 @@ func (q *Queries) ListGatewayRequestsForGateway(ctx context.Context, arg ListGat
 }
 
 const listGatewayRequestsForPaymentIntent = `-- name: ListGatewayRequestsForPaymentIntent :many
-SELECT id, account_id, environment, gateway_id, payment_intent_id, payment_attempt_id, method, url, request_body, response_body, http_status, error, started_at, finished_at FROM gateway_requests
+SELECT id, account_id, environment, gateway_id, payment_intent_id, payment_attempt_id, method, url, request_headers, response_headers, request_body, response_body, http_status, error, started_at, finished_at FROM gateway_requests
 WHERE payment_intent_id = $1
 ORDER BY started_at
 `
@@ -107,10 +111,12 @@ func (q *Queries) ListGatewayRequestsForPaymentIntent(ctx context.Context, payme
 			&i.PaymentIntentID,
 			&i.PaymentAttemptID,
 			&i.Method,
-			&i.Url,
+			&i.URL,
+			&i.RequestHeaders,
+			&i.ResponseHeaders,
 			&i.RequestBody,
 			&i.ResponseBody,
-			&i.HttpStatus,
+			&i.HTTPStatus,
 			&i.Error,
 			&i.StartedAt,
 			&i.FinishedAt,
@@ -128,9 +134,9 @@ func (q *Queries) ListGatewayRequestsForPaymentIntent(ctx context.Context, payme
 const startGatewayRequest = `-- name: StartGatewayRequest :one
 INSERT INTO gateway_requests (
   account_id, environment, gateway_id, payment_intent_id, payment_attempt_id,
-  method, url, request_body
+  method, url, request_headers, request_body
 ) VALUES (
-  $1, $2, $3, $4, $5, $6, $7, $8
+  $1, $2, $3, $4, $5, $6, $7, $8, $9
 )
 RETURNING id
 `
@@ -142,7 +148,8 @@ type StartGatewayRequestParams struct {
 	PaymentIntentID  *uuid.UUID
 	PaymentAttemptID *uuid.UUID
 	Method           string
-	Url              string
+	URL              string
+	RequestHeaders   string
 	RequestBody      *string
 }
 
@@ -154,7 +161,8 @@ func (q *Queries) StartGatewayRequest(ctx context.Context, arg StartGatewayReque
 		arg.PaymentIntentID,
 		arg.PaymentAttemptID,
 		arg.Method,
-		arg.Url,
+		arg.URL,
+		arg.RequestHeaders,
 		arg.RequestBody,
 	)
 	var id uuid.UUID
