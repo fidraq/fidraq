@@ -52,6 +52,13 @@ func TestParseDecimalStringRejectsUnsupportedValues(t *testing.T) {
 		{name: "positive_overflow", amount: "9223372036854775.808", currency: CurrencyBHD, err: ErrAmountOutOfRange},
 		{name: "negative_overflow", amount: "-9223372036854775.809", currency: CurrencyBHD, err: ErrAmountOutOfRange},
 		{name: "invalid_decimal", amount: "not-money", currency: CurrencyBHD, err: ErrInvalidDecimal},
+		{name: "exponent", amount: "1e3", currency: CurrencyBHD, err: ErrInvalidDecimal},
+		{name: "huge_exponent", amount: "1e999999999", currency: CurrencyBHD, err: ErrInvalidDecimal},
+		{name: "plus_sign", amount: "+5", currency: CurrencyBHD, err: ErrInvalidDecimal},
+		{name: "bare_point", amount: ".5", currency: CurrencyBHD, err: ErrInvalidDecimal},
+		{name: "trailing_point", amount: "5.", currency: CurrencyBHD, err: ErrInvalidDecimal},
+		{name: "spaces", amount: " 5", currency: CurrencyBHD, err: ErrInvalidDecimal},
+		{name: "too_many_digits", amount: "123456789012345678901", currency: CurrencyBHD, err: ErrInvalidDecimal},
 		{name: "unsupported_currency", amount: "1", currency: Currency("USD"), err: ErrUnsupportedCurrency},
 	}
 
