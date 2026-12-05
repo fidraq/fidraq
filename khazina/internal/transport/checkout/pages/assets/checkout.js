@@ -492,6 +492,20 @@
     state.pollTimer = setTimeout(poll, ms)
   }
 
+  const STALE = Symbol("stale")
+
+  async function callFor(current, method) {
+    try {
+      const next = await call(method, { attemptId: current.id })
+      return state.attempt?.id === current.id ? next : STALE
+    } catch (error) {
+      if (state.attempt?.id !== current.id) {
+        return STALE
+      }
+      throw error
+    }
+  }
+
   async function poll() {
     const current = state.attempt
     if (!current || !OPEN.has(current.state)) {
@@ -501,9 +515,9 @@
     try {
       if (needsContinue(current) && Date.now() - state.lastContinue >= CONTINUE_MS) {
         state.lastContinue = Date.now()
-        next = await call("ContinueAttempt", { attemptId: current.id })
+        next = await callFor(current, "ContinueAttempt")
       } else {
-        next = await call("GetAttempt", { attemptId: current.id })
+        next = await callFor(current, "GetAttempt")
       }
     } catch (error) {
       if (!error.network && error.reason !== "RATE_LIMITED") {
@@ -512,7 +526,7 @@
       schedulePoll(SLOW_POLL_MS)
       return
     }
-    if (state.attempt !== current) {
+    if (next === STALE) {
       return
     }
     banner()
@@ -538,13 +552,19 @@
     }
     let next
     try {
-      next = await call("GetAttempt", { attemptId: current.id })
+      next = await callFor(current, "GetAttempt")
     } catch {
       schedulePoll(POLL_MS)
       return
     }
-    if (state.attempt === current) {
+    if (next !== STALE) {
       follow(next)
+    }
+  }
+
+  function attemptActions(disabled) {
+    for (const button of $$("[data-cancel], [data-restart], [data-pay-here]")) {
+      button.disabled = disabled
     }
   }
 
@@ -554,20 +574,17 @@
       return
     }
     stopPolling()
-    for (const button of $$("[data-cancel]")) {
-      button.disabled = true
-    }
+    attemptActions(true)
     try {
-      follow(await call("CancelAttempt", { attemptId: current.id }))
+      const next = await callFor(current, "CancelAttempt")
+      if (next !== STALE) {
+        follow(next)
+      }
     } catch (error) {
-      if (state.attempt === current) {
-        banner(error.message)
-        schedulePoll(POLL_MS)
-      }
+      banner(error.message)
+      schedulePoll(POLL_MS)
     } finally {
-      for (const button of $$("[data-cancel]")) {
-        button.disabled = false
-      }
+      attemptActions(false)
     }
   }
 
