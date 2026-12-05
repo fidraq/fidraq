@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"context"
 	"net/http"
 	"net/netip"
 	"strings"
@@ -11,10 +12,18 @@ func ClientIP(trusted []netip.Prefix) func(http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if ip, ok := clientIP(r, trusted); ok {
 				r.RemoteAddr = ip.String()
+				r = r.WithContext(context.WithValue(r.Context(), clientIPKey{}, ip))
 			}
 			next.ServeHTTP(w, r)
 		})
 	}
+}
+
+type clientIPKey struct{}
+
+func ClientIPFrom(ctx context.Context) (netip.Addr, bool) {
+	ip, ok := ctx.Value(clientIPKey{}).(netip.Addr)
+	return ip, ok
 }
 
 func clientIP(r *http.Request, trusted []netip.Prefix) (netip.Addr, bool) {

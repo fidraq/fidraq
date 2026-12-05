@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"strings"
 	"time"
@@ -26,6 +25,7 @@ import (
 	"github.com/fidraq/fidraq/khazina/internal/transport/apierr"
 	"github.com/fidraq/fidraq/khazina/internal/transport/checkout/pages"
 	"github.com/fidraq/fidraq/khazina/internal/transport/ratelimit"
+	"github.com/fidraq/fidraq/khazina/internal/transport/rpc"
 )
 
 const (
@@ -116,7 +116,12 @@ func (p *Pages) checkout(w http.ResponseWriter, r *http.Request) {
 		p.notFound(w, ctx, c)
 		return
 	}
-	if !p.allowCheckout(r, sessionID) {
+	allowed, err := p.allowCheckout(r, sessionID)
+	if err != nil {
+		p.failed(w, ctx, c, err)
+		return
+	}
+	if !allowed {
 		p.tooMany(w, ctx, c)
 		return
 	}
@@ -239,13 +244,16 @@ func (p *Pages) returned(w http.ResponseWriter, r *http.Request) {
 		p.notFound(w, ctx, c)
 		return
 	}
-	if p.allowCheckout(r, sessionID) {
+	switch allowed, err := p.allowCheckout(r, sessionID); {
+	case err != nil:
+		log.Ctx(ctx).Error().Err(err).Msg("the bank's return could not be checked against the limits; the checkout continues the attempt itself")
+	case !allowed:
+		log.Ctx(ctx).Warn().Msg("the bank's return was over the checkout limit; the checkout continues the attempt itself")
+	default:
 		ctx := payments.WithCaller(ctx, payments.Customer{SessionID: sessionID})
 		if _, err := p.intents.ContinueAttempt(ctx, payments.ContinueAttemptRequest{ID: attemptID}); err != nil {
-			log.Ctx(ctx).Warn().Err(err).Msg("continuing an attempt after the bank's return failed; the checkout continues it again")
+			log.Ctx(ctx).Warn().Err(err).Msg("continuing an attempt after the bank's return failed; the checkout continues it itself")
 		}
-	} else {
-		log.Ctx(ctx).Warn().Msg("the bank's return was over the checkout limit; the checkout continues the attempt itself")
 	}
 	target := &url.URL{Path: "/c/" + publicid.Encode(publicid.Session, sessionID)}
 	query := url.Values{"attempt": {publicid.Encode(publicid.Attempt, attemptID)}}
@@ -257,6 +265,7 @@ func (p *Pages) returned(w http.ResponseWriter, r *http.Request) {
 		Copy:      c,
 		Assets:    p.assets.Paths,
 		Target:    target.String(),
+		SessionID: publicid.Encode(publicid.Session, sessionID),
 		AttemptID: publicid.Encode(publicid.Attempt, attemptID),
 	}))
 }
@@ -290,8 +299,12 @@ func (p *Pages) openLink(w http.ResponseWriter, r *http.Request) {
 		Phone: r.PostForm.Get("phone"),
 		Email: r.PostForm.Get("email"),
 	}
-	ip, ok := clientIP(r)
-	if !ok || !ratelimit.Allow(ratelimit.Check{Limiter: p.linkOpens, Key: ratelimit.IPKey(ip)}) {
+	ip, err := rpc.PeerIP(r.Context())
+	if err != nil {
+		p.failed(w, ctx, c, err)
+		return
+	}
+	if !ratelimit.Allow(ratelimit.Check{Limiter: p.linkOpens, Key: ratelimit.IPKey(ip)}) {
 		p.renderLink(w, r, ctx, c, http.StatusTooManyRequests, page, linkID, form, c.T("too_many_requests"))
 		return
 	}
@@ -357,15 +370,15 @@ func (p *Pages) language(r *http.Request) (context.Context, pages.Copy) {
 	return i18n.WithLanguage(r.Context(), tag), p.catalog.For(tag)
 }
 
-func (p *Pages) allowCheckout(r *http.Request, sessionID uuid.UUID) bool {
-	ip, ok := clientIP(r)
-	if !ok {
-		return false
+func (p *Pages) allowCheckout(r *http.Request, sessionID uuid.UUID) (bool, error) {
+	ip, err := rpc.PeerIP(r.Context())
+	if err != nil {
+		return false, err
 	}
 	return ratelimit.Allow(
 		ratelimit.Check{Limiter: p.limits.perSession, Key: sessionID.String()},
 		ratelimit.Check{Limiter: p.limits.perIP, Key: ratelimit.IPKey(ip)},
-	)
+	), nil
 }
 
 func (p *Pages) failed(w http.ResponseWriter, ctx context.Context, c pages.Copy, err error) {
@@ -482,17 +495,6 @@ func acceptHeader(r *http.Request) string {
 		}
 	}
 	return value
-}
-
-func clientIP(r *http.Request) (netip.Addr, bool) {
-	if addrPort, err := netip.ParseAddrPort(r.RemoteAddr); err == nil {
-		return addrPort.Addr().Unmap(), true
-	}
-	addr, err := netip.ParseAddr(r.RemoteAddr)
-	if err != nil {
-		return netip.Addr{}, false
-	}
-	return addr.Unmap(), true
 }
 
 func reportMissingText(lang language.Tag, key string, found bool) {

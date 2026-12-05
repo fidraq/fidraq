@@ -245,7 +245,7 @@ templ ReturnPage(v Return) {
 			<title>{ v.Copy.T("returning") }</title>
 			<link rel="stylesheet" href={ v.Assets.Style }/>
 		</head>
-		<body class="returning" data-target={ v.Target } data-attempt={ v.AttemptID }>
+		<body class="returning" data-target={ v.Target } data-session={ v.SessionID } data-attempt={ v.AttemptID }>
 			<div class="status">
 				<div class="spinner" aria-hidden="true"></div>
 				<p class="status-body"><a href={ templ.SafeURL(v.Target) } target="_top">{ v.Copy.T("returning") }</a></p>

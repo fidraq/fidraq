@@ -67,6 +67,7 @@ type Return struct {
 	Copy      Copy
 	Assets    Assets
 	Target    string
+	SessionID string
 	AttemptID string
 }
 

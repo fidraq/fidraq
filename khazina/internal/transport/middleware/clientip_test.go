@@ -32,8 +32,12 @@ func TestClientIP(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var got string
+			var fromContext netip.Addr
 			handler := ClientIP(tt.trusted)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				got = r.RemoteAddr
+				ip, ok := ClientIPFrom(r.Context())
+				require.True(t, ok)
+				fromContext = ip
 			}))
 
 			req := httptest.NewRequest(http.MethodGet, "/", nil)
@@ -44,6 +48,20 @@ func TestClientIP(t *testing.T) {
 			handler.ServeHTTP(httptest.NewRecorder(), req)
 
 			require.Equal(t, tt.wantRemoteIP, got)
+			require.Equal(t, netip.MustParseAddr(tt.wantRemoteIP), fromContext, "handlers read the same IP, typed, from the context")
 		})
 	}
+}
+
+func TestAnUnreadableAddressGivesNoClientIP(t *testing.T) {
+	var ok bool
+	handler := ClientIP(nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, ok = ClientIPFrom(r.Context())
+	}))
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.RemoteAddr = "not an address"
+
+	handler.ServeHTTP(httptest.NewRecorder(), req)
+
+	require.False(t, ok, "no IP is better than a wrong one: callers refuse instead of guessing")
 }

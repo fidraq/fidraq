@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/fidraq/fidraq/khazina/internal/transport/middleware"
+
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
 	"github.com/go-chi/chi/v5"
@@ -57,19 +59,14 @@ func Header(ctx context.Context, name string) string {
 }
 
 func PeerIP(ctx context.Context) (netip.Addr, error) {
-	info, ok := connect.CallInfoForServerContext(ctx)
+	ip, ok := middleware.ClientIPFrom(ctx)
 	if !ok {
-		return netip.Addr{}, errors.New("no call info in the context")
+		return netip.Addr{}, errUnknownClientIP
 	}
-	if addrPort, err := netip.ParseAddrPort(info.PeerAddr); err == nil {
-		return addrPort.Addr().Unmap(), nil
-	}
-	addr, err := netip.ParseAddr(info.PeerAddr)
-	if err != nil {
-		return netip.Addr{}, fmt.Errorf("read the peer address %q: %w", info.PeerAddr, err)
-	}
-	return addr.Unmap(), nil
+	return ip, nil
 }
+
+var errUnknownClientIP = errors.New("the client's IP is unknown: the ClientIP middleware did not run on this request or could not read its address")
 
 type Login struct {
 	UserID    uuid.UUID

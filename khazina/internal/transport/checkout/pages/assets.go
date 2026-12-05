@@ -1,6 +1,7 @@
 package pages
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"embed"
 	"encoding/hex"
@@ -8,16 +9,20 @@ import (
 	"mime"
 	"net/http"
 	"path"
-	"strings"
+	"time"
 )
 
 //go:embed assets/*
 var assetFiles embed.FS
 
-const AssetPrefix = "/assets/"
+const (
+	AssetPrefix  = "/assets/"
+	AssetVersion = "v1"
+)
 
 type asset struct {
 	contentType string
+	etag        string
 	body        []byte
 }
 
@@ -39,9 +44,12 @@ func LoadAssets() (*AssetServer, error) {
 			return nil, fmt.Errorf("read the checkout asset %s: %w", name, err)
 		}
 		sum := sha256.Sum256(body)
-		ext := path.Ext(name)
-		served := AssetPrefix + strings.TrimSuffix(name, ext) + "." + hex.EncodeToString(sum[:6]) + ext
-		s.byPath[served] = asset{contentType: mime.TypeByExtension(ext), body: body}
+		served := AssetPrefix + AssetVersion + "/" + name
+		s.byPath[served] = asset{
+			contentType: mime.TypeByExtension(path.Ext(name)),
+			etag:        `"` + hex.EncodeToString(sum[:16]) + `"`,
+			body:        body,
+		}
 		*slot = served
 	}
 	return s, nil
@@ -53,11 +61,10 @@ func (s *AssetServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	w.Header().Set("Content-Type", a.contentType)
-	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	if r.Method == http.MethodHead {
-		return
-	}
-	_, _ = w.Write(a.body)
+	h := w.Header()
+	h.Set("Content-Type", a.contentType)
+	h.Set("ETag", a.etag)
+	h.Set("Cache-Control", "no-cache")
+	h.Set("X-Content-Type-Options", "nosniff")
+	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(a.body))
 }

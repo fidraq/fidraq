@@ -477,18 +477,33 @@ func TestOpeningLinksIsLimitedPerNetwork(t *testing.T) {
 	require.Contains(t, refused.body, "Too many tries from your network")
 }
 
-func TestAssetsAreServedUnderTheirContentHash(t *testing.T) {
+func TestAssetsKeepOneAddressPerMajorVersion(t *testing.T) {
 	a := newAPI(t, 30)
 	cs := a.session()
 	got := a.visit(http.MethodGet, "/c/"+cs.Id, nil, nil)
-	script := regexp.MustCompile(`<script src="(/assets/checkout\.[0-9a-f]{12}\.js)"`).FindStringSubmatch(got.body)
-	require.Len(t, script, 2)
+	require.Contains(t, got.body, `<script src="/assets/v1/checkout.js"`, "a page from any release finds its script on any pod during a rolling deploy")
 
-	asset := a.visit(http.MethodGet, script[1], nil, nil)
+	asset := a.visit(http.MethodGet, "/assets/v1/checkout.js", nil, nil)
 
 	require.Equal(t, http.StatusOK, asset.status)
 	require.Equal(t, "text/javascript; charset=utf-8", asset.header.Get("Content-Type"))
-	require.Equal(t, "public, max-age=31536000, immutable", asset.header.Get("Cache-Control"))
+	require.Equal(t, "no-cache", asset.header.Get("Cache-Control"), "browsers revalidate, so a new release reaches them at once")
 	require.Contains(t, asset.body, "CheckoutService")
-	require.Equal(t, http.StatusNotFound, a.visit(http.MethodGet, "/assets/checkout.js", nil, nil).status, "only the hashed name exists, so a stale page never mixes versions")
+	etag := asset.header.Get("ETag")
+	require.NotEmpty(t, etag)
+
+	again := a.visit(http.MethodGet, "/assets/v1/checkout.js", map[string]string{"If-None-Match": etag}, nil)
+	require.Equal(t, http.StatusNotModified, again.status, "an unchanged script costs a 304, not a download")
+	require.Empty(t, again.body)
+	require.Equal(t, http.StatusNotFound, a.visit(http.MethodGet, "/assets/v1/missing.js", nil, nil).status)
+}
+
+func TestTheReturnPageRemembersTheAttemptCameBack(t *testing.T) {
+	a := newAPI(t, 30)
+	cs := a.session()
+	attempt := a.pay(cs, "tok-3ds", gatewaytest.ChallengeThenApprove)
+
+	got := a.visit(http.MethodGet, "/c/"+cs.Id+"/attempts/"+attempt.Id+"/return", nil, nil)
+
+	require.Contains(t, got.body, `data-session="`+cs.Id+`" data-attempt="`+attempt.Id+`"`, "the return script records the attempt for the checkout, framed or not")
 }

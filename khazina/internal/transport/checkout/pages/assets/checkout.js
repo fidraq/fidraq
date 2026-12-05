@@ -16,10 +16,9 @@
     takeover: null,
     token: null,
     configured: false,
-    requestId: null,
+    pending: null,
     pollTimer: 0,
     lastContinue: 0,
-    returnedFrom: null,
   }
   const startedHere = new Set()
 
@@ -75,26 +74,29 @@
     })
   }
 
-  const own = {
-    key: `fidraq.attempts.${data.sessionId}`,
-    list() {
+  function idSet(name) {
+    const key = `fidraq.${name}.${data.sessionId}`
+    const list = () => {
       try {
-        return JSON.parse(sessionStorage.getItem(this.key) ?? "[]")
+        return JSON.parse(sessionStorage.getItem(key) ?? "[]")
       } catch {
         return []
       }
-    },
-    has(id) {
-      return this.list().includes(id)
-    },
-    add(id) {
-      try {
-        sessionStorage.setItem(this.key, JSON.stringify([...this.list(), id].slice(-20)))
-      } catch {
-        return
-      }
-    },
+    }
+    return {
+      has: (id) => list().includes(id),
+      add(id) {
+        try {
+          sessionStorage.setItem(key, JSON.stringify([...list(), id].slice(-20)))
+        } catch {
+          return
+        }
+      },
+    }
   }
+
+  const own = idSet("attempts")
+  const returned = idSet("returned")
 
   function show(name) {
     for (const section of $$("[data-screen]")) {
@@ -239,7 +241,6 @@
     button.textContent = t("paying")
     banner()
     clearFieldErrors()
-    state.requestId ??= crypto.randomUUID()
     window.PaymentSession.updateSessionFromForm("card")
   }
 
@@ -287,7 +288,6 @@
   async function createAttempt() {
     const body = {
       paymentIntentId: data.intentId,
-      requestId: state.requestId,
       browser: browser(),
       card: { token: state.token },
       customer: customer(),
@@ -295,11 +295,16 @@
     if (state.takeover) {
       body.takeoverAttemptId = state.takeover
     }
+    const fingerprint = JSON.stringify([body.card, body.customer, body.takeoverAttemptId ?? null])
+    if (state.pending?.fingerprint !== fingerprint) {
+      state.pending = { fingerprint, requestId: crypto.randomUUID() }
+    }
+    body.requestId = state.pending.requestId
     for (let retry = 0; ; retry++) {
       try {
         const attempt = await call("CreateAttempt", body)
         state.takeover = null
-        state.requestId = null
+        state.pending = null
         own.add(attempt.id)
         startedHere.add(attempt.id)
         follow(attempt)
@@ -316,8 +321,8 @@
   }
 
   async function refused(error) {
-    if (error.code === "invalid_argument") {
-      state.requestId = null
+    if (error.code === "invalid_argument" || error.reason === "REQUEST_ID_REUSED") {
+      state.pending = null
     }
     const active = error.detail("fidraq.checkout.v1.ActiveAttempt")?.attempt
     if (active) {
@@ -357,7 +362,13 @@
         show("verifying")
         break
       case "STATE_REQUIRES_ACTION":
-        challenge(attempt)
+        if (returned.has(attempt.id)) {
+          closeChallenge()
+          $("[data-screen=verifying] [data-cancel]").hidden = false
+          show("verifying")
+        } else {
+          challenge(attempt)
+        }
         break
       case "STATE_CAPTURING":
         closeChallenge()
@@ -517,7 +528,7 @@
     if (state.watching) {
       return false
     }
-    return attempt.state === "STATE_PROCESSING" || (attempt.state === "STATE_REQUIRES_ACTION" && state.returnedFrom === attempt.id)
+    return attempt.state === "STATE_PROCESSING" || (attempt.state === "STATE_REQUIRES_ACTION" && returned.has(attempt.id))
   }
 
   async function refreshAttempt() {
@@ -549,8 +560,10 @@
     try {
       follow(await call("CancelAttempt", { attemptId: current.id }))
     } catch (error) {
-      banner(error.message)
-      schedulePoll(POLL_MS)
+      if (state.attempt === current) {
+        banner(error.message)
+        schedulePoll(POLL_MS)
+      }
     } finally {
       for (const button of $$("[data-cancel]")) {
         button.disabled = false
@@ -565,7 +578,8 @@
     }
     state.watching = false
     state.takeover = current.id
-    state.requestId = null
+    state.attempt = null
+    state.pending = null
     finish()
     openForm()
   }
@@ -581,7 +595,7 @@
     }
     const message = event.data
     if (message?.type === "fidraq:attempt-returned" && message.attemptId === state.attempt?.id) {
-      state.returnedFrom = message.attemptId
+      returned.add(message.attemptId)
       state.lastContinue = 0
       refreshAttempt()
     }
