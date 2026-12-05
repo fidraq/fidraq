@@ -6,7 +6,6 @@ import "buf/validate/validate.proto";
 import "google/api/annotations.proto";
 import "google/api/field_behavior.proto";
 
-option go_package = "github.com/fidraq/fidraq/gen/go/fidraq/dashboard/auth/v1;authpbv1";
 
 // Signs dashboard users in with emailed links.
 service AuthService {

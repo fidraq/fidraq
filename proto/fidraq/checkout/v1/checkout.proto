@@ -8,7 +8,6 @@ import "google/api/field_behavior.proto";
 import "google/api/field_info.proto";
 import "google/protobuf/timestamp.proto";
 
-option go_package = "github.com/fidraq/fidraq/gen/go/fidraq/checkout/v1;checkoutpbv1";
 
 // The customer's side of a checkout session. Every call is authorized by the
 // checkout session id sent as the bearer token, and only reaches that session.

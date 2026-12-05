@@ -1,9 +1,9 @@
 package workspacev1
 
 import (
-	workspacepbv1 "github.com/fidraq/fidraq/gen/go/fidraq/dashboard/workspace/v1"
 	"github.com/fidraq/fidraq/khazina/internal/identity"
 	"github.com/fidraq/fidraq/khazina/internal/store"
+	workspacepbv1 "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/workspace/v1"
 )
 
 func mapOrganization(organization identity.Organization) *workspacepbv1.Organization {

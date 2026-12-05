@@ -6,19 +6,19 @@ import (
 	"connectrpc.com/connect/v2"
 	"github.com/rs/zerolog/log"
 
-	workspacepbv1 "github.com/fidraq/fidraq/gen/go/fidraq/dashboard/workspace/v1"
-	"github.com/fidraq/fidraq/gen/go/fidraq/dashboard/workspace/v1/workspacepbv1connect"
 	"github.com/fidraq/fidraq/khazina/internal/identity"
 	fidraqcontext "github.com/fidraq/fidraq/khazina/internal/pkg/context"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
 	"github.com/fidraq/fidraq/khazina/internal/transport/apierr"
+	workspacepbv1 "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/workspace/v1"
+	"github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/workspace/v1/workspacev1connect"
 )
 
 type service struct {
 	organizations identity.OrganizationService
 }
 
-func New(organizations identity.OrganizationService) workspacepbv1connect.WorkspaceServiceHandler {
+func New(organizations identity.OrganizationService) workspacev1connect.WorkspaceServiceHandler {
 	return &service{organizations: organizations}
 }
 

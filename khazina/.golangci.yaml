@@ -38,8 +38,6 @@ linters:
               desc: identity can't import payments. Sign-in and accounts must work without the payments code
             - pkg: github.com/fidraq/fidraq/khazina/internal/transport
               desc: business code can't import transport. Transport calls business code, never the other way round
-            - pkg: github.com/fidraq/fidraq/gen/go
-              desc: identity can't use the generated API types. Use plain Go types; transport converts them
         payments:
           files: ["**/internal/payments/**"]
           deny:
@@ -49,8 +47,6 @@ linters:
               desc: business code can't import transport. Transport calls business code, never the other way round
             - pkg: google.golang.org/protobuf
               desc: payments can't use protobuf. Use plain Go types; transport converts them
-            - pkg: github.com/fidraq/fidraq/gen/go
-              desc: payments can't use the generated API types. Use plain Go types; transport converts them
             - pkg: connectrpc.com
               desc: payments can't use connect. Return plain Go errors and values; transport turns them into RPC responses
         gateway-contract:

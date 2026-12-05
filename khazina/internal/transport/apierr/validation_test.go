@@ -14,13 +14,13 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/reflect/protoregistry"
 
-	checkoutpbv1 "github.com/fidraq/fidraq/gen/go/fidraq/checkout/v1"
-	_ "github.com/fidraq/fidraq/gen/go/fidraq/dashboard/auth/v1"
-	_ "github.com/fidraq/fidraq/gen/go/fidraq/dashboard/gateway/v1"
-	_ "github.com/fidraq/fidraq/gen/go/fidraq/dashboard/workspace/v1"
-	_ "github.com/fidraq/fidraq/gen/go/fidraq/payments/v1"
 	"github.com/fidraq/fidraq/khazina/internal/i18n"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
+	checkoutpbv1 "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/checkout/v1"
+	_ "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/auth/v1"
+	_ "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/gateway/v1"
+	_ "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/workspace/v1"
+	_ "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/payments/v1"
 )
 
 func rulesIn(rules protoreflect.Message, prefix string, out map[string]string, where string) {

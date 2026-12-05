@@ -9,12 +9,12 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
-	checkoutpbv1 "github.com/fidraq/fidraq/gen/go/fidraq/checkout/v1"
-	"github.com/fidraq/fidraq/gen/go/fidraq/checkout/v1/checkoutpbv1connect"
 	"github.com/fidraq/fidraq/khazina/internal/payments"
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/publicid"
 	"github.com/fidraq/fidraq/khazina/internal/transport/apierr"
+	checkoutpbv1 "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/checkout/v1"
+	"github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/checkout/v1/checkoutv1connect"
 	"github.com/fidraq/fidraq/khazina/internal/transport/rpc"
 )
 
@@ -25,7 +25,7 @@ type service struct {
 
 func Mount(r chi.Router, sessions payments.CheckoutSessionService, intents payments.PaymentIntentService, limits Limits) {
 	server := connect.NewServer(customerInterceptor(), apierr.Validation(), limits.interceptor())
-	checkoutpbv1connect.RegisterCheckoutServiceHandler(server, &service{sessions: sessions, intents: intents})
+	checkoutv1connect.RegisterCheckoutServiceHandler(server, &service{sessions: sessions, intents: intents})
 	rpc.Mount(r, server)
 }
 

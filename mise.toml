@@ -19,6 +19,8 @@ hurl = "8.1.0"
 "go:github.com/golangci/golangci-lint/v2/cmd/golangci-lint" = "2.15.0"
 "go:golang.org/x/vuln/cmd/govulncheck" = "1.10.0"
 "go:github.com/googleapis/api-linter/v2/cmd/api-linter" = "2.4.1"
+"go:google.golang.org/protobuf/cmd/protoc-gen-go" = "1.36.12" # must match google.golang.org/protobuf in khazina/go.mod
+"go:connectrpc.com/connect/v2/cmd/protoc-gen-connect-go" = "2.0.2" # must match connectrpc.com/connect/v2 in khazina/go.mod
 
 # Dev defaults only. Production sets the same variables in its own environment.
 [env]
@@ -147,7 +149,8 @@ dir = "diwan"
 run = "bunx paraglide-js compile --silent --emit-ts-declarations --strategy cookie preferredLanguage baseLocale"
 
 [tasks."gen:proto"]
-description = "Generate Go + TS from protos (buf)"
+description = "Generate Go + TS from protos (buf, with the plugins pinned here and in diwan)"
+depends = ["install:diwan"]
 dir = "proto"
 run = "buf generate"
 
@@ -203,21 +206,18 @@ run = [
 ]
 
 [tasks."lint:versions"]
-description = "Fail if the Go version in go.work (which mise reads), khazina/go.mod, gen/go/go.mod and the Dockerfile disagree"
+description = "Fail if the Go version in go.work (which mise reads), khazina/go.mod and the Dockerfile disagree"
 run = '''
 work=$(awk '$1 == "go" { print $2 }' go.work)
 mod=$(awk '$1 == "go" { print $2 }' khazina/go.mod)
-gen=$(awk '$1 == "go" { print $2 }' gen/go/go.mod)
 docker=$(sed -nE 's/^FROM golang:([0-9.]+).*/\1/p' khazina/Dockerfile)
-[ -n "$work" ] && [ "$work" = "$mod" ] && [ "$work" = "$gen" ] && [ "$work" = "$docker" ] || { echo "go.work $work, khazina/go.mod $mod, gen/go/go.mod $gen, Dockerfile $docker: they must match" >&2; exit 1; }
+[ -n "$work" ] && [ "$work" = "$mod" ] && [ "$work" = "$docker" ] || { echo "go.work $work, khazina/go.mod $mod, Dockerfile $docker: they must match" >&2; exit 1; }
 '''
 
 [tasks."lint:tidy"]
-description = "Fail if go.mod or go.sum in khazina or gen/go needs go mod tidy"
-run = [
-  "cd khazina && go mod tidy -diff",
-  "cd gen/go && go mod tidy -diff",
-]
+description = "Fail if khazina's go.mod or go.sum needs go mod tidy"
+dir = "khazina"
+run = "go mod tidy -diff"
 
 [tasks.lint]
 description = "Lint everything"
@@ -226,10 +226,10 @@ depends = ["lint:khazina", "lint:diwan", "lint:proto", "lint:comments", "lint:vu
 [tasks."check:gen"]
 description = "Fail if mise run gen changes any file, so committed generated code is never stale"
 run = '''
-snapshot() { git status --porcelain -- khazina diwan proto gen; git diff -- khazina diwan proto gen; }
+snapshot() { git status --porcelain -- khazina diwan proto; git diff -- khazina diwan proto; }
 before=$(snapshot | shasum)
 mise run gen
-[ "$before" = "$(snapshot | shasum)" ] || { git status --short -- khazina diwan proto gen; echo "generated code was stale: mise run gen updated it, commit the result" >&2; exit 1; }
+[ "$before" = "$(snapshot | shasum)" ] || { git status --short -- khazina diwan proto; echo "generated code was stale: mise run gen updated it, commit the result" >&2; exit 1; }
 '''
 
 [tasks.check]

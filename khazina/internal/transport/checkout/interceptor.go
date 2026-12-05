@@ -9,11 +9,11 @@ import (
 	"connectrpc.com/connect/v2"
 	"github.com/rs/zerolog/log"
 
-	"github.com/fidraq/fidraq/gen/go/fidraq/checkout/v1/checkoutpbv1connect"
 	"github.com/fidraq/fidraq/khazina/internal/payments"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/publicid"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
 	"github.com/fidraq/fidraq/khazina/internal/transport/apierr"
+	"github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/checkout/v1/checkoutv1connect"
 	"github.com/fidraq/fidraq/khazina/internal/transport/ratelimit"
 	"github.com/fidraq/fidraq/khazina/internal/transport/rpc"
 )
@@ -21,10 +21,10 @@ import (
 const trackedKeys = 100_000
 
 var limited = []string{
-	checkoutpbv1connect.CheckoutServiceGetCheckoutProcedure,
-	checkoutpbv1connect.CheckoutServiceCreateAttemptProcedure,
-	checkoutpbv1connect.CheckoutServicePrepareMethodProcedure,
-	checkoutpbv1connect.CheckoutServiceContinueAttemptProcedure,
+	checkoutv1connect.CheckoutServiceGetCheckoutProcedure,
+	checkoutv1connect.CheckoutServiceCreateAttemptProcedure,
+	checkoutv1connect.CheckoutServicePrepareMethodProcedure,
+	checkoutv1connect.CheckoutServiceContinueAttemptProcedure,
 }
 
 func customerInterceptor() connect.ServerInterceptor {

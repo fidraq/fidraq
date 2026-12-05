@@ -644,7 +644,7 @@ Where Fidraq looks like Stripe instead, on purpose:
 
 `proto/api-linter.yaml` turns off only the linter rules that check those three things, and says why. Every other rule runs; a single exception is turned off next to the field or method, with the reason, in the form the linter documents (`(-- api-linter: ... --)`).
 
-The generated Go code lives in its own public module, `github.com/fidraq/fidraq/gen/go`, so Go clients import the same types the server uses. Business code never imports it: a lint rule keeps it, protobuf and connect inside `internal/transport`. The TypeScript code is generated into diwan.
+The protos are the public contract, and they carry no language options (no `go_package`, no `java_package`); `proto/buf.gen.yaml` sets the Go import path at generation time. The generated Go lives inside the server, in `khazina/internal/transport/proto`, where business code cannot import it (a lint rule keeps protobuf and connect inside `internal/transport`); the TypeScript is generated into diwan. Generation runs offline with plugins pinned like every other tool: the Go plugins in `mise.toml`, the TypeScript ones in diwan's `package.json`. Clients in other languages will not come from this repository: when the public API launches, the protos go to the Buf Schema Registry, which builds packages for each language from them, and an OpenAPI description is generated from the `google.api.http` annotations for REST users and SDK generators.
 
 ### 6.5 Boundaries
 
@@ -729,6 +729,7 @@ internal/transport/
   checkout/    everything the customer touches: fidraq.checkout.v1 and its limits; the templ pages and the 3-D Secure return URL in slice 6. Session id.
   apierr/      service errors to Connect errors with reasons and localized messages, and request validation (6.9), shared by every API
   rpc/         shared Connect plumbing: mounting a server, the bearer token, the peer IP, id and enum mapping, page tokens, update masks
+  proto/       Go generated from the protos by mise run gen:proto; never edited by hand
   ratelimit/   the in-memory per-key limiter (5.11)
   middleware/  shared HTTP plumbing (CORS, logging, the client IP, the caller's language); not an API.
 ```

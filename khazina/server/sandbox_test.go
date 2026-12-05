@@ -10,10 +10,10 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/types/known/durationpb"
 
-	checkoutpbv1 "github.com/fidraq/fidraq/gen/go/fidraq/checkout/v1"
-	gatewaypbv1 "github.com/fidraq/fidraq/gen/go/fidraq/dashboard/gateway/v1"
-	paymentspbv1 "github.com/fidraq/fidraq/gen/go/fidraq/payments/v1"
 	"github.com/fidraq/fidraq/khazina/internal/clients/mpgs/mpgstest"
+	checkoutpbv1 "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/checkout/v1"
+	gatewaypbv1 "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/gateway/v1"
+	paymentspbv1 "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/payments/v1"
 )
 
 func TestSandboxAPaymentThroughTheAPI(t *testing.T) {

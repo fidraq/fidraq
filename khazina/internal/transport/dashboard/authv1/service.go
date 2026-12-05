@@ -7,19 +7,19 @@ import (
 	"connectrpc.com/connect/v2"
 	"github.com/rs/zerolog/log"
 
-	authpbv1 "github.com/fidraq/fidraq/gen/go/fidraq/dashboard/auth/v1"
-	"github.com/fidraq/fidraq/gen/go/fidraq/dashboard/auth/v1/authpbv1connect"
 	"github.com/fidraq/fidraq/khazina/internal/identity"
 	fidraqcontext "github.com/fidraq/fidraq/khazina/internal/pkg/context"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
 	"github.com/fidraq/fidraq/khazina/internal/transport/apierr"
+	authpbv1 "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/auth/v1"
+	"github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/auth/v1/authv1connect"
 )
 
 type service struct {
 	auth identity.AuthService
 }
 
-func New(auth identity.AuthService) authpbv1connect.AuthServiceHandler {
+func New(auth identity.AuthService) authv1connect.AuthServiceHandler {
 	return &service{auth: auth}
 }
 

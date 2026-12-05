@@ -7,19 +7,19 @@ import (
 	"connectrpc.com/connect/v2"
 	"github.com/rs/zerolog/log"
 
-	"github.com/fidraq/fidraq/gen/go/fidraq/dashboard/auth/v1/authpbv1connect"
 	"github.com/fidraq/fidraq/khazina/internal/payments"
 	fidraqcontext "github.com/fidraq/fidraq/khazina/internal/pkg/context"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/jwt"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
 	"github.com/fidraq/fidraq/khazina/internal/transport/apierr"
+	"github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/auth/v1/authv1connect"
 	"github.com/fidraq/fidraq/khazina/internal/transport/rpc"
 )
 
 var authlessProcedures = []string{
-	authpbv1connect.AuthServiceInitiateAuthProcedure,
-	authpbv1connect.AuthServiceCompleteAuthProcedure,
-	authpbv1connect.AuthServiceRefreshTokenProcedure,
+	authv1connect.AuthServiceInitiateAuthProcedure,
+	authv1connect.AuthServiceCompleteAuthProcedure,
+	authv1connect.AuthServiceRefreshTokenProcedure,
 }
 
 func NewAuthTokenInterceptor(v *jwt.Verifier) connect.ServerInterceptor {

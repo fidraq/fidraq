@@ -5,7 +5,6 @@ package fidraq.payments.v1;
 import "google/api/field_behavior.proto";
 import "google/protobuf/timestamp.proto";
 
-option go_package = "github.com/fidraq/fidraq/gen/go/fidraq/payments/v1;paymentspbv1";
 
 // Who is paying, as the merchant or the customer gave it.
 message CustomerDetails {

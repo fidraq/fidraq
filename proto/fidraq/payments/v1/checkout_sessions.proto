@@ -8,7 +8,6 @@ import "google/api/annotations.proto";
 import "google/api/field_behavior.proto";
 import "google/protobuf/duration.proto";
 
-option go_package = "github.com/fidraq/fidraq/gen/go/fidraq/payments/v1;paymentspbv1";
 
 // Creates hosted checkout pages. Each session creates its own payment intent.
 service CheckoutSessionService {

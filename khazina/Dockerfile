@@ -1,16 +1,11 @@
 FROM golang:1.27.4 AS base
-WORKDIR /src
-COPY gen/go/go.mod gen/go/go.sum gen/go/
-COPY khazina/go.mod khazina/go.sum khazina/
-WORKDIR /src/khazina
+WORKDIR /khazina
+COPY go.mod go.sum ./
 RUN go mod download
-WORKDIR /src
-COPY gen/go gen/go
-COPY khazina khazina
+COPY . .
 
 
 FROM base AS builder
-WORKDIR /src/khazina
 RUN CGO_ENABLED=0 GOOS=linux go build -o /main main.go
 
 

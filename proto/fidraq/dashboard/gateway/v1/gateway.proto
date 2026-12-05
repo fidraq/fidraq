@@ -9,7 +9,6 @@ import "google/protobuf/empty.proto";
 import "google/protobuf/field_mask.proto";
 import "google/protobuf/timestamp.proto";
 
-option go_package = "github.com/fidraq/fidraq/gen/go/fidraq/dashboard/gateway/v1;gatewaypbv1";
 
 // Connects an account to payment gateways. A gateway's credentials must pass a
 // check before it can be activated, and each environment has at most one

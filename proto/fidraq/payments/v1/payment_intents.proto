@@ -7,7 +7,6 @@ import "fidraq/payments/v1/types.proto";
 import "google/api/annotations.proto";
 import "google/api/field_behavior.proto";
 
-option go_package = "github.com/fidraq/fidraq/gen/go/fidraq/payments/v1;paymentspbv1";
 
 // Reads and cancels payment intents. Intents are created through checkout
 // sessions.

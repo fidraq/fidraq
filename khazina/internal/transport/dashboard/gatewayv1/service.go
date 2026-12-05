@@ -10,13 +10,13 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	gatewaypbv1 "github.com/fidraq/fidraq/gen/go/fidraq/dashboard/gateway/v1"
-	"github.com/fidraq/fidraq/gen/go/fidraq/dashboard/gateway/v1/gatewaypbv1connect"
 	"github.com/fidraq/fidraq/khazina/internal/payments"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/publicid"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
 	"github.com/fidraq/fidraq/khazina/internal/store"
 	"github.com/fidraq/fidraq/khazina/internal/transport/apierr"
+	gatewaypbv1 "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/gateway/v1"
+	"github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/gateway/v1/gatewayv1connect"
 	"github.com/fidraq/fidraq/khazina/internal/transport/rpc"
 )
 
@@ -34,7 +34,7 @@ type service struct {
 	gateways payments.GatewayService
 }
 
-func New(gateways payments.GatewayService) gatewaypbv1connect.GatewayServiceHandler {
+func New(gateways payments.GatewayService) gatewayv1connect.GatewayServiceHandler {
 	return &service{gateways: gateways}
 }
 

@@ -10,13 +10,13 @@ import (
 	"github.com/rs/cors"
 	"github.com/rs/zerolog/log"
 
-	paymentspbv1 "github.com/fidraq/fidraq/gen/go/fidraq/payments/v1"
-	"github.com/fidraq/fidraq/gen/go/fidraq/payments/v1/paymentspbv1connect"
 	"github.com/fidraq/fidraq/khazina/internal/payments"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/jwt"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/publicid"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
 	"github.com/fidraq/fidraq/khazina/internal/transport/apierr"
+	paymentspbv1 "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/payments/v1"
+	"github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/payments/v1/paymentsv1connect"
 	"github.com/fidraq/fidraq/khazina/internal/transport/rpc"
 )
 
@@ -30,9 +30,9 @@ func Mount(r chi.Router, s Services, v *jwt.Verifier) {
 	r.Group(func(r chi.Router) {
 		r.Use(cors.AllowAll().Handler)
 		server := connect.NewServer(userInterceptor(v), apierr.Validation())
-		paymentspbv1connect.RegisterPaymentIntentServiceHandler(server, &intents{s.Intents})
-		paymentspbv1connect.RegisterCheckoutSessionServiceHandler(server, &sessions{s.Sessions})
-		paymentspbv1connect.RegisterPaymentLinkServiceHandler(server, &links{s.Links})
+		paymentsv1connect.RegisterPaymentIntentServiceHandler(server, &intents{s.Intents})
+		paymentsv1connect.RegisterCheckoutSessionServiceHandler(server, &sessions{s.Sessions})
+		paymentsv1connect.RegisterPaymentLinkServiceHandler(server, &links{s.Links})
 		rpc.Mount(r, server)
 	})
 }

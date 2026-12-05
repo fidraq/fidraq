@@ -26,14 +26,6 @@ import (
 	"google.golang.org/protobuf/types/known/fieldmaskpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	checkoutpbv1 "github.com/fidraq/fidraq/gen/go/fidraq/checkout/v1"
-	"github.com/fidraq/fidraq/gen/go/fidraq/checkout/v1/checkoutpbv1connect"
-	authpbv1 "github.com/fidraq/fidraq/gen/go/fidraq/dashboard/auth/v1"
-	"github.com/fidraq/fidraq/gen/go/fidraq/dashboard/auth/v1/authpbv1connect"
-	gatewaypbv1 "github.com/fidraq/fidraq/gen/go/fidraq/dashboard/gateway/v1"
-	"github.com/fidraq/fidraq/gen/go/fidraq/dashboard/gateway/v1/gatewaypbv1connect"
-	paymentspbv1 "github.com/fidraq/fidraq/gen/go/fidraq/payments/v1"
-	"github.com/fidraq/fidraq/gen/go/fidraq/payments/v1/paymentspbv1connect"
 	"github.com/fidraq/fidraq/khazina/internal/clients/email"
 	"github.com/fidraq/fidraq/khazina/internal/identity"
 	"github.com/fidraq/fidraq/khazina/internal/payments"
@@ -49,6 +41,14 @@ import (
 	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard/authv1"
 	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard/gatewayv1"
 	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard/workspacev1"
+	checkoutpbv1 "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/checkout/v1"
+	"github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/checkout/v1/checkoutv1connect"
+	authpbv1 "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/auth/v1"
+	"github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/auth/v1/authv1connect"
+	gatewaypbv1 "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/gateway/v1"
+	"github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/gateway/v1/gatewayv1connect"
+	paymentspbv1 "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/payments/v1"
+	"github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/payments/v1/paymentsv1connect"
 )
 
 type fakeGateways struct{ fake *gatewaytest.Fake }
@@ -70,12 +70,12 @@ type api struct {
 	login    string
 	refresh  string
 	issuer   *jwt.Issuer
-	checkout checkoutpbv1connect.CheckoutServiceClient
-	intents  paymentspbv1connect.PaymentIntentServiceClient
-	sessions paymentspbv1connect.CheckoutSessionServiceClient
-	links    paymentspbv1connect.PaymentLinkServiceClient
-	gateways gatewaypbv1connect.GatewayServiceClient
-	auth     authpbv1connect.AuthServiceClient
+	checkout checkoutv1connect.CheckoutServiceClient
+	intents  paymentsv1connect.PaymentIntentServiceClient
+	sessions paymentsv1connect.CheckoutSessionServiceClient
+	links    paymentsv1connect.PaymentLinkServiceClient
+	gateways gatewayv1connect.GatewayServiceClient
+	auth     authv1connect.AuthServiceClient
 	mail     *mailbox
 	url      string
 }
@@ -152,12 +152,12 @@ func build(t *testing.T, perMinute int, options ...payments.Option) *api {
 		login:    tokens.AccessToken,
 		refresh:  tokens.RefreshToken,
 		issuer:   issuer,
-		checkout: checkoutpbv1connect.NewCheckoutServiceClient(client),
-		intents:  paymentspbv1connect.NewPaymentIntentServiceClient(client),
-		sessions: paymentspbv1connect.NewCheckoutSessionServiceClient(client),
-		links:    paymentspbv1connect.NewPaymentLinkServiceClient(client),
-		gateways: gatewaypbv1connect.NewGatewayServiceClient(client),
-		auth:     authpbv1connect.NewAuthServiceClient(client),
+		checkout: checkoutv1connect.NewCheckoutServiceClient(client),
+		intents:  paymentsv1connect.NewPaymentIntentServiceClient(client),
+		sessions: paymentsv1connect.NewCheckoutSessionServiceClient(client),
+		links:    paymentsv1connect.NewPaymentLinkServiceClient(client),
+		gateways: gatewayv1connect.NewGatewayServiceClient(client),
+		auth:     authv1connect.NewAuthServiceClient(client),
 		mail:     mail,
 		url:      srv.URL,
 	}
@@ -625,8 +625,8 @@ func TestOnlyTheCheckoutAPIRefusesOtherWebsites(t *testing.T) {
 		return res.Header.Get("Access-Control-Allow-Origin")
 	}
 
-	require.Empty(t, preflight(checkoutpbv1connect.CheckoutServiceCreateAttemptProcedure))
-	require.Equal(t, "*", preflight(paymentspbv1connect.CheckoutSessionServiceCreateCheckoutSessionProcedure))
+	require.Empty(t, preflight(checkoutv1connect.CheckoutServiceCreateAttemptProcedure))
+	require.Equal(t, "*", preflight(paymentsv1connect.CheckoutSessionServiceCreateCheckoutSessionProcedure))
 }
 
 func TestUpdateMasksAndPagesThroughTheAPI(t *testing.T) {
