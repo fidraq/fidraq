@@ -28,16 +28,22 @@ type Customer struct {
 	Email Field
 }
 
-type Checkout struct {
-	Copy          Copy
-	Assets        Assets
+type Summary struct {
 	Merchant      string
 	Description   string
 	Amount        string
-	Screen        Screen
-	Customer      Customer
-	Data          any
+	Sandbox       bool
 	OtherLanguage string
+}
+
+type Checkout struct {
+	Copy     Copy
+	Assets   Assets
+	Summary  Summary
+	Screen   Screen
+	Customer Customer
+	Brands   []Brand
+	Data     any
 }
 
 func (c Checkout) shows(s Screen) bool {
@@ -51,16 +57,13 @@ type LinkForm struct {
 }
 
 type Link struct {
-	Copy          Copy
-	Assets        Assets
-	Merchant      string
-	Description   string
-	Amount        string
-	Available     bool
-	Form          LinkForm
-	Error         string
-	Action        string
-	OtherLanguage string
+	Copy      Copy
+	Assets    Assets
+	Summary   Summary
+	Available bool
+	Form      LinkForm
+	Error     string
+	Action    string
 }
 
 type Return struct {

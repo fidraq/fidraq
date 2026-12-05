@@ -1,0 +1,120 @@
+package pages
+
+templ CheckoutPage(v Checkout) {
+	@payLayout(v.Copy, v.Assets, v.Summary) {
+		<noscript><p class="banner">{ v.Copy.T("noscript") }</p></noscript>
+		<p class="banner" data-banner role="alert" hidden></p>
+		@screen(ScreenPay, v.shows(ScreenPay)) {
+			<form class="pay" data-pay-form novalidate>
+				<h2 class="section-title">{ v.Copy.T("details_heading") }</h2>
+				@field(v.Copy, "email", "email", "email", "email", v.Customer.Email, false, nil)
+				@field(v.Copy, "phone", "phone", "tel", "tel", v.Customer.Phone, false, nil)
+				@field(v.Copy, "name", "name", "text", "name", v.Customer.Name, false, nil)
+				<h2 class="section-title">{ v.Copy.T("card_heading") }</h2>
+				<div class="field">
+					<span class="label" id="card-label">{ v.Copy.T("card_information") }</span>
+					<div class="cells" role="group" aria-labelledby="card-label" data-loading>
+						<div class="cell number" data-cell="number">
+							@hostedInput(v.Copy, "card-number", "card_number", "1234 1234 1234 1234")
+							@brandMarks(v.Brands)
+						</div>
+						<div class="cell expiry" data-cell="expiryMonth expiryYear">
+							@hostedInput(v.Copy, "expiry-month", "expiry_month", v.Copy.T("placeholder_month"))
+							<span class="slash" aria-hidden="true">/</span>
+							@hostedInput(v.Copy, "expiry-year", "expiry_year", v.Copy.T("placeholder_year"))
+						</div>
+						<div class="cell cvc" data-cell="securityCode">
+							@hostedInput(v.Copy, "security-code", "security_code", v.Copy.T("placeholder_cvc"))
+							@cvcMark()
+						</div>
+					</div>
+					@fieldError(v.Copy, "cardNumber", "invalid_card_number")
+					@fieldError(v.Copy, "expiryMonth", "invalid_expiry_month")
+					@fieldError(v.Copy, "expiryYear", "invalid_expiry_year")
+					@fieldError(v.Copy, "securityCode", "invalid_security_code")
+				</div>
+				<div class="field">
+					<span class="label">{ v.Copy.T("name_on_card") }</span>
+					<div class="cells" data-loading>
+						<div class="cell" data-cell="nameOnCard">
+							@hostedInput(v.Copy, "name-on-card", "name_on_card", "")
+						</div>
+					</div>
+					@fieldError(v.Copy, "nameOnCard", "invalid_name_on_card")
+				</div>
+				<p class="field-error" data-card-unavailable role="alert" hidden>{ v.Copy.T("card_unavailable") }</p>
+				<button class="button" type="submit" data-pay disabled>{ v.Copy.F("pay", map[string]string{"amount": v.Summary.Amount}) }</button>
+				<p class="note">
+					@lockMark()
+					<span>{ v.Copy.T("secure_note") }</span>
+				</p>
+			</form>
+		}
+		@screen(ScreenAttempt, v.shows(ScreenAttempt)) {
+			<div class="status">
+				<div class="spinner" aria-hidden="true"></div>
+			</div>
+		}
+		@screen("verifying", false) {
+			@status(v.Copy, "verifying_title", "verifying_body", true)
+			<div class="actions">
+				<button class="button secondary" type="button" data-cancel hidden>{ v.Copy.T("cancel") }</button>
+			</div>
+		}
+		@screen("challenge", false) {
+			@status(v.Copy, "challenge_title", "challenge_body", false)
+			<div class="challenge" data-challenge></div>
+			<div class="actions">
+				<button class="button" type="button" data-restart hidden>{ v.Copy.T("restart_challenge") }</button>
+				<button class="button secondary" type="button" data-cancel>{ v.Copy.T("cancel") }</button>
+			</div>
+		}
+		@screen("confirming", false) {
+			@status(v.Copy, "confirming_title", "confirming_body", true)
+		}
+		@screen(ScreenPaid, v.shows(ScreenPaid)) {
+			<div class="status">
+				<div class="tick" aria-hidden="true"></div>
+				<h1 class="status-title">{ v.Copy.T("paid_title") }</h1>
+				<p class="status-body">{ v.Copy.F("paid_body", map[string]string{"amount": v.Summary.Amount, "merchant": v.Summary.Merchant}) }</p>
+			</div>
+		}
+		@screen("failed", false) {
+			<div class="status">
+				<h1 class="status-title">{ v.Copy.T("failed_title") }</h1>
+				<p class="status-body" data-failure></p>
+			</div>
+			<div class="actions">
+				<button class="button" type="button" data-retry>{ v.Copy.T("retry") }</button>
+			</div>
+		}
+		@screen("ended", false) {
+			@status(v.Copy, "ended_title", "ended_body", false)
+			<div class="actions">
+				<button class="button" type="button" data-retry>{ v.Copy.T("retry") }</button>
+			</div>
+		}
+		@screen("in_progress", false) {
+			@status(v.Copy, "in_progress_title", "in_progress_body", false)
+			<div class="spinner" data-waiting aria-hidden="true" hidden></div>
+			<div class="actions">
+				<button class="button" type="button" data-wait>{ v.Copy.T("wait") }</button>
+				<button class="button secondary" type="button" data-pay-here>{ v.Copy.T("pay_here") }</button>
+			</div>
+		}
+		@screen("exhausted", false) {
+			@message(v.Copy.T("exhausted_title"), v.Copy.F("exhausted_body", map[string]string{"merchant": v.Summary.Merchant}))
+		}
+		@screen(ScreenSessionExpired, v.shows(ScreenSessionExpired)) {
+			@message(v.Copy.T("session_expired_title"), v.Copy.F("session_expired_body", map[string]string{"merchant": v.Summary.Merchant}))
+		}
+		@screen(ScreenSessionCanceled, v.shows(ScreenSessionCanceled)) {
+			@message(v.Copy.T("session_canceled_title"), v.Copy.F("session_canceled_body", map[string]string{"merchant": v.Summary.Merchant}))
+		}
+		@screen(ScreenUnavailable, v.shows(ScreenUnavailable)) {
+			@message(v.Copy.T("unavailable_title"), v.Copy.F("unavailable_body", map[string]string{"merchant": v.Summary.Merchant}))
+		}
+		@templ.JSONScript("checkout-data", v.Data)
+		<script src={ v.Assets.Checkout } defer></script>
+	}
+}

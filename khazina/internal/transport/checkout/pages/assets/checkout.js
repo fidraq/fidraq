@@ -9,6 +9,21 @@
   const NETWORK_RETRIES = 2
   const OPEN = new Set(["STATE_CREATED", "STATE_REQUIRES_ACTION", "STATE_PROCESSING", "STATE_CAPTURING"])
   const SESSION_ENDED = new Set(["SESSION_EXPIRED", "SESSION_CANCELED", "SESSION_COMPLETE", "INTENT_PAID", "INTENT_CANCELED"])
+  const CARD_FIELDS = {
+    number: "#card-number",
+    expiryMonth: "#expiry-month",
+    expiryYear: "#expiry-year",
+    securityCode: "#security-code",
+    nameOnCard: "#name-on-card",
+  }
+  const ROLES = Object.keys(CARD_FIELDS)
+  const FIELDS = ROLES.map((role) => `card.${role}`)
+  const roleOf = (field) => String(field).replace(/^card\./, "")
+  const ERROR_FOR = { number: "cardNumber" }
+  const BRAND_OF = { AMEX: "amex", CHINA_UNIONPAY: "unionpay", DINERS_CLUB: "diners_club" }
+  const BRAND_CYCLE_MS = 2500
+  const CARD_FORM_LIMIT_MS = 20000
+  const TRANSPORT_FAILURES = [408, 502, 503, 504]
 
   const state = {
     attempt: null,
@@ -62,6 +77,9 @@
     const payload = await response.json().catch(() => ({}))
     if (response.ok) {
       return payload
+    }
+    if (payload.code === undefined && TRANSPORT_FAILURES.includes(response.status)) {
+      throw new ApiError({ code: "unavailable", reason: "", message: t("error_offline"), details: [], network: true })
     }
     const details = Array.isArray(payload.details) ? payload.details : []
     const debug = (type) => details.find((d) => d.type === type)?.debug
@@ -133,9 +151,9 @@
   }
 
   function cardUnavailable() {
-    $("[data-card-loading]").hidden = false
-    $("[data-card-loading]").textContent = t("card_unavailable")
-    $("[data-card-fields]").hidden = true
+    clearTimeout(state.cardFormTimer)
+    state.cardFormGaveUp = true
+    $("[data-card-unavailable]").hidden = false
     payButton().disabled = true
   }
 
@@ -194,27 +212,27 @@
       return
     }
     state.token = session
+    state.cardFormTimer = setTimeout(cardUnavailable, CARD_FORM_LIMIT_MS)
     window.PaymentSession.configure({
       session,
-      fields: {
-        card: {
-          number: "#card-number",
-          securityCode: "#security-code",
-          expiryMonth: "#expiry-month",
-          expiryYear: "#expiry-year",
-          nameOnCard: "#name-on-card",
-        },
-      },
+      fields: { card: CARD_FIELDS },
       frameEmbeddingMitigation: ["javascript"],
       callbacks: {
         initialized(response) {
+          if (state.cardFormGaveUp) {
+            return
+          }
+          clearTimeout(state.cardFormTimer)
           if (response && response.status && response.status !== "ok") {
             cardUnavailable()
             return
           }
           state.configured = true
-          $("[data-card-loading]").hidden = true
-          $("[data-card-fields]").hidden = false
+          for (const group of $$(".cells[data-loading]")) {
+            delete group.dataset.loading
+          }
+          $("[data-pay-form]").dataset.cardReady = ""
+          followCardFields()
           readyToPay()
         },
         formSessionUpdate: onCardUpdate,
@@ -225,9 +243,91 @@
     })
   }
 
+  function cellOf(role) {
+    return $(`[data-cell~="${role}"]`)
+  }
+
+  function fieldError(role, shown) {
+    $(`[data-error-for="${ERROR_FOR[role] ?? role}"]`).hidden = !shown
+    const cell = cellOf(role)
+    const roles = cell.dataset.cell.split(" ")
+    const invalid = roles.some((r) => !$(`[data-error-for="${ERROR_FOR[r] ?? r}"]`).hidden)
+    if (invalid) {
+      cell.dataset.invalid = ""
+    } else {
+      delete cell.dataset.invalid
+    }
+  }
+
+  function followCardFields() {
+    const session = window.PaymentSession
+    const validity = {}
+    session.onFocus(FIELDS, (_, field) => {
+      cellOf(roleOf(field)).dataset.focus = ""
+    })
+    session.onBlur(FIELDS, (_, field) => {
+      const role = roleOf(field)
+      delete cellOf(role).dataset.focus
+      const result = validity[role]
+      if (result && !result.isValid) {
+        fieldError(role, true)
+      }
+    })
+    session.onValidityChange(FIELDS, (selector, result) => {
+      const role = ROLES.find((r) => CARD_FIELDS[r] === selector)
+      if (!role) {
+        return
+      }
+      validity[role] = result
+      if (result.isValid) {
+        fieldError(role, false)
+      }
+    })
+    session.onCardTypeChange((_, result) => {
+      showBrand(result.status === "SUPPORTED" ? (BRAND_OF[result.brand] ?? result.brand?.toLowerCase()) : "")
+    })
+    cycleBrands()
+  }
+
+  function showBrand(id) {
+    const brands = $("[data-brands]")
+    if (!brands) {
+      return
+    }
+    const match = id ? brands.querySelector(`[data-brand="${CSS.escape(id)}"]`) : null
+    for (const brand of brands.children) {
+      delete brand.dataset.match
+    }
+    if (match) {
+      match.dataset.match = ""
+      brands.dataset.detected = ""
+    } else {
+      delete brands.dataset.detected
+    }
+  }
+
+  function cycleBrands() {
+    const brands = $("[data-brands]")
+    const extra = brands ? [...brands.children].slice(3) : []
+    if (extra.length < 2) {
+      return
+    }
+    brands.dataset.cycling = ""
+    let shown = 0
+    extra[shown].dataset.shown = ""
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      return
+    }
+    setInterval(() => {
+      delete extra[shown].dataset.shown
+      shown = (shown + 1) % extra.length
+      extra[shown].dataset.shown = ""
+    }, BRAND_CYCLE_MS)
+  }
+
   function clearFieldErrors() {
-    for (const element of $$("[data-error-for]")) {
-      element.hidden = true
+    for (const role of ROLES) {
+      fieldError(role, false)
     }
   }
 
@@ -250,16 +350,16 @@
       return
     }
     if (response.status === "fields_in_error") {
-      for (const field of Object.keys(response.errors ?? {})) {
-        const element = $(`[data-error-for="${field}"]`)
-        if (element) {
-          element.hidden = false
+      const fields = Object.keys(response.errors ?? {})
+      for (const role of ROLES) {
+        if (fields.includes(ERROR_FOR[role] ?? role)) {
+          fieldError(role, true)
         }
       }
       readyToPay()
       return
     }
-    banner(t("error_generic"))
+    banner(response.status === "request_timeout" ? t("card_request_timeout") : t("card_request_failed"))
     readyToPay()
   }
 
@@ -492,15 +592,13 @@
     state.pollTimer = setTimeout(poll, ms)
   }
 
-  const STALE = Symbol("stale")
-
   async function callFor(current, method) {
     try {
       const next = await call(method, { attemptId: current.id })
-      return state.attempt?.id === current.id ? next : STALE
+      return state.attempt?.id === current.id ? next : null
     } catch (error) {
       if (state.attempt?.id !== current.id) {
-        return STALE
+        return null
       }
       throw error
     }
@@ -526,7 +624,7 @@
       schedulePoll(SLOW_POLL_MS)
       return
     }
-    if (next === STALE) {
+    if (!next) {
       return
     }
     banner()
@@ -557,7 +655,7 @@
       schedulePoll(POLL_MS)
       return
     }
-    if (next !== STALE) {
+    if (next) {
       follow(next)
     }
   }
@@ -577,7 +675,7 @@
     attemptActions(true)
     try {
       const next = await callFor(current, "CancelAttempt")
-      if (next !== STALE) {
+      if (next) {
         follow(next)
       }
     } catch (error) {

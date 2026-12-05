@@ -1,0 +1,10 @@
+package pages
+
+templ MessagePage(v Message) {
+	@document(v.Copy, v.Assets, v.Title, templ.Attributes{"class": "lone"}) {
+		<main class="card">
+			@message(v.Title, v.Body)
+		</main>
+		@footer(v.Copy, "")
+	}
+}

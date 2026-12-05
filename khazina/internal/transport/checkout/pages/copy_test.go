@@ -69,15 +69,16 @@ func sorted(keys []string) []string {
 
 func everyPage(c Copy) []templ.Component {
 	customer := Customer{Name: Field{Value: "Sara", Locked: true}}
+	summary := Summary{Merchant: "Gym", Amount: "5.000 BHD", Description: "Gym month", Sandbox: true, OtherLanguage: "?lang=ar"}
 	out := []templ.Component{
 		ReturnPage(Return{Copy: c, Target: "/c/cs_x?attempt=att_x", AttemptID: "att_x"}),
 		MessagePage(Message{Copy: c, Title: "title", Body: "body"}),
 	}
 	for _, screen := range []Screen{ScreenPay, ScreenAttempt, ScreenPaid, ScreenSessionExpired, ScreenSessionCanceled, ScreenUnavailable} {
-		out = append(out, CheckoutPage(Checkout{Copy: c, Merchant: "Gym", Amount: "5.000 BHD", Screen: screen, Customer: customer, Data: map[string]any{}, OtherLanguage: "?lang=ar"}))
+		out = append(out, CheckoutPage(Checkout{Copy: c, Summary: summary, Screen: screen, Customer: customer, Brands: Brands(brandOrder), Data: map[string]any{}}))
 	}
 	for _, available := range []bool{true, false} {
-		out = append(out, LinkPage(Link{Copy: c, Merchant: "Gym", Amount: "5.000 BHD", Available: available, Error: "error", Action: "/l/plink_x", OtherLanguage: "?lang=ar"}))
+		out = append(out, LinkPage(Link{Copy: c, Summary: summary, Available: available, Error: "error", Action: "/l/plink_x"}))
 	}
 	return out
 }

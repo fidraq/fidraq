@@ -148,14 +148,18 @@ func (p *Pages) checkout(w http.ResponseWriter, r *http.Request) {
 	screen := screenOf(view, shown)
 	sessionPublic := publicid.Encode(publicid.Session, view.SessionID)
 	p.render(w, ctx, http.StatusOK, view.ClientOrigins, "'none'", pages.CheckoutPage(pages.Checkout{
-		Copy:          c,
-		Assets:        p.assets.Paths,
-		Merchant:      view.MerchantName,
-		Description:   view.Description,
-		Amount:        amount,
-		Screen:        screen,
-		Customer:      customerFields(view.Customer, view.Entered),
-		OtherLanguage: withLanguage(r.URL, c.Other()),
+		Copy:   c,
+		Assets: p.assets.Paths,
+		Summary: pages.Summary{
+			Merchant:      view.MerchantName,
+			Description:   view.Description,
+			Amount:        amount,
+			Sandbox:       view.Sandbox,
+			OtherLanguage: withLanguage(r.URL, c.Other()),
+		},
+		Screen:   screen,
+		Customer: customerFields(view.Customer, view.Entered),
+		Brands:   pages.Brands(view.CardBrands),
 		Data: pageData{
 			SessionID:    sessionPublic,
 			IntentID:     publicid.Encode(publicid.Intent, view.IntentID),
@@ -349,16 +353,19 @@ func (p *Pages) renderLink(w http.ResponseWriter, r *http.Request, ctx context.C
 		action.RawQuery = url.Values{"lang": {c.Lang.String()}}.Encode()
 	}
 	p.render(w, ctx, status, nil, "'none'", pages.LinkPage(pages.Link{
-		Copy:          c,
-		Assets:        p.assets.Paths,
-		Merchant:      page.MerchantName,
-		Description:   page.Description,
-		Amount:        amount,
-		Available:     page.Available,
-		Form:          form,
-		Error:         problem,
-		Action:        action.String(),
-		OtherLanguage: withLanguage(r.URL, c.Other()),
+		Copy:   c,
+		Assets: p.assets.Paths,
+		Summary: pages.Summary{
+			Merchant:      page.MerchantName,
+			Description:   page.Description,
+			Amount:        amount,
+			Sandbox:       page.Sandbox,
+			OtherLanguage: withLanguage(r.URL, c.Other()),
+		},
+		Available: page.Available,
+		Form:      form,
+		Error:     problem,
+		Action:    action.String(),
 	}))
 }
 

@@ -505,5 +505,6 @@ func TestTheReturnPageRemembersTheAttemptCameBack(t *testing.T) {
 
 	got := a.visit(http.MethodGet, "/c/"+cs.Id+"/attempts/"+attempt.Id+"/return", nil, nil)
 
-	require.Contains(t, got.body, `data-session="`+cs.Id+`" data-attempt="`+attempt.Id+`"`, "the return script records the attempt for the checkout, framed or not")
+	require.Contains(t, got.body, `data-session="`+cs.Id+`"`, "the return script knows which checkout the attempt belongs to")
+	require.Contains(t, got.body, `data-attempt="`+attempt.Id+`"`, "the return script records the attempt for the checkout, framed or not")
 }
