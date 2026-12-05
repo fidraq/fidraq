@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/require"
 
@@ -772,6 +773,15 @@ func TestConcurrentAttemptsWithoutASession(t *testing.T) {
 	require.NoError(t, err)
 	callers := int(w.db.Pool.Config().MaxConns) - 2
 	require.GreaterOrEqual(t, callers, 2)
+	warm := make([]*pgxpool.Conn, 0, callers)
+	for range callers {
+		conn, err := w.db.Pool.Acquire(w.ctx)
+		require.NoError(t, err)
+		warm = append(warm, conn)
+	}
+	for _, conn := range warm {
+		conn.Release()
+	}
 
 	var wg sync.WaitGroup
 	results := make(chan error, callers)
@@ -785,7 +795,7 @@ func TestConcurrentAttemptsWithoutASession(t *testing.T) {
 		var waiting int
 		err := w.db.Pool.QueryRow(w.ctx, "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%payment_%'").Scan(&waiting)
 		return err == nil && waiting >= callers
-	}, 5*time.Second, 10*time.Millisecond)
+	}, 5*time.Second, 10*time.Millisecond, "every caller should queue behind the lock")
 	require.NoError(t, gate.Rollback(w.ctx))
 	wg.Wait()
 	close(results)
