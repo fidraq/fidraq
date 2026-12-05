@@ -19,6 +19,7 @@ async function globalTeardown() {
     globalThis.tunnelProcess.kill();
   }
 
+  globalThis.edge?.close();
   await globalThis.payContainer?.stop();
   await globalThis.pgContainer?.stop();
   await globalThis.sharedNetwork?.stop();

@@ -1,3 +1,5 @@
 - try to optimize building pay if not already optimized
 - find a way to run in parallel, perhaps a db per worker, or db per test if fully parallel
 - write more test for other cases based on test cards, the full cycle
+- loca.lt gives us only 2 connections and keeps closing them from its side, so a burst of requests can get a 408 or 502 from the tunnel (seen in CI and locally, khazina and the edge stay healthy). The lasting fix is our own localtunnel server; until then logs/tunnel.log shows when it was the tunnel
+- plain local dev sends MPGS the payer IP 127.0.0.1, which MPGS blocks, so a real sandbox charge from localhost fails; local dev needs the same edge the e2e setup uses

@@ -1,0 +1,38 @@
+import { test as base, expect } from '@playwright/test';
+import { payerIP, tunnelHeaders } from './edge';
+
+export const test = base.extend({
+  context: async ({ context, baseURL }, use, info) => {
+    const tunnel = new URL(baseURL!).origin;
+    await context.route((url) => url.origin === tunnel, (route) =>
+      route.continue({ headers: { ...route.request().headers(), ...tunnelHeaders() } }),
+    );
+    const seen: string[] = [];
+    const started = Date.now();
+    const note = (line: string) => seen.push(`+${((Date.now() - started) / 1000).toFixed(1)}s ${line}`);
+    const where = (url: string) => {
+      const parsed = new URL(url);
+      return parsed.origin === tunnel ? parsed.pathname : `${parsed.host} (outside fidraq)`;
+    };
+    context.on('page', (page) => {
+      const tab = `tab${context.pages().indexOf(page) + 1}`;
+      page.on('console', (m) => {
+        const from = m.location().url;
+        if ((m.type() === 'error' || m.type() === 'warning') && from && new URL(from).origin === tunnel) {
+          note(`${tab} console.${m.type()}: ${m.text()}`);
+        }
+      });
+      page.on('pageerror', (e) => note(`${tab} page error: ${e.message}`));
+      page.on('requestfailed', (r) => note(`${tab} request failed: ${r.method()} ${where(r.url())} ${r.failure()?.errorText}`));
+      page.on('response', (r) => {
+        if (r.status() >= 400) note(`${tab} HTTP ${r.status()}: ${r.request().method()} ${where(r.url())}`);
+      });
+    });
+    await use(context);
+    if (info.status !== info.expectedStatus && seen.length > 0) {
+      console.log(`\n--- browser diagnostics for "${info.title}" ---\n${seen.join('\n')}\n---`);
+    }
+  },
+});
+
+export { expect, payerIP, tunnelHeaders };

@@ -1,0 +1,64 @@
+import { timingSafeEqual } from 'crypto';
+import fs from 'fs';
+import http from 'http';
+import path from 'path';
+import { pipeline } from 'stream';
+
+export const payerIP = '8.8.8.8';
+
+const keyHeader = 'x-fidraq-e2e-key';
+
+export function tunnelHeaders(): Record<string, string> {
+  const key = process.env.KHAZINA_TEST_EDGE_KEY;
+  if (!key) throw new Error('the edge key is missing; global setup sets it before any test runs');
+  return { 'bypass-tunnel-reminder': 'fidraq-e2e', [keyHeader]: key };
+}
+
+function holdsKey(sent: string | string[] | undefined, key: Buffer): boolean {
+  if (typeof sent !== 'string') return false;
+  const given = Buffer.from(sent);
+  return given.length === key.length && timingSafeEqual(given, key);
+}
+
+export async function startEdge(upstreamPort: number, key: string): Promise<http.Server> {
+  const expected = Buffer.from(key);
+  const log = path.resolve(__dirname, '..', 'logs', 'edge.log');
+  fs.mkdirSync(path.dirname(log), { recursive: true });
+  fs.writeFileSync(log, '');
+  const note = (line: string) => fs.appendFileSync(log, `${new Date().toISOString()} ${line}\n`);
+
+  const edge = http.createServer((req, res) => {
+    const started = Date.now();
+    const label = `${req.method} ${req.url?.split('?')[0]}`;
+    if (!holdsKey(req.headers[keyHeader], expected)) {
+      note(`deny ${label}`);
+      req.resume();
+      res.writeHead(404).end();
+      return;
+    }
+    const { [keyHeader]: _, ...headers } = req.headers;
+    note(`in   ${label} ${req.headers['content-type'] ?? ''} ${req.headers['content-length'] ?? 'chunked?'}`);
+    const upstream = http.request(
+      {
+        host: '127.0.0.1',
+        port: upstreamPort,
+        method: req.method,
+        path: req.url,
+        headers: { ...headers, 'x-forwarded-for': payerIP },
+      },
+      (answer) => {
+        note(`out  ${label} ${answer.statusCode} ${Date.now() - started}ms`);
+        res.writeHead(answer.statusCode ?? 502, answer.headers);
+        pipeline(answer, res, (err) => err && note(`fail ${label} answer: ${err.message}`));
+      },
+    );
+    upstream.on('error', (err) => {
+      note(`fail ${label} upstream: ${err.message}`);
+      if (!res.headersSent) res.writeHead(502);
+      res.end();
+    });
+    pipeline(req, upstream, (err) => err && note(`fail ${label} request: ${err.message}`));
+  });
+  await new Promise<void>((resolve) => edge.listen(0, '127.0.0.1', resolve));
+  return edge;
+}

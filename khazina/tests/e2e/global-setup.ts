@@ -1,10 +1,13 @@
 import './fixtures/types';
+import { randomBytes } from 'crypto';
 import fs from 'fs';
 import net from 'net';
 import path from 'path';
 import { PostgreSqlContainer } from '@testcontainers/postgresql';
 import { GenericContainer, Network, Wait } from 'testcontainers';
 import { DB_CONFIG, generateTestEncryptionKey, generateTestJWTKey } from './fixtures/config';
+import { connectSandboxGateway } from './fixtures/sandbox';
+import { startEdge } from './fixtures/edge';
 import { startTunnel } from './fixtures/tunnel';
 
 function freePort(): Promise<number> {
@@ -62,9 +65,25 @@ async function globalSetup() {
   const hostPort = await freePort();
 
   console.log('🚇 Starting ephemeral tunnel...');
-  const { process: tunnelProcess, publicUrl: baseUrl } = await startTunnel(hostPort);
+  const edgeKey = randomBytes(32).toString('base64url');
+  process.env.KHAZINA_TEST_EDGE_KEY = edgeKey;
+  const edge = await startEdge(hostPort, edgeKey);
+  globalThis.edge = edge;
+  const edgeAddress = edge.address();
+  if (edgeAddress === null || typeof edgeAddress === 'string') throw new Error('the edge proxy has no port');
+  const { process: tunnelProcess, publicUrl: baseUrl } = await startTunnel(edgeAddress.port);
   globalThis.tunnelProcess = tunnelProcess;
+  const logFile = path.resolve(__dirname, 'logs', 'khazina.log');
+  fs.mkdirSync(path.dirname(logFile), { recursive: true });
+  fs.writeFileSync(logFile, '');
+  fs.rmSync(`${logFile}.sign-in.lock`, { force: true });
   const payContainer = await payImage
+    .withLogConsumer((stream) => {
+      stream.on('data', (line) => {
+        fs.appendFileSync(logFile, line);
+        console.log(`[BACKEND]: ${line}`);
+      });
+    })
     .withNetwork(sharedNetwork)
     .withCommand(['/main'])
     .withEnvironment({
@@ -81,22 +100,15 @@ async function globalSetup() {
     .withWaitStrategy(Wait.forHttp('/health', payPort))
     .start();
 
-  console.log('📝 Streaming backend logs...');
-  const logFile = path.resolve(__dirname, 'logs', 'khazina.log');
-  fs.mkdirSync(path.dirname(logFile), { recursive: true });
-  fs.writeFileSync(logFile, '');
-  const stream = await payContainer.logs();
-  stream.on('data', (line) => {
-    fs.appendFileSync(logFile, line);
-    console.log(`[BACKEND]: ${line}`);
-  });
-
   console.log(`✅ App is live at: ${baseUrl}`);
 
   process.env.KHAZINA_TEST_ENCRYPTION_KEY = encryptionKey;
   process.env.KHAZINA_TEST_DATABASE_URL = databaseUrl;
   process.env.KHAZINA_TEST_BASE_URL = baseUrl;
   process.env.KHAZINA_TEST_LOG = logFile;
+
+  console.log('💳 Connecting the sandbox merchant to the MPGS sandbox...');
+  await connectSandboxGateway();
 
   globalThis.pgContainer = pgContainer;
   globalThis.payContainer = payContainer;

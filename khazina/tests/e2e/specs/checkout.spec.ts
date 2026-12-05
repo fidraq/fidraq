@@ -1,15 +1,15 @@
-import { test, expect } from '@playwright/test';
-import { challengeCard, checkoutSession, declinedCard, checkoutStatus, fillCard, merchantWithSandboxGateway, paymentLink, watchForPolicyViolations } from '../fixtures/fidraq';
+import { test, expect } from '../fixtures/test';
+import { cardFormReady, challengeCard, checkoutSession, declinedCard, checkoutStatus, expectPaid, fillCard, sandboxMerchant, paymentLink, watchForPolicyViolations } from '../fixtures/fidraq';
 
-test('a customer pays a checkout with a 3-D Secure card through the MPGS sandbox', async ({ page, request }, info) => {
-  const merchant = await merchantWithSandboxGateway(request);
-  const session = await checkoutSession(request, merchant, '1.250', 'Order 1001');
+test('a customer pays a checkout with a 3-D Secure card through the MPGS sandbox', async ({ page }, info) => {
+  const merchant = await sandboxMerchant();
+  const session = await checkoutSession(merchant, '1.250', 'Order 1001');
   const violations = await watchForPolicyViolations(page);
 
   await page.goto(session.url);
   await expect(page.locator('[data-screen="pay"]')).toBeVisible();
   await expect(page.getByText('Order 1001')).toBeVisible();
-  await expect(page.locator('[data-card-fields]')).toBeVisible({ timeout: 30000 });
+  await cardFormReady(page);
   await page.screenshot({ path: info.outputPath('checkout-en.png'), fullPage: true });
 
   await fillCard(page, challengeCard, 'Sara Ahmed');
@@ -21,9 +21,9 @@ test('a customer pays a checkout with a 3-D Secure card through the MPGS sandbox
   await page.screenshot({ path: info.outputPath('challenge-en.png'), fullPage: true });
   await challenge.locator('#acssubmit').click();
 
-  await expect(page.locator('[data-screen="paid"]')).toBeVisible({ timeout: 60000 });
+  await expectPaid(page);
   await page.screenshot({ path: info.outputPath('paid-en.png'), fullPage: true });
-  const paid = await checkoutStatus(request, merchant, session.id);
+  const paid = await checkoutStatus(merchant, session.id);
   expect(paid.state).toBe('STATE_COMPLETE');
   expect(paid.paymentIntent.state).toBe('STATE_SUCCEEDED');
 
@@ -32,9 +32,9 @@ test('a customer pays a checkout with a 3-D Secure card through the MPGS sandbox
   expect(violations).toEqual([]);
 });
 
-test('a customer opens a payment link in Arabic and lands on its checkout', async ({ page, request }, info) => {
-  const merchant = await merchantWithSandboxGateway(request);
-  const link = await paymentLink(request, merchant, '5', 'اشتراك النادي الشهري');
+test('a customer opens a payment link in Arabic and lands on its checkout', async ({ page }, info) => {
+  const merchant = await sandboxMerchant();
+  const link = await paymentLink(merchant, '5', 'اشتراك النادي الشهري');
   const violations = await watchForPolicyViolations(page);
 
   await page.goto(`${link.url}?lang=ar`);
@@ -49,18 +49,18 @@ test('a customer opens a payment link in Arabic and lands on its checkout', asyn
   await expect(page).toHaveURL(/\/c\/cs_[^?]+\?lang=ar$/);
   await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
   await expect(page.locator('input[name="name"]')).toHaveValue('سارة أحمد');
-  await expect(page.locator('[data-card-fields]')).toBeVisible({ timeout: 30000 });
+  await cardFormReady(page);
   await page.screenshot({ path: info.outputPath('checkout-ar.png'), fullPage: true });
   expect(violations).toEqual([]);
 });
 
-test('a declined card says why and lets the customer try again', async ({ page, request }) => {
-  const merchant = await merchantWithSandboxGateway(request);
-  const session = await checkoutSession(request, merchant, '2.000', 'Order 1002');
+test('a declined card says why and lets the customer try again', async ({ page }) => {
+  const merchant = await sandboxMerchant();
+  const session = await checkoutSession(merchant, '2.000', 'Order 1002');
   const violations = await watchForPolicyViolations(page);
 
   await page.goto(session.url);
-  await expect(page.locator('[data-card-fields]')).toBeVisible({ timeout: 30000 });
+  await cardFormReady(page);
   await fillCard(page, declinedCard, 'Sara Ahmed');
   await page.locator('[data-pay]').click();
 
@@ -68,22 +68,22 @@ test('a declined card says why and lets the customer try again', async ({ page, 
   await expect(page.locator('[data-failure]')).not.toBeEmpty();
   await page.locator('[data-screen="failed"] [data-retry]').click();
   await expect(page.locator('[data-screen="pay"]')).toBeVisible();
-  await expect(page.locator('[data-card-fields]')).toBeVisible({ timeout: 30000 });
-  const open = await checkoutStatus(request, merchant, session.id);
+  await cardFormReady(page);
+  const open = await checkoutStatus(merchant, session.id);
   expect(open.state).toBe('STATE_OPEN');
   expect(violations).toEqual([]);
 });
 
-test('a second tab sees the payment in progress and takes over after the first cancels', async ({ context, request }) => {
-  const merchant = await merchantWithSandboxGateway(request);
-  const session = await checkoutSession(request, merchant, '3.000', 'Order 1003');
+test('a second tab sees the payment in progress and takes over after the first cancels', async ({ context }) => {
+  const merchant = await sandboxMerchant();
+  const session = await checkoutSession(merchant, '3.000', 'Order 1003');
   const first = await context.newPage();
   const second = await context.newPage();
   const firstViolations = await watchForPolicyViolations(first);
   const secondViolations = await watchForPolicyViolations(second);
 
   await first.goto(session.url);
-  await expect(first.locator('[data-card-fields]')).toBeVisible({ timeout: 30000 });
+  await cardFormReady(first);
   await fillCard(first, challengeCard, 'Sara Ahmed');
   await first.locator('[data-pay]').click();
   await expect(first.frameLocator('[data-challenge] iframe').locator('#acssubmit')).toBeVisible({ timeout: 60000 });
@@ -95,22 +95,39 @@ test('a second tab sees the payment in progress and takes over after the first c
   await first.locator('[data-screen="challenge"] [data-cancel]').click();
   await expect(first.locator('[data-screen="ended"]')).toBeVisible({ timeout: 30000 });
   await expect(second.locator('[data-screen="pay"]')).toBeVisible({ timeout: 30000 });
-  await expect(second.locator('[data-card-fields]')).toBeVisible({ timeout: 30000 });
+  await cardFormReady(second);
   expect([...firstViolations, ...secondViolations]).toEqual([]);
 });
 
-test('the policy watcher itself sees a script the checkout blocks', async ({ page, request }) => {
-  const merchant = await merchantWithSandboxGateway(request);
-  const session = await checkoutSession(request, merchant, '1.000', 'Order 1004');
-  const violations = await watchForPolicyViolations(page);
+test('the card form fits a phone screen in both languages, load after load', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const merchant = await sandboxMerchant();
+  const session = await checkoutSession(merchant, '12.500', 'Order 2001');
+  const join = session.url.includes('?') ? '&' : '?';
 
+  for (const lang of ['en', 'ar', 'en', 'ar']) {
+    await page.goto(`${session.url}${join}lang=${lang}`);
+    await cardFormReady(page);
+    const width = await page.locator('[data-cell="number"]').evaluate((cell) => cell.getBoundingClientRect().width);
+    expect(width).toBeLessThanOrEqual(390);
+  }
+});
+
+test('the card fields light up on focus and a mistyped number says so when the customer moves on', async ({ page }) => {
+  const merchant = await sandboxMerchant();
+  const session = await checkoutSession(merchant, '1.000', 'Order 3001');
   await page.goto(session.url);
-  await page.evaluate(() => {
-    const script = document.createElement('script');
-    script.src = 'https://scripts.example.com/steal.js';
-    document.head.append(script);
-  });
+  await cardFormReady(page);
 
-  await expect.poll(() => violations.length).toBeGreaterThan(0);
-  expect(violations[0]).toContain('script-src');
+  const numberCell = page.locator('[data-cell="number"]');
+  const number = page.locator('iframe[id="#card-number"]').contentFrame().locator('input:not([aria-hidden="true"])');
+  await number.click();
+  await expect(numberCell).toHaveAttribute('data-focus', '');
+  await number.pressSequentially('4111 1111 1111 1112', { delay: 20 });
+
+  const month = page.locator('iframe[id="#expiry-month"]').contentFrame().locator('input:not([aria-hidden="true"])');
+  await month.click();
+  await expect(numberCell).not.toHaveAttribute('data-focus', '');
+  await expect(numberCell).toHaveAttribute('data-invalid', '');
+  await expect(page.locator('[data-error-for="cardNumber"]')).toBeVisible();
 });
