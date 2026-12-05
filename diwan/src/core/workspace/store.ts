@@ -22,10 +22,13 @@ export const useWorkspaceStore = create<WorkspaceState>()(
       name: 'fidraq-workspace-context',
       partialize: (state) => ({ lastActiveProjectId: state.lastActiveProjectId }),
       merge: (persisted, current) => {
-        const state = persisted as Partial<WorkspaceState> | undefined
+        const saved =
+          typeof persisted === 'object' && persisted !== null && 'lastActiveProjectId' in persisted
+            ? persisted.lastActiveProjectId
+            : undefined
         return {
           ...current,
-          lastActiveProjectId: state?.lastActiveProjectId ?? current.lastActiveProjectId,
+          lastActiveProjectId: typeof saved === 'string' ? saved : current.lastActiveProjectId,
         }
       },
     }
