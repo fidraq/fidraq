@@ -135,8 +135,10 @@ Naming: columns of the `gateways` table are not prefixed (`gateways.type`, `gate
 - Currencies are three uppercase letters.
 - An attempt has no amount of its own: it always charges its intent's amount and currency, so the two can never disagree.
 - Amounts are positive; `succeeded`, `canceled` and `complete` require their timestamps, and an attempt that is `capturing` or `succeeded` has `capturing_at`.
-- Idempotency keys are unique per account and environment.
+- Idempotency keys (the API's `request_id`, 6.4) are unique per account and environment.
 - A gateway request with an attempt also has that attempt's intent (a check and a composite foreign key).
+
+Every check and foreign key has a name (`payment_attempts_capturing_at`, `gateways_active_is_verified`, ...). The tests in `internal/store/rules_test.go` try to break each rule and assert on the constraint's name, so a test cannot pass because some other rule refused the row.
 
 One rule is enforced in code, not by a constraint: an intent takes at most 10 attempts (5.11). They are counted under the intent's row lock when an attempt is inserted (6.3).
 
@@ -145,7 +147,7 @@ One rule is enforced in code, not by a constraint: an intent takes at most 10 at
 - `payment_intents (account_id, environment, created_at DESC)` serves the dashboard's payments list. On 200,000 rows it ran in 0.1 ms instead of 9.8 ms without it.
 - `payment_intents (account_id, environment, status, created_at DESC)` serves the same list filtered by status. The dashboard opens on succeeded payments, because every click on a link leaves an unpaid intent behind; the other statuses are a filter away.
 - `payment_attempts (capturing_at) WHERE status = 'capturing'` serves the reconcile job. It only holds attempts that are capturing right now, so it stays tiny. The clock is `capturing_at`, set once when the attempt enters `capturing`, not `updated_at`, which any later write would reset.
-- `payment_intents (account_id, environment, external_id)` finds a payment by the caller's reference. It is not unique: one order may need several intents (a canceled one, then a new one). With the public API, merchants avoid duplicates with an idempotency key on create.
+- `payment_intents (account_id, environment, external_id)` finds a payment by the caller's reference. It is not unique: one order may need several intents (a canceled one, then a new one). When the public API launches with API keys (after v0.1), merchants will avoid duplicates with a `request_id` on create; in v0.1 only the dashboard creates sessions and links, and nothing deduplicates them.
 - `gateway_requests (payment_intent_id, started_at)` and `(gateway_id, started_at)` serve the payment timeline and the gateway's own history.
 
 ## 5. Flows
@@ -230,6 +232,8 @@ A payment link is reusable. `GET /l/plink_x` shows a page with a short form and 
 
 Who paid: a link paid fifty times would otherwise be fifty identical rows. The link page asks for the customer's name and phone number (required) and email (optional), and `Open` saves them on the session (`customer_name`, `customer_phone`, `customer_email`). When the merchant creates the session (a payment request in the dashboard, or the API later), they may fill any of them in, and those are locked: the page shows them read-only and the customer fills in only what was left empty, as Stripe does with a Checkout Session's `customer_email`. On a reusable link nobody vouches for what the customer types, so it is a label for the dashboard, not an identity; a merchant matching payments to their own orders or customers uses `external_id`. The dashboard shows them in the payments list and on the payment's page.
 
+What the customer types travels with each attempt (`CreateAttempt`'s `customer`) and is stored on the attempt (`customer_name`, `customer_phone`, `customer_email`), never written back to the session, so the session keeps only what the merchant locked. The intent's `Payer` is the session's locked fields with the gaps filled from its latest attempt; the checkout view returns both, the locked fields (`customer`) and what was last entered (`entered`), so a reload refills the form. Descriptions may span several lines; every other text field is one line of plain text, and control and bidirectional-override characters are refused everywhere, so a description cannot disguise itself on the page or in the dashboard.
+
 Creating a session, a payment request or a link is refused when the account has no active gateway in that environment (`ErrConflict`) or when the gateway's capabilities do not include the currency (`ErrInvalid`), and so is opening a link. Otherwise the customer would land on a page with nothing to pay with.
 
 ### 5.4 Two tabs on one session
@@ -240,6 +244,8 @@ An intent has one active attempt at a time. When tab B opens the session while t
 - Pay here instead: A's attempt is canceled (`customer_canceled`), then B starts its own. Refused while A's attempt is `capturing`, because money is moving; B shows "Confirming your payment..." until it resolves.
 
 If both tabs click Pay at the same moment, the database lets one attempt win; the other `CreateAttempt` gets `ErrConflict` carrying the active attempt, and that tab shows the same screen.
+
+Pay here instead is `CreateAttempt` with `take_over_attempt_id` set to the attempt it replaces, so the cancel and the insert are one call and one transaction (6.3). Naming the attempt means a tab can only take over the attempt it saw: if that one already ended and another started, the call is refused with the new active attempt instead of canceling it blindly.
 
 Whoever holds the session URL can take over, so someone with a shared URL could keep interrupting another person's attempt. That is griefing, not a way to move money wrongly (5.10); session URLs are meant for one payer.
 
@@ -255,7 +261,8 @@ Canceling is refused while an attempt is `capturing` or after one `succeeded`: a
 
 - Attempts expire 15 minutes after creation, or when their session expires if that is sooner (`expires_at`). The expiry job (River, `ExpireAttempts`) moves open ones (`created`, `requires_action`, `processing`) to `expired`. The services also check `expires_at` on every call, so an attempt past its time is refused even before the job runs. Nobody resets anything by hand.
 - An attempt still `created` two minutes after it was inserted is `failed` with `processing_error` by the same job. `Start` is two gateway calls with a 30-second timeout each, so a live one has ended by then; an attempt still `created` means the server died in the middle. Nothing would ever resume it, and it would block the intent until it expired. An adapter never sends a money call before capture (6.2), so failing it is safe. A `Start` that answers late finds the attempt final and is ignored, unless it says the payment went through: then it alerts (`capture_after_end`, 6.3) so a person refunds it.
-- Sessions expire after 24 hours by default. A session opened from a link expires at the earlier of 24 hours and the link's `expires_at`. A "request a payment" session can be given a longer expiry.
+- Sessions expire after 24 hours by default. A session opened from a link expires at the earlier of 24 hours and the link's `expires_at`. The merchant may set `expires_in` from 15 minutes (one attempt's life) to 30 days, for example a payment request that waits a week.
+- Expiry is also applied when a session is read: getting or listing sessions or intents, and the checkout's `View`, move an open session past its `expires_at` to `expired` (with its intent and open attempts) in the same locked transaction the job uses, so nobody sees an open session that is already over, whether or not the job has run.
 - When a session expires unpaid, the job moves it to `expired`, cancels its intent with reason `expired`, and expires its open attempts. An attempt that is `capturing` is left to the reconcile job.
 - A link refuses new sessions once it is inactive or past its `expires_at`.
 
@@ -308,7 +315,7 @@ A `complete` session shows "Paid"; an `expired` or `canceled` session explains w
 
 - While the attempt is `created`, `processing`, `requires_action` or `capturing`, the page polls `GetAttempt` every two seconds and switches screens when the status changes. While the attempt is `processing`, it also calls `ContinueAttempt` at most every 5 seconds, so a "check later" answer from the gateway is read again (6.8). `GetAttempt` only reads our database; `ContinueAttempt` asks the gateway. Streaming can replace polling later.
 - Creating an attempt is refused while another attempt on the intent is active, unless the customer takes over (5.4). Nothing is canceled automatically. `customer_canceled` is set only when a client cancels: the cancel button, switching method in the same tab (cancel the current attempt, then start the new one), or taking over. A closed tab's attempt simply expires.
-- The page always shows the intent's active attempt: `CheckoutSessionService.Get` returns it, so any tab, reload or other device opens straight on its screen, and the card form appears only when none is active. Opening never creates an attempt; only Pay does. After creating one, the page puts its id in the URL (`/c/cs_...?attempt=att_...`), so a reload also shows how a finished attempt ended. Attempt ids are random like session ids, so knowing one grants the same limited powers as the session URL (5.10).
+- The page always shows the intent's active attempt: `CheckoutSessionService.View` returns it, so any tab, reload or other device opens straight on its screen, and the card form appears only when none is active. Opening never creates an attempt; only Pay does. After creating one, the page puts its id in the URL (`/c/cs_...?attempt=att_...`), so a reload also shows how a finished attempt ended. Attempt ids are random like session ids, so knowing one grants the same limited powers as the session URL (5.10).
 - If a saved challenge cannot be shown again (the bank may refuse a second open), the page offers Pay here instead: cancel the attempt and start a new one with a fresh challenge. On the Credimax sandbox a saved challenge opened a second time in a new tab worked, and completing it there authenticated the payment. The sandbox's emulator is not a real bank (MPGS: the test cards "do not replicate the behavior of Access Control Servers"), so the fallback stays.
 - A challenge left alone may never answer. On the Credimax sandbox a challenge left untouched for 12 minutes sent nothing back, and MPGS still reported `AUTHENTICATION_PENDING`. So the design does not wait for the bank: the challenge screen always has its cancel button, and an attempt nobody finishes expires after 15 minutes (5.6), freeing the intent for a new try.
 
@@ -326,11 +333,16 @@ The checkout and the link page are open to anyone holding a URL, so v0.1 ships w
 |---|---|
 | 10 attempts per intent, for its whole life | In the insert transaction, under the intent's lock (5.1). Not per IP, so changing address does not get around it. |
 | Opening a link (`POST /l/plink_x`): 10 a minute per IP | Checkout transport |
-| `CreateAttempt`, `PrepareMethod`, `ContinueAttempt`: 30 a minute per IP, and 30 a minute per session | Checkout transport |
+| `GetCheckout`, `CreateAttempt`, `PrepareMethod`, `ContinueAttempt`: 30 a minute per IP, and 30 a minute per session | Checkout transport |
 
-A refused call is `ErrRateLimited` (6.9). The numbers are settings with these defaults. The per-IP and per-session counters live in memory in each pod, so with several pods the real limit is a little higher; that is fine for stopping abuse, and a shared store can replace them later. The client's IP is read from the proxy header only when the request comes from a proxy listed in the `TRUSTED_PROXIES` setting; otherwise it is the connection's address.
+A refused call is `ErrRateLimited` (6.9). The numbers are settings with these defaults (`CHECKOUT_CALLS_PER_MINUTE` for the three calls above; the link limit arrives with the link page in slice 6). Each counter is a token bucket per key (`golang.org/x/time/rate`), refilled over a minute, and a key idle for a minute is dropped, so memory follows active users rather than every IP ever seen.
 
-`GetAttempt` only reads our database and is polled every two seconds, so it has no limit of its own.
+- A call is checked against its session, then its IP, and spends from both only when both allow it: a session that is over its limit does not drain its IP's budget, so one hammered session on a shared network (a mall's Wi-Fi, a mobile carrier's NAT) does not lock out the other customers behind the same address.
+- IPv6 addresses are counted by their /64. One home or phone usually gets a whole /64, so counting single addresses would let one client pick a fresh address for every call.
+- Each limiter tracks at most 100,000 keys. When it is full, idle keys are dropped at once; if none are idle, a new key is refused while known keys keep working. Memory stays bounded under a flood, at the price of refusing new visitors during it.
+- Calls refused before the limiter (no credential, a malformed request) cost no database work: the interceptor only decodes the session id. The per-IP and per-session counters live in memory in each pod, so with several pods the real limit is a little higher; that is fine for stopping abuse, and a shared store can replace them later. The client's IP is read from the proxy header only when the request comes from a proxy listed in the `TRUSTED_PROXIES` setting; otherwise it is the connection's address.
+
+`GetAttempt` reads one row by its primary key and is polled every two seconds, so it has no limit of its own; `CancelAttempt` only ends the customer's own attempt. `GetCheckout` is limited because reading a session can expire it (5.6), which is a locked transaction.
 
 ## 6. Interfaces
 
@@ -340,44 +352,47 @@ The payments context has one Go package with several services. They share intern
 
 ```go
 type PaymentIntentService interface {
-    Create(ctx, CreatePaymentIntentRequest) (*PaymentIntent, error)
     Get(ctx, GetPaymentIntentRequest) (*PaymentIntent, error)
+    List(ctx, ListPaymentIntentsRequest) (List[PaymentIntent], error)            // dashboard payments list
     Cancel(ctx, CancelPaymentIntentRequest) (*PaymentIntent, error)
-    List(ctx, ListPaymentIntentsRequest) (*PaymentIntentList, error)        // dashboard payments list
-    CreateAttempt(ctx, CreateAttemptRequest) (*Attempt, error)
-    GetAttempt(ctx, GetAttemptRequest) (*Attempt, error)                    // the checkout polls it (5.9)
-    ContinueAttempt(ctx, ContinueAttemptRequest) (*Attempt, error)
-    CancelAttempt(ctx, CancelAttemptRequest) (*Attempt, error)              // the customer's cancel button
-    ListAttempts(ctx, ListAttemptsRequest) (*AttemptList, error)            // the payment timeline
-    ListGatewayRequests(ctx, ListGatewayRequestsRequest) (*GatewayRequestList, error) // "Debug requests"
-}
-
-// Used only by River jobs; never exposed as an RPC.
-type PaymentJobs interface {
-    ReconcileAttempt(ctx, ReconcileAttemptRequest) (*Attempt, error)
-    ExpireAttempts(ctx, ExpireAttemptsRequest) error
-    ExpireSessions(ctx, ExpireSessionsRequest) error
+    CreateAttempt(ctx, CreateAttemptRequest) (*CheckoutAttempt, error)           // also takes over (5.4)
+    GetAttempt(ctx, GetAttemptRequest) (*CheckoutAttempt, error)                 // the checkout polls it (5.9)
+    ContinueAttempt(ctx, ContinueAttemptRequest) (*CheckoutAttempt, error)
+    CancelAttempt(ctx, CancelAttemptRequest) (*CheckoutAttempt, error)           // the customer's cancel button
+    ListAttempts(ctx, ListAttemptsRequest) (List[Attempt], error)                // the payment timeline, newest first
+    ListGatewayRequests(ctx, ListGatewayRequestsRequest) (List[GatewayRequest], error) // "Debug requests", newest first
 }
 
 type CheckoutSessionService interface {
     Create(ctx, CreateCheckoutSessionRequest) (*CheckoutSession, error) // creates the intent too
-    Get(ctx, GetCheckoutSessionRequest) (*CheckoutView, error)           // what the page shows, including the active attempt; never calls the gateway
-    PrepareMethod(ctx, PrepareMethodRequest) (*ClientConfig, error)      // adapter.Prepare for one method, called by the page's script (5.1)
+    Get(ctx, GetCheckoutSessionRequest) (*CheckoutSession, error)        // the merchant's read, with the payer and URL
+    View(ctx, ViewCheckoutSessionRequest) (*CheckoutView, error)         // what the page shows, including the active attempt; never calls the gateway
+    PrepareMethod(ctx, PrepareMethodRequest) (*gateway.ClientConfig, error) // adapter.Prepare for one method, called by the page's script (5.1)
     Cancel(ctx, CancelCheckoutSessionRequest) (*CheckoutSession, error)
+    List(ctx, ListCheckoutSessionsRequest) (List[CheckoutSession], error) // optionally one link's sessions
 }
 
 type PaymentLinkService interface {
     Create(ctx, CreatePaymentLinkRequest) (*PaymentLink, error)
-    Get(ctx, GetPaymentLinkRequest) (*PaymentLink, error)       // the link page and the dashboard
-    List(ctx, ListPaymentLinksRequest) (*PaymentLinkList, error)
+    Get(ctx, GetPaymentLinkRequest) (*PaymentLink, error)       // the dashboard
+    Show(ctx, ShowPaymentLinkRequest) (*LinkPage, error)        // the link page: merchant, amount, description, whether it can be paid
+    List(ctx, ListPaymentLinksRequest) (List[PaymentLink], error)
     Update(ctx, UpdatePaymentLinkRequest) (*PaymentLink, error) // expiry, active
     Open(ctx, OpenPaymentLinkRequest) (*CheckoutSession, error) // the POST from /l/plink_x, with the customer's name, phone and email (5.3)
 }
+
+// River jobs (slice 7) run on the core directly; they are not doors and take no caller.
 ```
 
-These are Go interfaces with plain Go request and response types, internal and free to change. The protos (6.4) are the public contract: once launched they change only by adding. Handlers map between the two, as `transport/dashboard/*/mappers.go` does today. `PaymentJobs` has no RPC. `GatewayService` (6.10) is a dashboard-only Connect service for now; it may join the public API later, for headless setups. Exact fields are settled while writing the protos.
+These are Go interfaces with plain Go request and response types, internal and free to change. The protos (6.4) are the public contract: once launched they change only by adding. Handlers map between the two in each transport's `mappers.go`. The jobs have no RPC. `GatewayService` (6.10) is a dashboard-only Connect service for now; it may join the public API later, for headless setups. Exact fields are settled while writing the protos.
 
 In v0.1 every intent is created by a checkout session. `PaymentIntentService.Create` on its own is not exposed yet: `CreateAttempt` needs a session, so an intent without one could not be paid. It arrives with the per-intent client secret (5.10).
+
+The customer and the merchant read a session differently. `View` is the customer's: only what the page needs, plus the active attempt. `Get` is the merchant's: the session with its URL, its intent and the payer. Each refuses the other's caller (`ErrNotFound`), so a session id never reads the merchant's view and a login never needs the page's.
+
+`CheckoutAttempt` is an attempt as the customer may see it: status, next action, card details, failure code and what they entered. It leaves out the gateway, the authentication fields and the request log, which only the merchant's `Attempt` carries.
+
+Every list pages by keyset on `(created_at, id)`, newest first (gateway requests on `(started_at, id)`), even short ones like an intent's attempts or an account's gateways, so adding paging later never breaks clients: a request carries a page size and an optional `Cursor` (the last row's time and id), the query fetches one row more than the size, and `List[T]` returns the items and the next cursor only when that extra row exists. No offsets, so a page never shifts when new payments arrive. The API turns the cursor into an opaque page token (6.4).
 
 Every call has a caller. The transport turns the request's credential into a `Caller` (6.4), a closed set of types the services switch on:
 
@@ -386,18 +401,17 @@ type Caller interface{ isCaller() }
 
 type Customer struct{ SessionID uuid.UUID } // the checkout, holding a session
 type User     struct{ UserID uuid.UUID }    // a dashboard login
+type Visitor  struct{}                      // the link page, holding only a link id
 type APIKey   struct{ AccountID uuid.UUID } // a merchant's server (later)
-type Job      struct{ Name string }         // River
 ```
 
 The interceptor puts it in the request context; services read it with `CallerFrom(ctx)`, as the dashboard's interceptor already does with the user id. A `User` is a person who may belong to several accounts; an `APIKey` belongs to one.
 
 | Caller | May call |
 |---|---|
-| `Customer` | `CheckoutSessionService.Get` and `PrepareMethod`, and `CreateAttempt`, `GetAttempt`, `ContinueAttempt`, `CancelAttempt` on that session's intent |
-| `User`, `APIKey` | everything for their account, except the customer's attempt calls above |
-| `Job` | `PaymentJobs` |
-| none | the link page: `PaymentLinkService.Get` and `Open`, by the link id in the URL |
+| `Customer` | `CheckoutSessionService.View` and `PrepareMethod`, and `CreateAttempt`, `GetAttempt`, `ContinueAttempt`, `CancelAttempt` on that session's intent |
+| `User`, `APIKey` | everything for their account, except the customer's calls above (a merchant has no reason to prepare a card form or pay) |
+| `Visitor` | the link page: `PaymentLinkService.Show` and `Open`, by the link id in the URL |
 
 `CancelAttempt` is the customer's button only; merchants cancel intents and sessions (5.5).
 
@@ -408,8 +422,8 @@ func canAccess(ctx context.Context, caller Caller, row Owned) error {
     switch c := caller.(type) {
     case Customer: // the session owns this intent
     case User:     // a member of the organization that owns the row's account
+    case Visitor:  // only a link's public page
     case APIKey:   // the key's account is the row's account
-    case Job:      return nil
     default:       return ErrNotFound // a caller type added later is refused until it gets a case
     }
 }
@@ -472,6 +486,16 @@ Time always comes from the database (`NOW()`), never from the server's clock, so
 Queries are plain: `SELECT`, `INSERT`, `UPDATE` and `DELETE` with filters, joins, ordering, limits and `FOR UPDATE`, every value passed in as a parameter. No `CASE`, CTEs or computed values; every decision is Go code inside an explicit transaction, where it can be read and tested. Postgres keeps two jobs: the constraints in section 4, which only refuse impossible states and never decide, and the membership filter on dashboard queries, so no query can forget who is asking. Optional list filters (`$status IS NULL OR status = $status`) count as filters, not decisions: they choose rows, never values. One counter is the exception: `payment_attempts.version = version + 1`, because a counter Go sets by hand could be reset by a write that forgets it (6.3).
 
 Every update query sets `updated_at = NOW()` itself; there are no triggers.
+
+No write can lose a column. The update queries for attempts, intents and sessions set every column, so a half-filled parameter struct would silently clear the rest. Three things stop that:
+
+- Only `core.go` builds those parameters. An attempt change is an `attemptChange`, made only by `changeOf(row)`, which copies every column from the locked row; a move then changes the few it needs. `writeIntent` and `writeSession` do the same for their rows. A lint rule (forbidigo in `khazina/.golangci.yaml`) refuses the update parameter types and query methods anywhere else.
+- `locked.write` refuses a change built from another row or an older version of the locked row.
+- The attempt query itself has `WHERE id = $id AND version = $version`, so even a stale change that got past Go updates nothing.
+
+Each layer is tested on its own (`TestAChangeBuiltFromAnOldRowIsRefused`, `TestAChangeKeepsEveryColumnItDoesNotSet`), and each test was checked to fail with its layer removed.
+
+The fake gateway (`gatewaytest`) counts every call it receives, refused ones included, and records what each call carried. So the money tests assert what really reached the gateway: a double click, two tabs or a late answer send `Capture` exactly once, and every call carries the intent's amount, currency and reference.
 
 **Attempt** (the source of truth):
 
@@ -550,10 +574,11 @@ Our own stable codes, part of the public API: few, snake_case, and only ever add
   |---|---|---|---|
   | `fidraq.checkout.v1` | the hosted checkout; custom UIs later | session id; an intent client secret later | the checkout view, preparing a method, and creating, reading, continuing and canceling attempts |
   | `fidraq.payments.v1` | the dashboard; merchants' servers later | dashboard login; API key later | intents, sessions, links: create, read, list, cancel |
-  | `fidraq.dashboard.*` | the dashboard only | dashboard login | login, workspaces, projects. Private: may change at any time. |
+  | `fidraq.dashboard.*` | the dashboard only | dashboard login | login, workspaces, projects, gateways (6.10). Private: may change at any time. |
 
   The dashboard uses the same payments API that merchants' servers will, so the two can never drift apart. A read both sides need (an intent) is two thin handlers on the same door.
-- The services carry `google.api.http` annotations from the start (for example `get: "/v1/payment_intents/{id}"`), which keeps the design resource-oriented. Connect ignores them; later, [Vanguard](https://github.com/connectrpc/vanguard-go) serves the same handlers as REST from them, and an OpenAPI spec is generated from the protos. Secret API keys and their rate limits, `buf breaking` in CI and the public docs come with the launch, after v0.1. The checkout's own limits ship in v0.1 (5.11). Until then the protos may change.
+- The handlers use connect-go v2 (`connectrpc.com/connect/v2`): handlers take and return plain messages, interceptors wrap the whole call, and each API is one `connect.Server` with its own interceptors, mounted on the one chi router at `/<package>.<Service>/`. One HTTP server serves everything. Every API runs `protovalidate` on requests (ids' shapes, required fields); the rules that need the database or the money package stay in the services, so they are written once.
+- Every service carries `google.api.http` annotations from the start, the private dashboard ones too (the `buf.build/googleapis/googleapis` dependency provides them) (for example `get: "/v1/paymentIntents/{payment_intent_id}"`), which keeps the design resource-oriented. Connect ignores them; later, [Vanguard](https://github.com/connectrpc/vanguard-go) serves the same handlers as REST from them, and an OpenAPI spec is generated from the protos. Secret API keys and their rate limits, `buf breaking` in CI and the public docs come with the launch, after v0.1. The checkout's own limits ship in v0.1 (5.11). Until then the protos may change.
 - Every credential is a bearer token ([RFC 6750](https://www.rfc-editor.org/rfc/rfc6750#section-1.2): "any party in possession of the token ... can use the token") in `Authorization: Bearer <token>`. Its shape says what it is: `cs_...` is a session (a `Customer`), a JWT is a dashboard login (a `User`, as today), and later `sk_...` is an API key (an `APIKey`; only its hash is stored, and it is looked up by that hash). Prefixes make tokens identifiable, which also lets secret scanners catch leaked keys ([GitHub](https://github.blog/engineering/platform-security/behind-githubs-new-authentication-token-formats/)). Credentials never go in request messages.
 - Each API has its own interceptor. It checks only that the credential is real (a signature, or a lookup) and builds the `Caller` (6.1); whether that caller may touch a row is decided in payments, which owns the rows.
 - The hosted checkout is a client of the checkout API, as custom UIs will be. Its small script reads the session id from its URL and sends it as the bearer token:
@@ -561,21 +586,23 @@ Our own stable codes, part of the public API: few, snake_case, and only ever add
   ```
   POST /fidraq.checkout.v1.CheckoutService/CreateAttempt
   Authorization: Bearer cs_7n42DGM5Tflk9n8mt7Fhc7
-  {"paymentIntentId": "pi_...", "idempotencyKey": "k1", "card": {"token": "SESSION0002..."}, "browser": {...}}
+  {"paymentIntentId": "pi_...", "requestId": "6f1c3a52-6a0e-4c35-9a59-2d1f0b7e8c41", "card": {"token": "SESSION0002..."}, "browser": {...}}
   ```
 
-  The script calls the API on its own domain (`CHECKOUT_URL`), so Fidraq sends no CORS headers, and browsers block other websites' scripts from calling it. Anyone can still call it outside a browser; the session id's limited powers are what keep that safe (5.10). The link page (`/l/plink_...`) needs no credential; it is HTML served by the checkout transport.
+  The script calls the API on its own domain (`CHECKOUT_URL`), so Fidraq sends no CORS headers on the checkout API, and browsers block other websites' scripts from calling it. The payments API answers CORS for any origin: it takes a bearer token, never a cookie, so another website gains nothing from calling it. Anyone can still call it outside a browser; the session id's limited powers are what keep that safe (5.10). The link page (`/l/plink_...`) needs no credential; it is HTML served by the checkout transport.
 - Attempt requests:
 
   ```proto
   message CreateAttemptRequest {
     string payment_intent_id = 1;
-    string idempotency_key = 2;
+    string request_id = 2;        // a fresh UUID per try (AIP-155)
     BrowserDetails browser = 3;   // what 3-D Secure sends the bank: screen size, color depth, language, time zone
     oneof method {
       CardInput card = 4;
-      ApplePayInput apple_pay = 5; // v0.1.1
+      ApplePayInput apple_pay = 7; // v0.1.1
     }
+    CustomerDetails customer = 5;              // what the customer typed (5.3)
+    optional string takeover_attempt_id = 6;   // Pay here instead (5.4)
   }
 
   message CardInput {
@@ -592,9 +619,32 @@ Our own stable codes, part of the public API: few, snake_case, and only ever add
   The token is opaque to payments: only the gateway's adapter and its card form understand it, and the core passes it on as `StartInput`. `source` is a `oneof` with one member from the start, so raw card fields can join it if Fidraq is ever PCI DSS certified to receive them, as Stripe's `card` takes either card fields or a token ([PaymentMethod](https://docs.stripe.com/api/payment_methods/create)). Turning a plain field into a `oneof` later would keep the wire format but break generated client code. `ContinueAttempt` carries only the attempt id: the adapter reads the result from the gateway itself.
 - Checkout pages live on one domain set by `CHECKOUT_URL` (for example `checkout.fidraq.com`), at `/c/cs_...` and `/l/plink_...`. The old per-merchant custom domains (the tenant-by-host middleware) are removed in v1. Because sessions and links are found by their global ids, custom domains can return later as a mapping from host to account, without changing URLs or ids; the README no longer advertises them.
 - Session and attempt ids are keys (5.10), which only works because they are random UUIDs (version 4, from `gen_random_uuid()`). They must never become time-ordered UUIDs (version 7), which would make URLs guessable.
-- Public ids are a prefix plus the UUID encoded in base62 (22 characters), for example `pi_7n42DGM5Tflk9n8mt7Fhc7`: `pi_` (intents), `cs_` (sessions), `plink_` (links), `att_` (attempts). The database stores plain UUIDs; encoding and decoding happen only at the edges. They are fixed before checkout URLs ship, because URLs cannot change afterwards.
-- Idempotency keys are a field of the request message, `idempotency_key`, as Google's guidance for protobuf APIs puts them ([AIP-155](https://google.aip.dev/155): "must be provided on the request message to which it applies"), so they appear in generated clients and docs. In v0.1 only attempt creation needs one (from the checkout): a repeated key returns the stored attempt if it is for the same intent and payment method, and `ErrIdempotencyMismatch` otherwise. With the public API, creating intents, sessions and links accepts one too, backed by a request-level `idempotency_keys` table (key, request hash, stored response); calls between contexts (6.5) rely on it.
-- Money in the API is a decimal string plus a currency (`"150.00"`, `"SAR"`). In Go it is always `money.MinorAmount` and `money.Currency`.
+- Public ids are a prefix plus the UUID encoded in base62 (22 characters), for example `pi_7n42DGM5Tflk9n8mt7Fhc7`: `pi_` (intents), `cs_` (sessions), `plink_` (links), `att_` (attempts), `gw_` (gateways), `greq_` (gateway requests). Accounts keep plain UUIDs for now: they come from the dashboard's private workspace API (`fidraq.dashboard.*`), and get a prefix with API keys, which belong to an account. The database stores plain UUIDs; encoding and decoding happen only at the edges. They are fixed before checkout URLs ship, because URLs cannot change afterwards.
+- Error messages name rows by their public ids (`session cs_... is canceled`), never by the UUIDs the database stores, so a message can be pasted into a support request and searched.
+- Lists take `page_size` and `page_token` and return `next_page_token`, empty on the last page ([AIP-158](https://google.aip.dev/158)). The token is the keyset cursor (6.1), base64url-encoded; clients treat it as opaque, and a token that does not decode is `invalid_argument`.
+- Idempotency keys are a field of the request message, `request_id`, a version 4 UUID (any case; stored in lower case so a retry in another case still matches), as Google's guidance for protobuf APIs puts them ([AIP-155](https://google.aip.dev/155): "must be provided on the request message to which it applies"), so they appear in generated clients and docs. The database column keeps the name `idempotency_key`. In v0.1 only attempt creation needs one (from the checkout): a repeated key returns the stored attempt if it is the same request, and `ErrIdempotencyMismatch` otherwise. "The same request" is a SHA-256 fingerprint of what decides the attempt (method, card token, take-over target, customer details), stored on the attempt as `request_hash`; browser details and the payer's IP are left out, since a retry from a reconnected phone may differ in them. Creating sessions and links takes no `request_id` in v0.1, and a retried create makes a second one; only the dashboard calls them, by hand. When the public API launches with API keys, they get a `request_id` too, backed by a request-level `idempotency_keys` table (key, request hash, stored response), which calls between contexts (6.5) also rely on. Adding an optional field then breaks no client.
+- Money in the API is a decimal string plus a currency (`"150.00"`, `"SAR"`). Requests may drop trailing zeros (`"12.5"`); responses always show the currency's full minor digits (`"12.500"` for BHD). In Go it is always `money.MinorAmount` and `money.Currency`.
+
+### 6.4.1 API style
+
+The protos follow Google's API Improvement Proposals ([AIPs](https://google.aip.dev)) unless this section says otherwise, and `mise run lint:proto` runs Google's [API linter](https://linter.aip.dev) on every proto next to `buf lint`:
+
+- Get, Create, Update and custom methods such as `:cancel` return the resource itself, not a wrapper; List returns a `List...Response` with `next_page_token` ([AIP-131](https://google.aip.dev/131), [133](https://google.aip.dev/133), [134](https://google.aip.dev/134), [136](https://google.aip.dev/136)). Delete returns `google.protobuf.Empty` ([AIP-135](https://google.aip.dev/135)).
+- Every field says how it behaves with `google.api.field_behavior`: `REQUIRED`, `OPTIONAL`, `OUTPUT_ONLY` or `INPUT_ONLY` ([AIP-203](https://google.aip.dev/203)). Every message, field, enum value and method has a doc comment; they are the API docs.
+- Life cycles are `State` enums with a `state` field; times are `*_time` timestamps (`create_time`, `cancel_time`); currencies are `currency_code`, regions `region_code`, languages `language_code`; lifetimes are `ttl` durations ([AIP-216](https://google.aip.dev/216), [142](https://google.aip.dev/142), [143](https://google.aip.dev/143)).
+- URIs are camelCase collections: `/v1/paymentIntents/{payment_intent_id}`, `/v1/checkoutSessions`, `/dashboard/v1/gateways/{gateway_id}:activate`.
+- Update takes the resource and an optional `update_mask` ([AIP-134](https://google.aip.dev/134)). Only the named fields change, so `active: false` can be sent, which a message alone cannot tell apart from "not set". `*` means every field that can change; without a mask, every field set to a non-default value changes. A path that cannot change is `UPDATE_MASK_INVALID`. A gateway's password is not part of the `Gateway` resource (it is never returned), so it is replaced with its own method, `SetGatewayPassword`, not with Update.
+- Errors follow [AIP-193](https://google.aip.dev/193) (6.9).
+
+Where Fidraq looks like Stripe instead, on purpose:
+
+- Resources are named by prefixed ids (`pi_...`, 6.4), not AIP-122 resource names such as `accounts/a1/paymentIntents/p1`. Ids are what merchants already know from Stripe, they are short enough for URLs and support requests, and the prefix says what an id is. So requests carry `payment_intent_id` where AIP has `name`, and resources have `id`.
+- A collection belongs to an account and an environment, sent as `account_id` and `environment`, not as an AIP-132 `parent`. Accounts keep plain UUIDs until API keys arrive (6.4).
+- Create takes the resource's fields flat in the request (`amount`, `currency_code`, ...), as Stripe does, not a resource message plus an id.
+
+`proto/api-linter.yaml` turns off only the linter rules that check those three things, and says why. Every other rule runs; a single exception is turned off next to the field or method, with the reason, in the form the linter documents (`(-- api-linter: ... --)`).
+
+The generated Go code lives in its own public module, `github.com/fidraq/fidraq/gen/go`, so Go clients import the same types the server uses. Business code never imports it: a lint rule keeps it, protobuf and connect inside `internal/transport`. The TypeScript code is generated into diwan.
 
 ### 6.5 Boundaries
 
@@ -603,7 +653,7 @@ Fidraq is a modular monolith: one binary made of bounded contexts. Payments is t
 Inside payments the layers follow ports and adapters:
 
 - Driving adapters call in: Connect handlers, the templ checkout, River jobs and, later, provider callbacks. They map their world (proto, HTTP forms) to Go types and call a service.
-- The services are the primary ports. They use plain Go types and never import protobuf.
+- The services are the primary ports. They use plain Go types and never import protobuf, connect or the generated API types (a lint rule enforces it).
 - The core is `transition`, the money rules and the gateway adapter interface.
 - Driven adapters are the gateway adapters (MPGS today) and Postgres through sqlc. Payments uses sqlc directly rather than a repository layer, because some money rules live in Postgres on purpose.
 
@@ -660,11 +710,10 @@ type Payments struct {
     Jobs     *Jobs
 }
 
-func New(db *pgxpool.Pool, q *store.Queries, adapters *Adapters) *Payments {
-    c := &core{db: db, queries: q, gateways: adapters}
-    return &Payments{Intents: &Intents{c}, Sessions: &Sessions{c}, Links: &Links{c}, Gateways: &Gateways{c}, Jobs: &Jobs{c}}
-}
+func New(db *pgxpool.Pool, q *store.Queries, adapters *Adapters, cfg Config, options ...Option) (*Payments, error)
 ```
+
+`Config` holds `CheckoutURL`, from which sessions and links build their URLs (`/c/cs_...`, `/l/plink_...`). `WithResolver` is the one option: tests pass a resolver that hands every gateway the fake adapter, so the API tests run the whole server against it.
 
 - Accept interfaces, return structs: `New` returns concrete types; every caller holds only the interface it needs (interface segregation). The checkout handler holds `PaymentIntentService` and `CheckoutSessionService`; River workers hold `PaymentJobs`.
 - `server/dependencies.go` is the composition root: everything is built there once and handed out. Dependency injection is manual, without a framework.
@@ -675,11 +724,16 @@ Transport is split by who calls it, one folder per audience, with no business lo
 
 ```
 internal/transport/
-  dashboard/   Connect: fidraq.dashboard.* (login, workspaces, projects). Dashboard login only. As today.
-  payments/    Connect: fidraq.payments.v1. Dashboard login now, API keys later.
-  checkout/    everything the customer touches: fidraq.checkout.v1, the templ pages, the 3-D Secure return URL. Session id.
-  middleware/  shared HTTP plumbing (CORS, logging); not an API.
+  dashboard/   Connect: fidraq.dashboard.* (login, workspaces, projects, gateways). Dashboard login only.
+  paymentsapi/ Connect: fidraq.payments.v1. Dashboard login now, API keys later. (Not `payments/`, which would shadow the payments package.)
+  checkout/    everything the customer touches: fidraq.checkout.v1 and its limits; the templ pages and the 3-D Secure return URL in slice 6. Session id.
+  apierr/      service errors to Connect errors with reasons and localized messages, and request validation (6.9), shared by every API
+  rpc/         shared Connect plumbing: mounting a server, the bearer token, the peer IP, id and enum mapping, page tokens, update masks
+  ratelimit/   the in-memory per-key limiter (5.11)
+  middleware/  shared HTTP plumbing (CORS, logging, the client IP, the caller's language); not an API.
 ```
+
+Two small packages serve every context: `internal/pkg/reason` holds every error reason code, and `internal/i18n` holds the Arabic and English messages for them (6.9).
 
 Each folder's interceptor accepts only its own credentials (6.4), so a session id can never reach a merchant endpoint and a dashboard login never creates attempts.
 
@@ -786,9 +840,26 @@ When `CreateAttempt` is refused because another attempt is active, the `ErrConfl
 | `ErrGateway` | `unavailable` | 503 | the gateway is down before anything was charged |
 | anything else | `internal` | 500 | our bug; it alerts |
 
+`transport/apierr` does this mapping for every API, following [AIP-193](https://google.aip.dev/193). Every error carries:
+
+- an `ErrorInfo` with a stable reason in UPPER_SNAKE_CASE (`AMOUNT_TOO_PRECISE`, `SESSION_CANCELED`), the domain `fidraq.com`, and the values the message needs as metadata (`{"currency": "BHD"}`). Clients decide on the reason, never on the text. Reasons are only ever added, like failure codes; they are Go constants in `internal/pkg/reason`, and the services return them (`payments.Error` holds the kind, the reason, its values and the cause).
+- a `LocalizedMessage` in the caller's language, chosen from `Accept-Language` (Arabic or English for now; anything else gets English). The middleware also answers `Content-Language` and `Vary: Accept-Language`. The dashboard sends the language the user picked, not only the browser's.
+- the plain `message`, always in English, for developers and logs.
+- for a request that breaks its proto rules, a `BadRequest` naming every bad field, each with its own reason (`FIELD_REQUIRED`, `FIELD_PATTERN`, ...) and localized message. `protovalidate` rule ids map to reasons; a test walks every rule our protos declare, including the extra ids a rule can report (`string.uuid_empty`), and fails if one has no reason.
+
+The messages live in `internal/i18n/locales/en.toml` and `ar.toml`, one per reason. Counts use CLDR plural forms ([plural rules](https://cldr.unicode.org/index/cldr-spec/plural-rules)): two in English, six in Arabic (zero, one, two, few, many, other), so "10 attempts" and "11 attempts" read correctly in Arabic. Values that are themselves words (an environment, a payment method) are translated too. Tests read `reason.go` and check that every reason has a message in every language and nothing else, that every language uses the same placeholders, that the plural forms are exactly CLDR's, and that every reason is used, and that each place in the code that writes out an error's values (the large majority) passes exactly the ones its message needs. A message that still cannot be filled at run time falls back to a generic reason and logs `alert=untranslatable_error`, so a caller never sees a placeholder.
+
+Nothing internal leaks: the reason and its values are chosen by the code that refuses the request, and the cause (a gateway's refusal, a parse error, SQL) goes only to the logs. An unknown error is `INTERNAL`, logged with `alert=internal_error` and the full cause. A caller that hangs up (`context.Canceled`) is `canceled` and a call that runs out of time is `deadline_exceeded`; neither alerts, since a closed tab is not our bug. A gateway timeout still counts as the gateway's (`unavailable`), because the known kinds are matched first.
+
+A failed gateway check is stored as its reason code (`check_error` holds `GATEWAY_CREDENTIALS_REFUSED`, not a sentence), so the dashboard shows it in each viewer's language: `Gateway` returns `check_failure_reason` and `check_failure_message`.
+
+The sign-in email is localized the same way: Arabic (right to left) or English from the request's language, with an HTML and a plain-text part, and the link's lifetime said with the right plural.
+
+Two errors carry a detail, so a client acts without another call: the active-attempt conflict carries the attempt (`fidraq.checkout.v1.ActiveAttempt`), and a failed gateway check carries the saved gateway and the reason to show (`fidraq.dashboard.gateway.v1.GatewayCheckFailed`, 6.10). A test checks that every stored status and enum has an API value, so adding one without its mapping fails `mise run check`.
+
 ### 6.10 Gateway service
 
-A fifth door in the payments context, used by the dashboard to connect a merchant's gateway: `GatewayService` in `internal/payments/interfaces.go` (create, get, list, update to rename or rotate the password, activate, deactivate, soft delete, refresh capabilities), built in `gateways.go`. Callers pass the user, and every call checks the user is a member of the gateway's account; another account's gateway is `ErrNotFound`.
+A fifth door in the payments context, used by the dashboard to connect a merchant's gateway: `GatewayService` in `internal/payments/interfaces.go` (create, get, list, update to rename or rotate the password, activate, deactivate, soft delete, refresh capabilities; the API splits update into `UpdateGateway` for the name and `SetGatewayPassword`, 6.4.1), built in `gateways.go`. Callers pass the user, and every call checks the user is a member of the gateway's account; another account's gateway is `ErrNotFound`.
 
 The adapter has one method used only here, `Capabilities`; for MPGS it is Payment Options Inquiry, a `POST` (a `GET` is refused as "Request does not match any supported operation"). `adapters.go` turns a stored gateway into an adapter for the core and for this service: it decrypts the password, builds the gateway's client on an HTTP client wrapped in the request recorder (30-second calls), and hands it to the adapter.
 
@@ -808,7 +879,7 @@ Rules that keep payments in flight safe:
 - Delete is soft: the row stays, so history and attempts in flight still resolve it.
 - The password is never returned by the API (only whether it is set) and never logged (header values are not logged). It is encrypted with AES-GCM, with a key version byte at the start of the stored value so the encryption key can be rotated later; a value whose key version the server does not have is a loud error. The key version and the gateway id are bound into the encryption (GCM associated data), so a stored value copied onto another gateway does not decrypt. The key is the `ENCRYPTION_KEY` setting (base64, required at startup).
 
-Capabilities are checked again by a "refresh" button (and a daily job, slice 7), always with the stored password. A check that fails, or a stored password that can no longer be decrypted ("the stored password cannot be read; set it again"), sets `check_failed_at` and `check_error` (the reason the merchant sees) and leaves everything else alone: the gateway keeps its last capabilities and stays active if it was, because a bank outage should not switch payments off. But it alerts (`gateway_check_failed`) when the gateway is active, since payments through it will fail until someone fixes the password, and a gateway whose latest check failed cannot be activated. The next check that passes clears both fields.
+Capabilities are checked again by a "refresh" button (and a daily job, slice 7), always with the stored password. A check that fails, or a stored password that can no longer be decrypted ("the stored password cannot be read; set it again"), sets `check_failed_at` and `check_error` (a reason code, shown in the viewer's language, 6.9) and leaves everything else alone: the gateway keeps its last capabilities and stays active if it was, because a bank outage should not switch payments off. But it alerts (`gateway_check_failed`) when the gateway is active, since payments through it will fail until someone fixes the password, and a gateway whose latest check failed cannot be activated. The next check that passes clears both fields.
 
 ## 7. Alternatives considered
 
@@ -908,6 +979,7 @@ None of this is in v1. Each item is additive: new enum values, new tables or new
 - **Refunds and voids** as one `refunds` table; the intent stays `succeeded`. The merchant only asks for a refund, and the adapter picks how: a void before the payment settles (cheaper, and the charge disappears from the customer's statement), otherwise a refund. Stripe works the same way: "Refunds issued shortly after the original charge appear in the form of a reversal instead of a refund" ([Refunds](https://docs.stripe.com/refunds)). MPGS: "Typically voids will only be successful when processed not long after the original transaction" ([Void](https://credimax.gateway.mastercard.com/api/documentation/apiDocumentation/rest-json/version/100/operation/Transaction%3a%20%20Void.html)). Same safety as capture: deterministic transaction ids, the state written before the call, reconcile for unknown outcomes, and never a refund after a void whose outcome is unknown.
 - **Emails.** A receipt for the customer and a "you were paid" notification for the merchant, sent by River jobs from the outbox events above.
 - **A test gateway.** The fake adapter from the tests (section 9) offered as a gateway type in the sandbox environment, so a self-hoster can try a full payment without any bank credentials. It adds a `gateway_type` value.
+- **Idempotent creates.** `request_id` on creating sessions, links and intents, backed by an `idempotency_keys` table (6.4), with API keys.
 - **API niceties.** `metadata` on intents, sessions and links; `success_url` and `return_url` on sessions; a "customer chooses the amount" link.
 - **Billing** as its own context: plans, subscriptions, invoices and dunning, calling payments under the rules in 6.5. Invoices in Saudi Arabia must be ZATCA-compliant, so issuing them stays with Zoho or a properly integrated billing module.
 - **Postgres schemas per context**, once there are two real contexts, moved with `ALTER TABLE ... SET SCHEMA`.
