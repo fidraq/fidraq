@@ -18,6 +18,7 @@ import (
 
 type GatewayResolver interface {
 	Adapter(ctx context.Context, g store.Gateway) (gateway.Adapter, error)
+	Origins(g store.Gateway) ([]string, error)
 }
 
 type core struct {

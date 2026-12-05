@@ -13,6 +13,7 @@ bun = "1.4.5"
 buf = "1.75.0"
 watchexec = "2.8.0"
 sqlc = "1.31.1"
+"aqua:a-h/templ" = "0.3.1118" # must match github.com/a-h/templ in khazina/go.mod (checked by check:templ)
 "go:github.com/go-delve/delve/cmd/dlv" = "1.27.2"
 "aqua:golang-migrate/migrate" = "4.20.1"
 hurl = "8.1.0"
@@ -81,7 +82,7 @@ run = "docker compose up -d --wait db"
 description = "Run khazina on :8080, restarting on changes"
 depends = ["setup", "dev:db"]
 dir = "khazina"
-run = "mise exec -- watchexec --restart --exts go,sql -- 'go run . migrate && go run .'"
+run = "mise exec -- watchexec --restart --exts go,sql,templ,js,css,toml --ignore '*_templ.go' -- 'templ generate && go run . migrate && go run .'"
 
 [tasks."dev:diwan"]
 description = "Run diwan on :5173"
@@ -148,6 +149,21 @@ depends = ["install:diwan"]
 dir = "diwan"
 run = "bunx paraglide-js compile --silent --emit-ts-declarations --strategy cookie preferredLanguage baseLocale"
 
+[tasks."check:templ"]
+description = "Fail if the templ CLI and the templ library in khazina/go.mod differ"
+dir = "khazina"
+run = '''
+lib=$(go list -m github.com/a-h/templ | awk '{print $2}')
+cli=$(templ version)
+[ "$lib" = "$cli" ] || { echo "the templ library in go.mod is $lib but the templ CLI is $cli: set aqua:a-h/templ in mise.toml to the same version" >&2; exit 1; }
+'''
+
+[tasks."gen:templ"]
+description = "Generate Go from .templ files"
+depends = ["check:templ"]
+dir = "khazina"
+run = "templ generate"
+
 [tasks."gen:proto"]
 description = "Generate Go + TS from protos (buf, with the plugins pinned here and in diwan)"
 depends = ["install:diwan"]
@@ -156,7 +172,7 @@ run = "buf generate"
 
 [tasks.gen]
 description = "Run all code generation"
-depends = ["gen:sql", "gen:proto", "gen:i18n"]
+depends = ["gen:sql", "gen:templ", "gen:proto", "gen:i18n"]
 
 # ---------------------------------------------------------------------------
 # lint
@@ -166,6 +182,11 @@ depends = ["gen:sql", "gen:proto", "gen:i18n"]
 description = "golangci-lint on khazina"
 dir = "khazina"
 run = "golangci-lint run ./..."
+
+[tasks."lint:checkout"]
+description = "oxlint on the checkout page scripts (no build step, so nothing else checks them)"
+depends = ["install:diwan"]
+run = "diwan/node_modules/.bin/oxlint --deny-warnings khazina/internal/transport/checkout/pages/assets/*.js"
 
 [tasks."lint:diwan"]
 description = "oxlint (type-aware, on TypeScript 7) and the type check on diwan"
@@ -187,7 +208,7 @@ api-linter --config=api-linter.yaml --descriptor-set-in="$image" --set-exit-stat
 [tasks."lint:comments"]
 description = "Fail on comments in hand-written code (directives like //go: and //nolint, sqlc -- name: lines and migrations are allowed)"
 run = '''
-files=$(git ls-files --cached --others --exclude-standard 'khazina/*.go' 'khazina/tests/e2e/*.ts' 'diwan/*.js' 'diwan/*.ts' 'diwan/public/*.js' 'diwan/src/*.ts' 'diwan/src/*.tsx' \
+files=$(git ls-files --cached --others --exclude-standard 'khazina/*.go' 'khazina/*.js' 'khazina/tests/e2e/*.ts' 'diwan/*.js' 'diwan/*.ts' 'diwan/public/*.js' 'diwan/src/*.ts' 'diwan/src/*.tsx' \
   | grep -vE '/src/gen/|/src/paraglide/|routeTree\.gen\.ts$|/components/ui/' \
   | while IFS= read -r f; do [ -f "$f" ] && printf '%s\n' "$f"; done \
   | xargs grep -L 'Code generated .* DO NOT EDIT')
@@ -221,7 +242,7 @@ run = "go mod tidy -diff"
 
 [tasks.lint]
 description = "Lint everything"
-depends = ["lint:khazina", "lint:diwan", "lint:proto", "lint:comments", "lint:vulns", "lint:versions", "lint:tidy"]
+depends = ["lint:khazina", "lint:checkout", "lint:diwan", "lint:proto", "lint:comments", "lint:vulns", "lint:versions", "lint:tidy"]
 
 [tasks."check:gen"]
 description = "Fail if mise run gen changes any file, so committed generated code is never stale"

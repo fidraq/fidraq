@@ -140,6 +140,7 @@ type CheckoutView struct {
 	Customer      CustomerDetails
 	Entered       CustomerDetails
 	Methods       []gateway.MethodType
+	ClientOrigins []string
 	ActiveAttempt *CheckoutAttempt
 }
 

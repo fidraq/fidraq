@@ -789,3 +789,14 @@ func TestAnUnknownCheckAnswerSuggestsTheAPIVersion(t *testing.T) {
 	unreachable := &Gateway{Host: "nope.example", CheckFailure: checkFailure(gateway.ErrNotSent)}
 	require.Equal(t, reason.Params{"host": "nope.example"}, unreachable.CheckFailureParams())
 }
+
+func TestTheCheckoutLoadsScriptsOnlyFromTheGatewaysOwnHost(t *testing.T) {
+	w := newConnectWorld(t)
+	gw := w.connect("pass")
+
+	origins, err := w.adapters.Origins(w.row(gw.ID))
+
+	require.NoError(t, err)
+	require.Equal(t, []string{"https://credimax.gateway.mastercard.com"}, origins)
+	require.Empty(t, w.builtPasswords()[1:], "naming the origins builds no adapter and calls nothing")
+}

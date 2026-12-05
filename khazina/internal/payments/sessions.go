@@ -153,8 +153,13 @@ func (s *Sessions) View(ctx context.Context, r ViewCheckoutSessionRequest) (*Che
 	if session.Status != store.CheckoutSessionStatusOpen {
 		return view, nil
 	}
-	if _, err := s.c.payableGateway(ctx, session.AccountID, session.Environment, session.Intent.Currency); err == nil {
+	if g, err := s.c.payableGateway(ctx, session.AccountID, session.Environment, session.Intent.Currency); err == nil {
+		origins, err := s.c.gateways.Origins(g)
+		if err != nil {
+			return nil, err
+		}
 		view.Methods = append(view.Methods, gateway.MethodCard)
+		view.ClientOrigins = origins
 	} else if !errors.Is(err, ErrConflict) && !errors.Is(err, ErrInvalid) {
 		return nil, err
 	}

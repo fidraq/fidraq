@@ -316,7 +316,7 @@ A `complete` session shows "Paid"; an `expired` or `canceled` session explains w
 - While the attempt is `created`, `processing`, `requires_action` or `capturing`, the page polls `GetAttempt` every two seconds and switches screens when the status changes. While the attempt is `processing`, it also calls `ContinueAttempt` at most every 5 seconds, so a "check later" answer from the gateway is read again (6.8). `GetAttempt` only reads our database; `ContinueAttempt` asks the gateway. Streaming can replace polling later.
 - Creating an attempt is refused while another attempt on the intent is active, unless the customer takes over (5.4). Nothing is canceled automatically. `customer_canceled` is set only when a client cancels: the cancel button, switching method in the same tab (cancel the current attempt, then start the new one), or taking over. A closed tab's attempt simply expires.
 - The page always shows the intent's active attempt: `CheckoutSessionService.View` returns it, so any tab, reload or other device opens straight on its screen, and the card form appears only when none is active. Opening never creates an attempt; only Pay does. After creating one, the page puts its id in the URL (`/c/cs_...?attempt=att_...`), so a reload also shows how a finished attempt ended. Attempt ids are random like session ids, so knowing one grants the same limited powers as the session URL (5.10).
-- If a saved challenge cannot be shown again (the bank may refuse a second open), the page offers Pay here instead: cancel the attempt and start a new one with a fresh challenge. On the Credimax sandbox a saved challenge opened a second time in a new tab worked, and completing it there authenticated the payment. The sandbox's emulator is not a real bank (MPGS: the test cards "do not replicate the behavior of Access Control Servers"), so the fallback stays.
+- If a saved challenge cannot be shown again (the bank may refuse a second open), the page offers to start again: cancel the attempt and start a new one with a fresh challenge. A challenge shown again after a reload has a Start again button; one opened by this page load does not. On the Credimax sandbox a saved challenge opened a second time in a new tab worked, and completing it there authenticated the payment. The sandbox's emulator is not a real bank (MPGS: the test cards "do not replicate the behavior of Access Control Servers"), so the fallback stays.
 - A challenge left alone may never answer. On the Credimax sandbox a challenge left untouched for 12 minutes sent nothing back, and MPGS still reported `AUTHENTICATION_PENDING`. So the design does not wait for the bank: the challenge screen always has its cancel button, and an attempt nobody finishes expires after 15 minutes (5.6), freeing the intent for a new try.
 
 ### 5.10 Who can act on a session
@@ -333,9 +333,9 @@ The checkout and the link page are open to anyone holding a URL, so v0.1 ships w
 |---|---|
 | 10 attempts per intent, for its whole life | In the insert transaction, under the intent's lock (5.1). Not per IP, so changing address does not get around it. |
 | Opening a link (`POST /l/plink_x`): 10 a minute per IP | Checkout transport |
-| `GetCheckout`, `CreateAttempt`, `PrepareMethod`, `ContinueAttempt`: 30 a minute per IP, and 30 a minute per session | Checkout transport |
+| `GetCheckout`, `CreateAttempt`, `PrepareMethod`, `ContinueAttempt`, opening the checkout page and the 3-D Secure return: 30 a minute per IP, and 30 a minute per session | Checkout transport |
 
-A refused call is `ErrRateLimited` (6.9). The numbers are settings with these defaults (`CHECKOUT_CALLS_PER_MINUTE` for the three calls above; the link limit arrives with the link page in slice 6). Each counter is a token bucket per key (`golang.org/x/time/rate`), refilled over a minute, and a key idle for a minute is dropped, so memory follows active users rather than every IP ever seen.
+A refused call is `ErrRateLimited` (6.9). The numbers are settings with these defaults: `CHECKOUT_CALLS_PER_MINUTE` for the checkout calls and pages, `LINK_OPENS_PER_MINUTE` for opening links. Each counter is a token bucket per key (`golang.org/x/time/rate`), refilled over a minute, and a key idle for a minute is dropped, so memory follows active users rather than every IP ever seen.
 
 - A call is checked against its session, then its IP, and spends from both only when both allow it: a session that is over its limit does not drain its IP's budget, so one hammered session on a shared network (a mall's Wi-Fi, a mobile carrier's NAT) does not lock out the other customers behind the same address.
 - IPv6 addresses are counted by their /64. One home or phone usually gets a whole /64, so counting single addresses would let one client pick a fresh address for every call.
@@ -343,6 +343,24 @@ A refused call is `ErrRateLimited` (6.9). The numbers are settings with these de
 - Calls refused before the limiter (no credential, a malformed request) cost no database work: the interceptor only decodes the session id. The per-IP and per-session counters live in memory in each pod, so with several pods the real limit is a little higher; that is fine for stopping abuse, and a shared store can replace them later. The client's IP is read from the proxy header only when the request comes from a proxy listed in the `TRUSTED_PROXIES` setting; otherwise it is the connection's address.
 
 `GetAttempt` reads one row by its primary key and is polled every two seconds, so it has no limit of its own; `CancelAttempt` only ends the customer's own attempt. `GetCheckout` is limited because reading a session can expire it (5.6), which is a locked transaction.
+
+### 5.12 Hosted pages
+
+The hosted checkout is server-rendered (templ) with one small script and no build step. It is the first client of `fidraq.checkout.v1`: the script calls only the public checkout API, so anything the page does, a merchant's own page can do later (session UI modes, 10).
+
+| Route | What it does |
+|---|---|
+| `GET /c/{cs}` | Renders the whole first screen from `Sessions.View`: the summary, the customer fields (what the merchant fixed is read-only) and the screen for the active attempt, or the card form. It never calls the gateway, so link previews and crawlers cost nothing. `?attempt=att_...` also shows how that attempt ended, only if it belongs to the session and the session is still open: an old tab reloaded after the customer paid elsewhere shows Paid, not its old failure. |
+| `GET\|POST /c/{cs}/attempts/{att}/return` | Where the bank sends the customer after 3-D Secure. It calls `ContinueAttempt` itself and trusts nothing it was posted, then answers a tiny page that tells the checkout (its parent frame) the bank is done. A second return finds the attempt already decided and moves no money. If the return is over the limit or the gateway does not answer, the attempt stays `requires_action` and the checkout, told the bank is done, calls `ContinueAttempt` itself every 5 seconds until it moves on, the customer cancels or the attempt expires. |
+| `GET /l/{plink}` | The link page: the summary and a form (name and phone required, email optional). It creates nothing. |
+| `POST /l/{plink}` | `Links.Open`, then `303` to the new `/c/cs_...`, keeping the chosen language. A bad field re-renders the form with the field's message in the customer's language. |
+| `GET /assets/{name}.{hash}.{ext}` | The script and style sheet, named by their content hash and cached for a year, so a page never mixes versions. |
+
+- Every page answers with `Content-Security-Policy: default-src 'none'; script-src 'self' {gateway}; connect-src 'self' {gateway}; style-src 'self'; img-src 'self' data:; frame-src https:; form-action 'self' https:; frame-ancestors 'none'; base-uri 'none'`. `{gateway}` is the gateway's own origin, read from its stored config (`CheckoutView.ClientOrigins`) without calling it; with no usable gateway there is none. The return page allows `frame-ancestors 'self'`, because it runs inside the checkout's challenge frame.
+- `Referrer-Policy: same-origin`: the session id is in the URL and never leaves our origin, so the gateway's scripts and the bank see no referrer. `no-referrer` would be stricter but makes browsers send `Origin: null` on the page's own form, which older browsers without `Sec-Fetch-Site` (Safari before 16.4) could not prove same-origin. The link form is protected with Go's `http.CrossOriginProtection` (which trusts `Sec-Fetch-Site` first, then `Origin`) with the checkout's own origin trusted. The bank's return is a cross-site POST by design and is not checked; it only re-reads the result.
+- `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and a `Permissions-Policy` that turns off the camera, microphone and location.
+- Language: `?lang=` beats `Accept-Language`; the page links to the other language. Copy lives in `transport/checkout/pages/locales/{en,ar}.toml`; tests keep both files on the same keys and placeholders, require text for every failure code, render every page in both languages and fail on any text a page asks for that the files lack, and fail on a text nothing uses. In production a missing text is logged as an error and the page shows the key. The script has no strings of its own: the page hands it its copy as JSON.
+- The script never creates a second attempt by accident: a Pay click after an unclear failure (the network dropped, the server erred) sends the same `request_id`, so the server returns the attempt it may already have made. Only a refusal of the request itself starts a new one. Answers that arrive after the customer canceled or moved on are dropped.
 
 ## 6. Interfaces
 
@@ -726,7 +744,8 @@ Transport is split by who calls it, one folder per audience, with no business lo
 internal/transport/
   dashboard/   Connect: fidraq.dashboard.* (login, workspaces, projects, gateways). Dashboard login only.
   paymentsapi/ Connect: fidraq.payments.v1. Dashboard login now, API keys later. (Not `payments/`, which would shadow the payments package.)
-  checkout/    everything the customer touches: fidraq.checkout.v1 and its limits; the templ pages and the 3-D Secure return URL in slice 6. Session id.
+  checkout/    everything the customer touches: fidraq.checkout.v1 and its limits, the hosted pages and the 3-D Secure return URL (5.12). Session id.
+    pages/     the templ components, the Arabic and English copy, the script and style sheet
   apierr/      service errors to Connect errors with reasons and localized messages, and request validation (6.9), shared by every API
   rpc/         shared Connect plumbing: mounting a server, the bearer token, the peer IP, id and enum mapping, page tokens, update masks
   proto/       Go generated from the protos by mise run gen:proto; never edited by hand

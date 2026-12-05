@@ -72,6 +72,7 @@ type Fake struct {
 	inspectHolds       map[string]*hold
 	refusesCredentials bool
 	capabilityChecks   int
+	prepares           int
 }
 
 func New() *Fake {
@@ -187,7 +188,16 @@ func (f *Fake) Charges(attemptID uuid.UUID) int {
 	return f.get(attemptID).charges
 }
 
+func (f *Fake) Prepares() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.prepares
+}
+
 func (f *Fake) Prepare(_ context.Context, intent gateway.Intent, method gateway.MethodType) (gateway.ClientConfig, error) {
+	f.mu.Lock()
+	f.prepares++
+	f.mu.Unlock()
 	if method != gateway.MethodCard {
 		return gateway.ClientConfig{}, fmt.Errorf("fake gateway does not offer %q", method)
 	}

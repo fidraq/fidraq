@@ -29,6 +29,7 @@ type dependencies struct {
 	payments       *payments.Payments
 	jwtVerifier    *jwt.Verifier
 	checkoutLimits checkout.Limits
+	checkoutPages  *checkout.Pages
 }
 
 func (d *dependencies) Cleanup() {
@@ -78,6 +79,19 @@ func InitDependencies(ctx context.Context, cfg *config.Config) (*dependencies, e
 	if err != nil {
 		return nil, fmt.Errorf("set up payments: %w", err)
 	}
+	limits := checkout.NewLimits(cfg.CheckoutLimit, time.Now)
+	checkoutPages, err := checkout.NewPages(checkout.PagesConfig{
+		Sessions:           pay.Sessions,
+		Intents:            pay.Intents,
+		Links:              pay.Links,
+		Limits:             limits,
+		LinkOpensPerMinute: cfg.LinkOpenLimit,
+		CheckoutURL:        cfg.CheckoutURL,
+		Now:                time.Now,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("set up the checkout pages: %w", err)
+	}
 
 	return &dependencies{
 		dbPool:         dbPool,
@@ -90,7 +104,8 @@ func InitDependencies(ctx context.Context, cfg *config.Config) (*dependencies, e
 		},
 		payments:       pay,
 		jwtVerifier:    jwtVerifier,
-		checkoutLimits: checkout.NewLimits(cfg.CheckoutLimit, time.Now),
+		checkoutLimits: limits,
+		checkoutPages:  checkoutPages,
 	}, nil
 }
 

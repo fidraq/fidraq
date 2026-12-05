@@ -36,6 +36,7 @@ type gatewayConfig struct {
 }
 
 type gatewayKind struct {
+	origins   func(gatewayConfig) []string
 	check     func(Credentials) error
 	build     func(Credentials, *http.Client) (gateway.Adapter, error)
 	redaction gateway.Redaction
@@ -63,6 +64,9 @@ func NewAdapters(cfg AdaptersConfig) (*Adapters, error) {
 		transport:  http.DefaultTransport,
 		kinds: map[store.GatewayType]gatewayKind{
 			store.GatewayTypeMpgs: {
+				origins: func(cfg gatewayConfig) []string {
+					return []string{mpgsclient.Origin(cfg.Host)}
+				},
 				check: func(c Credentials) error {
 					return mpgs.CheckCredentials(c.Host, c.MerchantID, c.Password)
 				},
@@ -87,6 +91,18 @@ func (a *Adapters) Adapter(_ context.Context, g store.Gateway) (gateway.Adapter,
 		return nil, err
 	}
 	return a.build(g.Type, creds)
+}
+
+func (a *Adapters) Origins(g store.Gateway) ([]string, error) {
+	cfg, err := readConfig(g)
+	if err != nil {
+		return nil, err
+	}
+	k, err := a.kind(g.Type)
+	if err != nil {
+		return nil, err
+	}
+	return k.origins(cfg), nil
 }
 
 func (a *Adapters) kind(t store.GatewayType) (gatewayKind, error) {

@@ -208,3 +208,7 @@ var failureCodes = []FailureCode{
 	FailureRetryLimitExceeded,
 	FailureProcessingError,
 }
+
+func FailureCodes() []FailureCode {
+	return slices.Clone(failureCodes)
+}

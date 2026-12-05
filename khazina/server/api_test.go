@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/text/language"
+
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
 	"connectrpc.com/connect/v2/connectproto"
@@ -52,6 +54,10 @@ import (
 )
 
 type fakeGateways struct{ fake *gatewaytest.Fake }
+
+func (f fakeGateways) Origins(store.Gateway) ([]string, error) {
+	return []string{"https://gateway.fidraq.test"}, nil
+}
 
 func (f fakeGateways) Adapter(context.Context, store.Gateway) (gateway.Adapter, error) {
 	return f.fake, nil
@@ -129,6 +135,17 @@ func build(t *testing.T, perMinute int, options ...payments.Option) *api {
 	mail := &mailbox{}
 	id := identity.New(db.Pool, store.NewTransactionQuerier(db.Pool), mail, email.NewTemplates("https://dashboard.fidraq.test"), issuer, verifier)
 
+	limits := checkout.NewLimits(perMinute, time.Now)
+	checkoutPages, err := checkout.NewPages(checkout.PagesConfig{
+		Sessions: pay.Sessions, Intents: pay.Intents, Links: pay.Links, Limits: limits,
+		LinkOpensPerMinute: perMinute, CheckoutURL: "https://checkout.fidraq.test", Now: time.Now,
+		Lookup: func(lang language.Tag, key string, found bool) {
+			if !found {
+				t.Errorf("a %s page asked for the text %q, which its copy does not have", lang, key)
+			}
+		},
+	})
+	require.NoError(t, err)
 	srv := httptest.NewServer(BuildRouter(&dependencies{
 		dbPool:         db.Pool,
 		trustedProxies: []netip.Prefix{netip.MustParsePrefix("127.0.0.1/32"), netip.MustParsePrefix("::1/128")},
@@ -140,7 +157,8 @@ func build(t *testing.T, perMinute int, options ...payments.Option) *api {
 		},
 		payments:       pay,
 		jwtVerifier:    verifier,
-		checkoutLimits: checkout.NewLimits(perMinute, time.Now),
+		checkoutLimits: limits,
+		checkoutPages:  checkoutPages,
 	}))
 	t.Cleanup(srv.Close)
 

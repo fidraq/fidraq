@@ -1,4 +1,5 @@
 import './fixtures/types';
+import fs from 'fs';
 import net from 'net';
 import path from 'path';
 import { PostgreSqlContainer } from '@testcontainers/postgresql';
@@ -74,14 +75,19 @@ async function globalSetup() {
       EMAILER: 'stdout',
       DASHBOARD_URL: 'http://localhost:5173',
       CHECKOUT_URL: baseUrl,
+      TRUSTED_PROXIES: '10.0.0.0/8,172.16.0.0/12,192.168.0.0/16',
     })
     .withExposedPorts({ container: payPort, host: hostPort })
     .withWaitStrategy(Wait.forHttp('/health', payPort))
     .start();
 
   console.log('📝 Streaming backend logs...');
+  const logFile = path.resolve(__dirname, 'logs', 'khazina.log');
+  fs.mkdirSync(path.dirname(logFile), { recursive: true });
+  fs.writeFileSync(logFile, '');
   const stream = await payContainer.logs();
   stream.on('data', (line) => {
+    fs.appendFileSync(logFile, line);
     console.log(`[BACKEND]: ${line}`);
   });
 
@@ -90,6 +96,7 @@ async function globalSetup() {
   process.env.KHAZINA_TEST_ENCRYPTION_KEY = encryptionKey;
   process.env.KHAZINA_TEST_DATABASE_URL = databaseUrl;
   process.env.KHAZINA_TEST_BASE_URL = baseUrl;
+  process.env.KHAZINA_TEST_LOG = logFile;
 
   globalThis.pgContainer = pgContainer;
   globalThis.payContainer = payContainer;

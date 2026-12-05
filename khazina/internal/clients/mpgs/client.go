@@ -38,11 +38,15 @@ func New(cfg Config, httpClient *http.Client) (*Client, error) {
 		return nil, fmt.Errorf("mpgs host %q must be a bare host name such as credimax.gateway.mastercard.com", cfg.Host)
 	}
 	return &Client{
-		base:       "https://" + cfg.Host,
+		base:       Origin(cfg.Host),
 		merchantID: cfg.MerchantID,
 		auth:       "Basic " + base64.StdEncoding.EncodeToString([]byte("merchant."+cfg.MerchantID+":"+cfg.Password)),
 		http:       httpClient,
 	}, nil
+}
+
+func Origin(host string) string {
+	return "https://" + host
 }
 
 func (c *Client) SessionScriptURL() string {

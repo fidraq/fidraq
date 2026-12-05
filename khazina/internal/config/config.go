@@ -23,9 +23,13 @@ type Config struct {
 	TrustedProxies string `mapstructure:"TRUSTED_PROXIES"`
 	CheckoutURL    string `mapstructure:"CHECKOUT_URL"`
 	CheckoutLimit  int    `mapstructure:"CHECKOUT_CALLS_PER_MINUTE"`
+	LinkOpenLimit  int    `mapstructure:"LINK_OPENS_PER_MINUTE"`
 }
 
-const defaultCheckoutLimit = 30
+const (
+	defaultCheckoutLimit = 30
+	defaultLinkOpenLimit = 10
+)
 
 func LoadConfig() (*Config, error) {
 	t := reflect.TypeOf(Config{})
@@ -40,6 +44,7 @@ func LoadConfig() (*Config, error) {
 
 	viper.AutomaticEnv()
 	viper.SetDefault("CHECKOUT_CALLS_PER_MINUTE", defaultCheckoutLimit)
+	viper.SetDefault("LINK_OPENS_PER_MINUTE", defaultLinkOpenLimit)
 
 	var cfg Config
 	if err := viper.Unmarshal(&cfg); err != nil {
@@ -65,6 +70,9 @@ func (c *Config) Validate() error {
 	}
 	if c.CheckoutLimit < 1 {
 		return errors.New("CHECKOUT_CALLS_PER_MINUTE must be at least 1")
+	}
+	if c.LinkOpenLimit < 1 {
+		return errors.New("LINK_OPENS_PER_MINUTE must be at least 1")
 	}
 	if c.Port == 0 {
 		return errors.New("PORT is required")

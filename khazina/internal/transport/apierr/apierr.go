@@ -145,3 +145,17 @@ func localized(ctx context.Context, why reason.Reason, params reason.Params) (la
 	log.Ctx(ctx).Error().Str("alert", "untranslatable_error").Str("reason", string(why)).Msg("a stored reason has no message")
 	return language.English, string(why)
 }
+
+func Explain(ctx context.Context, err error) (connect.Code, string) {
+	out := From(ctx, err)
+	for _, d := range out.Details() {
+		detail, derr := connectproto.UnmarshalErrorDetail(d)
+		if derr != nil {
+			continue
+		}
+		if m, ok := detail.(*errdetails.LocalizedMessage); ok {
+			return out.Code(), m.GetMessage()
+		}
+	}
+	return out.Code(), out.Message()
+}

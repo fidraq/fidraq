@@ -26,6 +26,10 @@ type resolver struct {
 	adapter gateway.Adapter
 }
 
+func (r resolver) Origins(store.Gateway) ([]string, error) {
+	return []string{"https://gateway.fidraq.test"}, nil
+}
+
 func (r resolver) Adapter(context.Context, store.Gateway) (gateway.Adapter, error) {
 	return r.adapter, nil
 }
@@ -1057,6 +1061,10 @@ func TestSettlingAnEndedAttemptChangesNothing(t *testing.T) {
 }
 
 type brokenResolver struct{}
+
+func (brokenResolver) Origins(store.Gateway) ([]string, error) {
+	return []string{"https://gateway.fidraq.test"}, nil
+}
 
 func (brokenResolver) Adapter(context.Context, store.Gateway) (gateway.Adapter, error) {
 	return nil, errors.New("cannot decrypt the gateway password")

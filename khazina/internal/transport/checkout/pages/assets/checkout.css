@@ -1,0 +1,302 @@
+:root {
+  color-scheme: light;
+  --ink: #14181f;
+  --muted: #5b6472;
+  --line: #d9dee6;
+  --paper: #ffffff;
+  --page: #f3f5f8;
+  --accent: #1a56db;
+  --accent-ink: #ffffff;
+  --danger: #b42318;
+  --danger-paper: #fef3f2;
+  --ok: #067647;
+  --radius: 12px;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Arabic", "Geeza Pro", Tahoma, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--ink);
+  background: var(--page);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 24px 16px;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.sheet {
+  inline-size: 100%;
+  max-inline-size: 460px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 24px;
+  box-shadow: 0 1px 2px rgb(16 24 40 / 6%);
+}
+
+.footer {
+  margin-block-start: 16px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.summary {
+  padding-block-end: 20px;
+  margin-block-end: 20px;
+  border-block-end: 1px solid var(--line);
+}
+
+.summary-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.merchant {
+  margin: 0;
+  font-weight: 600;
+}
+
+.language {
+  color: var(--accent);
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.language:hover,
+.language:focus-visible {
+  text-decoration: underline;
+}
+
+.amount-label {
+  margin: 16px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.amount {
+  margin: 0;
+  font-size: 32px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.description {
+  margin: 8px 0 0;
+  color: var(--muted);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.banner {
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--danger-paper);
+  color: var(--danger);
+}
+
+.group {
+  border: 0;
+  margin: 0 0 20px;
+  padding: 0;
+  min-inline-size: 0;
+}
+
+.group-title {
+  padding: 0;
+  margin-block-end: 12px;
+  font-weight: 600;
+}
+
+.field {
+  display: block;
+  margin-block-end: 14px;
+  min-inline-size: 0;
+}
+
+.label {
+  display: block;
+  margin-block-end: 6px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.hint {
+  font-size: 13px;
+}
+
+.input {
+  display: block;
+  inline-size: 100%;
+  block-size: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: inherit;
+  color: inherit;
+  background: var(--paper);
+}
+
+.input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.input[readonly][data-locked] {
+  background: var(--page);
+  color: var(--muted);
+}
+
+iframe.input,
+.hosted {
+  padding: 0;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.error {
+  display: block;
+  margin-block-start: 6px;
+  font-size: 13px;
+  color: var(--danger);
+}
+
+.loading,
+.note {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.note {
+  margin: 0 0 16px;
+}
+
+.button {
+  display: block;
+  inline-size: 100%;
+  min-block-size: 48px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.button:focus-visible {
+  outline: 3px solid rgb(26 86 219 / 35%);
+  outline-offset: 2px;
+}
+
+.button.secondary {
+  background: transparent;
+  color: var(--accent);
+  border: 1px solid var(--line);
+}
+
+.actions {
+  display: grid;
+  gap: 10px;
+  margin-block-start: 20px;
+}
+
+.status {
+  text-align: center;
+  padding: 12px 0;
+}
+
+.status-title {
+  margin: 12px 0 6px;
+  font-size: 20px;
+}
+
+.status-body {
+  margin: 0;
+  color: var(--muted);
+}
+
+.spinner {
+  inline-size: 40px;
+  block-size: 40px;
+  margin: 8px auto;
+  border-radius: 50%;
+  border: 4px solid var(--line);
+  border-block-start-color: var(--accent);
+  animation: spin 0.9s linear infinite;
+}
+
+.tick {
+  inline-size: 48px;
+  block-size: 48px;
+  margin: 8px auto;
+  border-radius: 50%;
+  background: var(--ok);
+  position: relative;
+}
+
+.tick::after {
+  content: "";
+  position: absolute;
+  left: 17px;
+  top: 11px;
+  inline-size: 12px;
+  block-size: 22px;
+  border: solid #fff;
+  border-width: 0 4px 4px 0;
+  transform: rotate(45deg);
+}
+
+.challenge {
+  margin-block-start: 16px;
+}
+
+.challenge iframe {
+  display: block;
+  inline-size: 100%;
+  block-size: 460px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+}
+
+.returning {
+  justify-content: center;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation-duration: 3s;
+  }
+}
