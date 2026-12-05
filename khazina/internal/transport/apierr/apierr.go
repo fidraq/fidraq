@@ -1,0 +1,147 @@
+package apierr
+
+import (
+	"context"
+	"errors"
+
+	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connectproto"
+	"github.com/rs/zerolog/log"
+	"golang.org/x/text/language"
+	"google.golang.org/genproto/googleapis/rpc/errdetails"
+
+	"github.com/fidraq/fidraq/khazina/internal/i18n"
+	"github.com/fidraq/fidraq/khazina/internal/payments"
+	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
+)
+
+const Domain = "fidraq.com"
+
+type kind struct {
+	err    error
+	code   connect.Code
+	reason reason.Reason
+}
+
+var kinds = []kind{
+	{payments.ErrUnauthenticated, connect.CodeUnauthenticated, reason.Unauthenticated},
+	{payments.ErrNotFound, connect.CodeNotFound, reason.NotFound},
+	{payments.ErrIdempotencyMismatch, connect.CodeAlreadyExists, reason.RequestIDReused},
+	{payments.ErrRateLimited, connect.CodeResourceExhausted, reason.RateLimited},
+	{payments.ErrGateway, connect.CodeUnavailable, reason.GatewayUnavailable},
+	{payments.ErrInvalid, connect.CodeInvalidArgument, reason.InvalidRequest},
+	{payments.ErrConflict, connect.CodeFailedPrecondition, reason.FailedPrecondition},
+}
+
+var fallbacks = map[connect.Code]reason.Reason{
+	connect.CodeUnauthenticated:    reason.Unauthenticated,
+	connect.CodeNotFound:           reason.NotFound,
+	connect.CodeAlreadyExists:      reason.RequestIDReused,
+	connect.CodeResourceExhausted:  reason.RateLimited,
+	connect.CodeUnavailable:        reason.GatewayUnavailable,
+	connect.CodeInvalidArgument:    reason.InvalidRequest,
+	connect.CodeFailedPrecondition: reason.FailedPrecondition,
+	connect.CodeCanceled:           reason.Canceled,
+	connect.CodeDeadlineExceeded:   reason.DeadlineExceeded,
+}
+
+func From(ctx context.Context, err error) *connect.Error {
+	code, why, params := classify(ctx, err)
+	if code == connect.CodeUnavailable {
+		log.Ctx(ctx).Warn().Err(err).Msg("the payment gateway failed")
+	}
+	return New(ctx, code, why, params).WithCause(err)
+}
+
+func classify(ctx context.Context, err error) (connect.Code, reason.Reason, reason.Params) {
+	var problem *payments.Error
+	if errors.As(err, &problem) {
+		return codeOf(problem.Kind), problem.Reason, problem.Params
+	}
+	var active *payments.ActiveAttemptError
+	if errors.As(err, &active) {
+		return connect.CodeFailedPrecondition, active.Reason(), nil
+	}
+	var verification *payments.VerificationError
+	if errors.As(err, &verification) {
+		return codeOf(err), verification.Reason, verification.Params()
+	}
+	for _, k := range kinds {
+		if errors.Is(err, k.err) {
+			return k.code, k.reason, nil
+		}
+	}
+	if errors.Is(err, context.Canceled) {
+		log.Ctx(ctx).Info().Err(err).Msg("the caller went away before the call finished")
+		return connect.CodeCanceled, reason.Canceled, nil
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		log.Ctx(ctx).Warn().Err(err).Msg("a call ran out of time")
+		return connect.CodeDeadlineExceeded, reason.DeadlineExceeded, nil
+	}
+	log.Ctx(ctx).Error().Err(err).Str("alert", "internal_error").Msg("a call failed with an unexpected error")
+	return connect.CodeInternal, reason.Internal, nil
+}
+
+func codeOf(err error) connect.Code {
+	for _, k := range kinds {
+		if errors.Is(err, k.err) {
+			return k.code
+		}
+	}
+	return connect.CodeInternal
+}
+
+func New(ctx context.Context, code connect.Code, why reason.Reason, params ...reason.Params) *connect.Error {
+	merged := reason.Params{}
+	for _, p := range params {
+		for k, v := range p {
+			merged[k] = v
+		}
+	}
+	developer, err := i18n.Default.Message(language.English, why, merged)
+	if err != nil {
+		log.Ctx(ctx).Error().Err(err).Str("alert", "untranslatable_error").Str("reason", string(why)).Msg("an error has no message for its parameters")
+		why, merged = fallback(code), reason.Params{}
+		developer, _ = i18n.Default.Message(language.English, why, merged)
+	}
+	tag := i18n.Language(ctx)
+	localized, err := i18n.Default.Message(tag, why, merged)
+	if err != nil {
+		tag, localized = language.English, developer
+	}
+	out := connect.NewError(code, developer)
+	info, err := connectproto.NewErrorDetail(&errdetails.ErrorInfo{Reason: string(why), Domain: Domain, Metadata: merged})
+	if err == nil {
+		out = out.WithDetail(info)
+	}
+	message, err := connectproto.NewErrorDetail(&errdetails.LocalizedMessage{Locale: tag.String(), Message: localized})
+	if err == nil {
+		out = out.WithDetail(message)
+	}
+	return out
+}
+
+func fallback(code connect.Code) reason.Reason {
+	if r, ok := fallbacks[code]; ok {
+		return r
+	}
+	return reason.Internal
+}
+
+func Localize(ctx context.Context, why reason.Reason, params reason.Params) string {
+	_, text := localized(ctx, why, params)
+	return text
+}
+
+func localized(ctx context.Context, why reason.Reason, params reason.Params) (language.Tag, string) {
+	tag := i18n.Language(ctx)
+	if text, err := i18n.Default.Message(tag, why, params); err == nil {
+		return tag, text
+	}
+	if text, err := i18n.Default.Message(language.English, why, params); err == nil {
+		return language.English, text
+	}
+	log.Ctx(ctx).Error().Str("alert", "untranslatable_error").Str("reason", string(why)).Msg("a stored reason has no message")
+	return language.English, string(why)
+}

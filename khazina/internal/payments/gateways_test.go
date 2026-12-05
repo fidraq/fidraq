@@ -22,6 +22,7 @@ import (
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway/gatewaytest"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/ptr"
+	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
 	"github.com/fidraq/fidraq/khazina/internal/store"
 	"github.com/fidraq/fidraq/khazina/internal/testutil"
 	"github.com/fidraq/fidraq/khazina/internal/testutil/seed"
@@ -213,7 +214,7 @@ func TestConnectingAGatewayVerifiesIt(t *testing.T) {
 	require.False(t, gw.IsActive)
 	require.NotNil(t, gw.CapabilitiesCheckedAt)
 	require.Nil(t, gw.CheckFailedAt)
-	require.Empty(t, gw.CheckError)
+	require.Empty(t, gw.CheckFailure)
 	require.Equal(t, gateway.Capabilities{CardBrands: []string{"mastercard", "visa"}, Currencies: []string{"BHD"}}, gw.Capabilities)
 	require.Equal(t, []Credentials{{Host: "credimax.gateway.mastercard.com", MerchantID: "TEST1234", Password: "s3cret-pass"}}, w.built)
 
@@ -233,10 +234,10 @@ func TestAWrongPasswordIsRecordedAndCanBeFixed(t *testing.T) {
 	require.ErrorIs(t, err, gateway.ErrInvalidCredentials)
 	var verr *VerificationError
 	require.ErrorAs(t, err, &verr)
-	require.Contains(t, verr.Reason, "check the merchant id, password and host")
+	require.Equal(t, reason.GatewayCredentialsRefused, verr.Reason)
 	require.Nil(t, verr.Gateway.CapabilitiesCheckedAt)
 	require.NotNil(t, verr.Gateway.CheckFailedAt)
-	require.Equal(t, verr.Reason, verr.Gateway.CheckError)
+	require.Equal(t, verr.Reason, verr.Gateway.CheckFailure)
 	require.False(t, verr.Gateway.IsActive)
 	_, err = w.gateways.Activate(w.ctx, ActivateGatewayRequest(w.by(verr.Gateway.ID)))
 	require.ErrorIs(t, err, ErrConflict)
@@ -245,7 +246,7 @@ func TestAWrongPasswordIsRecordedAndCanBeFixed(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, fixed.CapabilitiesCheckedAt)
 	require.Nil(t, fixed.CheckFailedAt)
-	require.Empty(t, fixed.CheckError)
+	require.Empty(t, fixed.CheckFailure)
 	require.Equal(t, "right", w.storedPassword(fixed.ID))
 }
 
@@ -259,7 +260,8 @@ func TestAnUnreachableGatewayIsAGatewayProblem(t *testing.T) {
 	require.ErrorIs(t, err, gateway.ErrNotSent)
 	var verr *VerificationError
 	require.ErrorAs(t, err, &verr)
-	require.Contains(t, verr.Reason, "could not reach credimax.gateway.mastercard.com")
+	require.Equal(t, reason.GatewayUnreachable, verr.Reason)
+	require.Equal(t, reason.Params{"host": "credimax.gateway.mastercard.com"}, verr.Params())
 }
 
 func TestARefusedRotationChangesNothing(t *testing.T) {
@@ -336,7 +338,7 @@ func TestAPasswordCanBeReplacedWhenTheOldOneCannotBeOpened(t *testing.T) {
 	require.ErrorContains(t, err, "key version 9")
 	var verr *VerificationError
 	require.ErrorAs(t, err, &verr)
-	require.Equal(t, "the stored password cannot be read; set it again", verr.Gateway.CheckError)
+	require.Equal(t, reason.GatewayPasswordUnreadable, verr.Gateway.CheckFailure)
 	require.NotNil(t, w.row(gw.ID).CheckFailedAt)
 	require.Contains(t, w.logs.String(), `"alert":"gateway_check_failed"`)
 
@@ -406,7 +408,7 @@ func TestAFailedRefreshIsRecordedAndAlerted(t *testing.T) {
 	require.ErrorAs(t, err, &verr)
 	require.True(t, verr.Gateway.IsActive)
 	require.NotNil(t, verr.Gateway.CheckFailedAt)
-	require.Contains(t, verr.Gateway.CheckError, "check the merchant id, password and host")
+	require.Equal(t, reason.GatewayCredentialsRefused, verr.Gateway.CheckFailure)
 	require.Equal(t, gw.CapabilitiesCheckedAt, verr.Gateway.CapabilitiesCheckedAt)
 	require.Contains(t, w.logs.String(), `"alert":"gateway_check_failed"`)
 
@@ -414,13 +416,13 @@ func TestAFailedRefreshIsRecordedAndAlerted(t *testing.T) {
 	require.NoError(t, err)
 	_, err = w.gateways.Activate(w.ctx, ActivateGatewayRequest(w.by(gw.ID)))
 	require.ErrorIs(t, err, ErrConflict)
-	require.ErrorContains(t, err, "latest check")
+	requireReason(t, err, reason.GatewayCheckFailed)
 
 	w.refuse("pass", false)
 	healthy, err := w.gateways.RefreshCapabilities(w.ctx, RefreshCapabilitiesRequest(w.by(gw.ID)))
 	require.NoError(t, err)
 	require.Nil(t, healthy.CheckFailedAt)
-	require.Empty(t, healthy.CheckError)
+	require.Empty(t, healthy.CheckFailure)
 	_, err = w.gateways.Activate(w.ctx, ActivateGatewayRequest(w.by(gw.ID)))
 	require.NoError(t, err)
 }
@@ -471,7 +473,7 @@ func TestConnectRefusesBadInput(t *testing.T) {
 	require.Empty(t, w.built)
 	list, err := w.gateways.List(w.ctx, ListGatewaysRequest{AccountID: w.account.ID, Environment: store.EnvironmentSandbox})
 	require.NoError(t, err)
-	require.Empty(t, list)
+	require.Empty(t, list.Items)
 }
 
 func TestAStoredHostIsCheckedAgainBeforeUse(t *testing.T) {
@@ -483,7 +485,7 @@ func TestAStoredHostIsCheckedAgainBeforeUse(t *testing.T) {
 	_, err := w.adapters.Adapter(w.ctx, row)
 
 	require.ErrorIs(t, err, ErrInvalid)
-	require.ErrorContains(t, err, "not a Mastercard Gateway host")
+	requireReason(t, err, reason.GatewayHostInvalid)
 	require.Equal(t, []string{"pass"}, w.builtPasswords())
 }
 
@@ -519,7 +521,7 @@ func TestOnlyMembersSeeAGateway(t *testing.T) {
 	}
 	list, err := w.gateways.List(sctx, ListGatewaysRequest{AccountID: w.account.ID, Environment: store.EnvironmentSandbox})
 	require.NoError(t, err)
-	require.Empty(t, list)
+	require.Empty(t, list.Items)
 	require.Equal(t, "Credimax", w.row(gw.ID).Name)
 	require.Len(t, w.built, 1)
 }
@@ -534,7 +536,7 @@ func TestADeletedAccountHidesItsGateways(t *testing.T) {
 	require.ErrorIs(t, err, ErrNotFound)
 	list, err := w.gateways.List(w.ctx, ListGatewaysRequest{AccountID: w.account.ID, Environment: store.EnvironmentSandbox})
 	require.NoError(t, err)
-	require.Empty(t, list)
+	require.Empty(t, list.Items)
 }
 
 func TestOneActiveGatewayPerEnvironment(t *testing.T) {
@@ -555,7 +557,7 @@ func TestOneActiveGatewayPerEnvironment(t *testing.T) {
 
 	_, err = w.gateways.Activate(w.ctx, ActivateGatewayRequest(w.by(second.ID)))
 	require.ErrorIs(t, err, ErrConflict)
-	require.ErrorContains(t, err, first.ID.String())
+	requireReason(t, err, reason.AnotherGatewayActive)
 	_, err = w.gateways.Activate(w.ctx, ActivateGatewayRequest(w.by(live.ID)))
 	require.NoError(t, err)
 
@@ -566,7 +568,7 @@ func TestOneActiveGatewayPerEnvironment(t *testing.T) {
 
 	list, err := w.gateways.List(w.ctx, ListGatewaysRequest{AccountID: w.account.ID, Environment: store.EnvironmentSandbox})
 	require.NoError(t, err)
-	require.Len(t, list, 2)
+	require.Len(t, list.Items, 2)
 }
 
 func TestActivatingAtTheSameTimeLeavesOneActive(t *testing.T) {
@@ -699,7 +701,7 @@ func TestTheSameMerchantCannotBeConnectedTwice(t *testing.T) {
 
 	_, err = w.gateways.Create(w.ctx, w.request("right"))
 	require.ErrorIs(t, err, ErrConflict)
-	require.ErrorContains(t, err, "set its password again")
+	requireReason(t, err, reason.GatewayAlreadyConnected)
 
 	production := w.request("right")
 	production.Environment = store.EnvironmentProduction
@@ -782,7 +784,8 @@ func TestTheCheckIsRecordedInTheRequestLog(t *testing.T) {
 	require.NotNil(t, rows[0].FinishedAt)
 }
 
-func TestVerificationReasons(t *testing.T) {
-	require.Contains(t, verificationReason(gateway.ErrNotSent, "nope.example"), "could not reach nope.example")
-	require.Contains(t, verificationReason(errors.New("odd"), "h"), "API version 100")
+func TestAnUnknownCheckAnswerSuggestsTheAPIVersion(t *testing.T) {
+	require.Equal(t, reason.GatewayCheckRejected, checkFailure(errors.New("odd")))
+	unreachable := &Gateway{Host: "nope.example", CheckFailure: checkFailure(gateway.ErrNotSent)}
+	require.Equal(t, reason.Params{"host": "nope.example"}, unreachable.CheckFailureParams())
 }

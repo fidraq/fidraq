@@ -16,6 +16,7 @@ import (
 
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway/gatewaytest"
+	"github.com/fidraq/fidraq/khazina/internal/pkg/ptr"
 	"github.com/fidraq/fidraq/khazina/internal/store"
 	"github.com/fidraq/fidraq/khazina/internal/testutil"
 	"github.com/fidraq/fidraq/khazina/internal/testutil/seed"
@@ -144,20 +145,53 @@ func (w *world) now() time.Time {
 	return now
 }
 
-func TestAttemptMoves(t *testing.T) {
+func TestTheGatewayIsAskedForTheIntentsAmount(t *testing.T) {
+	w := newWorld(t)
+	intent := w.seed.PaymentIntent(w.account.ID, store.EnvironmentSandbox)
+	w.exec("UPDATE payment_intents SET amount_minor = 12345, external_id = 'order-77' WHERE id = $1", intent.ID)
+	w.seed.Session(intent)
+
+	a := w.pay(intent.ID, gatewaytest.ChallengeThenApprove)
+
+	require.Equal(t, succeeded, a.Status)
+	sent := w.fake.Sent(a.ID)
+	require.Len(t, sent, 3, "start, continue after the challenge, capture")
+	for _, call := range sent {
+		require.Equal(t, a.ID, call.ID)
+		require.Equal(t, intent.ID, call.IntentID)
+		require.EqualValues(t, 12345, call.AmountMinor)
+		require.Equal(t, intent.Currency, call.Currency)
+		require.Equal(t, "order-77", call.Reference)
+		require.Equal(t, "212.26.0.1", call.PayerIP.String())
+	}
+}
+
+func TestTheMoveTableKeepsMoneySafe(t *testing.T) {
 	all := []store.PaymentAttemptStatus{created, requiresAction, processing, capturing, succeeded, failed, expired, canceled}
-	allowed := map[[2]store.PaymentAttemptStatus]bool{
-		{created, requiresAction}: true, {created, processing}: true, {created, capturing}: true,
-		{created, failed}: true, {created, expired}: true, {created, canceled}: true,
-		{requiresAction, processing}: true, {requiresAction, capturing}: true, {requiresAction, failed}: true,
-		{requiresAction, expired}: true, {requiresAction, canceled}: true,
-		{processing, requiresAction}: true, {processing, capturing}: true, {processing, failed}: true,
-		{processing, expired}: true, {processing, canceled}: true,
-		{capturing, succeeded}: true, {capturing, failed}: true,
+	for _, to := range all {
+		for _, final := range []store.PaymentAttemptStatus{succeeded, failed, expired, canceled} {
+			require.False(t, canMove(final, to), "a final attempt never moves: %s -> %s", final, to)
+		}
+		if to != succeeded && to != failed {
+			require.False(t, canMove(capturing, to), "only the gateway's answer ends a capture: capturing -> %s", to)
+		}
+		require.False(t, canMove(to, created), "nothing goes back to created: %s -> created", to)
+		if !isOpen(to) {
+			continue
+		}
+		require.False(t, canMove(capturing, to), "a capture never reopens: capturing -> %s", to)
 	}
 	for _, from := range all {
-		for _, to := range all {
-			require.Equal(t, allowed[[2]store.PaymentAttemptStatus{from, to}], canMove(from, to), "%s -> %s", from, to)
+		if canMove(from, capturing) {
+			require.True(t, isOpen(from), "only an open attempt starts capturing: %s", from)
+		}
+		if canMove(from, succeeded) {
+			require.Equal(t, capturing, from, "only a capture succeeds")
+		}
+	}
+	for _, open := range []store.PaymentAttemptStatus{created, requiresAction, processing} {
+		for _, end := range []store.PaymentAttemptStatus{failed, expired, canceled, capturing} {
+			require.True(t, canMove(open, end), "an open attempt can always end or capture: %s -> %s", open, end)
 		}
 	}
 }
@@ -171,8 +205,8 @@ func TestFrictionlessPaymentSucceeds(t *testing.T) {
 	require.Equal(t, succeeded, a.Status)
 	require.Equal(t, 1, w.fake.Charges(a.ID))
 	require.NotNil(t, a.CapturingAt)
-	require.Equal(t, store.AuthenticationMethodThreeDSecure, a.AuthenticationMethod.AuthenticationMethod)
-	require.Equal(t, store.AuthenticationStatusAuthenticated, a.AuthenticationStatus.AuthenticationStatus)
+	require.Equal(t, store.AuthenticationMethodThreeDSecure, ptr.Deref(a.AuthenticationMethod))
+	require.Equal(t, store.AuthenticationStatusAuthenticated, ptr.Deref(a.AuthenticationStatus))
 	require.Equal(t, "05", *a.ECI)
 	require.JSONEq(t, `{"card":{"brand":"visa","last4":"4242","exp_month":12,"exp_year":2030}}`, string(a.PaymentMethodDetails))
 	paid := w.intent(intent.ID)
@@ -225,7 +259,7 @@ func TestFailedChallengeChargesNothing(t *testing.T) {
 
 	require.Equal(t, failed, a.Status)
 	require.Equal(t, "authentication_failed", *a.FailureCode)
-	require.Equal(t, 0, w.fake.Charges(a.ID))
+	require.Zero(t, w.fake.Captures(a.ID), "no capture call is ever sent")
 }
 
 func TestConcurrentContinuesChargeOnce(t *testing.T) {
@@ -247,6 +281,7 @@ func TestConcurrentContinuesChargeOnce(t *testing.T) {
 		require.NoError(t, err)
 	}
 
+	require.Equal(t, 1, w.fake.Captures(a.ID), "exactly one capture call is sent")
 	require.Equal(t, 1, w.fake.Charges(a.ID))
 	require.Equal(t, succeeded, w.attempt(a.ID).Status)
 }
@@ -306,7 +341,7 @@ func TestTakeOverIsOneStep(t *testing.T) {
 
 	ended := w.attempt(first.ID)
 	require.Equal(t, canceled, ended.Status)
-	require.Equal(t, store.PaymentAttemptCancellationReasonCustomerCanceled, ended.CancellationReason.PaymentAttemptCancellationReason)
+	require.Equal(t, store.PaymentAttemptCancellationReasonCustomerCanceled, ptr.Deref(ended.CancellationReason))
 	require.Nil(t, ended.NextAction)
 	require.Equal(t, created, second.Status)
 	require.Equal(t, store.PaymentIntentStatusProcessing, w.intent(intent.ID).Status)
@@ -515,10 +550,10 @@ func TestSessionIntentIsCanceledThroughItsSession(t *testing.T) {
 
 	ended := w.attempt(a.ID)
 	require.Equal(t, canceled, ended.Status)
-	require.Equal(t, store.PaymentAttemptCancellationReasonMerchantCanceled, ended.CancellationReason.PaymentAttemptCancellationReason)
+	require.Equal(t, store.PaymentAttemptCancellationReasonMerchantCanceled, ptr.Deref(ended.CancellationReason))
 	i := w.intent(intent.ID)
 	require.Equal(t, store.PaymentIntentStatusCanceled, i.Status)
-	require.Equal(t, store.PaymentIntentCancellationReasonMerchantCanceled, i.CancellationReason.PaymentIntentCancellationReason)
+	require.Equal(t, store.PaymentIntentCancellationReasonMerchantCanceled, ptr.Deref(i.CancellationReason))
 	require.NotNil(t, w.session(session.ID).CanceledAt)
 	_, err := w.insert(intent.ID)
 	require.ErrorIs(t, err, ErrConflict)
@@ -550,7 +585,7 @@ func TestExpiredSessionEndsEverything(t *testing.T) {
 	require.Equal(t, expired, w.attempt(a.ID).Status)
 	i := w.intent(intent.ID)
 	require.Equal(t, store.PaymentIntentStatusCanceled, i.Status)
-	require.Equal(t, store.PaymentIntentCancellationReasonExpired, i.CancellationReason.PaymentIntentCancellationReason)
+	require.Equal(t, store.PaymentIntentCancellationReasonExpired, ptr.Deref(i.CancellationReason))
 }
 
 func TestExpiredAttemptIsNeverCharged(t *testing.T) {
@@ -720,7 +755,7 @@ func TestOnlyTheMoveIntoCapturingCharges(t *testing.T) {
 	require.NoError(t, err)
 
 	require.Equal(t, capturing, again.Status)
-	require.Equal(t, 1, w.fake.Charges(a.ID))
+	require.Equal(t, 1, w.fake.Captures(a.ID), "the second ready step sends no second capture")
 }
 
 func TestConcurrentAttemptsWithoutASession(t *testing.T) {
@@ -768,12 +803,12 @@ func TestWriteRefusesImpossibleMoves(t *testing.T) {
 	intent, _ := w.checkout()
 	a := w.pay(intent.ID, gatewaytest.TimeoutAfterCharging)
 
-	moves := map[string]func(store.PaymentAttempt) store.UpdatePaymentAttemptParams{
-		"capturing to canceled": func(a store.PaymentAttempt) store.UpdatePaymentAttemptParams {
+	moves := map[string]func(store.PaymentAttempt) attemptChange{
+		"capturing to canceled": func(a store.PaymentAttempt) attemptChange {
 			return cancellation(a, store.PaymentAttemptCancellationReasonCustomerCanceled)
 		},
 		"capturing to expired": expiry,
-		"rewriting a capture":  attemptUpdate,
+		"rewriting a capture":  changeOf,
 	}
 	for name, move := range moves {
 		t.Run(name, func(t *testing.T) {
@@ -785,6 +820,68 @@ func TestWriteRefusesImpossibleMoves(t *testing.T) {
 			require.Equal(t, capturing, w.attempt(a.ID).Status)
 		})
 	}
+}
+
+func TestAChangeBuiltFromAnOldRowIsRefused(t *testing.T) {
+	w := newWorld(t)
+	intent, _ := w.checkout()
+	a, err := w.insert(intent.ID)
+	require.NoError(t, err)
+
+	cases := map[string]func(current store.PaymentAttempt) attemptChange{
+		"an empty change": func(store.PaymentAttempt) attemptChange { return attemptChange{} },
+		"a row read before the last write": func(current store.PaymentAttempt) attemptChange {
+			old := current
+			old.Version--
+			return expiry(old)
+		},
+		"a change pointed at another row": func(current store.PaymentAttempt) attemptChange {
+			c := expiry(current)
+			c.next.ID = uuid.New()
+			return c
+		},
+	}
+	w.exec("UPDATE payment_attempts SET version = version + 1 WHERE id = $1", a.ID)
+	for name, change := range cases {
+		t.Run(name, func(t *testing.T) {
+			err := w.core.inAttempt(w.ctx, a.ID, func(l *locked, current store.PaymentAttempt) error {
+				_, err := l.write(w.ctx, change(current))
+				return err
+			})
+			require.Error(t, err)
+			require.Equal(t, created, w.attempt(a.ID).Status)
+		})
+	}
+}
+
+func TestAChangeKeepsEveryColumnItDoesNotSet(t *testing.T) {
+	w := newWorld(t)
+	intent, _ := w.checkout()
+	a, err := w.insert(intent.ID)
+	require.NoError(t, err)
+	w.exec(`UPDATE payment_attempts SET status = 'requires_action', gateway_data = '{"v":7}', next_action = '{"type":"redirect"}',
+		payment_method_details = '{"brand":"visa"}', authentication_method = 'three_d_secure', authentication_status = 'attempted',
+		eci = '05', liability_shift = true, gateway_failure_code = 'SOFT' WHERE id = $1`, a.ID)
+	before := w.attempt(a.ID)
+
+	var after store.PaymentAttempt
+	err = w.core.inAttempt(w.ctx, a.ID, func(l *locked, current store.PaymentAttempt) error {
+		after, err = l.write(w.ctx, cancellation(current, store.PaymentAttemptCancellationReasonCustomerCanceled))
+		return err
+	})
+	require.NoError(t, err)
+
+	require.Equal(t, canceled, after.Status)
+	require.Nil(t, after.NextAction, "a canceled attempt asks nothing more of the customer")
+	require.JSONEq(t, string(before.GatewayData), string(after.GatewayData))
+	require.JSONEq(t, string(before.PaymentMethodDetails), string(after.PaymentMethodDetails))
+	require.Equal(t, before.AuthenticationMethod, after.AuthenticationMethod)
+	require.Equal(t, before.AuthenticationStatus, after.AuthenticationStatus)
+	require.Equal(t, before.ECI, after.ECI)
+	require.Equal(t, before.LiabilityShift, after.LiabilityShift)
+	require.Equal(t, before.GatewayFailureCode, after.GatewayFailureCode)
+	require.Equal(t, before.StartedAt, after.StartedAt)
+	require.Equal(t, before.Version+1, after.Version)
 }
 
 func readyStep() gateway.Step {
@@ -888,7 +985,7 @@ func TestPaidBeforeCaptureIsLeftForReconcile(t *testing.T) {
 
 	require.Equal(t, capturing, a.Status)
 	require.NotNil(t, a.CapturingAt)
-	require.Equal(t, 0, w.fake.Charges(a.ID))
+	require.Zero(t, w.fake.Captures(a.ID), "a payment the gateway already made is never captured again")
 	require.Contains(t, logs.String(), `"alert":"paid_before_capture"`)
 	require.Contains(t, logs.String(), intent.ID.String())
 	require.Nil(t, a.CaptureSentAt)

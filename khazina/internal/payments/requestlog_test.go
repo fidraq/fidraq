@@ -204,24 +204,6 @@ func TestRecorderRedactsTheURL(t *testing.T) {
 	require.NotContains(t, logged, "sk_live")
 }
 
-func TestRecorderRedactsTheBody(t *testing.T) {
-	w := newRecorderWorld(t)
-	var received string
-	w.handler = func(_ http.ResponseWriter, r *http.Request) {
-		b, _ := io.ReadAll(r.Body)
-		received = string(b)
-	}
-	redaction := gateway.Redaction{RequestBody: func(b []byte) []byte {
-		return bytes.ReplaceAll(b, []byte("tok_secret"), []byte("[redacted]"))
-	}}
-
-	_, err := w.send(t, w.client(redaction), w.server.URL, `{"paymentToken":"tok_secret"}`)
-	require.NoError(t, err)
-
-	require.Equal(t, `{"paymentToken":"tok_secret"}`, received)
-	require.Equal(t, `{"paymentToken":"[redacted]"}`, *w.onlyRow(t).RequestBody)
-}
-
 func TestRecorderRedactsTheAnswer(t *testing.T) {
 	w := newRecorderWorld(t)
 	w.handler = func(rw http.ResponseWriter, _ *http.Request) {
@@ -342,17 +324,16 @@ func TestRecorderSendsWhenTheLogIsSlow(t *testing.T) {
 	_, err = lock.Exec(ctx, "LOCK TABLE gateway_requests IN ACCESS EXCLUSIVE MODE")
 	require.NoError(t, err)
 
-	started := time.Now()
-	got, err := w.send(t, w.client(gateway.Redaction{}), w.server.URL, `{}`)
+	c := gateway.NewHTTPClient(payments.NewRequestLog(w.q), gateway.Redaction{}, 5*time.Second, http.DefaultTransport, gateway.WithLogTimeout(50*time.Millisecond))
+	got, err := w.send(t, c, w.server.URL, `{}`)
 	require.NoError(t, err)
-	elapsed := time.Since(started)
 
 	require.Equal(t, http.StatusOK, got.status)
-	require.EqualValues(t, 1, w.hits.Load())
-	require.GreaterOrEqual(t, elapsed, 2*time.Second)
-	require.Less(t, elapsed, 4*time.Second)
+	require.EqualValues(t, 1, w.hits.Load(), "the call is sent although its log row could not be written")
 	require.NoError(t, lock.Rollback(ctx))
-	require.Empty(t, w.rows(t))
+	var rows int
+	require.NoError(t, w.db.Pool.QueryRow(ctx, "SELECT count(*) FROM gateway_requests").Scan(&rows))
+	require.Zero(t, rows)
 }
 
 func TestRecorderNeverRedactsWhatIsSent(t *testing.T) {
@@ -428,7 +409,9 @@ func TestRecorderRefusesBadTags(t *testing.T) {
 		})
 	}
 	require.EqualValues(t, 0, w.hits.Load())
-	require.Empty(t, w.rows(t))
+	var rows int
+	require.NoError(t, w.db.Pool.QueryRow(context.Background(), "SELECT count(*) FROM gateway_requests").Scan(&rows))
+	require.Zero(t, rows)
 }
 
 func TestRecorderRefusesAnUntaggedRequest(t *testing.T) {

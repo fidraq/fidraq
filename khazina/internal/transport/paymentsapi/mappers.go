@@ -1,0 +1,265 @@
+package paymentsapi
+
+import (
+	"context"
+
+	"connectrpc.com/connect/v2"
+	"github.com/google/uuid"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	paymentspbv1 "github.com/fidraq/fidraq/gen/go/fidraq/payments/v1"
+	"github.com/fidraq/fidraq/khazina/internal/payments"
+	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
+	"github.com/fidraq/fidraq/khazina/internal/pkg/publicid"
+	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
+	"github.com/fidraq/fidraq/khazina/internal/store"
+	"github.com/fidraq/fidraq/khazina/internal/transport/apierr"
+	"github.com/fidraq/fidraq/khazina/internal/transport/rpc"
+)
+
+var (
+	environments = map[store.Environment]paymentspbv1.Environment{
+		store.EnvironmentSandbox:    paymentspbv1.Environment_ENVIRONMENT_SANDBOX,
+		store.EnvironmentProduction: paymentspbv1.Environment_ENVIRONMENT_PRODUCTION,
+	}
+	intentStates = map[store.PaymentIntentStatus]paymentspbv1.PaymentIntent_State{
+		store.PaymentIntentStatusRequiresPaymentMethod: paymentspbv1.PaymentIntent_STATE_REQUIRES_PAYMENT_METHOD,
+		store.PaymentIntentStatusRequiresAction:        paymentspbv1.PaymentIntent_STATE_REQUIRES_ACTION,
+		store.PaymentIntentStatusProcessing:            paymentspbv1.PaymentIntent_STATE_PROCESSING,
+		store.PaymentIntentStatusSucceeded:             paymentspbv1.PaymentIntent_STATE_SUCCEEDED,
+		store.PaymentIntentStatusCanceled:              paymentspbv1.PaymentIntent_STATE_CANCELED,
+	}
+	intentCancellations = map[store.PaymentIntentCancellationReason]paymentspbv1.PaymentIntent_CancellationReason{
+		store.PaymentIntentCancellationReasonMerchantCanceled: paymentspbv1.PaymentIntent_CANCELLATION_REASON_MERCHANT_CANCELED,
+		store.PaymentIntentCancellationReasonExpired:          paymentspbv1.PaymentIntent_CANCELLATION_REASON_EXPIRED,
+	}
+	sessionStates = map[store.CheckoutSessionStatus]paymentspbv1.CheckoutSession_State{
+		store.CheckoutSessionStatusOpen:     paymentspbv1.CheckoutSession_STATE_OPEN,
+		store.CheckoutSessionStatusComplete: paymentspbv1.CheckoutSession_STATE_COMPLETE,
+		store.CheckoutSessionStatusExpired:  paymentspbv1.CheckoutSession_STATE_EXPIRED,
+		store.CheckoutSessionStatusCanceled: paymentspbv1.CheckoutSession_STATE_CANCELED,
+	}
+	attemptStates = map[store.PaymentAttemptStatus]paymentspbv1.Attempt_State{
+		store.PaymentAttemptStatusCreated:        paymentspbv1.Attempt_STATE_CREATED,
+		store.PaymentAttemptStatusRequiresAction: paymentspbv1.Attempt_STATE_REQUIRES_ACTION,
+		store.PaymentAttemptStatusProcessing:     paymentspbv1.Attempt_STATE_PROCESSING,
+		store.PaymentAttemptStatusCapturing:      paymentspbv1.Attempt_STATE_CAPTURING,
+		store.PaymentAttemptStatusSucceeded:      paymentspbv1.Attempt_STATE_SUCCEEDED,
+		store.PaymentAttemptStatusFailed:         paymentspbv1.Attempt_STATE_FAILED,
+		store.PaymentAttemptStatusExpired:        paymentspbv1.Attempt_STATE_EXPIRED,
+		store.PaymentAttemptStatusCanceled:       paymentspbv1.Attempt_STATE_CANCELED,
+	}
+	attemptCancellations = map[store.PaymentAttemptCancellationReason]paymentspbv1.Attempt_CancellationReason{
+		store.PaymentAttemptCancellationReasonMerchantCanceled: paymentspbv1.Attempt_CANCELLATION_REASON_MERCHANT_CANCELED,
+		store.PaymentAttemptCancellationReasonCustomerCanceled: paymentspbv1.Attempt_CANCELLATION_REASON_CUSTOMER_CANCELED,
+	}
+	attemptMethods = map[store.PaymentMethodType]paymentspbv1.Attempt_Method{
+		store.PaymentMethodTypeCard:     paymentspbv1.Attempt_METHOD_CARD,
+		store.PaymentMethodTypeApplePay: paymentspbv1.Attempt_METHOD_APPLE_PAY,
+	}
+	authenticationMethods = map[store.AuthenticationMethod]paymentspbv1.Authentication_Method{
+		store.AuthenticationMethodThreeDSecure: paymentspbv1.Authentication_METHOD_THREE_D_SECURE,
+		store.AuthenticationMethodDevice:       paymentspbv1.Authentication_METHOD_DEVICE,
+		store.AuthenticationMethodNone:         paymentspbv1.Authentication_METHOD_NONE,
+	}
+	authenticationResults = map[store.AuthenticationStatus]paymentspbv1.Authentication_Result{
+		store.AuthenticationStatusAuthenticated: paymentspbv1.Authentication_RESULT_AUTHENTICATED,
+		store.AuthenticationStatusAttempted:     paymentspbv1.Authentication_RESULT_ATTEMPTED,
+		store.AuthenticationStatusFailed:        paymentspbv1.Authentication_RESULT_FAILED,
+		store.AuthenticationStatusUnavailable:   paymentspbv1.Authentication_RESULT_UNAVAILABLE,
+	}
+)
+
+func accountOf(ctx context.Context, raw string) (uuid.UUID, error) {
+	id, err := uuid.Parse(raw)
+	if err != nil {
+		return uuid.Nil, apierr.New(ctx, connect.CodeInvalidArgument, reason.FieldInvalid, reason.Params{"field": "account_id"})
+	}
+	return id, nil
+}
+
+func customerOf(c *paymentspbv1.CustomerDetails) payments.CustomerDetails {
+	return payments.CustomerDetails{Name: c.GetName(), Phone: c.GetPhone(), Email: c.GetEmail()}
+}
+
+func toCustomer(c payments.CustomerDetails) *paymentspbv1.CustomerDetails {
+	return &paymentspbv1.CustomerDetails{Name: c.Name, Phone: c.Phone, Email: c.Email}
+}
+
+func toIntent(p payments.PaymentIntent) (*paymentspbv1.PaymentIntent, error) {
+	env, err := rpc.Mapped(environments, p.Environment)
+	if err != nil {
+		return nil, err
+	}
+	state, err := rpc.Mapped(intentStates, p.Status)
+	if err != nil {
+		return nil, err
+	}
+	reason, err := rpc.Optional(intentCancellations, p.CancellationReason)
+	if err != nil {
+		return nil, err
+	}
+	amount, err := p.Amount.Format(p.Currency)
+	if err != nil {
+		return nil, err
+	}
+	return &paymentspbv1.PaymentIntent{
+		Id:                 publicid.Encode(publicid.Intent, p.ID),
+		AccountId:          p.AccountID.String(),
+		Environment:        env,
+		Amount:             amount,
+		CurrencyCode:       string(p.Currency),
+		State:              state,
+		CancellationReason: reason,
+		Description:        p.Description,
+		ExternalId:         p.ExternalID,
+		Payer:              toCustomer(p.Payer),
+		SucceedTime:        rpc.Timestamp(p.SucceededAt),
+		CancelTime:         rpc.Timestamp(p.CanceledAt),
+		CreateTime:         timestamppb.New(p.CreatedAt),
+		UpdateTime:         timestamppb.New(p.UpdatedAt),
+	}, nil
+}
+
+func toSession(s payments.CheckoutSession) (*paymentspbv1.CheckoutSession, error) {
+	env, err := rpc.Mapped(environments, s.Environment)
+	if err != nil {
+		return nil, err
+	}
+	state, err := rpc.Mapped(sessionStates, s.Status)
+	if err != nil {
+		return nil, err
+	}
+	intent, err := toIntent(s.Intent)
+	if err != nil {
+		return nil, err
+	}
+	out := &paymentspbv1.CheckoutSession{
+		Id:            publicid.Encode(publicid.Session, s.ID),
+		AccountId:     s.AccountID.String(),
+		Environment:   env,
+		PaymentIntent: intent,
+		State:         state,
+		Customer:      toCustomer(s.Customer),
+		Url:           s.URL,
+		ExpireTime:    timestamppb.New(s.ExpiresAt),
+		CompleteTime:  rpc.Timestamp(s.CompletedAt),
+		CancelTime:    rpc.Timestamp(s.CanceledAt),
+		CreateTime:    timestamppb.New(s.CreatedAt),
+		UpdateTime:    timestamppb.New(s.UpdatedAt),
+	}
+	if s.LinkID != nil {
+		out.PaymentLinkId = publicid.Encode(publicid.Link, *s.LinkID)
+	}
+	return out, nil
+}
+
+func toLink(l payments.PaymentLink) (*paymentspbv1.PaymentLink, error) {
+	env, err := rpc.Mapped(environments, l.Environment)
+	if err != nil {
+		return nil, err
+	}
+	amount, err := l.Amount.Format(l.Currency)
+	if err != nil {
+		return nil, err
+	}
+	return &paymentspbv1.PaymentLink{
+		Id:           publicid.Encode(publicid.Link, l.ID),
+		AccountId:    l.AccountID.String(),
+		Environment:  env,
+		Amount:       amount,
+		CurrencyCode: string(l.Currency),
+		Description:  l.Description,
+		Active:       l.IsActive,
+		Url:          l.URL,
+		ExpireTime:   rpc.Timestamp(l.ExpiresAt),
+		CreateTime:   timestamppb.New(l.CreatedAt),
+		UpdateTime:   timestamppb.New(l.UpdatedAt),
+	}, nil
+}
+
+func toAttempt(a payments.Attempt) (*paymentspbv1.Attempt, error) {
+	method, err := rpc.Mapped(attemptMethods, a.Method)
+	if err != nil {
+		return nil, err
+	}
+	state, err := rpc.Mapped(attemptStates, a.Status)
+	if err != nil {
+		return nil, err
+	}
+	reason, err := rpc.Optional(attemptCancellations, a.CancellationReason)
+	if err != nil {
+		return nil, err
+	}
+	authMethod, err := rpc.Optional(authenticationMethods, a.Authentication.Method)
+	if err != nil {
+		return nil, err
+	}
+	authResult, err := rpc.Optional(authenticationResults, a.Authentication.Status)
+	if err != nil {
+		return nil, err
+	}
+	return &paymentspbv1.Attempt{
+		Id:                   publicid.Encode(publicid.Attempt, a.ID),
+		PaymentIntentId:      publicid.Encode(publicid.Intent, a.IntentID),
+		GatewayId:            publicid.Encode(publicid.Gateway, a.GatewayID),
+		Method:               method,
+		State:                state,
+		CancellationReason:   reason,
+		PaymentMethodDetails: toMethodDetails(a.PaymentMethodDetails),
+		Authentication: &paymentspbv1.Authentication{
+			Method:         authMethod,
+			Result:         authResult,
+			Eci:            a.Authentication.ECI,
+			LiabilityShift: a.Authentication.LiabilityShift,
+		},
+		FailureCode:        a.FailureCode,
+		GatewayFailureCode: a.GatewayFailureCode,
+		Customer:           toCustomer(a.Customer),
+		ExpireTime:         timestamppb.New(a.ExpiresAt),
+		CreateTime:         timestamppb.New(a.CreatedAt),
+		UpdateTime:         timestamppb.New(a.UpdatedAt),
+	}, nil
+}
+
+func toMethodDetails(d *gateway.PaymentMethodDetails) *paymentspbv1.PaymentMethodDetails {
+	if d == nil || d.Card == nil {
+		return nil
+	}
+	c := d.Card
+	return &paymentspbv1.PaymentMethodDetails{Details: &paymentspbv1.PaymentMethodDetails_Card{Card: &paymentspbv1.CardDetails{
+		Brand: c.Brand, LocalBrand: c.LocalBrand, Last4: c.Last4, ExpiryMonth: int32(c.ExpMonth), ExpiryYear: int32(c.ExpYear), Funding: c.Funding, RegionCode: c.Country,
+	}}}
+}
+
+func toGatewayRequest(r payments.GatewayRequest) *paymentspbv1.GatewayRequest {
+	out := &paymentspbv1.GatewayRequest{
+		Id:              publicid.Encode(publicid.Request, r.ID),
+		HttpMethod:      r.Method,
+		Url:             r.URL,
+		RequestHeaders:  r.RequestHeaders,
+		RequestBody:     r.RequestBody,
+		ResponseHeaders: r.ResponseHeaders,
+		ResponseBody:    r.ResponseBody,
+		HttpStatus:      int32(r.HTTPStatus),
+		Error:           r.Error,
+		StartTime:       timestamppb.New(r.StartedAt),
+		FinishTime:      rpc.Timestamp(r.FinishedAt),
+	}
+	if r.AttemptID != nil {
+		out.AttemptId = publicid.Encode(publicid.Attempt, *r.AttemptID)
+	}
+	return out
+}
+
+func listOf[T, P any](items []T, convert func(T) (P, error)) ([]P, error) {
+	out := make([]P, 0, len(items))
+	for _, item := range items {
+		p, err := convert(item)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, nil
+}

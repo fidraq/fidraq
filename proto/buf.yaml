@@ -3,10 +3,16 @@ version: v2
 modules:
   - path: .
 deps:
-  - buf.build/bufbuild/protovalidate
+  - buf.build/bufbuild/protovalidate:511051f7f4374c3ca873b53ae68a9288
+  - buf.build/googleapis/googleapis:8ac61b9e502343289c8c42b17aa5b245
 lint:
   use:
     - STANDARD
+  # Google AIP-131/133/134/164 return the resource itself from Get, Create,
+  # Update and custom methods, so many RPCs share one response type.
+  except:
+    - RPC_RESPONSE_STANDARD_NAME
+    - RPC_REQUEST_RESPONSE_UNIQUE
 breaking:
   use:
     - FILE

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -42,18 +43,20 @@ var (
 )
 
 type attempt struct {
-	outcome     Outcome
-	chosen      bool
-	started     bool
-	starts      int
-	challenged  bool
-	pending     bool
-	continues   int
-	captures    int
-	holds       map[string]*hold
-	passed      bool
-	charges     int
-	statusCalls int
+	outcome      Outcome
+	chosen       bool
+	started      bool
+	starts       int
+	challenged   bool
+	pending      bool
+	continues    int
+	captures     int
+	captureCalls int
+	sent         []gateway.Attempt
+	holds        map[string]*hold
+	passed       bool
+	charges      int
+	statusCalls  int
 }
 
 type hold struct {
@@ -169,7 +172,13 @@ func (f *Fake) Continues(attemptID uuid.UUID) int {
 func (f *Fake) Captures(attemptID uuid.UUID) int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.get(attemptID).captures
+	return f.get(attemptID).captureCalls
+}
+
+func (f *Fake) Sent(attemptID uuid.UUID) []gateway.Attempt {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.get(attemptID).sent)
 }
 
 func (f *Fake) Charges(attemptID uuid.UUID) int {
@@ -208,6 +217,7 @@ func (f *Fake) Start(_ context.Context, a gateway.Attempt, in gateway.StartInput
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	at := f.get(a.ID)
+	at.sent = append(at.sent, a)
 	if o, ok := f.byToken[in.Token]; ok && !at.chosen {
 		at.outcome = o
 		at.chosen = true
@@ -235,6 +245,7 @@ func (f *Fake) Continue(_ context.Context, a gateway.Attempt) (gateway.Step, err
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	at := f.get(a.ID)
+	at.sent = append(at.sent, a)
 	at.continues++
 	if at.pending {
 		if at.outcome == PendingTwiceThenApprove && at.continues == 1 {
@@ -262,6 +273,8 @@ func (f *Fake) Capture(ctx context.Context, a gateway.Attempt) (gateway.Step, er
 	f.wait(a.ID, "capture")
 	f.mu.Lock()
 	at := f.get(a.ID)
+	at.sent = append(at.sent, a)
+	at.captureCalls++
 	if !at.passed {
 		f.mu.Unlock()
 		return gateway.Step{}, fmt.Errorf("%w: capture without a passed authentication", ErrOutOfOrder)

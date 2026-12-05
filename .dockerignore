@@ -1,0 +1,4 @@
+*
+!gen/go
+!khazina
+khazina/tests/e2e/node_modules

@@ -18,4 +18,5 @@ jobs:
     secrets: inherit
     with:
       image_name: khazina
-      context_path: ./khazina
+      context_path: .
+      dockerfile_name: khazina/Dockerfile

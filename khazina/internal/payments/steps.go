@@ -31,11 +31,12 @@ var authenticationStatuses = map[gateway.AuthenticationStatus]store.Authenticati
 	gateway.AuthenticationUnavailable:   store.AuthenticationStatusUnavailable,
 }
 
-func stepUpdate(a store.PaymentAttempt, s gateway.Step, now time.Time) (store.UpdatePaymentAttemptParams, error) {
+func stepUpdate(a store.PaymentAttempt, s gateway.Step, now time.Time) (attemptChange, error) {
 	if err := s.Validate(); err != nil {
-		return store.UpdatePaymentAttemptParams{}, fmt.Errorf("gateway step for attempt %s: %w", a.ID, err)
+		return attemptChange{}, fmt.Errorf("gateway step for attempt %s: %w", a.ID, err)
 	}
-	p := attemptUpdate(a)
+	c := changeOf(a)
+	p := &c.next
 	p.Status = stepStatuses[s.Status]
 	p.NextAction = nil
 
@@ -45,22 +46,22 @@ func stepUpdate(a store.PaymentAttempt, s gateway.Step, now time.Time) (store.Up
 	if s.NextAction != nil {
 		b, err := json.Marshal(s.NextAction)
 		if err != nil {
-			return store.UpdatePaymentAttemptParams{}, fmt.Errorf("encode next action: %w", err)
+			return attemptChange{}, fmt.Errorf("encode next action: %w", err)
 		}
 		p.NextAction = b
 	}
 	if s.PaymentMethodDetails != nil {
 		b, err := json.Marshal(s.PaymentMethodDetails)
 		if err != nil {
-			return store.UpdatePaymentAttemptParams{}, fmt.Errorf("encode payment method details: %w", err)
+			return attemptChange{}, fmt.Errorf("encode payment method details: %w", err)
 		}
 		p.PaymentMethodDetails = b
 	}
 	if s.Authentication != nil {
-		p.AuthenticationMethod = store.NullAuthenticationMethod{AuthenticationMethod: authenticationMethods[s.Authentication.Method], Valid: true}
-		p.AuthenticationStatus = store.NullAuthenticationStatus{}
+		p.AuthenticationMethod = ptr.To(authenticationMethods[s.Authentication.Method])
+		p.AuthenticationStatus = nil
 		if s.Authentication.Status != nil {
-			p.AuthenticationStatus = store.NullAuthenticationStatus{AuthenticationStatus: authenticationStatuses[*s.Authentication.Status], Valid: true}
+			p.AuthenticationStatus = ptr.To(authenticationStatuses[*s.Authentication.Status])
 		}
 		p.ECI = s.Authentication.ECI
 		p.LiabilityShift = s.Authentication.LiabilityShift
@@ -76,29 +77,32 @@ func stepUpdate(a store.PaymentAttempt, s gateway.Step, now time.Time) (store.Up
 		p.CapturingAt = &now
 		p.CaptureSentAt = &now
 	}
-	return p, nil
+	return c, nil
 }
 
-func processingError(a store.PaymentAttempt) store.UpdatePaymentAttemptParams {
-	p := attemptUpdate(a)
+func processingError(a store.PaymentAttempt) attemptChange {
+	c := changeOf(a)
+	p := &c.next
 	p.Status = failed
 	p.NextAction = nil
 	p.FailureCode = ptr.To(string(gateway.FailureProcessingError))
 	p.GatewayFailureCode = nil
-	return p
+	return c
 }
 
-func cancellation(a store.PaymentAttempt, reason store.PaymentAttemptCancellationReason) store.UpdatePaymentAttemptParams {
-	p := attemptUpdate(a)
+func cancellation(a store.PaymentAttempt, reason store.PaymentAttemptCancellationReason) attemptChange {
+	c := changeOf(a)
+	p := &c.next
 	p.Status = canceled
 	p.NextAction = nil
-	p.CancellationReason = store.NullPaymentAttemptCancellationReason{PaymentAttemptCancellationReason: reason, Valid: true}
-	return p
+	p.CancellationReason = &reason
+	return c
 }
 
-func expiry(a store.PaymentAttempt) store.UpdatePaymentAttemptParams {
-	p := attemptUpdate(a)
+func expiry(a store.PaymentAttempt) attemptChange {
+	c := changeOf(a)
+	p := &c.next
 	p.Status = expired
 	p.NextAction = nil
-	return p
+	return c
 }

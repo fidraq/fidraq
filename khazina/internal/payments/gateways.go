@@ -15,6 +15,7 @@ import (
 
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/ptr"
+	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
 	"github.com/fidraq/fidraq/khazina/internal/store"
 )
 
@@ -35,7 +36,7 @@ type Gateway struct {
 	Capabilities          gateway.Capabilities
 	CapabilitiesCheckedAt *time.Time
 	CheckFailedAt         *time.Time
-	CheckError            string
+	CheckFailure          reason.Reason
 	IsActive              bool
 	CreatedAt             time.Time
 	UpdatedAt             time.Time
@@ -55,6 +56,7 @@ type (
 	ListGatewaysRequest struct {
 		AccountID   uuid.UUID
 		Environment store.Environment
+		Page        Page
 	}
 	UpdateGatewayRequest struct {
 		ID       uuid.UUID
@@ -69,8 +71,23 @@ type (
 
 type VerificationError struct {
 	Gateway *Gateway
-	Reason  string
+	Reason  reason.Reason
 	Err     error
+}
+
+func (e *VerificationError) Params() reason.Params {
+	return failureParams(e.Reason, e.Gateway.Host)
+}
+
+func (g *Gateway) CheckFailureParams() reason.Params {
+	return failureParams(g.CheckFailure, g.Host)
+}
+
+func failureParams(r reason.Reason, host string) reason.Params {
+	if r == reason.GatewayUnreachable {
+		return reason.Params{"host": host}
+	}
+	return reason.Params{}
 }
 
 func (e *VerificationError) Error() string {
@@ -84,7 +101,7 @@ func (e *VerificationError) Unwrap() []error {
 	return []error{ErrGateway, e.Err}
 }
 
-var errChangedDuringCheck = fmt.Errorf("%w: the gateway's password changed while it was being checked; try again", ErrConflict)
+var errChangedDuringCheck = conflict(reason.GatewayChangedDuringCheck)
 
 type Gateways struct {
 	c        *core
@@ -104,7 +121,7 @@ func (g *Gateways) Create(ctx context.Context, r CreateGatewayRequest) (*Gateway
 		return nil, err
 	}
 	if r.Environment != store.EnvironmentSandbox && r.Environment != store.EnvironmentProduction {
-		return nil, fmt.Errorf("%w: unknown environment %q", ErrInvalid, r.Environment)
+		return nil, invalid(reason.EnvironmentUnknown, reason.Params{"environment": string(r.Environment)})
 	}
 	creds := r.Credentials
 	creds.Host = strings.ToLower(strings.TrimSpace(creds.Host))
@@ -132,7 +149,7 @@ func (g *Gateways) Create(ctx context.Context, r CreateGatewayRequest) (*Gateway
 	})
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == uniqueViolation {
-		return nil, fmt.Errorf("%w: merchant %s on %s is already connected in %s; set its password again instead", ErrConflict, creds.MerchantID, creds.Host, r.Environment)
+		return nil, conflict(reason.GatewayAlreadyConnected, reason.Params{"merchant_id": creds.MerchantID, "host": creds.Host, "environment": string(r.Environment)})
 	}
 	if err != nil {
 		return nil, fmt.Errorf("create gateway: %w", err)
@@ -148,27 +165,39 @@ func (g *Gateways) Get(ctx context.Context, r GetGatewayRequest) (*Gateway, erro
 	return toGateway(row)
 }
 
-func (g *Gateways) List(ctx context.Context, r ListGatewaysRequest) ([]Gateway, error) {
+func (g *Gateways) List(ctx context.Context, r ListGatewaysRequest) (List[Gateway], error) {
 	user, err := userFrom(ctx)
 	if err != nil {
-		return nil, err
+		return List[Gateway]{}, err
 	}
 	if err := validEnvironment(r.Environment); err != nil {
-		return nil, err
+		return List[Gateway]{}, err
 	}
-	rows, err := g.c.queries.ListGatewaysForUser(ctx, store.ListGatewaysForUserParams{AccountID: r.AccountID, Environment: r.Environment, UserID: user.UserID})
+	size, err := r.Page.size()
 	if err != nil {
-		return nil, fmt.Errorf("list gateways: %w", err)
+		return List[Gateway]{}, err
+	}
+	beforeAt, beforeID := r.Page.before()
+	rows, err := g.c.queries.ListGatewaysForUser(ctx, store.ListGatewaysForUserParams{
+		AccountID:       r.AccountID,
+		Environment:     r.Environment,
+		UserID:          user.UserID,
+		BeforeCreatedAt: beforeAt,
+		BeforeID:        beforeID,
+		PageSize:        size + 1,
+	})
+	if err != nil {
+		return List[Gateway]{}, fmt.Errorf("list gateways: %w", err)
 	}
 	out := make([]Gateway, 0, len(rows))
 	for _, row := range rows {
 		gw, err := toGateway(row)
 		if err != nil {
-			return nil, err
+			return List[Gateway]{}, err
 		}
 		out = append(out, *gw)
 	}
-	return out, nil
+	return listOf(out, size, func(gw Gateway) Cursor { return Cursor{At: gw.CreatedAt, ID: gw.ID} }), nil
 }
 
 func (g *Gateways) Update(ctx context.Context, r UpdateGatewayRequest) (*Gateway, error) {
@@ -186,7 +215,7 @@ func (g *Gateways) Update(ctx context.Context, r UpdateGatewayRequest) (*Gateway
 	}
 	if r.Password == nil {
 		if name == nil {
-			return toGateway(row)
+			return nil, invalid(reason.NothingToUpdate)
 		}
 		renamed, err := g.c.queries.RenameGateway(ctx, store.RenameGatewayParams{ID: row.ID, Name: *name})
 		if err != nil {
@@ -204,7 +233,7 @@ func (g *Gateways) Update(ctx context.Context, r UpdateGatewayRequest) (*Gateway
 	}
 	caps, err := g.capabilities(ctx, row, creds)
 	if err != nil {
-		return nil, refused(row, verificationReason(err, creds.Host), err)
+		return nil, refused(row, checkFailure(err), err)
 	}
 	secret, err := g.adapters.seal(row.ID, creds.Password)
 	if err != nil {
@@ -249,7 +278,7 @@ func (g *Gateways) RefreshCapabilities(ctx context.Context, r RefreshCapabilitie
 	}
 	creds, err := g.adapters.credentials(row)
 	if err != nil {
-		return nil, g.recordFailure(ctx, row, "the stored password cannot be read; set it again", err)
+		return nil, g.recordFailure(ctx, row, reason.GatewayPasswordUnreadable, err)
 	}
 	return g.checkStored(ctx, row, creds)
 }
@@ -263,38 +292,26 @@ func (g *Gateways) Activate(ctx context.Context, r ActivateGatewayRequest) (*Gat
 		return toGateway(row)
 	}
 	if row.CapabilitiesCheckedAt == nil {
-		return nil, fmt.Errorf("%w: gateway %s is not verified yet", ErrConflict, row.ID)
+		return nil, conflict(reason.GatewayNotVerified)
 	}
 	if row.CheckFailedAt != nil {
-		return nil, checkFailed(row.ID)
+		return nil, conflict(reason.GatewayCheckFailed)
 	}
 	activated, err := g.c.queries.ActivateGateway(ctx, row.ID)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == uniqueViolation {
-		return nil, g.alreadyActive(ctx, row)
+		return nil, conflict(reason.AnotherGatewayActive, reason.Params{"environment": string(row.Environment)})
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		if _, err := g.owned(ctx, row.ID); err != nil {
 			return nil, err
 		}
-		return nil, checkFailed(row.ID)
+		return nil, conflict(reason.GatewayCheckFailed)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("activate gateway: %w", err)
 	}
 	return toGateway(activated)
-}
-
-func checkFailed(id uuid.UUID) error {
-	return fmt.Errorf("%w: the latest check of gateway %s failed; fix the password or check it again first", ErrConflict, id)
-}
-
-func (g *Gateways) alreadyActive(ctx context.Context, row store.Gateway) error {
-	active, err := g.c.queries.GetActiveGateway(ctx, store.GetActiveGatewayParams{AccountID: row.AccountID, Environment: row.Environment})
-	if err != nil {
-		return fmt.Errorf("%w: another gateway is active in %s, deactivate it first", ErrConflict, row.Environment)
-	}
-	return fmt.Errorf("%w: gateway %s is already active in %s, deactivate it first", ErrConflict, active.ID, row.Environment)
 }
 
 func (g *Gateways) Deactivate(ctx context.Context, r DeactivateGatewayRequest) (*Gateway, error) {
@@ -323,7 +340,7 @@ func (g *Gateways) Delete(ctx context.Context, r DeleteGatewayRequest) error {
 func (g *Gateways) checkStored(ctx context.Context, row store.Gateway, creds Credentials) (*Gateway, error) {
 	caps, err := g.capabilities(ctx, row, creds)
 	if err != nil {
-		return nil, g.recordFailure(ctx, row, verificationReason(err, creds.Host), err)
+		return nil, g.recordFailure(ctx, row, checkFailure(err), err)
 	}
 	capabilities, err := json.Marshal(caps)
 	if err != nil {
@@ -339,8 +356,9 @@ func (g *Gateways) checkStored(ctx context.Context, row store.Gateway, creds Cre
 	return toGateway(saved)
 }
 
-func (g *Gateways) recordFailure(ctx context.Context, row store.Gateway, reason string, cause error) error {
-	failed, err := g.c.queries.SetGatewayCheckFailed(ctx, store.SetGatewayCheckFailedParams{ID: row.ID, CheckedSecret: row.Secret, CheckError: &reason})
+func (g *Gateways) recordFailure(ctx context.Context, row store.Gateway, why reason.Reason, cause error) error {
+	code := string(why)
+	failed, err := g.c.queries.SetGatewayCheckFailed(ctx, store.SetGatewayCheckFailedParams{ID: row.ID, CheckedSecret: row.Secret, CheckError: &code})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return g.changed(ctx, row.ID)
 	}
@@ -350,7 +368,7 @@ func (g *Gateways) recordFailure(ctx context.Context, row store.Gateway, reason 
 	if failed.IsActive {
 		log.Ctx(ctx).Error().Err(cause).Str("alert", "gateway_check_failed").Str("gateway_id", row.ID.String()).Msg("the active gateway failed its check; payments through it will fail until the password is fixed")
 	}
-	return refused(failed, reason, cause)
+	return refused(failed, why, cause)
 }
 
 func (g *Gateways) changed(ctx context.Context, id uuid.UUID) error {
@@ -380,22 +398,22 @@ func (g *Gateways) capabilities(ctx context.Context, row store.Gateway, creds Cr
 	return caps, err
 }
 
-func refused(row store.Gateway, reason string, err error) error {
+func refused(row store.Gateway, why reason.Reason, err error) error {
 	current, convErr := toGateway(row)
 	if convErr != nil {
 		return convErr
 	}
-	return &VerificationError{Gateway: current, Reason: reason, Err: err}
+	return &VerificationError{Gateway: current, Reason: why, Err: err}
 }
 
-func verificationReason(err error, host string) string {
+func checkFailure(err error) reason.Reason {
 	switch {
 	case errors.Is(err, gateway.ErrInvalidCredentials):
-		return "the gateway refused the merchant id or password; check the merchant id, password and host"
+		return reason.GatewayCredentialsRefused
 	case errors.Is(err, gateway.ErrNotSent):
-		return "could not reach " + host + "; try again, and check the host if it keeps failing"
+		return reason.GatewayUnreachable
 	default:
-		return "the gateway did not accept the check; this host may not support API version 100"
+		return reason.GatewayCheckRejected
 	}
 }
 
@@ -419,12 +437,12 @@ func notFound(err error, what string) error {
 }
 
 func validName(name string) (string, error) {
-	name, err := validText("the name", name, maxGatewayName)
+	name, err := validText("display_name", name, maxGatewayName)
 	if err != nil {
 		return "", err
 	}
 	if name == "" {
-		return "", fmt.Errorf("%w: the name must be 1 to %d characters", ErrInvalid, maxGatewayName)
+		return "", invalid(reason.GatewayNameRequired)
 	}
 	return name, nil
 }
@@ -450,7 +468,7 @@ func toGateway(row store.Gateway) (*Gateway, error) {
 		Capabilities:          caps,
 		CapabilitiesCheckedAt: row.CapabilitiesCheckedAt,
 		CheckFailedAt:         row.CheckFailedAt,
-		CheckError:            ptr.Deref(row.CheckError),
+		CheckFailure:          reason.Reason(ptr.Deref(row.CheckError)),
 		IsActive:              row.IsActive,
 		CreatedAt:             row.CreatedAt,
 		UpdatedAt:             row.UpdatedAt,

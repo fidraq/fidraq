@@ -130,8 +130,8 @@ CREATE TABLE gateways (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     deleted_at TIMESTAMPTZ,
 
-    CHECK (NOT is_active OR capabilities_checked_at IS NOT NULL),
-    CHECK ((check_failed_at IS NULL) = (check_error IS NULL)),
+    CONSTRAINT gateways_active_is_verified CHECK (NOT is_active OR capabilities_checked_at IS NOT NULL),
+    CONSTRAINT gateways_check_failure_has_reason CHECK ((check_failed_at IS NULL) = (check_error IS NULL)),
 
     UNIQUE (id, account_id, environment)
 );
@@ -167,9 +167,9 @@ CREATE TABLE payment_intents (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
-    CHECK (status != 'succeeded' OR succeeded_at IS NOT NULL),
-    CHECK (status != 'canceled' OR canceled_at IS NOT NULL),
-    CHECK ((status = 'canceled') = (cancellation_reason IS NOT NULL)),
+    CONSTRAINT payment_intents_succeeded_at CHECK (status != 'succeeded' OR succeeded_at IS NOT NULL),
+    CONSTRAINT payment_intents_canceled_at CHECK (status != 'canceled' OR canceled_at IS NOT NULL),
+    CONSTRAINT payment_intents_cancellation_reason CHECK ((status = 'canceled') = (cancellation_reason IS NOT NULL)),
 
     UNIQUE (id, account_id, environment)
 );
@@ -233,8 +233,8 @@ CREATE TABLE checkout_sessions (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
-    CHECK (status != 'complete' OR completed_at IS NOT NULL),
-    CHECK (status != 'canceled' OR canceled_at IS NOT NULL),
+    CONSTRAINT checkout_sessions_completed_at CHECK (status != 'complete' OR completed_at IS NOT NULL),
+    CONSTRAINT checkout_sessions_canceled_at CHECK (status != 'canceled' OR canceled_at IS NOT NULL),
 
     FOREIGN KEY (payment_intent_id, account_id, environment)
         REFERENCES payment_intents(id, account_id, environment),
@@ -305,15 +305,15 @@ CREATE TABLE payment_attempts (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
-    CHECK ((status = 'canceled') = (cancellation_reason IS NOT NULL)),
-    CHECK (status NOT IN ('capturing', 'succeeded') OR capturing_at IS NOT NULL),
+    CONSTRAINT payment_attempts_cancellation_reason CHECK ((status = 'canceled') = (cancellation_reason IS NOT NULL)),
+    CONSTRAINT payment_attempts_capturing_at CHECK (status NOT IN ('capturing', 'succeeded') OR capturing_at IS NOT NULL),
 
     CONSTRAINT payment_attempts_idempotency_key UNIQUE (account_id, environment, idempotency_key),
     UNIQUE (id, account_id, environment),
     UNIQUE (id, payment_intent_id),
     FOREIGN KEY (payment_intent_id, account_id, environment)
         REFERENCES payment_intents(id, account_id, environment),
-    FOREIGN KEY (gateway_id, account_id, environment)
+    CONSTRAINT payment_attempts_gateway_same_account FOREIGN KEY (gateway_id, account_id, environment)
         REFERENCES gateways(id, account_id, environment)
 );
 
@@ -357,7 +357,7 @@ CREATE TABLE gateway_requests (
     started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     finished_at TIMESTAMPTZ,
 
-    CHECK (payment_attempt_id IS NULL OR payment_intent_id IS NOT NULL),
+    CONSTRAINT gateway_requests_attempt_has_intent CHECK (payment_attempt_id IS NULL OR payment_intent_id IS NOT NULL),
 
     FOREIGN KEY (gateway_id, account_id, environment)
         REFERENCES gateways(id, account_id, environment),

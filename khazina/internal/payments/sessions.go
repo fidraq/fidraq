@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
+	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
 	"github.com/fidraq/fidraq/khazina/internal/store"
 )
 
@@ -24,6 +26,9 @@ type (
 		ExpiresIn   time.Duration
 	}
 	GetCheckoutSessionRequest struct {
+		ID uuid.UUID
+	}
+	ViewCheckoutSessionRequest struct {
 		ID uuid.UUID
 	}
 	PrepareMethodRequest struct {
@@ -60,11 +65,11 @@ func (s *Sessions) Create(ctx context.Context, r CreateCheckoutSessionRequest) (
 	if err != nil {
 		return nil, err
 	}
-	description, err := validLines("the description", r.Description, maxDescription)
+	description, err := validLines("description", r.Description, maxDescription)
 	if err != nil {
 		return nil, err
 	}
-	externalID, err := validText("the external id", r.ExternalID, maxExternalID)
+	externalID, err := validText("external_id", r.ExternalID, maxExternalID)
 	if err != nil {
 		return nil, err
 	}
@@ -77,7 +82,7 @@ func (s *Sessions) Create(ctx context.Context, r CreateCheckoutSessionRequest) (
 		lifetime = sessionLifetime
 	}
 	if lifetime < minSessionLifetime || lifetime > maxSessionLifetime {
-		return nil, fmt.Errorf("%w: a session must last from %s to %s", ErrInvalid, minSessionLifetime, maxSessionLifetime)
+		return nil, invalid(reason.SessionLifetimeOutOfRange, reason.Params{"min_minutes": strconv.Itoa(int(minSessionLifetime.Minutes())), "max_days": strconv.Itoa(int(maxSessionLifetime.Hours() / 24))})
 	}
 	if _, err := s.c.payableGateway(ctx, r.AccountID, r.Environment, currency); err != nil {
 		return nil, err
@@ -89,7 +94,7 @@ func (s *Sessions) Create(ctx context.Context, r CreateCheckoutSessionRequest) (
 	var session CheckoutSession
 	err = s.c.inTx(ctx, func(q *store.Queries) error {
 		var err error
-		session, err = createCheckout(ctx, q, newCheckout{
+		session, err = s.c.createCheckout(ctx, q, newCheckout{
 			AccountID:   r.AccountID,
 			Environment: r.Environment,
 			Amount:      amount,
@@ -104,10 +109,11 @@ func (s *Sessions) Create(ctx context.Context, r CreateCheckoutSessionRequest) (
 	if err != nil {
 		return nil, err
 	}
+	session.Intent.Payer = session.Customer
 	return &session, nil
 }
 
-func (s *Sessions) Get(ctx context.Context, r GetCheckoutSessionRequest) (*CheckoutView, error) {
+func (s *Sessions) View(ctx context.Context, r ViewCheckoutSessionRequest) (*CheckoutView, error) {
 	caller, err := CallerFrom(ctx)
 	if err != nil {
 		return nil, err
@@ -172,7 +178,7 @@ func (s *Sessions) PrepareMethod(ctx context.Context, r PrepareMethodRequest) (*
 		return nil, err
 	}
 	if r.Method != gateway.MethodCard {
-		return nil, fmt.Errorf("%w: payment method %q is not offered", ErrInvalid, r.Method)
+		return nil, invalid(reason.PaymentMethodNotOffered, reason.Params{"method": string(r.Method)})
 	}
 	session, err := s.c.current(ctx, row)
 	if err != nil {
@@ -197,7 +203,7 @@ func (s *Sessions) PrepareMethod(ctx context.Context, r PrepareMethodRequest) (*
 		IntentID:    &intent.ID,
 	}), gateway.Intent{ID: intent.ID, AmountMinor: intent.Amount, Currency: intent.Currency}, r.Method)
 	if err != nil {
-		return nil, fmt.Errorf("%w: prepare %s: %w", ErrGateway, r.Method, err)
+		return nil, newError(ErrGateway, reason.GatewayUnavailable).because(err)
 	}
 	return &cfg, nil
 }
@@ -214,20 +220,41 @@ func (s *Sessions) Cancel(ctx context.Context, r CancelCheckoutSessionRequest) (
 	if err := s.c.cancelSession(ctx, row.ID); err != nil {
 		return nil, err
 	}
-	return s.c.loadSession(ctx, row.ID)
+	return s.Get(ctx, GetCheckoutSessionRequest(r))
 }
 
-func (s *Sessions) List(ctx context.Context, r ListCheckoutSessionsRequest) ([]CheckoutSession, error) {
+func (s *Sessions) Get(ctx context.Context, r GetCheckoutSessionRequest) (*CheckoutSession, error) {
 	user, err := userFrom(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if err := validEnvironment(r.Environment); err != nil {
+	row, err := s.c.sessionFor(ctx, user, r.ID)
+	if err != nil {
 		return nil, err
+	}
+	session, err := s.c.current(ctx, row)
+	if err != nil {
+		return nil, err
+	}
+	intents := []PaymentIntent{session.Intent}
+	if err := s.c.withPayers(ctx, intents); err != nil {
+		return nil, err
+	}
+	session.Intent = intents[0]
+	return &session, nil
+}
+
+func (s *Sessions) List(ctx context.Context, r ListCheckoutSessionsRequest) (List[CheckoutSession], error) {
+	user, err := userFrom(ctx)
+	if err != nil {
+		return List[CheckoutSession]{}, err
+	}
+	if err := validEnvironment(r.Environment); err != nil {
+		return List[CheckoutSession]{}, err
 	}
 	size, err := r.Page.size()
 	if err != nil {
-		return nil, err
+		return List[CheckoutSession]{}, err
 	}
 	beforeAt, beforeID := r.Page.before()
 	rows, err := s.c.queries.ListCheckoutSessionsForUser(ctx, store.ListCheckoutSessionsForUserParams{
@@ -237,16 +264,28 @@ func (s *Sessions) List(ctx context.Context, r ListCheckoutSessionsRequest) ([]C
 		PaymentLinkID:   r.LinkID,
 		BeforeCreatedAt: beforeAt,
 		BeforeID:        beforeID,
-		PageSize:        size,
+		PageSize:        size + 1,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("list sessions: %w", err)
+		return List[CheckoutSession]{}, fmt.Errorf("list sessions: %w", err)
 	}
+	if rows, err = s.c.withDueSessionsExpired(ctx, rows); err != nil {
+		return List[CheckoutSession]{}, err
+	}
+	page := listOf(rows, size, func(row store.CheckoutSession) Cursor { return Cursor{At: row.CreatedAt, ID: row.ID} })
+	sessions, err := s.c.withIntents(ctx, page.Items)
+	if err != nil {
+		return List[CheckoutSession]{}, err
+	}
+	return List[CheckoutSession]{Items: sessions, Next: page.Next}, nil
+}
+
+func (c *core) withIntents(ctx context.Context, rows []store.CheckoutSession) ([]CheckoutSession, error) {
 	ids := make([]uuid.UUID, 0, len(rows))
 	for _, row := range rows {
 		ids = append(ids, row.PaymentIntentID)
 	}
-	intents, err := s.c.queries.ListPaymentIntentsByIDs(ctx, ids)
+	intents, err := c.queries.ListPaymentIntentsByIDs(ctx, ids)
 	if err != nil {
 		return nil, fmt.Errorf("list intents: %w", err)
 	}
@@ -255,18 +294,16 @@ func (s *Sessions) List(ctx context.Context, r ListCheckoutSessionsRequest) ([]C
 		byID[intent.ID] = intent
 	}
 	out := make([]CheckoutSession, 0, len(rows))
+	listed := make([]PaymentIntent, 0, len(rows))
 	for _, row := range rows {
 		intent, ok := byID[row.PaymentIntentID]
 		if !ok {
 			return nil, fmt.Errorf("session %s has no intent %s", row.ID, row.PaymentIntentID)
 		}
-		out = append(out, toSession(row, intent))
+		out = append(out, c.toSession(row, intent))
+		listed = append(listed, out[len(out)-1].Intent)
 	}
-	listed := make([]PaymentIntent, len(out))
-	for i := range out {
-		listed[i] = out[i].Intent
-	}
-	if err := s.c.withPayers(ctx, listed); err != nil {
+	if err := c.withPayers(ctx, listed); err != nil {
 		return nil, err
 	}
 	for i := range out {
@@ -277,10 +314,10 @@ func (s *Sessions) List(ctx context.Context, r ListCheckoutSessionsRequest) ([]C
 
 func payable(s CheckoutSession) error {
 	if s.Status != store.CheckoutSessionStatusOpen {
-		return fmt.Errorf("%w: session %s is %s", ErrConflict, s.ID, s.Status)
+		return sessionClosed(s.Status)
 	}
 	if intentIsFinal(s.Intent.Status) {
-		return fmt.Errorf("%w: intent %s is %s", ErrConflict, s.Intent.ID, s.Intent.Status)
+		return intentClosed(s.Intent.Status)
 	}
 	return nil
 }
@@ -313,7 +350,7 @@ func (c *core) loadSession(ctx context.Context, id uuid.UUID) (*CheckoutSession,
 	if err != nil {
 		return nil, fmt.Errorf("get intent: %w", err)
 	}
-	session := toSession(row, intent)
+	session := c.toSession(row, intent)
 	return &session, nil
 }
 
@@ -358,4 +395,76 @@ func (c *core) currentAttempt(ctx context.Context, row store.PaymentAttempt) (st
 		return row, err
 	}
 	return c.load(ctx, row.ID)
+}
+
+func (c *core) expireDue(ctx context.Context, sessions []store.CheckoutSession) (map[uuid.UUID]bool, error) {
+	expired := map[uuid.UUID]bool{}
+	var now *time.Time
+	for _, s := range sessions {
+		if s.Status != store.CheckoutSessionStatusOpen {
+			continue
+		}
+		if now == nil {
+			at, err := c.now(ctx)
+			if err != nil {
+				return nil, err
+			}
+			now = &at
+		}
+		if s.ExpiresAt.After(*now) {
+			continue
+		}
+		if err := c.expireSession(ctx, s.ID); err != nil {
+			return nil, err
+		}
+		expired[s.ID] = true
+	}
+	return expired, nil
+}
+
+func (c *core) withDueSessionsExpired(ctx context.Context, rows []store.CheckoutSession) ([]store.CheckoutSession, error) {
+	expired, err := c.expireDue(ctx, rows)
+	if err != nil {
+		return nil, err
+	}
+	for i, row := range rows {
+		if !expired[row.ID] {
+			continue
+		}
+		fresh, err := c.queries.GetCheckoutSessionForCustomer(ctx, row.ID)
+		if err != nil {
+			return nil, notFound(err, "get session")
+		}
+		rows[i] = fresh
+	}
+	return rows, nil
+}
+
+func (c *core) withDueIntentsExpired(ctx context.Context, rows []store.PaymentIntent) ([]store.PaymentIntent, error) {
+	ids := make([]uuid.UUID, 0, len(rows))
+	for _, row := range rows {
+		ids = append(ids, row.ID)
+	}
+	sessions, err := c.queries.ListCheckoutSessionsByPaymentIntentIDs(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("list sessions: %w", err)
+	}
+	expired, err := c.expireDue(ctx, sessions)
+	if err != nil || len(expired) == 0 {
+		return rows, err
+	}
+	fresh, err := c.queries.ListPaymentIntentsByIDs(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("list intents: %w", err)
+	}
+	byID := make(map[uuid.UUID]store.PaymentIntent, len(fresh))
+	for _, f := range fresh {
+		byID[f.ID] = f
+	}
+	for i, row := range rows {
+		if f, ok := byID[row.ID]; ok {
+			rows[i] = f
+		}
+	}
+	return rows, nil
 }

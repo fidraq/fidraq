@@ -1,9 +1,26 @@
 import './fixtures/types';
+import net from 'net';
 import path from 'path';
 import { PostgreSqlContainer } from '@testcontainers/postgresql';
 import { GenericContainer, Network, Wait } from 'testcontainers';
 import { DB_CONFIG, generateTestEncryptionKey, generateTestJWTKey } from './fixtures/config';
 import { startTunnel } from './fixtures/tunnel';
+
+function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = net.createServer();
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address();
+      if (address === null || typeof address === 'string') {
+        server.close();
+        reject(new Error('could not read the free port'));
+        return;
+      }
+      server.close(() => resolve(address.port));
+    });
+  });
+}
 
 async function globalSetup() {
   console.log('🔑 Generating test secrets...');
@@ -41,6 +58,11 @@ async function globalSetup() {
 
   console.log('💰 Starting khazina...');
   const payPort = 8080;
+  const hostPort = await freePort();
+
+  console.log('🚇 Starting ephemeral tunnel...');
+  const { process: tunnelProcess, publicUrl: baseUrl } = await startTunnel(hostPort);
+  globalThis.tunnelProcess = tunnelProcess;
   const payContainer = await payImage
     .withNetwork(sharedNetwork)
     .withCommand(['/main'])
@@ -51,8 +73,9 @@ async function globalSetup() {
       JWT_PRIVATE_KEY: jwtKey,
       EMAILER: 'stdout',
       DASHBOARD_URL: 'http://localhost:5173',
+      CHECKOUT_URL: baseUrl,
     })
-    .withExposedPorts(payPort)
+    .withExposedPorts({ container: payPort, host: hostPort })
     .withWaitStrategy(Wait.forHttp('/health', payPort))
     .start();
 
@@ -62,21 +85,15 @@ async function globalSetup() {
     console.log(`[BACKEND]: ${line}`);
   });
 
-  const localPort = payContainer.getMappedPort(payPort);
-
-  console.log('🚇 Starting ephemeral tunnel...');
-  const { process: tunnelProcess, publicUrl } = await startTunnel(localPort);
-
-  console.log(`✅ App is live at: ${publicUrl}`);
+  console.log(`✅ App is live at: ${baseUrl}`);
 
   process.env.KHAZINA_TEST_ENCRYPTION_KEY = encryptionKey;
   process.env.KHAZINA_TEST_DATABASE_URL = databaseUrl;
-  process.env.KHAZINA_TEST_BASE_URL = publicUrl;
+  process.env.KHAZINA_TEST_BASE_URL = baseUrl;
 
   globalThis.pgContainer = pgContainer;
   globalThis.payContainer = payContainer;
   globalThis.sharedNetwork = sharedNetwork;
-  globalThis.tunnelProcess = tunnelProcess;
 }
 
 export default globalSetup;

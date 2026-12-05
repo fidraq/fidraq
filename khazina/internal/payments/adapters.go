@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -14,6 +15,7 @@ import (
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
 	"github.com/fidraq/fidraq/khazina/internal/payments/mpgs"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/crypto"
+	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
 	"github.com/fidraq/fidraq/khazina/internal/store"
 )
 
@@ -90,7 +92,7 @@ func (a *Adapters) Adapter(_ context.Context, g store.Gateway) (gateway.Adapter,
 func (a *Adapters) kind(t store.GatewayType) (gatewayKind, error) {
 	k, ok := a.kinds[t]
 	if !ok {
-		return gatewayKind{}, fmt.Errorf("%w: unknown gateway type %q", ErrInvalid, t)
+		return gatewayKind{}, invalid(reason.GatewayTypeUnknown, reason.Params{"type": string(t)})
 	}
 	return k, nil
 }
@@ -100,10 +102,22 @@ func (a *Adapters) check(t store.GatewayType, creds Credentials) error {
 	if err != nil {
 		return err
 	}
-	if err := k.check(creds); err != nil {
-		return fmt.Errorf("%w: %w", ErrInvalid, err)
+	return credentialProblem(k.check(creds), creds)
+}
+
+func credentialProblem(err error, creds Credentials) error {
+	var bad *gateway.CredentialError
+	if !errors.As(err, &bad) {
+		return err
 	}
-	return nil
+	switch bad.Field {
+	case gateway.CredentialHost:
+		return invalid(reason.GatewayHostInvalid, reason.Params{"host": creds.Host}).because(err)
+	case gateway.CredentialMerchantID:
+		return invalid(reason.GatewayMerchantIDInvalid).because(err)
+	default:
+		return invalid(reason.GatewayPasswordInvalid, reason.Params{"count": strconv.Itoa(bad.MaxLength)}).because(err)
+	}
 }
 
 func (a *Adapters) build(t store.GatewayType, creds Credentials) (gateway.Adapter, error) {

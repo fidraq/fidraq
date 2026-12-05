@@ -70,29 +70,6 @@ func TestParseDecimalStringRejectsUnsupportedValues(t *testing.T) {
 	}
 }
 
-func TestMinorAmountDecimalString(t *testing.T) {
-	tests := []struct {
-		name     string
-		amount   MinorAmount
-		expected string
-	}{
-		{name: "whole_amount", amount: 15000, expected: "15"},
-		{name: "meaningful_fraction", amount: 15001, expected: "15.001"},
-		{name: "trailing_fractional_zeroes", amount: 15100, expected: "15.1"},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			formatted, err := tt.amount.DecimalString(CurrencyBHD)
-			require.NoError(t, err)
-			assert.Equal(t, tt.expected, formatted)
-		})
-	}
-
-	_, err := MinorAmount(15000).DecimalString(Currency("USD"))
-	assert.ErrorIs(t, err, ErrUnsupportedCurrency)
-}
-
 func TestMinorAmountFormat(t *testing.T) {
 	formatted, err := MinorAmount(15000).Format(CurrencyBHD)
 	require.NoError(t, err)

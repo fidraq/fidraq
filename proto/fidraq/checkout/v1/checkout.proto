@@ -1,0 +1,381 @@
+syntax = "proto3";
+
+package fidraq.checkout.v1;
+
+import "buf/validate/validate.proto";
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+import "google/api/field_info.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/fidraq/fidraq/gen/go/fidraq/checkout/v1;checkoutpbv1";
+
+// The customer's side of a checkout session. Every call is authorized by the
+// checkout session id sent as the bearer token, and only reaches that session.
+service CheckoutService {
+  // Gets what the checkout page shows.
+  rpc GetCheckout(GetCheckoutRequest) returns (Checkout) {
+    option (google.api.http) = {get: "/checkout/v1/checkouts/{checkout_session_id}"};
+  }
+
+  // Prepares a payment method, such as loading the gateway's card form.
+  rpc PrepareMethod(PrepareMethodRequest) returns (PrepareMethodResponse) {
+    option (google.api.http) = {
+      post: "/checkout/v1/checkouts/{checkout_session_id}:prepareMethod"
+      body: "*"
+    };
+  }
+
+  // Starts paying the session's intent. Sending the same request_id again
+  // returns the same attempt.
+  rpc CreateAttempt(CreateAttemptRequest) returns (Attempt) {
+    option (google.api.http) = {
+      post: "/checkout/v1/paymentIntents/{payment_intent_id}/attempts"
+      body: "*"
+    };
+  }
+
+  // Gets an attempt, to follow it after a redirect or while it is processing.
+  rpc GetAttempt(GetAttemptRequest) returns (Attempt) {
+    option (google.api.http) = {get: "/checkout/v1/attempts/{attempt_id}"};
+  }
+
+  // Continues an attempt after the customer finished a step such as 3-D Secure.
+  rpc ContinueAttempt(ContinueAttemptRequest) returns (Attempt) {
+    option (google.api.http) = {
+      post: "/checkout/v1/attempts/{attempt_id}:continue"
+      body: "*"
+    };
+  }
+
+  // Cancels an open attempt so the customer can try again.
+  rpc CancelAttempt(CancelAttemptRequest) returns (Attempt) {
+    option (google.api.http) = {
+      post: "/checkout/v1/attempts/{attempt_id}:cancel"
+      body: "*"
+    };
+  }
+}
+
+// The request for GetCheckout.
+message GetCheckoutRequest {
+  // The session's id, starting with cs_.
+  string checkout_session_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.pattern = "^cs_[0-9A-Za-z]{22}$"
+  ];
+}
+
+// The request for PrepareMethod.
+message PrepareMethodRequest {
+  // The session's id, starting with cs_.
+  string checkout_session_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.pattern = "^cs_[0-9A-Za-z]{22}$"
+  ];
+  // The method to prepare.
+  PaymentMethod method = 2 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).enum = {
+      defined_only: true
+      not_in: [0]
+    }
+  ];
+}
+
+// The response for PrepareMethod.
+message PrepareMethodResponse {
+  // What the page needs for the method.
+  oneof config {
+    // How to load the gateway's card form.
+    CardConfig card = 1;
+  }
+}
+
+// The request for CreateAttempt.
+message CreateAttemptRequest {
+  // The intent's id, starting with pi_. It must be the session's intent.
+  string payment_intent_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.pattern = "^pi_[0-9A-Za-z]{22}$"
+  ];
+  // A fresh UUID for each new try. Sending it again returns the same attempt;
+  // sending it with a different request is refused.
+  string request_id = 2 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.field_info).format = UUID4,
+    (buf.validate.field).string.uuid = true
+  ];
+  // The customer's browser, which 3-D Secure needs.
+  BrowserDetails browser = 3 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).required = true
+  ];
+  // How the customer pays.
+  oneof method {
+    option (buf.validate.oneof).required = true;
+    // A card from the gateway's card form.
+    CardInput card = 4;
+  }
+  // Customer details the merchant did not fix.
+  CustomerDetails customer = 5 [(google.api.field_behavior) = OPTIONAL];
+  // An open attempt of this session to cancel first, so a second tab can take
+  // over. Without it, a second attempt is refused while one is open.
+  optional string takeover_attempt_id = 6 [
+    (google.api.field_behavior) = OPTIONAL,
+    (buf.validate.field).string.pattern = "^att_[0-9A-Za-z]{22}$"
+  ];
+}
+
+// The request for GetAttempt.
+message GetAttemptRequest {
+  // The attempt's id, starting with att_.
+  string attempt_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.pattern = "^att_[0-9A-Za-z]{22}$"
+  ];
+}
+
+// The request for ContinueAttempt.
+message ContinueAttemptRequest {
+  // The attempt's id, starting with att_.
+  string attempt_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.pattern = "^att_[0-9A-Za-z]{22}$"
+  ];
+}
+
+// The request for CancelAttempt.
+message CancelAttemptRequest {
+  // The attempt's id, starting with att_.
+  string attempt_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.pattern = "^att_[0-9A-Za-z]{22}$"
+  ];
+}
+
+// What the checkout page shows.
+message Checkout {
+  // Where the session is in its life.
+  enum State {
+    // Never returned.
+    STATE_UNSPECIFIED = 0;
+    // The customer can pay.
+    STATE_OPEN = 1;
+    // Paid.
+    STATE_COMPLETE = 2;
+    // Closed unpaid when its time ran out.
+    STATE_EXPIRED = 3;
+    // Closed unpaid by the merchant.
+    STATE_CANCELED = 4;
+  }
+
+  // The session's id, starting with cs_.
+  string checkout_session_id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Where the session is in its life.
+  State state = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // When the session closes if it is still unpaid.
+  google.protobuf.Timestamp expire_time = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The intent being paid, starting with pi_.
+  string payment_intent_id = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Where the intent is in its life.
+  PaymentIntentState payment_intent_state = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The amount as a plain decimal with every minor digit, like 12.500.
+  string amount = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The ISO 4217 currency, like BHD.
+  string currency_code = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // What the customer is paying for.
+  string description = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The merchant's name as customers should see it.
+  string merchant_display_name = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Customer details the merchant fixed; the page shows them read-only.
+  CustomerDetails customer = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Customer details the customer entered on an earlier attempt.
+  CustomerDetails entered = 11 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The ways the customer can pay.
+  repeated PaymentMethod methods = 12 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The open or capturing attempt, if any, so the page can resume it.
+  Attempt active_attempt = 13 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// One try at paying, as the customer sees it.
+message Attempt {
+  // Where the attempt is in its life.
+  enum State {
+    // Never returned.
+    STATE_UNSPECIFIED = 0;
+    // Created; nothing was sent to the gateway yet.
+    STATE_CREATED = 1;
+    // Waiting for the customer to finish a step; see next_action.
+    STATE_REQUIRES_ACTION = 2;
+    // The gateway is still deciding; poll GetAttempt.
+    STATE_PROCESSING = 3;
+    // The charge was sent; waiting for the gateway's answer.
+    STATE_CAPTURING = 4;
+    // Paid.
+    STATE_SUCCEEDED = 5;
+    // Declined or failed; see failure_code.
+    STATE_FAILED = 6;
+    // Ran out of time before it was paid.
+    STATE_EXPIRED = 7;
+    // Canceled before it was paid.
+    STATE_CANCELED = 8;
+  }
+
+  // Why an attempt was canceled.
+  enum CancellationReason {
+    // The attempt is not canceled.
+    CANCELLATION_REASON_UNSPECIFIED = 0;
+    // The merchant canceled the checkout.
+    CANCELLATION_REASON_MERCHANT_CANCELED = 1;
+    // The customer canceled it or started another attempt.
+    CANCELLATION_REASON_CUSTOMER_CANCELED = 2;
+  }
+
+  // The attempt's id, starting with att_.
+  string id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Where the attempt is in its life.
+  State state = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Why the attempt was canceled, when it was.
+  CancellationReason cancellation_reason = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // What the page must do next, while the attempt requires action.
+  NextAction next_action = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // What the gateway told us about the card.
+  PaymentMethodDetails payment_method_details = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Why the attempt failed, such as card_declined or insufficient_funds.
+  string failure_code = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The customer details the attempt was made with.
+  CustomerDetails customer = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // When the attempt runs out of time if it is still open.
+  google.protobuf.Timestamp expire_time = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// The open attempt that blocked a new one, sent as an error detail so the page
+// can resume it or take it over.
+message ActiveAttempt {
+  // The open or capturing attempt.
+  Attempt attempt = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// What the page must do for the customer to go on.
+message NextAction {
+  // The step to take.
+  oneof action {
+    // Post a form, usually to the card issuer's 3-D Secure page.
+    FormPost form_post = 1;
+    // Send the browser to a URL.
+    Redirect redirect = 2;
+  }
+}
+
+// A form to post from the customer's browser.
+message FormPost {
+  // Where to post the form.
+  string url = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The form's fields.
+  map<string, string> fields = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// A URL to send the customer's browser to.
+message Redirect {
+  // Where to send the browser.
+  string url = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// What the gateway told us about the payment method.
+message PaymentMethodDetails {
+  // The details for the method used.
+  oneof details {
+    // A card.
+    CardDetails card = 1;
+  }
+}
+
+// What the gateway told us about a card. Never the full number.
+message CardDetails {
+  // The card network, such as visa or mastercard.
+  string brand = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // A local scheme the card also belongs to, such as benefit or mada.
+  string local_brand = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The card number's last four digits.
+  string last4 = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The expiry month, 1 to 12.
+  int32 expiry_month = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The expiry year, like 2029.
+  int32 expiry_year = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // credit, debit or prepaid, when the gateway knows.
+  string funding = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The CLDR region that issued the card, like BH.
+  string region_code = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// How to load the gateway's card form.
+message CardConfig {
+  // The gateway's script to load.
+  string script_url = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The script's subresource integrity hash, when the gateway publishes one.
+  string script_integrity = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The values the script needs, such as the gateway's session id.
+  map<string, string> params = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// A card from the gateway's card form.
+message CardInput {
+  // Where the card comes from.
+  oneof source {
+    option (buf.validate.oneof).required = true;
+    // The token the gateway's card form returned.
+    string token = 1;
+  }
+}
+
+// The customer's browser, as 3-D Secure needs it. Send every field; issuers
+// may refuse 3-D Secure without them.
+message BrowserDetails {
+  // The browser's Accept header.
+  string accept_header = 1 [(google.api.field_behavior) = OPTIONAL];
+  // The browser's BCP-47 language, like ar-BH.
+  string language_code = 2 [(google.api.field_behavior) = OPTIONAL];
+  // The screen width in CSS pixels.
+  int32 screen_width = 3 [(google.api.field_behavior) = OPTIONAL];
+  // The screen height in CSS pixels.
+  int32 screen_height = 4 [(google.api.field_behavior) = OPTIONAL];
+  // The screen's color depth in bits.
+  int32 color_depth = 5 [(google.api.field_behavior) = OPTIONAL];
+  // Minutes from UTC to the browser's local time, as getTimezoneOffset gives it.
+  int32 time_zone_offset = 6 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Who is paying.
+message CustomerDetails {
+  // The customer's full name.
+  string name = 1 [(google.api.field_behavior) = OPTIONAL];
+  // The customer's phone number: 6 to 15 digits, optionally starting with +.
+  string phone = 2 [(google.api.field_behavior) = OPTIONAL];
+  // The customer's email address.
+  string email = 3 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// A way to pay.
+enum PaymentMethod {
+  // Never valid in a request.
+  PAYMENT_METHOD_UNSPECIFIED = 0;
+  // A card entered in the gateway's card form.
+  PAYMENT_METHOD_CARD = 1;
+}
+
+// Where a payment intent is in its life.
+enum PaymentIntentState {
+  // Never returned.
+  PAYMENT_INTENT_STATE_UNSPECIFIED = 0;
+  // Waiting for the customer to pay.
+  PAYMENT_INTENT_STATE_REQUIRES_PAYMENT_METHOD = 1;
+  // Waiting for the customer to finish a step such as 3-D Secure.
+  PAYMENT_INTENT_STATE_REQUIRES_ACTION = 2;
+  // A payment is in progress at the gateway.
+  PAYMENT_INTENT_STATE_PROCESSING = 3;
+  // Paid.
+  PAYMENT_INTENT_STATE_SUCCEEDED = 4;
+  // Canceled before it was paid.
+  PAYMENT_INTENT_STATE_CANCELED = 5;
+}

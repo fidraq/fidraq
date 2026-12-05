@@ -1,19 +1,16 @@
 version: v2
 clean: true
 plugins:
-  - remote: buf.build/protocolbuffers/go:v1.36.11
-    out: ../khazina/internal/transport/proto
-    opt: paths=source_relative
-  - remote: buf.build/connectrpc/gosimple
-    out: ../khazina/internal/transport/proto
-    opt: paths=source_relative
-  - remote: buf.build/bufbuild/es:v2.12.0
+  - remote: buf.build/protocolbuffers/go:v1.36.12
+    out: ../gen/go/fidraq
+    opt: module=github.com/fidraq/fidraq/gen/go/fidraq
+  - remote: buf.build/connectrpc/go:v2.0.2
+    out: ../gen/go/fidraq
+    opt: module=github.com/fidraq/fidraq/gen/go/fidraq
+  - remote: buf.build/bufbuild/es:v2.17.0
     out: ../diwan/src/gen
     opt: target=js+dts
     include_imports: true
-  - remote: buf.build/connectrpc/es:v1.6.1
-    out: ../diwan/src/gen
-    opt: target=ts
-  - remote: buf.build/connectrpc/query-es:v2.2.0
+  - remote: buf.build/connectrpc/query-es:v2.3.1
     out: ../diwan/src/gen
     opt: target=ts

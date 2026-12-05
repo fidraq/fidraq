@@ -39,7 +39,7 @@ import type { Organization } from "@/gen/fidraq/dashboard/workspace/v1/workspace
 
 export function AppSidebar({ organizations }: { organizations: Organization[] }) {
   const { dir } = useLanguage()
-  const params = useParams({ strict: false }) as { projectId?: string }
+  const params = useParams({ strict: false })
 
   const pid = params.projectId || organizations[0]?.projects[0]?.id || ""
 
@@ -109,9 +109,9 @@ function WorkspaceSwitcher({ organizations, activeProjectId }: { organizations: 
 
   const currentProject = organizations.flatMap(o => o.projects).find(p => p.id === activeProjectId)
   const currentOrg = organizations.find(o => o.projects.some(p => p.id === activeProjectId))
-  const displayName = currentProject?.name || m.dashboard_workspace_name_placeholder()
-  const displaySub = currentOrg?.name || ""
-  const orgInitial = (currentOrg?.name || "S")[0].toUpperCase()
+  const displayName = currentProject?.displayName || m.dashboard_workspace_name_placeholder()
+  const displaySub = currentOrg?.displayName || ""
+  const orgInitial = (currentOrg?.displayName || "S")[0].toUpperCase()
 
   return (
     <SidebarMenu>
@@ -133,7 +133,7 @@ function WorkspaceSwitcher({ organizations, activeProjectId }: { organizations: 
             {organizations.map(org => (
               <div key={org.id}>
                 <DropdownMenuLabel className="text-xs text-muted-foreground">
-                  {org.name}
+                  {org.displayName}
                 </DropdownMenuLabel>
                 {org.projects.map(project => (
                   <DropdownMenuItem
@@ -142,9 +142,9 @@ function WorkspaceSwitcher({ organizations, activeProjectId }: { organizations: 
                     onClick={() => navigate({ to: "/$projectId", params: { projectId: project.id } })}
                   >
                     <div className="flex size-6 items-center justify-center rounded-sm border text-xs">
-                      {project.name[0].toUpperCase()}
+                      {project.displayName[0].toUpperCase()}
                     </div>
-                    <span>{project.name}</span>
+                    <span>{project.displayName}</span>
                   </DropdownMenuItem>
                 ))}
                 {organizations.indexOf(org) < organizations.length - 1 && (
@@ -169,11 +169,11 @@ function UserMenu({ projectId }: { projectId: string }) {
   const storeLogout = useSessionStore((state) => state.actions.logout)
   const logoutMut = useMutation(logoutRpc)
 
-  const handleLogout = async () => {
+  const handleLogout = () => {
     logoutMut.mutate({}, {
       onSettled: () => {
         storeLogout()
-        navigate({ to: '/auth' })
+        void navigate({ to: '/auth' })
       }
     })
   }

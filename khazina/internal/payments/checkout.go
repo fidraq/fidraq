@@ -8,6 +8,7 @@ import (
 	"net/mail"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/money"
+	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
 	"github.com/fidraq/fidraq/khazina/internal/store"
 )
 
@@ -41,21 +43,32 @@ type Money struct {
 func (m Money) parse() (money.MinorAmount, money.Currency, error) {
 	currency := money.Currency(m.Currency)
 	if err := currency.Validate(); err != nil {
-		return 0, "", fmt.Errorf("%w: currency %q: %w", ErrInvalid, m.Currency, err)
+		return 0, "", invalid(reason.CurrencyUnsupported, reason.Params{"currency": m.Currency}).because(err)
 	}
 	amount, err := money.ParseDecimalString(m.Amount, currency)
 	if err != nil {
-		return 0, "", fmt.Errorf("%w: amount %q: %w", ErrInvalid, m.Amount, err)
+		return 0, "", amountProblem(err, currency)
 	}
 	if amount <= 0 {
-		return 0, "", fmt.Errorf("%w: the amount must be more than zero", ErrInvalid)
+		return 0, "", invalid(reason.AmountNotPositive)
 	}
 	return amount, currency, nil
 }
 
+func amountProblem(err error, currency money.Currency) *Error {
+	switch {
+	case errors.Is(err, money.ErrInvalidPrecision):
+		return invalid(reason.AmountTooPrecise, reason.Params{"currency": string(currency)}).because(err)
+	case errors.Is(err, money.ErrAmountOutOfRange):
+		return invalid(reason.AmountTooLarge).because(err)
+	default:
+		return invalid(reason.AmountNotDecimal).because(err)
+	}
+}
+
 func validText(name, value string, limit int) (string, error) {
 	if !plainText(value, false) {
-		return "", fmt.Errorf("%w: %s must be plain text on one line", ErrInvalid, name)
+		return "", invalid(reason.TextNotOneLine, reason.Params{"field": name})
 	}
 	return trimmedWithin(name, value, limit)
 }
@@ -63,7 +76,7 @@ func validText(name, value string, limit int) (string, error) {
 func validLines(name, value string, limit int) (string, error) {
 	value = strings.ReplaceAll(value, "\r\n", "\n")
 	if !plainText(value, true) {
-		return "", fmt.Errorf("%w: %s must be plain text", ErrInvalid, name)
+		return "", invalid(reason.TextNotPlain, reason.Params{"field": name})
 	}
 	return trimmedWithin(name, value, limit)
 }
@@ -83,35 +96,35 @@ func plainText(value string, lines bool) bool {
 func trimmedWithin(name, value string, limit int) (string, error) {
 	value = strings.TrimSpace(value)
 	if utf8.RuneCountInString(value) > limit {
-		return "", fmt.Errorf("%w: %s must be at most %d characters", ErrInvalid, name, limit)
+		return "", invalid(reason.TextTooLong, reason.Params{"field": name, "count": strconv.Itoa(limit)})
 	}
 	return value, nil
 }
 
 func validEnvironment(env store.Environment) error {
 	if !env.Valid() {
-		return fmt.Errorf("%w: unknown environment %q", ErrInvalid, env)
+		return invalid(reason.EnvironmentUnknown, reason.Params{"environment": string(env)})
 	}
 	return nil
 }
 
 func (d CustomerDetails) clean() (CustomerDetails, error) {
 	var err error
-	if d.Name, err = validText("the name", d.Name, maxCustomerName); err != nil {
+	if d.Name, err = validText("customer.name", d.Name, maxCustomerName); err != nil {
 		return d, err
 	}
 	d.Phone = strings.Join(strings.Fields(d.Phone), "")
 	if !plainText(d.Email, false) {
-		return d, fmt.Errorf("%w: the email must be plain text on one line", ErrInvalid)
+		return d, invalid(reason.EmailInvalid)
 	}
 	if d.Phone != "" && !phoneNumber.MatchString(d.Phone) {
-		return d, fmt.Errorf("%w: the phone number must be 6 to 15 digits, optionally starting with +", ErrInvalid)
+		return d, invalid(reason.PhoneInvalid)
 	}
 	d.Email = strings.TrimSpace(d.Email)
 	if d.Email != "" {
 		addr, parseErr := mail.ParseAddress(d.Email)
 		if parseErr != nil || addr.Address != d.Email || len(d.Email) > maxCustomerEmail {
-			return d, fmt.Errorf("%w: %q is not an email address", ErrInvalid, d.Email)
+			return d, invalid(reason.EmailInvalid)
 		}
 	}
 	return d, nil
@@ -127,7 +140,7 @@ func orNil(s string) *string {
 func (c *core) payableGateway(ctx context.Context, accountID uuid.UUID, env store.Environment, currency money.Currency) (store.Gateway, error) {
 	g, err := c.queries.GetActiveGateway(ctx, store.GetActiveGatewayParams{AccountID: accountID, Environment: env})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return g, fmt.Errorf("%w: the account has no active gateway in %s", ErrConflict, env)
+		return g, conflict(reason.NoActiveGateway, reason.Params{"environment": string(env)})
 	}
 	if err != nil {
 		return g, fmt.Errorf("get active gateway: %w", err)
@@ -141,7 +154,7 @@ func takes(g store.Gateway, currency money.Currency) error {
 		return fmt.Errorf("read gateway %s capabilities: %w", g.ID, err)
 	}
 	if !slices.Contains(caps.Currencies, string(currency)) {
-		return fmt.Errorf("%w: the active gateway does not take %s", ErrInvalid, currency)
+		return invalid(reason.CurrencyNotAccepted, reason.Params{"currency": string(currency)})
 	}
 	return nil
 }
@@ -158,7 +171,7 @@ type newCheckout struct {
 	ExpiresAt   time.Time
 }
 
-func createCheckout(ctx context.Context, q *store.Queries, n newCheckout) (CheckoutSession, error) {
+func (c *core) createCheckout(ctx context.Context, q *store.Queries, n newCheckout) (CheckoutSession, error) {
 	intent, err := q.CreatePaymentIntent(ctx, store.CreatePaymentIntentParams{
 		AccountID:   n.AccountID,
 		Environment: n.Environment,
@@ -183,7 +196,7 @@ func createCheckout(ctx context.Context, q *store.Queries, n newCheckout) (Check
 	if err != nil {
 		return CheckoutSession{}, fmt.Errorf("create session: %w", err)
 	}
-	return toSession(session, intent), nil
+	return c.toSession(session, intent), nil
 }
 
 func (c *core) now(ctx context.Context) (time.Time, error) {

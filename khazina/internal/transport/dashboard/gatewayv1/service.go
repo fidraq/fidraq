@@ -1,0 +1,225 @@
+package gatewayv1
+
+import (
+	"context"
+	"errors"
+
+	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connectproto"
+	"github.com/google/uuid"
+	"google.golang.org/protobuf/types/known/emptypb"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	gatewaypbv1 "github.com/fidraq/fidraq/gen/go/fidraq/dashboard/gateway/v1"
+	"github.com/fidraq/fidraq/gen/go/fidraq/dashboard/gateway/v1/gatewaypbv1connect"
+	"github.com/fidraq/fidraq/khazina/internal/payments"
+	"github.com/fidraq/fidraq/khazina/internal/pkg/publicid"
+	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
+	"github.com/fidraq/fidraq/khazina/internal/store"
+	"github.com/fidraq/fidraq/khazina/internal/transport/apierr"
+	"github.com/fidraq/fidraq/khazina/internal/transport/rpc"
+)
+
+var (
+	environments = map[store.Environment]gatewaypbv1.Environment{
+		store.EnvironmentSandbox:    gatewaypbv1.Environment_ENVIRONMENT_SANDBOX,
+		store.EnvironmentProduction: gatewaypbv1.Environment_ENVIRONMENT_PRODUCTION,
+	}
+	types = map[store.GatewayType]gatewaypbv1.Gateway_Type{
+		store.GatewayTypeMpgs: gatewaypbv1.Gateway_TYPE_MPGS,
+	}
+)
+
+type service struct {
+	gateways payments.GatewayService
+}
+
+func New(gateways payments.GatewayService) gatewaypbv1connect.GatewayServiceHandler {
+	return &service{gateways: gateways}
+}
+
+func (s *service) CreateGateway(ctx context.Context, r *gatewaypbv1.CreateGatewayRequest) (*gatewaypbv1.Gateway, error) {
+	accountID, err := uuid.Parse(r.AccountId)
+	if err != nil {
+		return nil, apierr.New(ctx, connect.CodeInvalidArgument, reason.FieldInvalid, reason.Params{"field": "account_id"})
+	}
+	env, err := rpc.Reverse(ctx, environments, r.Environment, "environment")
+	if err != nil {
+		return nil, err
+	}
+	mpgs := r.GetMpgs()
+	g, err := s.gateways.Create(ctx, payments.CreateGatewayRequest{
+		AccountID:   accountID,
+		Environment: env,
+		Type:        store.GatewayTypeMpgs,
+		Name:        r.DisplayName,
+		Credentials: payments.Credentials{Host: mpgs.GetHost(), MerchantID: mpgs.GetMerchantId(), Password: mpgs.GetPassword()},
+	})
+	if err != nil {
+		return nil, failed(ctx, err)
+	}
+	out, err := toGateway(ctx, g)
+	if err != nil {
+		return nil, apierr.From(ctx, err)
+	}
+	return out, nil
+}
+
+func (s *service) GetGateway(ctx context.Context, r *gatewaypbv1.GetGatewayRequest) (*gatewaypbv1.Gateway, error) {
+	return s.byID(ctx, r.GatewayId, func(id uuid.UUID) (*payments.Gateway, error) {
+		return s.gateways.Get(ctx, payments.GetGatewayRequest{ID: id})
+	})
+}
+
+func (s *service) ListGateways(ctx context.Context, r *gatewaypbv1.ListGatewaysRequest) (*gatewaypbv1.ListGatewaysResponse, error) {
+	accountID, err := uuid.Parse(r.AccountId)
+	if err != nil {
+		return nil, apierr.New(ctx, connect.CodeInvalidArgument, reason.FieldInvalid, reason.Params{"field": "account_id"})
+	}
+	env, err := rpc.Reverse(ctx, environments, r.Environment, "environment")
+	if err != nil {
+		return nil, err
+	}
+	page, err := rpc.PageOf(ctx, r.PageSize, r.PageToken)
+	if err != nil {
+		return nil, err
+	}
+	list, err := s.gateways.List(ctx, payments.ListGatewaysRequest{AccountID: accountID, Environment: env, Page: page})
+	if err != nil {
+		return nil, apierr.From(ctx, err)
+	}
+	out := make([]*gatewaypbv1.Gateway, 0, len(list.Items))
+	for i := range list.Items {
+		g, err := toGateway(ctx, &list.Items[i])
+		if err != nil {
+			return nil, apierr.From(ctx, err)
+		}
+		out = append(out, g)
+	}
+	return &gatewaypbv1.ListGatewaysResponse{Gateways: out, NextPageToken: rpc.TokenOf(list.Next)}, nil
+}
+
+func (s *service) UpdateGateway(ctx context.Context, r *gatewaypbv1.UpdateGatewayRequest) (*gatewaypbv1.Gateway, error) {
+	gw := r.GetGateway()
+	var set []string
+	if gw.GetDisplayName() != "" {
+		set = append(set, "display_name")
+	}
+	fields, err := rpc.Mask(ctx, r.GetUpdateMask(), []string{"display_name"}, set)
+	if err != nil {
+		return nil, err
+	}
+	in := payments.UpdateGatewayRequest{}
+	if fields["display_name"] {
+		name := gw.GetDisplayName()
+		in.Name = &name
+	}
+	return s.byID(ctx, r.GatewayId, func(id uuid.UUID) (*payments.Gateway, error) {
+		in.ID = id
+		return s.gateways.Update(ctx, in)
+	})
+}
+
+func (s *service) SetGatewayPassword(ctx context.Context, r *gatewaypbv1.SetGatewayPasswordRequest) (*gatewaypbv1.Gateway, error) {
+	return s.byID(ctx, r.GatewayId, func(id uuid.UUID) (*payments.Gateway, error) {
+		return s.gateways.Update(ctx, payments.UpdateGatewayRequest{ID: id, Password: &r.Password})
+	})
+}
+
+func (s *service) ActivateGateway(ctx context.Context, r *gatewaypbv1.ActivateGatewayRequest) (*gatewaypbv1.Gateway, error) {
+	return s.byID(ctx, r.GatewayId, func(id uuid.UUID) (*payments.Gateway, error) {
+		return s.gateways.Activate(ctx, payments.ActivateGatewayRequest{ID: id})
+	})
+}
+
+func (s *service) DeactivateGateway(ctx context.Context, r *gatewaypbv1.DeactivateGatewayRequest) (*gatewaypbv1.Gateway, error) {
+	return s.byID(ctx, r.GatewayId, func(id uuid.UUID) (*payments.Gateway, error) {
+		return s.gateways.Deactivate(ctx, payments.DeactivateGatewayRequest{ID: id})
+	})
+}
+
+func (s *service) DeleteGateway(ctx context.Context, r *gatewaypbv1.DeleteGatewayRequest) (*emptypb.Empty, error) {
+	id, err := rpc.Decode(ctx, publicid.Gateway, r.GatewayId)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.gateways.Delete(ctx, payments.DeleteGatewayRequest{ID: id}); err != nil {
+		return nil, apierr.From(ctx, err)
+	}
+	return &emptypb.Empty{}, nil
+}
+
+func (s *service) RefreshGatewayCapabilities(ctx context.Context, r *gatewaypbv1.RefreshGatewayCapabilitiesRequest) (*gatewaypbv1.Gateway, error) {
+	return s.byID(ctx, r.GatewayId, func(id uuid.UUID) (*payments.Gateway, error) {
+		return s.gateways.RefreshCapabilities(ctx, payments.RefreshCapabilitiesRequest{ID: id})
+	})
+}
+
+func (s *service) byID(ctx context.Context, raw string, call func(uuid.UUID) (*payments.Gateway, error)) (*gatewaypbv1.Gateway, error) {
+	id, err := rpc.Decode(ctx, publicid.Gateway, raw)
+	if err != nil {
+		return nil, err
+	}
+	g, err := call(id)
+	if err != nil {
+		return nil, failed(ctx, err)
+	}
+	out, err := toGateway(ctx, g)
+	if err != nil {
+		return nil, apierr.From(ctx, err)
+	}
+	return out, nil
+}
+
+func failed(ctx context.Context, err error) error {
+	out := apierr.From(ctx, err)
+	var verification *payments.VerificationError
+	if !errors.As(err, &verification) {
+		return out
+	}
+	g, convErr := toGateway(ctx, verification.Gateway)
+	if convErr != nil {
+		return apierr.From(ctx, convErr)
+	}
+	detail, convErr := connectproto.NewErrorDetail(&gatewaypbv1.GatewayCheckFailed{Gateway: g})
+	if convErr != nil {
+		return apierr.From(ctx, convErr)
+	}
+	return out.WithDetail(detail)
+}
+
+func toGateway(ctx context.Context, g *payments.Gateway) (*gatewaypbv1.Gateway, error) {
+	env, err := rpc.Mapped(environments, g.Environment)
+	if err != nil {
+		return nil, err
+	}
+	kind, err := rpc.Mapped(types, g.Type)
+	if err != nil {
+		return nil, err
+	}
+	return &gatewaypbv1.Gateway{
+		Id:                    publicid.Encode(publicid.Gateway, g.ID),
+		AccountId:             g.AccountID.String(),
+		Environment:           env,
+		Type:                  kind,
+		DisplayName:           g.Name,
+		Host:                  g.Host,
+		MerchantId:            g.MerchantID,
+		PasswordSet:           g.PasswordSet,
+		Capabilities:          &gatewaypbv1.Capabilities{CardBrands: g.Capabilities.CardBrands, CurrencyCodes: g.Capabilities.Currencies},
+		CapabilitiesCheckTime: rpc.Timestamp(g.CapabilitiesCheckedAt),
+		CheckFailTime:         rpc.Timestamp(g.CheckFailedAt),
+		CheckFailureReason:    string(g.CheckFailure),
+		CheckFailureMessage:   checkFailureMessage(ctx, g),
+		Active:                g.IsActive,
+		CreateTime:            timestamppb.New(g.CreatedAt),
+		UpdateTime:            timestamppb.New(g.UpdatedAt),
+	}, nil
+}
+
+func checkFailureMessage(ctx context.Context, g *payments.Gateway) string {
+	if g.CheckFailure == "" {
+		return ""
+	}
+	return apierr.Localize(ctx, g.CheckFailure, g.CheckFailureParams())
+}

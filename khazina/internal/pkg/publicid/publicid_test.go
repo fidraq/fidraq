@@ -41,12 +41,3 @@ func TestDecodeRefuses(t *testing.T) {
 		require.ErrorIs(t, err, ErrInvalid, name)
 	}
 }
-
-func TestDistinctIDsStayDistinct(t *testing.T) {
-	seen := map[string]bool{}
-	for range 1000 {
-		s := Encode(Session, uuid.New())
-		require.False(t, seen[s])
-		seen[s] = true
-	}
-}

@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
 )
 
 func TestOnlyMastercardGatewayHostsAreAccepted(t *testing.T) {
@@ -35,20 +37,27 @@ func TestOnlyMastercardGatewayHostsAreAccepted(t *testing.T) {
 		"",
 	} {
 		err := CheckCredentials(host, "TEST1234", "pw")
-		require.ErrorContains(t, err, "not a Mastercard Gateway host", host)
+		var bad *gateway.CredentialError
+		require.ErrorAs(t, err, &bad, host)
+		require.Equal(t, gateway.CredentialHost, bad.Field, host)
 	}
 }
 
 func TestCredentialsNeedAMerchantIDAndPassword(t *testing.T) {
 	host := "credimax.gateway.mastercard.com"
-	for name, c := range map[string][2]string{
-		"merchant with a space": {"TEST 1", "pw"},
-		"merchant too long":     {strings.Repeat("A", 41), "pw"},
-		"no merchant":           {"", "pw"},
-		"no password":           {"TEST1", ""},
-		"password too long":     {"TEST1", strings.Repeat("p", maxPassword+1)},
+	for name, c := range map[string]struct {
+		merchant, password string
+		field              gateway.CredentialField
+	}{
+		"merchant with a space": {"TEST 1", "pw", gateway.CredentialMerchantID},
+		"merchant too long":     {strings.Repeat("A", 41), "pw", gateway.CredentialMerchantID},
+		"no merchant":           {"", "pw", gateway.CredentialMerchantID},
+		"no password":           {"TEST1", "", gateway.CredentialPassword},
+		"password too long":     {"TEST1", strings.Repeat("p", maxPassword+1), gateway.CredentialPassword},
 	} {
-		require.Error(t, CheckCredentials(host, c[0], c[1]), name)
+		var bad *gateway.CredentialError
+		require.ErrorAs(t, CheckCredentials(host, c.merchant, c.password), &bad, name)
+		require.Equal(t, c.field, bad.Field, name)
 	}
 	require.NoError(t, CheckCredentials(host, strings.Repeat("A", 40), strings.Repeat("p", maxPassword)))
 }

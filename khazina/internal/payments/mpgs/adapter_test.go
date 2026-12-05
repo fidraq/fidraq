@@ -29,7 +29,9 @@ func adapterAnswering(t *testing.T, status int, body string) (*Adapter, *answeri
 		a.calls++
 		a.sent = nil
 		if b, _ := io.ReadAll(r.Body); len(b) > 0 {
-			require.NoError(t, json.Unmarshal(b, &a.sent))
+			if err := json.Unmarshal(b, &a.sent); err != nil {
+				t.Errorf("the adapter sent a body that is not JSON: %v", err)
+			}
 		}
 		rw.WriteHeader(a.status)
 		_, _ = rw.Write([]byte(a.body))

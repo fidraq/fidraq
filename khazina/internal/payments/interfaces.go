@@ -8,29 +8,30 @@ import (
 
 type PaymentIntentService interface {
 	Get(ctx context.Context, r GetPaymentIntentRequest) (*PaymentIntent, error)
-	List(ctx context.Context, r ListPaymentIntentsRequest) ([]PaymentIntent, error)
+	List(ctx context.Context, r ListPaymentIntentsRequest) (List[PaymentIntent], error)
 	Cancel(ctx context.Context, r CancelPaymentIntentRequest) (*PaymentIntent, error)
 	CreateAttempt(ctx context.Context, r CreateAttemptRequest) (*CheckoutAttempt, error)
 	GetAttempt(ctx context.Context, r GetAttemptRequest) (*CheckoutAttempt, error)
 	ContinueAttempt(ctx context.Context, r ContinueAttemptRequest) (*CheckoutAttempt, error)
 	CancelAttempt(ctx context.Context, r CancelAttemptRequest) (*CheckoutAttempt, error)
-	ListAttempts(ctx context.Context, r ListAttemptsRequest) ([]Attempt, error)
-	ListGatewayRequests(ctx context.Context, r ListGatewayRequestsRequest) ([]GatewayRequest, error)
+	ListAttempts(ctx context.Context, r ListAttemptsRequest) (List[Attempt], error)
+	ListGatewayRequests(ctx context.Context, r ListGatewayRequestsRequest) (List[GatewayRequest], error)
 }
 
 type CheckoutSessionService interface {
 	Create(ctx context.Context, r CreateCheckoutSessionRequest) (*CheckoutSession, error)
-	Get(ctx context.Context, r GetCheckoutSessionRequest) (*CheckoutView, error)
+	Get(ctx context.Context, r GetCheckoutSessionRequest) (*CheckoutSession, error)
+	View(ctx context.Context, r ViewCheckoutSessionRequest) (*CheckoutView, error)
 	PrepareMethod(ctx context.Context, r PrepareMethodRequest) (*gateway.ClientConfig, error)
 	Cancel(ctx context.Context, r CancelCheckoutSessionRequest) (*CheckoutSession, error)
-	List(ctx context.Context, r ListCheckoutSessionsRequest) ([]CheckoutSession, error)
+	List(ctx context.Context, r ListCheckoutSessionsRequest) (List[CheckoutSession], error)
 }
 
 type PaymentLinkService interface {
 	Create(ctx context.Context, r CreatePaymentLinkRequest) (*PaymentLink, error)
 	Get(ctx context.Context, r GetPaymentLinkRequest) (*PaymentLink, error)
 	Show(ctx context.Context, r ShowPaymentLinkRequest) (*LinkPage, error)
-	List(ctx context.Context, r ListPaymentLinksRequest) ([]PaymentLink, error)
+	List(ctx context.Context, r ListPaymentLinksRequest) (List[PaymentLink], error)
 	Update(ctx context.Context, r UpdatePaymentLinkRequest) (*PaymentLink, error)
 	Open(ctx context.Context, r OpenPaymentLinkRequest) (*CheckoutSession, error)
 }
@@ -38,7 +39,7 @@ type PaymentLinkService interface {
 type GatewayService interface {
 	Create(ctx context.Context, r CreateGatewayRequest) (*Gateway, error)
 	Get(ctx context.Context, r GetGatewayRequest) (*Gateway, error)
-	List(ctx context.Context, r ListGatewaysRequest) ([]Gateway, error)
+	List(ctx context.Context, r ListGatewaysRequest) (List[Gateway], error)
 	Update(ctx context.Context, r UpdateGatewayRequest) (*Gateway, error)
 	Activate(ctx context.Context, r ActivateGatewayRequest) (*Gateway, error)
 	Deactivate(ctx context.Context, r DeactivateGatewayRequest) (*Gateway, error)

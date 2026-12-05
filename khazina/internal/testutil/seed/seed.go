@@ -147,6 +147,7 @@ func (s *Seed) SetAttemptStatus(attempt store.PaymentAttempt, status store.Payme
 func StatusParams(attempt store.PaymentAttempt, status store.PaymentAttemptStatus) store.UpdatePaymentAttemptParams {
 	return store.UpdatePaymentAttemptParams{
 		ID:            attempt.ID,
+		Version:       attempt.Version,
 		Status:        status,
 		GatewayData:   attempt.GatewayData,
 		CapturingAt:   attempt.CapturingAt,

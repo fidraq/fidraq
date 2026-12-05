@@ -1,20 +1,24 @@
-FROM golang:1.25.9 AS base
-WORKDIR /khazina
-
-COPY go.mod go.sum ./
+FROM golang:1.27.4 AS base
+WORKDIR /src
+COPY gen/go/go.mod gen/go/go.sum gen/go/
+COPY khazina/go.mod khazina/go.sum khazina/
+WORKDIR /src/khazina
 RUN go mod download
-COPY . .
+WORKDIR /src
+COPY gen/go gen/go
+COPY khazina khazina
 
 
 FROM base AS builder
-RUN CGO_ENABLED=0 GOOS=linux go build -o main main.go
+WORKDIR /src/khazina
+RUN CGO_ENABLED=0 GOOS=linux go build -o /main main.go
 
 
-FROM alpine:latest AS certs
+FROM alpine:3.24.4 AS certs
 RUN apk --update add ca-certificates
 
 
 FROM scratch
-COPY --from=builder /khazina/main /main
+COPY --from=builder /main /main
 COPY --from=certs /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 CMD [ "/main" ]

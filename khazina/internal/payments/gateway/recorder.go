@@ -95,29 +95,41 @@ type Redaction struct {
 	ResponseBody   func([]byte) []byte
 }
 
-func NewHTTPClient(requestLog RequestLog, redaction Redaction, timeout time.Duration, next http.RoundTripper) *http.Client {
+type ClientOption func(*recorder)
+
+func WithLogTimeout(d time.Duration) ClientOption {
+	return func(r *recorder) { r.logTimeout = d }
+}
+
+func NewHTTPClient(requestLog RequestLog, redaction Redaction, timeout time.Duration, next http.RoundTripper, options ...ClientOption) *http.Client {
 	allowed := slices.Clone(defaultAllowedHeader)
 	for _, name := range redaction.AllowedHeaders {
 		allowed = append(allowed, http.CanonicalHeaderKey(name))
+	}
+	rec := &recorder{
+		timeout:      timeout,
+		logTimeout:   logTimeout,
+		next:         next,
+		log:          requestLog,
+		allowed:      allowed,
+		allowedQuery: redaction.AllowedQuery,
+		redactSent:   redaction.RequestBody,
+		redactAnswer: redaction.ResponseBody,
+	}
+	for _, option := range options {
+		option(rec)
 	}
 	return &http.Client{
 		CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse
 		},
-		Transport: &recorder{
-			timeout:      timeout,
-			next:         next,
-			log:          requestLog,
-			allowed:      allowed,
-			allowedQuery: redaction.AllowedQuery,
-			redactSent:   redaction.RequestBody,
-			redactAnswer: redaction.ResponseBody,
-		},
+		Transport: rec,
 	}
 }
 
 type recorder struct {
 	timeout      time.Duration
+	logTimeout   time.Duration
 	next         http.RoundTripper
 	log          RequestLog
 	allowed      []string
@@ -178,7 +190,7 @@ func (rec *recorder) RoundTrip(req *http.Request) (*http.Response, error) {
 }
 
 func (rec *recorder) start(req *http.Request, tags Tags, body []byte) (uuid.UUID, bool) {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(req.Context()), logTimeout)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(req.Context()), rec.logTimeout)
 	defer cancel()
 
 	logged := LoggedRequest{
@@ -206,7 +218,7 @@ func (rec *recorder) finish(ctx context.Context, logged bool, id uuid.UUID, r Lo
 	if !logged {
 		return
 	}
-	logCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), logTimeout)
+	logCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), rec.logTimeout)
 	defer cancel()
 
 	if err := rec.log.Finish(logCtx, id, r); err != nil {

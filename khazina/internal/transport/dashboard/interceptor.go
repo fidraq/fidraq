@@ -2,20 +2,19 @@ package dashboard
 
 import (
 	"context"
-	"errors"
 	"slices"
-	"strings"
 
-	"connectrpc.com/connect"
-	"github.com/google/uuid"
+	"connectrpc.com/connect/v2"
 	"github.com/rs/zerolog/log"
 
+	"github.com/fidraq/fidraq/gen/go/fidraq/dashboard/auth/v1/authpbv1connect"
+	"github.com/fidraq/fidraq/khazina/internal/payments"
 	fidraqcontext "github.com/fidraq/fidraq/khazina/internal/pkg/context"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/jwt"
-	"github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/auth/v1/authpbv1connect"
+	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
+	"github.com/fidraq/fidraq/khazina/internal/transport/apierr"
+	"github.com/fidraq/fidraq/khazina/internal/transport/rpc"
 )
-
-var ErrInternal = errors.New("internal server error")
 
 var authlessProcedures = []string{
 	authpbv1connect.AuthServiceInitiateAuthProcedure,
@@ -23,52 +22,21 @@ var authlessProcedures = []string{
 	authpbv1connect.AuthServiceRefreshTokenProcedure,
 }
 
-func NewAuthTokenInterceptor(tv *jwt.Verifier) connect.UnaryInterceptorFunc {
-	return func(next connect.UnaryFunc) connect.UnaryFunc {
-		return func(
-			ctx context.Context,
-			req connect.AnyRequest,
-		) (connect.AnyResponse, error) {
-			isAuthlessProcedure := slices.Contains(authlessProcedures, req.Spec().Procedure)
-			if isAuthlessProcedure {
-				log.Ctx(ctx).Info().Msg("endpoint is authless")
-				return next(ctx, req)
+func NewAuthTokenInterceptor(v *jwt.Verifier) connect.ServerInterceptor {
+	return func(next connect.ServerFunc) connect.ServerFunc {
+		return func(ctx context.Context, spec connect.Spec, stream connect.ServerStream) error {
+			if slices.Contains(authlessProcedures, spec.Procedure) {
+				return next(ctx, spec, stream)
 			}
-
-			authHeader := req.Header().Get("authorization")
-			token, found := strings.CutPrefix(authHeader, "Bearer ")
-			if !found {
-				log.Ctx(ctx).Error().Msg("'Bearer ' prefix not found in authorization header")
-				return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("ensure token has 'Bearer ' before its value in header"))
-			}
-
-			claims, err := tv.Verify(token)
+			login, err := rpc.LoginFrom(ctx, v)
 			if err != nil {
-				log.Ctx(ctx).Error().Err(err).Msg("failed to verify token")
-				return nil, connect.NewError(connect.CodeUnauthenticated, nil)
+				log.Ctx(ctx).Info().Err(err).Msg("refused a dashboard call without a valid login")
+				return apierr.New(ctx, connect.CodeUnauthenticated, reason.SignInAgain)
 			}
-
-			if err := claims.MustBeAccess(); err != nil {
-				log.Ctx(ctx).Error().Err(err).Msg("token sent is not access token")
-				return nil, connect.NewError(connect.CodePermissionDenied, nil)
-			}
-
-			userID, err := uuid.Parse(claims.Subject)
-			if err != nil {
-				log.Ctx(ctx).Error().Err(err).Msg("failed to parse subject claim as uuid")
-				return nil, connect.NewError(connect.CodeInternal, ErrInternal)
-			}
-			ctx = fidraqcontext.WithUserID(ctx, userID)
-
-			sessionID, err := uuid.Parse(claims.SessionID)
-			if err != nil {
-				log.Ctx(ctx).Error().Err(err).Msg("failed to parse session id claim as uuid")
-				return nil, connect.NewError(connect.CodeInternal, ErrInternal)
-			}
-			ctx = fidraqcontext.WithSessionID(ctx, sessionID)
-
-			log.Ctx(ctx).Info().Msg("endpoint is authful, all is good")
-			return next(ctx, req)
+			ctx = fidraqcontext.WithUserID(ctx, login.UserID)
+			ctx = fidraqcontext.WithSessionID(ctx, login.SessionID)
+			ctx = payments.WithCaller(ctx, payments.User{UserID: login.UserID})
+			return next(ctx, spec, stream)
 		}
 	}
 }

@@ -15,6 +15,8 @@ import (
 
 	"github.com/fidraq/fidraq/khazina/internal/clients/mpgs/mpgstest"
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
+	"github.com/fidraq/fidraq/khazina/internal/pkg/ptr"
+	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
 	"github.com/fidraq/fidraq/khazina/internal/store"
 	"github.com/fidraq/fidraq/khazina/internal/testutil"
 	"github.com/fidraq/fidraq/khazina/internal/testutil/seed"
@@ -117,7 +119,7 @@ func TestSandboxConnectingAWrongPasswordSaysSo(t *testing.T) {
 	require.ErrorIs(t, err, gateway.ErrInvalidCredentials)
 	var verr *VerificationError
 	require.ErrorAs(t, err, &verr)
-	require.Contains(t, verr.Reason, "check the merchant id, password and host")
+	require.Equal(t, reason.GatewayCredentialsRefused, verr.Reason)
 	require.Nil(t, verr.Gateway.CapabilitiesCheckedAt)
 	require.NotNil(t, verr.Gateway.CheckFailedAt)
 	require.Contains(t, w.gateway.Capabilities.Currencies, "BHD")
@@ -132,7 +134,7 @@ func TestSandboxFrictionlessPayment(t *testing.T) {
 	require.Equal(t, succeeded, a.Status, "failure %v", a.FailureCode)
 	require.Equal(t, store.PaymentIntentStatusSucceeded, w.intent(intent.ID).Status)
 	require.NotNil(t, a.CaptureSentAt)
-	require.Equal(t, store.AuthenticationStatusAuthenticated, a.AuthenticationStatus.AuthenticationStatus)
+	require.Equal(t, store.AuthenticationStatusAuthenticated, ptr.Deref(a.AuthenticationStatus))
 	require.NotNil(t, a.ECI)
 	var details gateway.PaymentMethodDetails
 	require.NoError(t, json.Unmarshal(a.PaymentMethodDetails, &details))

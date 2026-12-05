@@ -15,17 +15,11 @@ import (
 	"github.com/fidraq/fidraq/khazina/internal/testutil/seed"
 )
 
-const (
-	foreignKeyViolation = "23503"
-	uniqueViolation     = "23505"
-	checkViolation      = "23514"
-)
-
-func requireRefused(t *testing.T, err error, code string) {
+func requireRefused(t *testing.T, err error, constraint string) {
 	t.Helper()
 	var pgErr *pgconn.PgError
 	require.True(t, errors.As(err, &pgErr), "expected a postgres error, got %v", err)
-	require.Equal(t, code, pgErr.Code, pgErr.Message)
+	require.Equal(t, constraint, pgErr.ConstraintName, pgErr.Message)
 }
 
 type world struct {
@@ -66,7 +60,7 @@ func TestSecondCaptureRefused(t *testing.T) {
 
 	second := w.seed.Attempt(w.intent, w.gateway.ID)
 	_, err := w.q.UpdatePaymentAttempt(w.ctx, w.seed.CapturingParams(second))
-	requireRefused(t, err, uniqueViolation)
+	requireRefused(t, err, "idx_payment_attempts_one_capture_per_intent")
 }
 
 func TestSecondActiveAttemptRefused(t *testing.T) {
@@ -74,7 +68,7 @@ func TestSecondActiveAttemptRefused(t *testing.T) {
 	w.seed.Attempt(w.intent, w.gateway.ID)
 
 	_, err := w.q.InsertPaymentAttempt(w.ctx, w.seed.AttemptParams(w.intent, w.gateway.ID))
-	requireRefused(t, err, uniqueViolation)
+	requireRefused(t, err, "idx_payment_attempts_one_active_per_intent")
 }
 
 func TestGatewayFromAnotherAccountRefused(t *testing.T) {
@@ -83,7 +77,7 @@ func TestGatewayFromAnotherAccountRefused(t *testing.T) {
 	otherGateway := w.seed.Gateway(other.ID, store.EnvironmentSandbox)
 
 	_, err := w.q.InsertPaymentAttempt(w.ctx, w.seed.AttemptParams(w.intent, otherGateway.ID))
-	requireRefused(t, err, foreignKeyViolation)
+	requireRefused(t, err, "payment_attempts_gateway_same_account")
 }
 
 func TestProductionGatewayForSandboxIntentRefused(t *testing.T) {
@@ -91,7 +85,7 @@ func TestProductionGatewayForSandboxIntentRefused(t *testing.T) {
 	production := w.seed.Gateway(w.account.ID, store.EnvironmentProduction)
 
 	_, err := w.q.InsertPaymentAttempt(w.ctx, w.seed.AttemptParams(w.intent, production.ID))
-	requireRefused(t, err, foreignKeyViolation)
+	requireRefused(t, err, "payment_attempts_gateway_same_account")
 }
 
 func TestRepeatedIdempotencyKeyRefused(t *testing.T) {
@@ -104,7 +98,7 @@ func TestRepeatedIdempotencyKeyRefused(t *testing.T) {
 	second := w.seed.AttemptParams(otherIntent, w.gateway.ID)
 	second.IdempotencyKey = first.IdempotencyKey
 	_, err = w.q.InsertPaymentAttempt(w.ctx, second)
-	requireRefused(t, err, uniqueViolation)
+	requireRefused(t, err, "payment_attempts_idempotency_key")
 }
 
 func TestCanceledWithoutReasonRefused(t *testing.T) {
@@ -112,7 +106,7 @@ func TestCanceledWithoutReasonRefused(t *testing.T) {
 	attempt := w.seed.Attempt(w.intent, w.gateway.ID)
 
 	_, err := w.q.UpdatePaymentAttempt(w.ctx, seed.StatusParams(attempt, store.PaymentAttemptStatusCanceled))
-	requireRefused(t, err, checkViolation)
+	requireRefused(t, err, "payment_attempts_cancellation_reason")
 }
 
 func TestCapturingWithoutCapturingAtRefused(t *testing.T) {
@@ -120,7 +114,7 @@ func TestCapturingWithoutCapturingAtRefused(t *testing.T) {
 	attempt := w.seed.Attempt(w.intent, w.gateway.ID)
 
 	_, err := w.q.UpdatePaymentAttempt(w.ctx, seed.StatusParams(attempt, store.PaymentAttemptStatusCapturing))
-	requireRefused(t, err, checkViolation)
+	requireRefused(t, err, "payment_attempts_capturing_at")
 }
 
 func TestUnverifiedGatewayActivationRefused(t *testing.T) {
@@ -130,17 +124,18 @@ func TestUnverifiedGatewayActivationRefused(t *testing.T) {
 	_, err := w.q.ActivateGateway(w.ctx, gateway.ID)
 	require.ErrorIs(t, err, pgx.ErrNoRows)
 	_, err = w.db.Pool.Exec(w.ctx, "UPDATE gateways SET is_active = true WHERE id = $1", gateway.ID)
-	requireRefused(t, err, checkViolation)
+	requireRefused(t, err, "gateways_active_is_verified")
 }
 
 func TestCanceledIntentWithoutReasonRefused(t *testing.T) {
 	w := newWorld(t)
 
 	_, err := w.q.UpdatePaymentIntentStatus(w.ctx, store.UpdatePaymentIntentStatusParams{
-		ID:     w.intent.ID,
-		Status: store.PaymentIntentStatusCanceled,
+		ID:         w.intent.ID,
+		Status:     store.PaymentIntentStatusCanceled,
+		CanceledAt: &w.now,
 	})
-	requireRefused(t, err, checkViolation)
+	requireRefused(t, err, "payment_intents_cancellation_reason")
 }
 
 func TestSucceededIntentWithoutSucceededAtRefused(t *testing.T) {
@@ -150,7 +145,7 @@ func TestSucceededIntentWithoutSucceededAtRefused(t *testing.T) {
 		ID:     w.intent.ID,
 		Status: store.PaymentIntentStatusSucceeded,
 	})
-	requireRefused(t, err, checkViolation)
+	requireRefused(t, err, "payment_intents_succeeded_at")
 }
 
 func TestCompleteSessionWithoutCompletedAtRefused(t *testing.T) {
@@ -167,5 +162,5 @@ func TestCompleteSessionWithoutCompletedAtRefused(t *testing.T) {
 		ID:     session.ID,
 		Status: store.CheckoutSessionStatusComplete,
 	})
-	requireRefused(t, err, checkViolation)
+	requireRefused(t, err, "checkout_sessions_completed_at")
 }

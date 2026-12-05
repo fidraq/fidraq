@@ -1,9 +1,9 @@
 package workspacev1
 
 import (
+	workspacepbv1 "github.com/fidraq/fidraq/gen/go/fidraq/dashboard/workspace/v1"
 	"github.com/fidraq/fidraq/khazina/internal/identity"
 	"github.com/fidraq/fidraq/khazina/internal/store"
-	workspacepbv1 "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/workspace/v1"
 )
 
 func mapOrganization(organization identity.Organization) *workspacepbv1.Organization {
@@ -11,16 +11,15 @@ func mapOrganization(organization identity.Organization) *workspacepbv1.Organiza
 	for i, account := range organization.Accounts {
 		projects[i] = &workspacepbv1.Project{
 			Id:          account.ID.String(),
-			Name:        account.Name,
-			Environment: workspacepbv1.Project_ENVIRONMENT_UNSPECIFIED,
+			DisplayName: account.Name,
 		}
 	}
 
 	return &workspacepbv1.Organization{
-		Id:       organization.ID.String(),
-		Name:     organization.Name,
-		Role:     mapRole(organization.Role),
-		Projects: projects,
+		Id:          organization.ID.String(),
+		DisplayName: organization.Name,
+		Role:        mapRole(organization.Role),
+		Projects:    projects,
 	}
 }
 

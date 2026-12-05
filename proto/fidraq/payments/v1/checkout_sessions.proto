@@ -1,0 +1,127 @@
+syntax = "proto3";
+
+package fidraq.payments.v1;
+
+import "buf/validate/validate.proto";
+import "fidraq/payments/v1/types.proto";
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+import "google/protobuf/duration.proto";
+
+option go_package = "github.com/fidraq/fidraq/gen/go/fidraq/payments/v1;paymentspbv1";
+
+// Creates hosted checkout pages. Each session creates its own payment intent.
+service CheckoutSessionService {
+  // Creates a session and its intent. Send the customer to the session's url.
+  rpc CreateCheckoutSession(CreateCheckoutSessionRequest) returns (CheckoutSession) {
+    option (google.api.http) = {
+      post: "/v1/checkoutSessions"
+      body: "*"
+    };
+  }
+
+  // Gets one session.
+  rpc GetCheckoutSession(GetCheckoutSessionRequest) returns (CheckoutSession) {
+    option (google.api.http) = {get: "/v1/checkoutSessions/{checkout_session_id}"};
+  }
+
+  // Cancels an open session and its intent. Fails while a payment is being
+  // captured. Canceling a canceled session changes nothing.
+  rpc CancelCheckoutSession(CancelCheckoutSessionRequest) returns (CheckoutSession) {
+    option (google.api.http) = {
+      post: "/v1/checkoutSessions/{checkout_session_id}:cancel"
+      body: "*"
+    };
+  }
+
+  // Lists an account's sessions in one environment, newest first.
+  rpc ListCheckoutSessions(ListCheckoutSessionsRequest) returns (ListCheckoutSessionsResponse) {
+    option (google.api.http) = {get: "/v1/checkoutSessions"};
+  }
+}
+
+// The request for CreateCheckoutSession.
+message CreateCheckoutSessionRequest {
+  // The account that collects the money.
+  string account_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.uuid = true
+  ];
+  // The environment to create the session in.
+  Environment environment = 2 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).enum = {
+      defined_only: true
+      not_in: [0]
+    }
+  ];
+  // The amount as a plain decimal, like 12.500. At most as many decimals as
+  // the currency has.
+  string amount = 3 [(google.api.field_behavior) = REQUIRED];
+  // The ISO 4217 currency, like BHD. The active gateway must accept it.
+  string currency_code = 4 [(google.api.field_behavior) = REQUIRED];
+  // What the customer is paying for, shown on the checkout page.
+  string description = 5 [(google.api.field_behavior) = OPTIONAL];
+  // The merchant's own reference, such as an order number.
+  string external_id = 6 [(google.api.field_behavior) = OPTIONAL];
+  // Customer details to fix on the page; the customer cannot change them.
+  CustomerDetails customer = 7 [(google.api.field_behavior) = OPTIONAL];
+  // How long the session stays open, from 15 minutes to 30 days. Unset means
+  // 24 hours.
+  google.protobuf.Duration ttl = 8 [
+    (google.api.field_behavior) = OPTIONAL,
+    (google.api.field_behavior) = INPUT_ONLY
+  ];
+}
+
+// The request for GetCheckoutSession.
+message GetCheckoutSessionRequest {
+  // The session's id, starting with cs_.
+  string checkout_session_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.pattern = "^cs_[0-9A-Za-z]{22}$"
+  ];
+}
+
+// The request for CancelCheckoutSession.
+message CancelCheckoutSessionRequest {
+  // The session's id, starting with cs_.
+  string checkout_session_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.pattern = "^cs_[0-9A-Za-z]{22}$"
+  ];
+}
+
+// The request for ListCheckoutSessions.
+message ListCheckoutSessionsRequest {
+  // The account whose sessions to list.
+  string account_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.uuid = true
+  ];
+  // The environment to list.
+  Environment environment = 2 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).enum = {
+      defined_only: true
+      not_in: [0]
+    }
+  ];
+  // Only sessions opened from this payment link.
+  optional string payment_link_id = 3 [
+    (google.api.field_behavior) = OPTIONAL,
+    (buf.validate.field).string.pattern = "^plink_[0-9A-Za-z]{22}$"
+  ];
+  // The most sessions to return, 1 to 100. Unset returns 25.
+  int32 page_size = 4 [(google.api.field_behavior) = OPTIONAL];
+  // The next_page_token of the previous page.
+  string page_token = 5 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// The response for ListCheckoutSessions.
+message ListCheckoutSessionsResponse {
+  // One page of sessions.
+  repeated CheckoutSession checkout_sessions = 1;
+  // Pass as page_token for the next page. Empty on the last page.
+  string next_page_token = 2;
+}

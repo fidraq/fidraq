@@ -21,12 +21,21 @@ type Payments struct {
 	Gateways *Gateways
 }
 
-func New(db *pgxpool.Pool, q *store.Queries, adapters *Adapters, cfg Config) (*Payments, error) {
+type Option func(*core)
+
+func WithResolver(r GatewayResolver) Option {
+	return func(c *core) { c.gateways = r }
+}
+
+func New(db *pgxpool.Pool, q *store.Queries, adapters *Adapters, cfg Config, options ...Option) (*Payments, error) {
 	checkoutURL, err := checkoutBase(cfg.CheckoutURL)
 	if err != nil {
 		return nil, err
 	}
 	c := &core{db: db, queries: q, gateways: adapters, checkoutURL: checkoutURL}
+	for _, option := range options {
+		option(c)
+	}
 	return &Payments{
 		Intents:  &Intents{c: c},
 		Sessions: &Sessions{c: c},

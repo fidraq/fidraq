@@ -3,6 +3,7 @@ package payments
 import (
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -10,6 +11,8 @@ import (
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/money"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/ptr"
+	"github.com/fidraq/fidraq/khazina/internal/pkg/publicid"
+	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
 	"github.com/fidraq/fidraq/khazina/internal/store"
 )
 
@@ -44,6 +47,7 @@ type CheckoutSession struct {
 	LinkID      *uuid.UUID
 	Status      store.CheckoutSessionStatus
 	Customer    CustomerDetails
+	URL         string
 	ExpiresAt   time.Time
 	CompletedAt *time.Time
 	CanceledAt  *time.Time
@@ -59,6 +63,7 @@ type PaymentLink struct {
 	Currency    money.Currency
 	Description string
 	IsActive    bool
+	URL         string
 	ExpiresAt   *time.Time
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
@@ -153,6 +158,20 @@ type GatewayRequest struct {
 	FinishedAt      *time.Time
 }
 
+type List[T any] struct {
+	Items []T
+	Next  *Cursor
+}
+
+func listOf[T any](items []T, size int32, cursor func(T) Cursor) List[T] {
+	if len(items) <= int(size) {
+		return List[T]{Items: items}
+	}
+	items = items[:size]
+	next := cursor(items[len(items)-1])
+	return List[T]{Items: items, Next: &next}
+}
+
 type Page struct {
 	Size   int32
 	Before *Cursor
@@ -173,7 +192,7 @@ func (p Page) size() (int32, error) {
 	case p.Size == 0:
 		return defaultPageSize, nil
 	case p.Size < 0 || p.Size > maxPageSize:
-		return 0, fmt.Errorf("%w: page size must be 1 to %d", ErrInvalid, maxPageSize)
+		return 0, invalid(reason.PageSizeOutOfRange, reason.Params{"max": strconv.Itoa(maxPageSize)})
 	}
 	return p.Size, nil
 }
@@ -193,7 +212,7 @@ func toIntent(r store.PaymentIntent) PaymentIntent {
 		Amount:             r.AmountMinor,
 		Currency:           r.Currency,
 		Status:             r.Status,
-		CancellationReason: r.CancellationReason.PaymentIntentCancellationReason,
+		CancellationReason: ptr.Deref(r.CancellationReason),
 		Description:        ptr.Deref(r.Description),
 		ExternalID:         ptr.Deref(r.ExternalID),
 		SucceededAt:        r.SucceededAt,
@@ -203,7 +222,7 @@ func toIntent(r store.PaymentIntent) PaymentIntent {
 	}
 }
 
-func toSession(r store.CheckoutSession, intent store.PaymentIntent) CheckoutSession {
+func (c *core) toSession(r store.CheckoutSession, intent store.PaymentIntent) CheckoutSession {
 	return CheckoutSession{
 		ID:          r.ID,
 		AccountID:   r.AccountID,
@@ -212,6 +231,7 @@ func toSession(r store.CheckoutSession, intent store.PaymentIntent) CheckoutSess
 		LinkID:      r.PaymentLinkID,
 		Status:      r.Status,
 		Customer:    CustomerDetails{Name: ptr.Deref(r.CustomerName), Phone: ptr.Deref(r.CustomerPhone), Email: ptr.Deref(r.CustomerEmail)},
+		URL:         c.checkoutURL + "/c/" + publicid.Encode(publicid.Session, r.ID),
 		ExpiresAt:   r.ExpiresAt,
 		CompletedAt: r.CompletedAt,
 		CanceledAt:  r.CanceledAt,
@@ -220,7 +240,7 @@ func toSession(r store.CheckoutSession, intent store.PaymentIntent) CheckoutSess
 	}
 }
 
-func toLink(r store.PaymentLink) PaymentLink {
+func (c *core) toLink(r store.PaymentLink) PaymentLink {
 	return PaymentLink{
 		ID:          r.ID,
 		AccountID:   r.AccountID,
@@ -229,6 +249,7 @@ func toLink(r store.PaymentLink) PaymentLink {
 		Currency:    r.Currency,
 		Description: r.Description,
 		IsActive:    r.IsActive,
+		URL:         c.checkoutURL + "/l/" + publicid.Encode(publicid.Link, r.ID),
 		ExpiresAt:   r.ExpiresAt,
 		CreatedAt:   r.CreatedAt,
 		UpdatedAt:   r.UpdatedAt,
@@ -242,10 +263,10 @@ func toAttempt(r store.PaymentAttempt) (*Attempt, error) {
 		GatewayID:          r.GatewayID,
 		Method:             r.PaymentMethodType,
 		Status:             r.Status,
-		CancellationReason: r.CancellationReason.PaymentAttemptCancellationReason,
+		CancellationReason: ptr.Deref(r.CancellationReason),
 		Authentication: Authentication{
-			Method:         r.AuthenticationMethod.AuthenticationMethod,
-			Status:         r.AuthenticationStatus.AuthenticationStatus,
+			Method:         ptr.Deref(r.AuthenticationMethod),
+			Status:         ptr.Deref(r.AuthenticationStatus),
 			ECI:            ptr.Deref(r.ECI),
 			LiabilityShift: r.LiabilityShift,
 		},

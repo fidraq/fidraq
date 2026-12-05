@@ -128,10 +128,39 @@ func (l *locked) active() *store.PaymentAttempt {
 	return nil
 }
 
-func (l *locked) write(ctx context.Context, p store.UpdatePaymentAttemptParams) (store.PaymentAttempt, error) {
-	from, err := l.attempt(p.ID)
+type attemptChange struct {
+	from store.PaymentAttempt
+	next store.UpdatePaymentAttemptParams
+}
+
+func changeOf(a store.PaymentAttempt) attemptChange {
+	return attemptChange{from: a, next: store.UpdatePaymentAttemptParams{
+		ID:                   a.ID,
+		Version:              a.Version,
+		Status:               a.Status,
+		CancellationReason:   a.CancellationReason,
+		GatewayData:          a.GatewayData,
+		NextAction:           a.NextAction,
+		PaymentMethodDetails: a.PaymentMethodDetails,
+		AuthenticationMethod: a.AuthenticationMethod,
+		AuthenticationStatus: a.AuthenticationStatus,
+		ECI:                  a.ECI,
+		LiabilityShift:       a.LiabilityShift,
+		FailureCode:          a.FailureCode,
+		GatewayFailureCode:   a.GatewayFailureCode,
+		CapturingAt:          a.CapturingAt,
+		CaptureSentAt:        a.CaptureSentAt,
+	}}
+}
+
+func (l *locked) write(ctx context.Context, c attemptChange) (store.PaymentAttempt, error) {
+	from, err := l.attempt(c.from.ID)
 	if err != nil {
 		return store.PaymentAttempt{}, err
+	}
+	p := c.next
+	if p.ID != from.ID || p.Version != from.Version || c.from.Version != from.Version {
+		return store.PaymentAttempt{}, fmt.Errorf("%w: attempt %s changed from version %d, the row is at %d", errStaleChange, from.ID, c.from.Version, from.Version)
 	}
 	sameStatus := p.Status == from.Status
 	if sameStatus && !isOpen(from.Status) || !sameStatus && !canMove(from.Status, p.Status) {
@@ -139,6 +168,9 @@ func (l *locked) write(ctx context.Context, p store.UpdatePaymentAttemptParams) 
 	}
 
 	a, err := l.q.UpdatePaymentAttempt(ctx, p)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return store.PaymentAttempt{}, fmt.Errorf("%w: attempt %s moved past version %d", errStaleChange, from.ID, from.Version)
+	}
 	if err != nil {
 		return store.PaymentAttempt{}, fmt.Errorf("update attempt: %w", err)
 	}
@@ -158,12 +190,12 @@ func (l *locked) follow(ctx context.Context) error {
 	if next == l.intent.Status {
 		return nil
 	}
-	p := intentUpdate(l.intent)
-	p.Status = next
-	if next == store.PaymentIntentStatusSucceeded {
-		p.SucceededAt = &l.now
-	}
-	if err := l.writeIntent(ctx, p); err != nil {
+	if err := l.writeIntent(ctx, func(p *store.UpdatePaymentIntentStatusParams) {
+		p.Status = next
+		if next == store.PaymentIntentStatusSucceeded {
+			p.SucceededAt = &l.now
+		}
+	}); err != nil {
 		return err
 	}
 	if next == store.PaymentIntentStatusSucceeded && l.session != nil {
@@ -172,13 +204,30 @@ func (l *locked) follow(ctx context.Context) error {
 	return nil
 }
 
-func (l *locked) writeIntent(ctx context.Context, p store.UpdatePaymentIntentStatusParams) error {
+func (l *locked) writeIntent(ctx context.Context, change func(*store.UpdatePaymentIntentStatusParams)) error {
+	p := store.UpdatePaymentIntentStatusParams{
+		ID:                 l.intent.ID,
+		Status:             l.intent.Status,
+		CancellationReason: l.intent.CancellationReason,
+		SucceededAt:        l.intent.SucceededAt,
+		CanceledAt:         l.intent.CanceledAt,
+	}
+	change(&p)
+	p.ID = l.intent.ID
 	intent, err := l.q.UpdatePaymentIntentStatus(ctx, p)
 	if err != nil {
 		return fmt.Errorf("update intent: %w", err)
 	}
 	l.intent = intent
 	return nil
+}
+
+func (l *locked) endIntent(ctx context.Context, reason store.PaymentIntentCancellationReason) error {
+	return l.writeIntent(ctx, func(p *store.UpdatePaymentIntentStatusParams) {
+		p.Status = store.PaymentIntentStatusCanceled
+		p.CancellationReason = &reason
+		p.CanceledAt = &l.now
+	})
 }
 
 func (l *locked) writeSession(ctx context.Context, status store.CheckoutSessionStatus) error {
@@ -210,33 +259,4 @@ func attemptLog(ctx context.Context, a store.PaymentAttempt) *zerolog.Logger {
 		Str("gateway_id", a.GatewayID.String()).
 		Logger()
 	return &logger
-}
-
-func intentUpdate(i store.PaymentIntent) store.UpdatePaymentIntentStatusParams {
-	return store.UpdatePaymentIntentStatusParams{
-		ID:                 i.ID,
-		Status:             i.Status,
-		CancellationReason: i.CancellationReason,
-		SucceededAt:        i.SucceededAt,
-		CanceledAt:         i.CanceledAt,
-	}
-}
-
-func attemptUpdate(a store.PaymentAttempt) store.UpdatePaymentAttemptParams {
-	return store.UpdatePaymentAttemptParams{
-		ID:                   a.ID,
-		Status:               a.Status,
-		CancellationReason:   a.CancellationReason,
-		GatewayData:          a.GatewayData,
-		NextAction:           a.NextAction,
-		PaymentMethodDetails: a.PaymentMethodDetails,
-		AuthenticationMethod: a.AuthenticationMethod,
-		AuthenticationStatus: a.AuthenticationStatus,
-		ECI:                  a.ECI,
-		LiabilityShift:       a.LiabilityShift,
-		FailureCode:          a.FailureCode,
-		GatewayFailureCode:   a.GatewayFailureCode,
-		CapturingAt:          a.CapturingAt,
-		CaptureSentAt:        a.CaptureSentAt,
-	}
 }

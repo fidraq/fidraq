@@ -5,22 +5,27 @@
 #
 # Secrets live in mise.local.toml (gitignored, created by `mise run setup`).
 
+[settings]
+idiomatic_version_file_enable_tools = ["go"]
+
 [tools]
-go = "1.25.9"
-bun = "1.4.3"
-buf = "1.73.0"
+bun = "1.4.5"
+buf = "1.75.0"
 watchexec = "2.8.0"
-sqlc = "1.30.0"
-"go:github.com/go-delve/delve/cmd/dlv" = "1.26.1"
-"aqua:golang-migrate/migrate" = "4.19.1"
-hurl = "8.0.1"
-"go:github.com/golangci/golangci-lint/v2/cmd/golangci-lint" = "2.14.0"
+sqlc = "1.31.1"
+"go:github.com/go-delve/delve/cmd/dlv" = "1.27.2"
+"aqua:golang-migrate/migrate" = "4.20.1"
+hurl = "8.1.0"
+"go:github.com/golangci/golangci-lint/v2/cmd/golangci-lint" = "2.15.0"
+"go:golang.org/x/vuln/cmd/govulncheck" = "1.10.0"
+"go:github.com/googleapis/api-linter/v2/cmd/api-linter" = "2.4.1"
 
 # Dev defaults only. Production sets the same variables in its own environment.
 [env]
 DATABASE_URL = "postgres://fidraq:fidraq@localhost:5432/fidraq?sslmode=disable"
 PORT = "8080"
 DASHBOARD_URL = "http://localhost:5173"
+CHECKOUT_URL = "http://localhost:8080"
 EMAILER = "stdout"
 VITE_API_URL = "http://localhost:8080"
 
@@ -103,9 +108,9 @@ run = "go test -tags sandbox -run Sandbox -count=1 -race ./..."
 
 [tasks."test:e2e"]
 description = "Run Playwright e2e tests against khazina in containers"
+depends = ["install:e2e"]
 dir = "khazina/tests/e2e"
 run = [
-  "bun install --frozen-lockfile",
   "bun playwright install --with-deps chromium",
   "bun playwright test -j 1",
 ]
@@ -128,6 +133,11 @@ run = "sqlc generate"
 [tasks."install:diwan"]
 description = "Install diwan's packages from the lockfile"
 dir = "diwan"
+run = "bun install --frozen-lockfile"
+
+[tasks."install:e2e"]
+description = "Install the e2e tests' packages from the lockfile"
+dir = "khazina/tests/e2e"
 run = "bun install --frozen-lockfile"
 
 [tasks."gen:i18n"]
@@ -155,38 +165,71 @@ dir = "khazina"
 run = "golangci-lint run ./..."
 
 [tasks."lint:diwan"]
-description = "eslint and the type check on diwan"
+description = "oxlint (type-aware, on TypeScript 7) and the type check on diwan"
 depends = ["install:diwan", "gen:i18n"]
 dir = "diwan"
 run = ["bun run lint", "bunx tsc -b"]
 
 [tasks."lint:proto"]
-description = "buf lint on the protos"
+description = "buf lint and Google's API linter (AIPs, with Fidraq's deviations in proto/api-linter.yaml) on the protos"
 dir = "proto"
-run = "buf lint"
+run = '''
+buf lint
+image=$(mktemp -t fidraq-protos.XXXXXX)
+trap 'rm -f "$image"' EXIT
+buf build -o "$image#format=binpb"
+api-linter --config=api-linter.yaml --descriptor-set-in="$image" --set-exit-status --output-format=summary $(find fidraq -name '*.proto' | sort)
+'''
 
 [tasks."lint:comments"]
 description = "Fail on comments in hand-written code (directives like //go: and //nolint, sqlc -- name: lines and migrations are allowed)"
 run = '''
 files=$(git ls-files --cached --others --exclude-standard 'khazina/*.go' 'khazina/tests/e2e/*.ts' 'diwan/*.js' 'diwan/*.ts' 'diwan/public/*.js' 'diwan/src/*.ts' 'diwan/src/*.tsx' \
-  | grep -vE '/transport/proto/|/src/gen/|/src/paraglide/|routeTree\.gen\.ts$|/components/ui/' \
+  | grep -vE '/src/gen/|/src/paraglide/|routeTree\.gen\.ts$|/components/ui/' \
+  | while IFS= read -r f; do [ -f "$f" ] && printf '%s\n' "$f"; done \
   | xargs grep -L 'Code generated .* DO NOT EDIT')
 hits=$(echo "$files" | xargs grep -nE '^[[:space:]]*(//|/\*|\{/\*)|[[:space:]]//[[:space:]]' | grep -vE '//(go:|nolint)' || true)
 hits="$hits$(git ls-files --cached --others --exclude-standard 'khazina/internal/store/queries/*.sql' | xargs grep -nE -- '--' | grep -vE ':[0-9]+:-- name: ' || true)"
 [ -z "$hits" ] || { echo "$hits"; echo "comments are not allowed in hand-written code" >&2; exit 1; }
 '''
 
+[tasks."lint:vulns"]
+description = "Fail on known vulnerabilities: govulncheck on khazina, bun audit on diwan and the e2e tests"
+depends = ["install:diwan", "install:e2e"]
+run = [
+  "cd khazina && govulncheck ./...",
+  "cd diwan && bun audit",
+  "cd khazina/tests/e2e && bun audit",
+]
+
+[tasks."lint:versions"]
+description = "Fail if the Go version in go.work (which mise reads), khazina/go.mod, gen/go/go.mod and the Dockerfile disagree"
+run = '''
+work=$(awk '$1 == "go" { print $2 }' go.work)
+mod=$(awk '$1 == "go" { print $2 }' khazina/go.mod)
+gen=$(awk '$1 == "go" { print $2 }' gen/go/go.mod)
+docker=$(sed -nE 's/^FROM golang:([0-9.]+).*/\1/p' khazina/Dockerfile)
+[ -n "$work" ] && [ "$work" = "$mod" ] && [ "$work" = "$gen" ] && [ "$work" = "$docker" ] || { echo "go.work $work, khazina/go.mod $mod, gen/go/go.mod $gen, Dockerfile $docker: they must match" >&2; exit 1; }
+'''
+
+[tasks."lint:tidy"]
+description = "Fail if go.mod or go.sum in khazina or gen/go needs go mod tidy"
+run = [
+  "cd khazina && go mod tidy -diff",
+  "cd gen/go && go mod tidy -diff",
+]
+
 [tasks.lint]
 description = "Lint everything"
-depends = ["lint:khazina", "lint:diwan", "lint:proto", "lint:comments"]
+depends = ["lint:khazina", "lint:diwan", "lint:proto", "lint:comments", "lint:vulns", "lint:versions", "lint:tidy"]
 
 [tasks."check:gen"]
 description = "Fail if mise run gen changes any file, so committed generated code is never stale"
 run = '''
-snapshot() { git status --porcelain -- khazina diwan proto; git diff -- khazina diwan proto; }
+snapshot() { git status --porcelain -- khazina diwan proto gen; git diff -- khazina diwan proto gen; }
 before=$(snapshot | shasum)
 mise run gen
-[ "$before" = "$(snapshot | shasum)" ] || { git status --short -- khazina diwan proto; echo "generated code was stale: mise run gen updated it, commit the result" >&2; exit 1; }
+[ "$before" = "$(snapshot | shasum)" ] || { git status --short -- khazina diwan proto gen; echo "generated code was stale: mise run gen updated it, commit the result" >&2; exit 1; }
 '''
 
 [tasks.check]

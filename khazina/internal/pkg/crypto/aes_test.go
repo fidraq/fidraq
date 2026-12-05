@@ -7,93 +7,58 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestEncryptDecrypt(t *testing.T) {
-	key := make([]byte, 32)
-	_, err := rand.Read(key)
+func key(t *testing.T) []byte {
+	t.Helper()
+	k := make([]byte, 32)
+	_, err := rand.Read(k)
 	require.NoError(t, err)
-
-	plaintext := []byte("secret mpgs credentials")
-
-	encrypted, err := Encrypt(plaintext, key)
-	require.NoError(t, err)
-	require.NotEqual(t, plaintext, encrypted)
-
-	decrypted, err := Decrypt(encrypted, key)
-	require.NoError(t, err)
-	require.Equal(t, plaintext, decrypted)
+	return k
 }
 
 func TestBoundCiphertextOpensOnlyForTheSameBinding(t *testing.T) {
-	key := make([]byte, 32)
-	_, err := rand.Read(key)
+	k := key(t)
+
+	sealed, err := EncryptBound([]byte("pw"), k, []byte("gateway-a"))
 	require.NoError(t, err)
 
-	sealed, err := EncryptBound([]byte("pw"), key, []byte("gateway-a"))
+	plain, err := DecryptBound(sealed, k, []byte("gateway-a"))
 	require.NoError(t, err)
-
-	plain, err := DecryptBound(sealed, key, []byte("gateway-a"))
-	require.NoError(t, err)
-	require.Equal(t, []byte("pw"), plain)
-	_, err = DecryptBound(sealed, key, []byte("gateway-b"))
+	require.Equal(t, "pw", string(plain))
+	_, err = DecryptBound(sealed, k, []byte("gateway-b"))
 	require.Error(t, err)
-	_, err = Decrypt(sealed, key)
+	_, err = DecryptBound(sealed, key(t), []byte("gateway-a"))
+	require.Error(t, err, "another key")
+}
+
+func TestATamperedCiphertextDoesNotOpen(t *testing.T) {
+	k := key(t)
+	sealed, err := EncryptBound([]byte("pw"), k, []byte("gateway-a"))
+	require.NoError(t, err)
+
+	sealed[len(sealed)-1] ^= 1
+
+	_, err = DecryptBound(sealed, k, []byte("gateway-a"))
 	require.Error(t, err)
 }
 
-func TestEncryptDecryptBase64(t *testing.T) {
-	key := make([]byte, 32)
-	_, err := rand.Read(key)
-	require.NoError(t, err)
-
-	plaintext := []byte(`{"merchant_id":"TEST123","api_password":"secret"}`)
-
-	encrypted, err := EncryptToBase64(plaintext, key)
-	require.NoError(t, err)
-	require.NotEmpty(t, encrypted)
-
-	decrypted, err := DecryptFromBase64(encrypted, key)
-	require.NoError(t, err)
-	require.Equal(t, plaintext, decrypted)
-}
-
-func TestInvalidKeyLength(t *testing.T) {
-	_, err := Encrypt([]byte("test"), []byte("short"))
+func TestKeysMustBe32Bytes(t *testing.T) {
+	_, err := EncryptBound([]byte("pw"), []byte("short"), nil)
 	require.ErrorIs(t, err, ErrInvalidKey)
-
-	_, err = Decrypt([]byte("test"), []byte("short"))
+	_, err = DecryptBound([]byte("anything at all here"), []byte("short"), nil)
 	require.ErrorIs(t, err, ErrInvalidKey)
 }
 
-func TestDecryptInvalidCiphertext(t *testing.T) {
-	key := make([]byte, 32)
-	_, err := rand.Read(key)
-	require.NoError(t, err)
-
-	_, err = Decrypt([]byte("short"), key)
-	require.Error(t, err)
+func TestACiphertextShorterThanItsNonceIsRefused(t *testing.T) {
+	_, err := DecryptBound([]byte("short"), key(t), nil)
+	require.ErrorIs(t, err, ErrInvalidCiphertext)
 }
 
-func TestDecryptFromBase64InvalidBase64(t *testing.T) {
-	key := make([]byte, 32)
-	_, err := rand.Read(key)
+func TestEverySealUsesAFreshNonce(t *testing.T) {
+	k := key(t)
+	first, err := EncryptBound([]byte("pw"), k, nil)
+	require.NoError(t, err)
+	second, err := EncryptBound([]byte("pw"), k, nil)
 	require.NoError(t, err)
 
-	_, err = DecryptFromBase64("not-valid-base64!!!", key)
-	require.Error(t, err)
-}
-
-func TestEncryptProducesDifferentCiphertext(t *testing.T) {
-	key := make([]byte, 32)
-	_, err := rand.Read(key)
-	require.NoError(t, err)
-
-	plaintext := []byte("same plaintext")
-
-	encrypted1, err := Encrypt(plaintext, key)
-	require.NoError(t, err)
-
-	encrypted2, err := Encrypt(plaintext, key)
-	require.NoError(t, err)
-
-	require.NotEqual(t, encrypted1, encrypted2)
+	require.NotEqual(t, first[:12], second[:12])
 }

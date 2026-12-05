@@ -3,6 +3,7 @@ package payments
 import (
 	"slices"
 
+	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
 	"github.com/fidraq/fidraq/khazina/internal/store"
 )
 
@@ -59,4 +60,22 @@ func intentFollows(attempts []store.PaymentAttempt) store.PaymentIntentStatus {
 
 func intentIsFinal(s store.PaymentIntentStatus) bool {
 	return s == store.PaymentIntentStatusSucceeded || s == store.PaymentIntentStatusCanceled
+}
+
+func intentClosed(s store.PaymentIntentStatus) *Error {
+	if s == store.PaymentIntentStatusSucceeded {
+		return conflict(reason.IntentPaid)
+	}
+	return conflict(reason.IntentCanceled)
+}
+
+func sessionClosed(s store.CheckoutSessionStatus) *Error {
+	switch s {
+	case store.CheckoutSessionStatusComplete:
+		return conflict(reason.SessionComplete)
+	case store.CheckoutSessionStatusExpired:
+		return conflict(reason.SessionExpired)
+	default:
+		return conflict(reason.SessionCanceled)
+	}
 }

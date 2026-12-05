@@ -14,7 +14,15 @@ linters:
     - misspell
     - unconvert
     - unparam
+    - forbidigo
   settings:
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: ^store\.(UpdatePaymentAttempt|UpdatePaymentIntentStatus|UpdateCheckoutSessionStatus)Params$
+          msg: don't update attempts, intents or sessions directly. Use locked.write, writeIntent or writeSession in payments/core.go, which start from the locked row so no column is lost
+        - pattern: ^.*\.(UpdatePaymentAttempt|UpdatePaymentIntentStatus|UpdateCheckoutSessionStatus)$
+          msg: don't update attempts, intents or sessions directly. Use locked.write, writeIntent or writeSession in payments/core.go, which start from the locked row so no column is lost
     errcheck:
       exclude-functions:
         - (github.com/jackc/pgx/v5.Tx).Rollback
@@ -27,44 +35,50 @@ linters:
           files: ["**/internal/identity/**"]
           deny:
             - pkg: github.com/fidraq/fidraq/khazina/internal/payments
-              desc: identity must not depend on payments (design 6.5)
+              desc: identity can't import payments. Sign-in and accounts must work without the payments code
             - pkg: github.com/fidraq/fidraq/khazina/internal/transport
-              desc: business code must not depend on transport (design 6.5)
+              desc: business code can't import transport. Transport calls business code, never the other way round
+            - pkg: github.com/fidraq/fidraq/gen/go
+              desc: identity can't use the generated API types. Use plain Go types; transport converts them
         payments:
           files: ["**/internal/payments/**"]
           deny:
             - pkg: github.com/fidraq/fidraq/khazina/internal/identity
-              desc: payments gets the caller from transport, not from identity (design 6.5)
+              desc: payments can't import identity. Transport works out who is calling and passes it in
             - pkg: github.com/fidraq/fidraq/khazina/internal/transport
-              desc: business code must not depend on transport (design 6.5)
+              desc: business code can't import transport. Transport calls business code, never the other way round
             - pkg: google.golang.org/protobuf
-              desc: payments speaks Go types, transport maps protobuf (design 6.5)
+              desc: payments can't use protobuf. Use plain Go types; transport converts them
+            - pkg: github.com/fidraq/fidraq/gen/go
+              desc: payments can't use the generated API types. Use plain Go types; transport converts them
             - pkg: connectrpc.com
-              desc: payments speaks Go types, transport maps RPC (design 6.5)
+              desc: payments can't use connect. Return plain Go errors and values; transport turns them into RPC responses
         gateway-contract:
           files: ["**/internal/payments/gateway/**", "**/internal/payments/mpgs/**"]
           deny:
             - pkg: github.com/fidraq/fidraq/khazina/internal/payments$
-              desc: the gateway contract and adapters never see the payments core (design 6.6)
+              desc: gateway code can't import payments. Adapters only talk to the gateway; payments calls them
             - pkg: github.com/fidraq/fidraq/khazina/internal/store
-              desc: the gateway contract speaks its own types; the core maps them to the database (design 6.6)
+              desc: gateway code can't import store. Adapters use their own types; payments saves them to the database
         fake-gateway:
           files: ["$all", "!$test"]
           deny:
             - pkg: github.com/fidraq/fidraq/khazina/internal/payments/gateway/gatewaytest
-              desc: the fake gateway is for tests only
+              desc: the fake gateway is only for tests
         clients:
           files: ["**/internal/clients/**"]
           deny:
             - pkg: github.com/fidraq/fidraq/khazina/internal/payments
-              desc: clients know nothing about payments; adapters use clients
+              desc: clients can't import payments. A client only talks to one outside API; adapters use clients
             - pkg: github.com/fidraq/fidraq/khazina/internal/identity
-              desc: clients know nothing about business areas
+              desc: clients can't import identity. A client only talks to one outside API
   exclusions:
     generated: strict
     rules:
       - path: _test\.go
         linters: [gocognit, unparam]
+      - path: (internal/payments/core\.go|internal/store/|internal/testutil/seed/|internal/store/rules_test\.go)
+        linters: [forbidigo]
 
 formatters:
   enable:

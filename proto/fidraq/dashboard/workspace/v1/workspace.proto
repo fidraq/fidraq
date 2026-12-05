@@ -2,39 +2,57 @@ syntax = "proto3";
 
 package fidraq.dashboard.workspace.v1;
 
-option go_package = "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/workspace/v1;workspacepbv1";
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
 
+option go_package = "github.com/fidraq/fidraq/gen/go/fidraq/dashboard/workspace/v1;workspacepbv1";
+
+// What the signed-in user can reach.
 service WorkspaceService {
-  rpc GetWorkspace(GetWorkspaceRequest) returns (GetWorkspaceResponse);
+  // Gets the user's organizations and their projects.
+  rpc GetWorkspace(GetWorkspaceRequest) returns (Workspace) {
+    option (google.api.http) = {get: "/dashboard/v1/workspace"};
+  }
 }
 
+// The request for GetWorkspace.
 message GetWorkspaceRequest {}
-message GetWorkspaceResponse {
-  repeated Organization organizations = 1;
+
+// Everything the signed-in user can reach.
+message Workspace {
+  // The user's organizations.
+  repeated Organization organizations = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
+// A company using Fidraq.
 message Organization {
+  // What the user may do in the organization.
   enum Role {
+    // Never returned.
     ROLE_UNSPECIFIED = 0;
+    // Owns the organization.
     ROLE_OWNER = 1;
+    // Administers the organization.
     ROLE_ADMIN = 2;
+    // A member of the organization.
     ROLE_MEMBER = 3;
   }
 
-  string id = 1;
-  string name = 2;
-  Role role = 3;
-  repeated Project projects = 4;
+  // The organization's id.
+  string id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The organization's name.
+  string display_name = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // What the user may do in it.
+  Role role = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The organization's projects.
+  repeated Project projects = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
+// One account of an organization. Each account has a sandbox and a production
+// environment, chosen per request.
 message Project {
-  enum Environment {
-    ENVIRONMENT_UNSPECIFIED = 0;
-    ENVIRONMENT_SANDBOX = 1;
-    ENVIRONMENT_PRODUCTION = 2;
-  }
-
-  string id = 1;
-  string name = 2;
-  Environment environment = 3;
+  // The account's id, sent as account_id to the payments and gateway APIs.
+  string id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The project's name.
+  string display_name = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }

@@ -37,7 +37,9 @@ WHERE g.account_id = sqlc.arg(account_id)
     WHERE m.user_id = sqlc.arg(user_id)
       AND a.deleted_at IS NULL
   )
-ORDER BY g.created_at;
+  AND (sqlc.narg(before_id)::uuid IS NULL OR (g.created_at, g.id) < (sqlc.narg(before_created_at)::timestamptz, sqlc.narg(before_id)))
+ORDER BY g.created_at DESC, g.id DESC
+LIMIT sqlc.arg(page_size);
 
 -- name: ListActiveGateways :many
 SELECT * FROM gateways

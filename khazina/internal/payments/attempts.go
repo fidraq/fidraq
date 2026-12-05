@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/ptr"
+	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
 	"github.com/fidraq/fidraq/khazina/internal/store"
 )
 
@@ -69,9 +71,6 @@ func (c *core) takeOver(ctx context.Context, otherID uuid.UUID, in newAttempt) (
 		if err != nil {
 			return err
 		}
-		if other.Status == capturing {
-			return &ActiveAttemptError{Attempt: other}
-		}
 		if isOpen(other.Status) {
 			if _, err := l.write(ctx, cancellation(other, store.PaymentAttemptCancellationReasonCustomerCanceled)); err != nil {
 				return err
@@ -85,16 +84,16 @@ func (c *core) takeOver(ctx context.Context, otherID uuid.UUID, in newAttempt) (
 
 func (l *locked) canInsert() error {
 	if intentIsFinal(l.intent.Status) {
-		return fmt.Errorf("%w: intent %s is %s", ErrConflict, l.intent.ID, l.intent.Status)
+		return intentClosed(l.intent.Status)
 	}
 	if l.session != nil && l.session.Status != store.CheckoutSessionStatusOpen {
-		return fmt.Errorf("%w: session %s is %s", ErrConflict, l.session.ID, l.session.Status)
+		return sessionClosed(l.session.Status)
 	}
 	if l.session != nil && !l.session.ExpiresAt.After(l.now) {
-		return fmt.Errorf("%w: session %s has expired", ErrConflict, l.session.ID)
+		return conflict(reason.SessionExpired)
 	}
 	if len(l.attempts) >= maxAttemptsPerIntent {
-		return fmt.Errorf("%w: intent %s has used all %d attempts", ErrRateLimited, l.intent.ID, maxAttemptsPerIntent)
+		return attemptsExhausted()
 	}
 	return nil
 }
@@ -118,16 +117,20 @@ func (l *locked) customerFill(given CustomerDetails) (CustomerDetails, error) {
 func customerFill(locked, given CustomerDetails) (CustomerDetails, error) {
 	var fill CustomerDetails
 	var err error
-	if fill.Name, err = fillField("name", locked.Name, given.Name); err != nil {
+	if fill.Name, err = fillField("customer.name", locked.Name, given.Name); err != nil {
 		return fill, err
 	}
-	if fill.Phone, err = fillField("phone number", locked.Phone, given.Phone); err != nil {
+	if fill.Phone, err = fillField("customer.phone", locked.Phone, given.Phone); err != nil {
 		return fill, err
 	}
-	if fill.Email, err = fillField("email", locked.Email, given.Email); err != nil {
+	if fill.Email, err = fillField("customer.email", locked.Email, given.Email); err != nil {
 		return fill, err
 	}
 	return fill, nil
+}
+
+func attemptsExhausted() *Error {
+	return newError(ErrRateLimited, reason.AttemptsExhausted, reason.Params{"count": strconv.Itoa(maxAttemptsPerIntent)})
 }
 
 func fillField(field, locked, given string) (string, error) {
@@ -135,7 +138,7 @@ func fillField(field, locked, given string) (string, error) {
 	case locked == "":
 		return given, nil
 	case given != "" && given != locked:
-		return "", fmt.Errorf("%w: the %s was given before the checkout opened and cannot be changed", ErrInvalid, field)
+		return "", invalid(reason.FieldLocked, reason.Params{"field": field})
 	}
 	return "", nil
 }
@@ -156,7 +159,7 @@ func (l *locked) insert(ctx context.Context, in newAttempt) (store.PaymentAttemp
 	}
 	g, err := l.q.ShareLockActiveGateway(ctx, in.GatewayID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return store.PaymentAttempt{}, fmt.Errorf("%w: gateway %s is no longer active", ErrConflict, in.GatewayID)
+		return store.PaymentAttempt{}, conflict(reason.GatewayInactive)
 	}
 	if err != nil {
 		return store.PaymentAttempt{}, fmt.Errorf("lock gateway: %w", err)
@@ -215,7 +218,7 @@ func (c *core) start(ctx context.Context, attemptID uuid.UUID, in gateway.StartI
 	cl, err := c.prepareCall(ctx, claimed)
 	if err != nil {
 		failedAttempt, failErr := c.afterAuthentication(ctx, call{start: true, attempt: claimed}, gateway.Step{}, err)
-		return failedAttempt, errors.Join(fmt.Errorf("%w: %w", ErrGateway, err), failErr)
+		return failedAttempt, errors.Join(newError(ErrGateway, reason.GatewayUnavailable).because(err), failErr)
 	}
 	cl.start = true
 	step, err := cl.adapter.Start(tagged(ctx, claimed), cl.input, in)
@@ -251,7 +254,7 @@ func (c *core) afterAuthentication(ctx context.Context, cl call, step gateway.St
 	asked := cl.attempt
 	if callErr != nil && !cl.start {
 		attemptLog(ctx, asked).Warn().Err(callErr).Msg("no answer from the gateway, the attempt stays open")
-		return asked, fmt.Errorf("%w: %w", ErrGateway, callErr)
+		return asked, newError(ErrGateway, reason.GatewayUnavailable).because(callErr)
 	}
 	a := asked
 	var won bool
@@ -290,30 +293,30 @@ func (c *core) afterAuthentication(ctx context.Context, cl call, step gateway.St
 	return c.charge(ctx, cl)
 }
 
-func authenticationUpdate(current store.PaymentAttempt, step gateway.Step, now time.Time) (store.UpdatePaymentAttemptParams, bool, error) {
-	p, err := stepUpdate(current, step, now)
+func authenticationUpdate(current store.PaymentAttempt, step gateway.Step, now time.Time) (attemptChange, bool, error) {
+	c, err := stepUpdate(current, step, now)
 	if err != nil && step.Status == gateway.StatusSucceeded {
-		p = attemptUpdate(current)
-		p.Status = capturing
-		p.NextAction = nil
-		p.CapturingAt = &now
-		return p, true, err
+		c = changeOf(current)
+		c.next.Status = capturing
+		c.next.NextAction = nil
+		c.next.CapturingAt = &now
+		return c, true, err
 	}
 	if err != nil {
-		return p, false, err
+		return c, false, err
 	}
-	if p.Status == succeeded {
-		p.Status = capturing
-		p.CapturingAt = &now
-		return p, true, nil
+	if c.next.Status == succeeded {
+		c.next.Status = capturing
+		c.next.CapturingAt = &now
+		return c, true, nil
 	}
-	if p.Status != current.Status && !canMove(current.Status, p.Status) {
-		return p, false, fmt.Errorf("%w: gateway moved attempt %s from %s to %s", errImpossibleMove, current.ID, current.Status, p.Status)
+	if c.next.Status != current.Status && !canMove(current.Status, c.next.Status) {
+		return c, false, fmt.Errorf("%w: gateway moved attempt %s from %s to %s", errImpossibleMove, current.ID, current.Status, c.next.Status)
 	}
-	if p.Status == capturing && step.Authentication == nil {
-		return p, false, fmt.Errorf("gateway made attempt %s ready to charge without saying how it was authenticated", current.ID)
+	if c.next.Status == capturing && step.Authentication == nil {
+		return c, false, fmt.Errorf("gateway made attempt %s ready to charge without saying how it was authenticated", current.ID)
 	}
-	return p, false, nil
+	return c, false, nil
 }
 
 func (c *core) charge(ctx context.Context, cl call) (store.PaymentAttempt, error) {
@@ -346,7 +349,7 @@ func (c *core) reconcile(ctx context.Context, attemptID uuid.UUID) (store.Paymen
 		return c.settleNotFound(ctx, attemptID)
 	}
 	if err != nil {
-		return a, fmt.Errorf("%w: %w", ErrGateway, err)
+		return a, newError(ErrGateway, reason.GatewayUnavailable).because(err)
 	}
 	return c.settle(ctx, attemptID, step)
 }
@@ -358,7 +361,7 @@ func (c *core) settle(ctx context.Context, attemptID uuid.UUID, step gateway.Ste
 		logger := attemptLog(ctx, current)
 		p, err := stepUpdate(current, step, l.now)
 		if current.Status != capturing {
-			if err == nil && p.Status == succeeded && isEnded(current.Status) {
+			if err == nil && p.next.Status == succeeded && isEnded(current.Status) {
 				logger.Error().Str("alert", "capture_after_end").Str("status", string(current.Status)).Msg("the gateway charged an attempt we had already ended")
 			}
 			return nil
@@ -367,11 +370,11 @@ func (c *core) settle(ctx context.Context, attemptID uuid.UUID, step gateway.Ste
 			logger.Error().Err(err).Msg("unreadable capture answer, left for reconcile")
 			return nil
 		}
-		if p.Status == capturing {
+		if p.next.Status == capturing {
 			return nil
 		}
-		if p.Status != succeeded && p.Status != failed {
-			logger.Error().Str("status", string(p.Status)).Msg("capture answered with an impossible status, left for reconcile")
+		if p.next.Status != succeeded && p.next.Status != failed {
+			logger.Error().Str("status", string(p.next.Status)).Msg("capture answered with an impossible status, left for reconcile")
 			return nil
 		}
 		a, err = l.write(ctx, p)

@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"net/netip"
 	"regexp"
+	"slices"
+	"strconv"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -16,6 +18,7 @@ import (
 
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/publicid"
+	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
 	"github.com/fidraq/fidraq/khazina/internal/store"
 )
 
@@ -30,8 +33,7 @@ const (
 )
 
 var (
-	idempotencyKey = regexp.MustCompile(`^[!-~]{1,64}$`)
-	cardToken      = regexp.MustCompile(`^[!-~]{1,256}$`)
+	cardToken = regexp.MustCompile(`^[!-~]{1,256}$`)
 )
 
 type (
@@ -70,6 +72,7 @@ type (
 	}
 	ListAttemptsRequest struct {
 		IntentID uuid.UUID
+		Page     Page
 	}
 	ListGatewayRequestsRequest struct {
 		IntentID uuid.UUID
@@ -90,35 +93,39 @@ func (i *Intents) Get(ctx context.Context, r GetPaymentIntentRequest) (*PaymentI
 	if err != nil {
 		return nil, err
 	}
-	intents := []PaymentIntent{toIntent(row)}
+	rows, err := i.c.withDueIntentsExpired(ctx, []store.PaymentIntent{row})
+	if err != nil {
+		return nil, err
+	}
+	intents := []PaymentIntent{toIntent(rows[0])}
 	if err := i.c.withPayers(ctx, intents); err != nil {
 		return nil, err
 	}
 	return &intents[0], nil
 }
 
-func (i *Intents) List(ctx context.Context, r ListPaymentIntentsRequest) ([]PaymentIntent, error) {
+func (i *Intents) List(ctx context.Context, r ListPaymentIntentsRequest) (List[PaymentIntent], error) {
 	user, err := userFrom(ctx)
 	if err != nil {
-		return nil, err
+		return List[PaymentIntent]{}, err
 	}
 	if err := validEnvironment(r.Environment); err != nil {
-		return nil, err
+		return List[PaymentIntent]{}, err
 	}
 	size, err := r.Page.size()
 	if err != nil {
-		return nil, err
+		return List[PaymentIntent]{}, err
 	}
-	status := store.NullPaymentIntentStatus{}
+	var status *store.PaymentIntentStatus
 	if r.Status != nil {
 		if !r.Status.Valid() {
-			return nil, fmt.Errorf("%w: unknown status %q", ErrInvalid, *r.Status)
+			return List[PaymentIntent]{}, invalid(reason.StatusUnknown, reason.Params{"status": string(*r.Status)})
 		}
-		status = store.NullPaymentIntentStatus{PaymentIntentStatus: *r.Status, Valid: true}
+		status = r.Status
 	}
-	externalID, err := validText("the external id", r.ExternalID, maxExternalID)
+	externalID, err := validText("external_id", r.ExternalID, maxExternalID)
 	if err != nil {
-		return nil, err
+		return List[PaymentIntent]{}, err
 	}
 	beforeAt, beforeID := r.Page.before()
 	rows, err := i.c.queries.ListPaymentIntentsForUser(ctx, store.ListPaymentIntentsForUserParams{
@@ -129,19 +136,26 @@ func (i *Intents) List(ctx context.Context, r ListPaymentIntentsRequest) ([]Paym
 		ExternalID:      orNil(externalID),
 		BeforeCreatedAt: beforeAt,
 		BeforeID:        beforeID,
-		PageSize:        size,
+		PageSize:        size + 1,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("list intents: %w", err)
+		return List[PaymentIntent]{}, fmt.Errorf("list intents: %w", err)
+	}
+	if rows, err = i.c.withDueIntentsExpired(ctx, rows); err != nil {
+		return List[PaymentIntent]{}, err
 	}
 	out := make([]PaymentIntent, 0, len(rows))
 	for _, row := range rows {
 		out = append(out, toIntent(row))
 	}
-	if err := i.c.withPayers(ctx, out); err != nil {
-		return nil, err
+	list := listOf(out, size, func(p PaymentIntent) Cursor { return Cursor{At: p.CreatedAt, ID: p.ID} })
+	if status != nil {
+		list.Items = slices.DeleteFunc(list.Items, func(p PaymentIntent) bool { return p.Status != *status })
 	}
-	return out, nil
+	if err := i.c.withPayers(ctx, list.Items); err != nil {
+		return List[PaymentIntent]{}, err
+	}
+	return list, nil
 }
 
 func (i *Intents) Cancel(ctx context.Context, r CancelPaymentIntentRequest) (*PaymentIntent, error) {
@@ -223,7 +237,7 @@ func (i *Intents) CreateAttempt(ctx context.Context, r CreateAttemptRequest) (*C
 	}
 	var used *keyUsedError
 	if errors.As(err, &used) {
-		return checkoutAttempt(sameRequest(used.Attempt, intent, r.IdempotencyKey, hash))
+		return checkoutAttempt(sameRequest(used.Attempt, intent, hash))
 	}
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == uniqueViolation && pgErr.ConstraintName == idempotencyIndex {
@@ -266,35 +280,37 @@ func (r CreateAttemptRequest) hash() ([]byte, error) {
 
 func (r CreateAttemptRequest) validate() (CreateAttemptRequest, error) {
 	b := r.Browser
+	key, ok := requestID(r.IdempotencyKey)
 	switch {
-	case !idempotencyKey.MatchString(r.IdempotencyKey):
-		return r, fmt.Errorf("%w: the idempotency key must be 1 to 64 printable ASCII characters without spaces", ErrInvalid)
+	case !ok:
+		return r, invalid(reason.RequestIDInvalid)
 	case r.Method != gateway.MethodCard:
-		return r, fmt.Errorf("%w: payment method %q is not offered", ErrInvalid, r.Method)
+		return r, invalid(reason.PaymentMethodNotOffered, reason.Params{"method": string(r.Method)})
 	case !cardToken.MatchString(r.CardToken):
-		return r, fmt.Errorf("%w: a card payment needs the card form's token", ErrInvalid)
+		return r, invalid(reason.CardTokenRequired)
 	case !r.PayerIP.IsValid():
-		return r, fmt.Errorf("%w: the payer's IP address is unknown", ErrInvalid)
+		return r, invalid(reason.PayerIPUnknown)
 	case b.ScreenWidth < 0 || b.ScreenWidth > maxScreenSide || b.ScreenHeight < 0 || b.ScreenHeight > maxScreenSide:
-		return r, fmt.Errorf("%w: the screen size must be 0 to %d pixels a side", ErrInvalid, maxScreenSide)
+		return r, invalid(reason.ScreenSizeOutOfRange, reason.Params{"max": strconv.Itoa(maxScreenSide)})
 	case b.ColorDepth < 0 || b.ColorDepth > maxColorDepth:
-		return r, fmt.Errorf("%w: the color depth must be 0 to %d bits", ErrInvalid, maxColorDepth)
+		return r, invalid(reason.ColorDepthOutOfRange, reason.Params{"max": strconv.Itoa(maxColorDepth)})
 	case b.TimeZoneOffset < -maxTimeZoneOffset || b.TimeZoneOffset > maxTimeZoneOffset:
-		return r, fmt.Errorf("%w: the time zone offset must be within %d minutes", ErrInvalid, maxTimeZoneOffset)
+		return r, invalid(reason.TimeZoneOffsetOutOfRange, reason.Params{"max": strconv.Itoa(maxTimeZoneOffset)})
 	}
 	var err error
-	if r.PayerUserAgent, err = validText("the user agent", r.PayerUserAgent, maxUserAgent); err != nil {
+	if r.PayerUserAgent, err = validText("user_agent", r.PayerUserAgent, maxUserAgent); err != nil {
 		return r, err
 	}
-	if r.Browser.AcceptHeader, err = validText("the accept header", b.AcceptHeader, maxAcceptHeader); err != nil {
+	if r.Browser.AcceptHeader, err = validText("browser.accept_header", b.AcceptHeader, maxAcceptHeader); err != nil {
 		return r, err
 	}
-	if r.Browser.Language, err = validText("the browser language", b.Language, maxLanguage); err != nil {
+	if r.Browser.Language, err = validText("browser.language_code", b.Language, maxLanguage); err != nil {
 		return r, err
 	}
 	if r.Customer, err = r.Customer.clean(); err != nil {
 		return r, err
 	}
+	r.IdempotencyKey = key
 	return r, nil
 }
 
@@ -304,7 +320,7 @@ func (c *core) worthInspecting(ctx context.Context, intentID uuid.UUID, takeOver
 		return fmt.Errorf("list attempts: %w", err)
 	}
 	if len(attempts) >= maxAttemptsPerIntent {
-		return fmt.Errorf("%w: intent %s has used all %d attempts", ErrRateLimited, intentID, maxAttemptsPerIntent)
+		return attemptsExhausted()
 	}
 	if takeOver != nil {
 		return nil
@@ -328,12 +344,12 @@ func (c *core) byIdempotencyKey(ctx context.Context, intent store.PaymentIntent,
 	if err != nil {
 		return nil, fmt.Errorf("get attempt by idempotency key: %w", err)
 	}
-	return sameRequest(row, intent, key, hash)
+	return sameRequest(row, intent, hash)
 }
 
-func sameRequest(row store.PaymentAttempt, intent store.PaymentIntent, key string, hash []byte) (*Attempt, error) {
+func sameRequest(row store.PaymentAttempt, intent store.PaymentIntent, hash []byte) (*Attempt, error) {
 	if row.PaymentIntentID != intent.ID || !bytes.Equal(row.RequestHash, hash) {
-		return nil, fmt.Errorf("%w: key %q", ErrIdempotencyMismatch, key)
+		return nil, newError(ErrIdempotencyMismatch, reason.RequestIDReused)
 	}
 	return toAttempt(row)
 }
@@ -350,10 +366,10 @@ func (c *core) inspect(ctx context.Context, g store.Gateway, intent store.Paymen
 		IntentID:    &intent.ID,
 	}), gateway.Intent{ID: intent.ID, AmountMinor: intent.AmountMinor, Currency: intent.Currency}, token)
 	if errors.Is(err, gateway.ErrInvalidToken) {
-		return nil, fmt.Errorf("%w: the card form's token was refused: %w", ErrInvalid, err)
+		return nil, invalid(reason.CardTokenRefused).because(err)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("%w: check the card: %w", ErrGateway, err)
+		return nil, newError(ErrGateway, reason.GatewayUnavailable).because(err)
 	}
 	raw, err := json.Marshal(details)
 	if err != nil {
@@ -414,56 +430,74 @@ func (i *Intents) CancelAttempt(ctx context.Context, r CancelAttemptRequest) (*C
 	return checkoutAttempt(toAttempt(row))
 }
 
-func (i *Intents) ListAttempts(ctx context.Context, r ListAttemptsRequest) ([]Attempt, error) {
+func (i *Intents) ListAttempts(ctx context.Context, r ListAttemptsRequest) (List[Attempt], error) {
 	user, err := userFrom(ctx)
 	if err != nil {
-		return nil, err
+		return List[Attempt]{}, err
 	}
 	intent, err := i.c.intentFor(ctx, user, r.IntentID)
 	if err != nil {
-		return nil, err
+		return List[Attempt]{}, err
 	}
-	rows, err := i.c.queries.ListPaymentAttempts(ctx, intent.ID)
+	size, err := r.Page.size()
 	if err != nil {
-		return nil, fmt.Errorf("list attempts: %w", err)
+		return List[Attempt]{}, err
+	}
+	beforeAt, beforeID := r.Page.before()
+	rows, err := i.c.queries.ListPaymentAttemptsPage(ctx, store.ListPaymentAttemptsPageParams{
+		PaymentIntentID: intent.ID,
+		BeforeCreatedAt: beforeAt,
+		BeforeID:        beforeID,
+		PageSize:        size + 1,
+	})
+	if err != nil {
+		return List[Attempt]{}, fmt.Errorf("list attempts: %w", err)
 	}
 	out := make([]Attempt, 0, len(rows))
 	for _, row := range rows {
 		a, err := toAttempt(row)
 		if err != nil {
-			return nil, err
+			return List[Attempt]{}, err
 		}
 		out = append(out, *a)
 	}
-	return out, nil
+	return listOf(out, size, func(a Attempt) Cursor { return Cursor{At: a.CreatedAt, ID: a.ID} }), nil
 }
 
-func (i *Intents) ListGatewayRequests(ctx context.Context, r ListGatewayRequestsRequest) ([]GatewayRequest, error) {
+func (i *Intents) ListGatewayRequests(ctx context.Context, r ListGatewayRequestsRequest) (List[GatewayRequest], error) {
 	user, err := userFrom(ctx)
 	if err != nil {
-		return nil, err
+		return List[GatewayRequest]{}, err
 	}
 	intent, err := i.c.intentFor(ctx, user, r.IntentID)
 	if err != nil {
-		return nil, err
+		return List[GatewayRequest]{}, err
 	}
 	size, err := r.Page.size()
 	if err != nil {
-		return nil, err
+		return List[GatewayRequest]{}, err
 	}
 	beforeAt, beforeID := r.Page.before()
 	rows, err := i.c.queries.ListGatewayRequestsForPaymentIntent(ctx, store.ListGatewayRequestsForPaymentIntentParams{
 		PaymentIntentID: &intent.ID,
 		BeforeStartedAt: beforeAt,
 		BeforeID:        beforeID,
-		PageSize:        size,
+		PageSize:        size + 1,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("list gateway requests: %w", err)
+		return List[GatewayRequest]{}, fmt.Errorf("list gateway requests: %w", err)
 	}
 	out := make([]GatewayRequest, 0, len(rows))
 	for _, row := range rows {
 		out = append(out, toGatewayRequest(row))
 	}
-	return out, nil
+	return listOf(out, size, func(g GatewayRequest) Cursor { return Cursor{At: g.StartedAt, ID: g.ID} }), nil
+}
+
+func requestID(raw string) (string, bool) {
+	id, err := uuid.Parse(raw)
+	if err != nil || id.Version() != 4 || len(raw) != len(id.String()) {
+		return "", false
+	}
+	return id.String(), true
 }

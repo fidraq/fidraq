@@ -30,6 +30,5 @@ func MapStringToFromEmail(from string) FromEmail {
 }
 
 type Emailer interface {
-	Send(ctx context.Context, from FromEmail, to, subject, body string) error
-	SendFromTemplate(ctx context.Context, from FromEmail, to string, template Template) error
+	Send(ctx context.Context, from FromEmail, to string, email Template) error
 }

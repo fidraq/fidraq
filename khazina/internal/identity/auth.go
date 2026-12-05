@@ -15,6 +15,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/fidraq/fidraq/khazina/internal/clients/email"
+	"github.com/fidraq/fidraq/khazina/internal/i18n"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/jwt"
 	"github.com/fidraq/fidraq/khazina/internal/store"
 )
@@ -87,12 +88,12 @@ func (a *Auth) InitiateAuth(ctx context.Context, r InitiateAuthRequest) (*Initia
 		return nil, fmt.Errorf("create auth intent: %w", err)
 	}
 
-	template, err := a.emailTemplates.MagicLinkTemplate(token.String())
+	template, err := a.emailTemplates.MagicLink(i18n.Language(ctx), token.String(), authIntentLifetime)
 	if err != nil {
 		return nil, fmt.Errorf("build magic link email: %w", err)
 	}
 
-	if err := a.emailer.SendFromTemplate(ctx, email.FromEmail_NoReplyEmail, r.Email, *template); err != nil {
+	if err := a.emailer.Send(ctx, email.FromEmail_NoReplyEmail, r.Email, *template); err != nil {
 		return nil, fmt.Errorf("send magic link email: %w", err)
 	}
 

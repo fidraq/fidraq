@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/netip"
 
 	"github.com/google/uuid"
@@ -79,4 +80,24 @@ type CardConfig struct {
 	ScriptURL       string
 	ScriptIntegrity string
 	Params          map[string]string
+}
+
+type CredentialField string
+
+const (
+	CredentialHost       CredentialField = "host"
+	CredentialMerchantID CredentialField = "merchant_id"
+	CredentialPassword   CredentialField = "password"
+)
+
+type CredentialError struct {
+	Field     CredentialField
+	MaxLength int
+}
+
+func (e *CredentialError) Error() string {
+	if e.MaxLength > 0 {
+		return fmt.Sprintf("invalid gateway %s (at most %d characters)", e.Field, e.MaxLength)
+	}
+	return fmt.Sprintf("invalid gateway %s", e.Field)
 }

@@ -4,17 +4,21 @@ import (
 	"context"
 	"fmt"
 	"net/netip"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/resendlabs/resend-go"
+	"github.com/resend/resend-go/v3"
 
 	"github.com/fidraq/fidraq/khazina/internal/clients/email"
 	"github.com/fidraq/fidraq/khazina/internal/config"
 	"github.com/fidraq/fidraq/khazina/internal/identity"
+	"github.com/fidraq/fidraq/khazina/internal/payments"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/jwt"
 	"github.com/fidraq/fidraq/khazina/internal/store"
+	"github.com/fidraq/fidraq/khazina/internal/transport/checkout"
 	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard"
 	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard/authv1"
+	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard/gatewayv1"
 	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard/workspacev1"
 )
 
@@ -22,6 +26,9 @@ type dependencies struct {
 	dbPool         *pgxpool.Pool
 	trustedProxies []netip.Prefix
 	dashboard      dashboard.Handlers
+	payments       *payments.Payments
+	jwtVerifier    *jwt.Verifier
+	checkoutLimits checkout.Limits
 }
 
 func (d *dependencies) Cleanup() {
@@ -58,14 +65,32 @@ func InitDependencies(ctx context.Context, cfg *config.Config) (*dependencies, e
 
 	id := identity.New(dbPool, queries, emailer, email.NewTemplates(cfg.DashboardURL), jwtIssuer, jwtVerifier)
 
+	encryptionKey, err := cfg.GetEncryptionKey()
+	if err != nil {
+		return nil, fmt.Errorf("read the encryption key: %w", err)
+	}
+	paymentQueries := store.New(dbPool)
+	adapters, err := payments.NewAdapters(payments.AdaptersConfig{EncryptionKey: encryptionKey, RequestLog: payments.NewRequestLog(paymentQueries)})
+	if err != nil {
+		return nil, fmt.Errorf("set up the gateway adapters: %w", err)
+	}
+	pay, err := payments.New(dbPool, paymentQueries, adapters, payments.Config{CheckoutURL: cfg.CheckoutURL})
+	if err != nil {
+		return nil, fmt.Errorf("set up payments: %w", err)
+	}
+
 	return &dependencies{
 		dbPool:         dbPool,
 		trustedProxies: trustedProxies,
 		dashboard: dashboard.Handlers{
 			Auth:            authv1.New(id.Auth),
 			Workspace:       workspacev1.New(id.Organizations),
+			Gateway:         gatewayv1.New(pay.Gateways),
 			AuthInterceptor: dashboard.NewAuthTokenInterceptor(jwtVerifier),
 		},
+		payments:       pay,
+		jwtVerifier:    jwtVerifier,
+		checkoutLimits: checkout.NewLimits(cfg.CheckoutLimit, time.Now),
 	}, nil
 }
 

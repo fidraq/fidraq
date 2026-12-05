@@ -3,40 +3,96 @@ syntax = "proto3";
 package fidraq.dashboard.auth.v1;
 
 import "buf/validate/validate.proto";
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
 
-option go_package = "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/auth/v1;authpbv1";
+option go_package = "github.com/fidraq/fidraq/gen/go/fidraq/dashboard/auth/v1;authpbv1";
 
+// Signs dashboard users in with emailed links.
 service AuthService {
-  rpc InitiateAuth(InitiateAuthRequest) returns (InitiateAuthResponse);
-  rpc CompleteAuth(CompleteAuthRequest) returns (CompleteAuthResponse);
-  rpc RefreshToken(RefreshTokenRequest) returns (RefreshTokenResponse);
-  rpc Logout(LogoutRequest) returns (LogoutResponse);
+  // Emails a sign-in link. It answers the same whether or not the email has an
+  // account, so it never tells who uses Fidraq.
+  rpc InitiateAuth(InitiateAuthRequest) returns (InitiateAuthResponse) {
+    option (google.api.http) = {
+      post: "/dashboard/v1/auth:initiate"
+      body: "*"
+    };
+  }
+
+  // Trades the token from a sign-in link for a login.
+  rpc CompleteAuth(CompleteAuthRequest) returns (CompleteAuthResponse) {
+    option (google.api.http) = {
+      post: "/dashboard/v1/auth:complete"
+      body: "*"
+    };
+  }
+
+  // Trades a refresh token for a new login. Each refresh token works once;
+  // presenting a used one signs the whole session out.
+  rpc RefreshToken(RefreshTokenRequest) returns (RefreshTokenResponse) {
+    option (google.api.http) = {
+      post: "/dashboard/v1/auth:refresh"
+      body: "*"
+    };
+  }
+
+  // Signs the current session out.
+  // (-- api-linter: core::0136::verb-noun=disabled
+  //     aip.dev/not-precedent: Logout is the word dashboard users know. --)
+  rpc Logout(LogoutRequest) returns (LogoutResponse) {
+    option (google.api.http) = {
+      post: "/dashboard/v1/auth:logout"
+      body: "*"
+    };
+  }
 }
 
+// The request for InitiateAuth.
 message InitiateAuthRequest {
-  string email = 1 [(buf.validate.field).cel = {
-    id: "init_auth.email"
-    message: "InitAuthRequest email must be valid"
-    expression: "this.isEmail()"
-  }];
+  // Where to send the sign-in link.
+  string email = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).cel = {
+      id: "init_auth.email"
+      message: "email must be a valid email address"
+      expression: "this.isEmail()"
+    }
+  ];
 }
+
+// The response for InitiateAuth.
 message InitiateAuthResponse {}
 
+// The request for CompleteAuth.
 message CompleteAuthRequest {
-  string token = 2;
+  // The token from the sign-in link.
+  string token = 1 [(google.api.field_behavior) = REQUIRED];
 }
+
+// The response for CompleteAuth.
 message CompleteAuthResponse {
+  // A short-lived token to send as the bearer token.
   string access_token = 1;
+  // A token for RefreshToken.
   string refresh_token = 2;
 }
 
+// The request for RefreshToken.
 message RefreshTokenRequest {
-  string refresh_token = 1;
+  // The refresh token from the latest login.
+  string refresh_token = 1 [(google.api.field_behavior) = REQUIRED];
 }
+
+// The response for RefreshToken.
 message RefreshTokenResponse {
+  // A short-lived token to send as the bearer token.
   string access_token = 1;
+  // A token for the next RefreshToken.
   string refresh_token = 2;
 }
 
+// The request for Logout.
 message LogoutRequest {}
+
+// The response for Logout.
 message LogoutResponse {}

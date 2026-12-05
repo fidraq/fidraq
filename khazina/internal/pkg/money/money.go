@@ -81,15 +81,6 @@ func (a MinorAmount) decimal(currency Currency) (decimal.Decimal, error) {
 	return decimal.NewFromInt(int64(a)).Shift(-exponent), nil
 }
 
-func (a MinorAmount) DecimalString(currency Currency) (string, error) {
-	amount, err := a.decimal(currency)
-	if err != nil {
-		return "", err
-	}
-
-	return amount.String(), nil
-}
-
 func (a MinorAmount) Format(currency Currency) (string, error) {
 	exponent, err := currency.Exponent()
 	if err != nil {

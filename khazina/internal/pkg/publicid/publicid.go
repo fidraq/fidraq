@@ -17,6 +17,7 @@ const (
 	Link     Prefix = "plink_"
 	Attempt  Prefix = "att_"
 	Gateway  Prefix = "gw_"
+	Request  Prefix = "greq_"
 	encoded         = 22
 	alphabet        = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 )

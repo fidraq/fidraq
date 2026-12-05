@@ -8,6 +8,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/fidraq/fidraq/khazina/internal/pkg/publicid"
+	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
 	"github.com/fidraq/fidraq/khazina/internal/store"
 )
 
@@ -31,7 +33,7 @@ func (c *core) cancelAttempt(ctx context.Context, attemptID uuid.UUID) (store.Pa
 func (c *core) cancelIntent(ctx context.Context, intentID uuid.UUID) error {
 	return c.inIntent(ctx, intentID, func(l *locked) error {
 		if l.session != nil {
-			return fmt.Errorf("%w: intent %s belongs to session %s, cancel the session instead", ErrConflict, intentID, l.session.ID)
+			return conflict(reason.IntentInSession, reason.Params{"session_id": publicid.Encode(publicid.Session, l.session.ID)})
 		}
 		return l.cancelByMerchant(ctx)
 	})
@@ -49,7 +51,7 @@ func (c *core) cancelSession(ctx context.Context, sessionID uuid.UUID) error {
 			return nil
 		case store.CheckoutSessionStatusOpen:
 		default:
-			return fmt.Errorf("%w: session %s is %s", ErrConflict, sessionID, l.session.Status)
+			return sessionClosed(l.session.Status)
 		}
 		if !l.session.ExpiresAt.After(l.now) {
 			var err error
@@ -64,7 +66,7 @@ func (c *core) cancelSession(ctx context.Context, sessionID uuid.UUID) error {
 		return l.writeSession(ctx, store.CheckoutSessionStatusCanceled)
 	})
 	if err == nil && expired {
-		return fmt.Errorf("%w: session %s has expired", ErrConflict, sessionID)
+		return conflict(reason.SessionExpired)
 	}
 	return err
 }
@@ -74,7 +76,7 @@ func (l *locked) cancelByMerchant(ctx context.Context) error {
 	case store.PaymentIntentStatusCanceled:
 		return nil
 	case store.PaymentIntentStatusSucceeded:
-		return fmt.Errorf("%w: intent %s is paid", ErrConflict, l.intent.ID)
+		return conflict(reason.IntentPaid)
 	}
 	if a := l.active(); a != nil && a.Status == capturing {
 		return &ActiveAttemptError{Attempt: *a}
@@ -82,7 +84,7 @@ func (l *locked) cancelByMerchant(ctx context.Context) error {
 	if err := l.endIntent(ctx, store.PaymentIntentCancellationReasonMerchantCanceled); err != nil {
 		return err
 	}
-	return l.endOpenAttempts(ctx, func(a store.PaymentAttempt) store.UpdatePaymentAttemptParams {
+	return l.endOpenAttempts(ctx, func(a store.PaymentAttempt) attemptChange {
 		return cancellation(a, store.PaymentAttemptCancellationReasonMerchantCanceled)
 	})
 }
@@ -136,15 +138,7 @@ func (c *core) failStuck(ctx context.Context, attemptID uuid.UUID) error {
 	})
 }
 
-func (l *locked) endIntent(ctx context.Context, reason store.PaymentIntentCancellationReason) error {
-	p := intentUpdate(l.intent)
-	p.Status = store.PaymentIntentStatusCanceled
-	p.CancellationReason = store.NullPaymentIntentCancellationReason{PaymentIntentCancellationReason: reason, Valid: true}
-	p.CanceledAt = &l.now
-	return l.writeIntent(ctx, p)
-}
-
-func (l *locked) endOpenAttempts(ctx context.Context, end func(store.PaymentAttempt) store.UpdatePaymentAttemptParams) error {
+func (l *locked) endOpenAttempts(ctx context.Context, end func(store.PaymentAttempt) attemptChange) error {
 	for _, a := range l.attempts {
 		if !isOpen(a.Status) {
 			continue

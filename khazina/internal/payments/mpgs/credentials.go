@@ -1,9 +1,9 @@
 package mpgs
 
 import (
-	"errors"
-	"fmt"
 	"regexp"
+
+	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
 )
 
 const maxPassword = 256
@@ -15,13 +15,13 @@ var (
 
 func CheckCredentials(host, merchant, password string) error {
 	if !gatewayHost.MatchString(host) {
-		return fmt.Errorf("the host %q is not a Mastercard Gateway host (like ap-gateway.mastercard.com or yourbank.gateway.mastercard.com)", host)
+		return &gateway.CredentialError{Field: gateway.CredentialHost}
 	}
 	if !merchantID.MatchString(merchant) {
-		return errors.New("the merchant id must be 1 to 40 letters, digits, '-' or '_'")
+		return &gateway.CredentialError{Field: gateway.CredentialMerchantID}
 	}
 	if password == "" || len(password) > maxPassword {
-		return fmt.Errorf("the API password must be 1 to %d characters", maxPassword)
+		return &gateway.CredentialError{Field: gateway.CredentialPassword, MaxLength: maxPassword}
 	}
 	return nil
 }

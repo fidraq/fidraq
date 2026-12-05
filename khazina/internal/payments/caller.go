@@ -2,9 +2,10 @@ package payments
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/google/uuid"
+
+	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
 )
 
 type Caller interface{ isCaller() }
@@ -28,7 +29,7 @@ func WithCaller(ctx context.Context, c Caller) context.Context {
 func CallerFrom(ctx context.Context) (Caller, error) {
 	c, ok := ctx.Value(callerKey{}).(Caller)
 	if !ok || c == nil {
-		return nil, fmt.Errorf("%w: no caller in the request context", ErrUnauthenticated)
+		return nil, newError(ErrUnauthenticated, reason.Unauthenticated)
 	}
 	return c, nil
 }

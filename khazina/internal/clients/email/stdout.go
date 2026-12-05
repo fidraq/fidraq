@@ -8,14 +8,8 @@ import (
 
 type stdoutEmailer struct{}
 
-func (e *stdoutEmailer) Send(ctx context.Context, from FromEmail, to, subject, body string) error {
-	log.Ctx(ctx).Info().Msgf("Sending email from '%s' to '%s', with subject: '%s', and body: '%s'", from, to, subject, body)
-
-	return nil
-}
-
-func (e *stdoutEmailer) SendFromTemplate(ctx context.Context, from FromEmail, to string, template Template) error {
-	log.Ctx(ctx).Info().Msgf("Sending email from '%s' to '%s', with subject: '%s', and html: '%s'", from, to, template.Subject, template.HTML)
+func (e *stdoutEmailer) Send(ctx context.Context, from FromEmail, to string, email Template) error {
+	log.Ctx(ctx).Info().Msgf("Sending email from '%s' to '%s', with subject: '%s', and text:\n%s", from, to, email.Subject, email.Text)
 
 	return nil
 }

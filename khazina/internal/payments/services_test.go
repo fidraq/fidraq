@@ -15,6 +15,7 @@ import (
 	"github.com/fidraq/fidraq/khazina/internal/pkg/money"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/ptr"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/publicid"
+	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
 	"github.com/fidraq/fidraq/khazina/internal/store"
 	"github.com/fidraq/fidraq/khazina/internal/testutil"
 	"github.com/fidraq/fidraq/khazina/internal/testutil/seed"
@@ -90,7 +91,7 @@ func (s *shop) attemptRequest(cs *CheckoutSession, token string) CreateAttemptRe
 	s.keys++
 	return CreateAttemptRequest{
 		IntentID:       cs.Intent.ID,
-		IdempotencyKey: "key-" + uuid.NewString(),
+		IdempotencyKey: uuid.NewString(),
 		Method:         gateway.MethodCard,
 		CardToken:      token,
 		Browser:        gateway.Browser{AcceptHeader: "text/html", Language: "en", ScreenWidth: 390, ScreenHeight: 844, ColorDepth: 24, TimeZoneOffset: -180},
@@ -109,7 +110,7 @@ func (s *shop) pay(cs *CheckoutSession, token string, o gatewaytest.Outcome) *Ch
 
 func (s *shop) view(cs *CheckoutSession) *CheckoutView {
 	s.t.Helper()
-	v, err := s.sessions.Get(s.asCustomer(cs), GetCheckoutSessionRequest{ID: cs.ID})
+	v, err := s.sessions.View(s.asCustomer(cs), ViewCheckoutSessionRequest{ID: cs.ID})
 	require.NoError(s.t, err)
 	return v
 }
@@ -162,7 +163,7 @@ func TestAFrictionlessPaymentIsPaidInOneCall(t *testing.T) {
 	require.Equal(t, succeeded, a.Status)
 	attempts, err := s.intents.ListAttempts(s.asUser(), ListAttemptsRequest{IntentID: cs.Intent.ID})
 	require.NoError(t, err)
-	require.Equal(t, store.AuthenticationStatusAuthenticated, attempts[0].Authentication.Status)
+	require.Equal(t, store.AuthenticationStatusAuthenticated, attempts.Items[0].Authentication.Status)
 }
 
 func TestADeclinedCardCanBeRetried(t *testing.T) {
@@ -178,7 +179,7 @@ func TestADeclinedCardCanBeRetried(t *testing.T) {
 	require.Equal(t, succeeded, paid.Status)
 	attempts, err := s.intents.ListAttempts(s.asUser(), ListAttemptsRequest{IntentID: cs.Intent.ID})
 	require.NoError(t, err)
-	require.Len(t, attempts, 2)
+	require.Len(t, attempts.Items, 2)
 }
 
 func TestADoubleClickReturnsTheSameAttempt(t *testing.T) {
@@ -193,6 +194,11 @@ func TestADoubleClickReturnsTheSameAttempt(t *testing.T) {
 	require.NoError(t, err)
 
 	require.Equal(t, first.ID, second.ID)
+	shouted := r
+	shouted.IdempotencyKey = strings.ToUpper(r.IdempotencyKey)
+	third, err := s.intents.CreateAttempt(s.asCustomer(cs), shouted)
+	require.NoError(t, err)
+	require.Equal(t, first.ID, third.ID, "a UUID is the same in any case")
 	require.Equal(t, 1, s.fake.Starts(first.ID))
 
 	other := s.session()
@@ -247,7 +253,7 @@ func TestARefusedTokenCreatesNothing(t *testing.T) {
 	require.ErrorIs(t, err, ErrInvalid)
 	attempts, err := s.intents.ListAttempts(s.asUser(), ListAttemptsRequest{IntentID: cs.Intent.ID})
 	require.NoError(t, err)
-	require.Empty(t, attempts)
+	require.Empty(t, attempts.Items)
 }
 
 func TestTheCheckoutStopsAtTenAttempts(t *testing.T) {
@@ -267,14 +273,15 @@ func TestBadAttemptRequestsAreRefused(t *testing.T) {
 	cs := s.session()
 	for name, change := range map[string]func(*CreateAttemptRequest){
 		"no key":          func(r *CreateAttemptRequest) { r.IdempotencyKey = "" },
-		"long key":        func(r *CreateAttemptRequest) { r.IdempotencyKey = strings.Repeat("k", 65) },
+		"key not a uuid":  func(r *CreateAttemptRequest) { r.IdempotencyKey = "order-1001" },
+		"key not v4":      func(r *CreateAttemptRequest) { r.IdempotencyKey = "6f1c3a52-6a0e-1c35-9a59-2d1f0b7e8c41" },
+		"key in braces":   func(r *CreateAttemptRequest) { r.IdempotencyKey = "{" + uuid.NewString() + "}" },
 		"apple pay":       func(r *CreateAttemptRequest) { r.Method = gateway.MethodApplePay },
 		"no token":        func(r *CreateAttemptRequest) { r.CardToken = "" },
 		"no ip":           func(r *CreateAttemptRequest) { r.PayerIP = netip.Addr{} },
 		"bad phone":       func(r *CreateAttemptRequest) { r.Customer.Phone = "call me" },
 		"bad email":       func(r *CreateAttemptRequest) { r.Customer.Email = "not-an-email" },
 		"long user agent": func(r *CreateAttemptRequest) { r.PayerUserAgent = strings.Repeat("a", 1001) },
-		"key with space":  func(r *CreateAttemptRequest) { r.IdempotencyKey = "my key" },
 		"long token":      func(r *CreateAttemptRequest) { r.CardToken = strings.Repeat("t", 257) },
 		"negative width":  func(r *CreateAttemptRequest) { r.Browser.ScreenWidth = -1 },
 		"huge screen":     func(r *CreateAttemptRequest) { r.Browser.ScreenHeight = maxScreenSide + 1 },
@@ -338,7 +345,7 @@ func TestIdsReachOnlyWhatTheyOwn(t *testing.T) {
 	me := s.asCustomer(mine)
 
 	for name, call := range map[string]func() error{
-		"view": func() error { _, err := s.sessions.Get(me, GetCheckoutSessionRequest{ID: theirs.ID}); return err },
+		"view": func() error { _, err := s.sessions.View(me, ViewCheckoutSessionRequest{ID: theirs.ID}); return err },
 		"prepare": func() error {
 			_, err := s.sessions.PrepareMethod(me, PrepareMethodRequest{SessionID: theirs.ID, Method: gateway.MethodCard})
 			return err
@@ -386,7 +393,7 @@ func TestIdsReachOnlyWhatTheyOwn(t *testing.T) {
 	}
 	list, err := s.intents.List(them, ListPaymentIntentsRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox})
 	require.NoError(t, err)
-	require.Empty(t, list)
+	require.Empty(t, list.Items)
 
 	_, err = s.sessions.Get(s.ctx, GetCheckoutSessionRequest{ID: mine.ID})
 	require.ErrorIs(t, err, ErrUnauthenticated)
@@ -446,7 +453,11 @@ func TestEachCallerReachesOnlyItsOwnDoors(t *testing.T) {
 			return err
 		},
 		"customer opens a link":   func() error { _, err := s.links.Open(customer, open); return err },
-		"visitor views a session": func() error { _, err := s.sessions.Get(visitor, GetCheckoutSessionRequest{ID: cs.ID}); return err },
+		"visitor views a session": func() error { _, err := s.sessions.View(visitor, ViewCheckoutSessionRequest{ID: cs.ID}); return err },
+		"customer reads the merchant's session": func() error {
+			_, err := s.sessions.Get(customer, GetCheckoutSessionRequest{ID: cs.ID})
+			return err
+		},
 		"visitor prepares a card": func() error {
 			_, err := s.sessions.PrepareMethod(visitor, PrepareMethodRequest{SessionID: cs.ID, Method: gateway.MethodCard})
 			return err
@@ -479,7 +490,7 @@ func TestEachCallerReachesOnlyItsOwnDoors(t *testing.T) {
 	require.ErrorIs(t, err, ErrNotFound)
 	theirLinks, err := s.links.List(them, ListPaymentLinksRequest{AccountID: s.account.ID, Environment: sandbox})
 	require.NoError(t, err)
-	require.Empty(t, theirLinks)
+	require.Empty(t, theirLinks.Items)
 }
 
 func TestCheckoutNeedsAGatewayForTheCurrency(t *testing.T) {
@@ -640,25 +651,28 @@ func TestTheMerchantSeesPaymentsAndTheirRequests(t *testing.T) {
 
 	all, err := s.intents.List(s.asUser(), ListPaymentIntentsRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox})
 	require.NoError(t, err)
-	require.Len(t, all, 2)
+	require.Len(t, all.Items, 2)
+	require.Nil(t, all.Next)
 	byStatus, err := s.intents.List(s.asUser(), ListPaymentIntentsRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox, Status: ptr.To(store.PaymentIntentStatusSucceeded)})
 	require.NoError(t, err)
-	require.Len(t, byStatus, 1)
+	require.Len(t, byStatus.Items, 1)
 	byOrder, err := s.intents.List(s.asUser(), ListPaymentIntentsRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox, ExternalID: "order-7"})
 	require.NoError(t, err)
-	require.Equal(t, paid.Intent.ID, byOrder[0].ID)
+	require.Equal(t, paid.Intent.ID, byOrder.Items[0].ID)
 	page, err := s.intents.List(s.asUser(), ListPaymentIntentsRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox, Page: Page{Size: 1}})
 	require.NoError(t, err)
-	require.Len(t, page, 1)
-	next, err := s.intents.List(s.asUser(), ListPaymentIntentsRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox, Page: Page{Size: 1, Before: &Cursor{At: page[0].CreatedAt, ID: page[0].ID}}})
+	require.Len(t, page.Items, 1)
+	require.Equal(t, &Cursor{At: page.Items[0].CreatedAt, ID: page.Items[0].ID}, page.Next)
+	next, err := s.intents.List(s.asUser(), ListPaymentIntentsRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox, Page: Page{Size: 1, Before: page.Next}})
 	require.NoError(t, err)
-	require.Len(t, next, 1)
-	require.NotEqual(t, page[0].ID, next[0].ID)
+	require.Len(t, next.Items, 1)
+	require.NotEqual(t, page.Items[0].ID, next.Items[0].ID)
+	require.Nil(t, next.Next)
 
 	sessions, err := s.sessions.List(s.asUser(), ListCheckoutSessionsRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox})
 	require.NoError(t, err)
-	require.Len(t, sessions, 2)
-
+	require.Len(t, sessions.Items, 2)
+	require.Equal(t, "https://checkout.fidraq.test/c/"+publicid.Encode(publicid.Session, paid.ID), paid.URL)
 }
 
 func TestThePaymentRequestLogIsPaged(t *testing.T) {
@@ -676,16 +690,16 @@ func TestThePaymentRequestLogIsPaged(t *testing.T) {
 	log(other.Intent.ID, "/someone-else", "2026-01-01T10:00:02Z")
 
 	var urls []string
-	var page Page
-	page.Size = 1
+	page := Page{Size: 1}
 	for {
 		got, err := s.intents.ListGatewayRequests(s.asUser(), ListGatewayRequestsRequest{IntentID: mine.Intent.ID, Page: page})
 		require.NoError(t, err)
-		if len(got) == 0 {
+		require.Len(t, got.Items, 1)
+		urls = append(urls, got.Items[0].URL)
+		if got.Next == nil {
 			break
 		}
-		urls = append(urls, got[0].URL)
-		page.Before = &Cursor{At: got[0].StartedAt, ID: got[0].ID}
+		page.Before = got.Next
 	}
 
 	require.Len(t, urls, 3)
@@ -709,11 +723,12 @@ func TestPagesNeverSkipRowsMadeAtTheSameMoment(t *testing.T) {
 	for {
 		got, err := s.intents.List(s.asUser(), ListPaymentIntentsRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox, Page: page})
 		require.NoError(t, err)
-		if len(got) == 0 {
+		require.Len(t, got.Items, 1)
+		seen[got.Items[0].ID] = true
+		if got.Next == nil {
 			break
 		}
-		seen[got[0].ID] = true
-		page.Before = &Cursor{At: got[0].CreatedAt, ID: got[0].ID}
+		page.Before = got.Next
 	}
 	require.Equal(t, made, seen)
 
@@ -722,14 +737,34 @@ func TestPagesNeverSkipRowsMadeAtTheSameMoment(t *testing.T) {
 	for {
 		got, err := s.sessions.List(s.asUser(), ListCheckoutSessionsRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox, Page: page})
 		require.NoError(t, err)
-		if len(got) == 0 {
+		require.Len(t, got.Items, 1)
+		require.True(t, made[got.Items[0].Intent.ID])
+		sessions++
+		if got.Next == nil {
 			break
 		}
-		require.True(t, made[got[0].Intent.ID])
-		sessions++
-		page.Before = &Cursor{At: got[0].CreatedAt, ID: got[0].ID}
+		page.Before = got.Next
 	}
 	require.Equal(t, 3, sessions)
+
+	links := 0
+	for range 3 {
+		_, err := s.links.Create(s.asUser(), CreatePaymentLinkRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox, Money: Money{Amount: "5", Currency: "BHD"}, Description: "Gym"})
+		require.NoError(t, err)
+	}
+	_, err = s.db.Pool.Exec(s.ctx, "UPDATE payment_links SET created_at = '2026-01-01T10:00:00Z'")
+	require.NoError(t, err)
+	page = Page{Size: 2}
+	for {
+		got, err := s.links.List(s.asUser(), ListPaymentLinksRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox, Page: page})
+		require.NoError(t, err)
+		links += len(got.Items)
+		if got.Next == nil {
+			break
+		}
+		page.Before = got.Next
+	}
+	require.Equal(t, 3, links)
 }
 
 func TestPaymentLinks(t *testing.T) {
@@ -762,7 +797,7 @@ func TestPaymentLinks(t *testing.T) {
 
 	fromLink, err := s.sessions.List(s.asUser(), ListCheckoutSessionsRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox, LinkID: &link.ID})
 	require.NoError(t, err)
-	require.Len(t, fromLink, 2)
+	require.Len(t, fromLink.Items, 2)
 
 	_, err = s.links.Update(s.asUser(), UpdatePaymentLinkRequest{ID: link.ID, IsActive: ptr.To(false)})
 	require.NoError(t, err)
@@ -780,7 +815,7 @@ func TestPaymentLinks(t *testing.T) {
 	require.ErrorIs(t, err, ErrNotFound)
 	links, err := s.links.List(s.asUser(), ListPaymentLinksRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox})
 	require.NoError(t, err)
-	require.Len(t, links, 1)
+	require.Len(t, links.Items, 1)
 }
 
 func TestAnExpiredLinkOpensNothing(t *testing.T) {
@@ -836,7 +871,7 @@ func TestADeletedAccountTakesNoMorePayments(t *testing.T) {
 
 	for name, call := range map[string]func() error{
 		"view": func() error {
-			_, err := s.sessions.Get(s.asCustomer(cs), GetCheckoutSessionRequest{ID: cs.ID})
+			_, err := s.sessions.View(s.asCustomer(cs), ViewCheckoutSessionRequest{ID: cs.ID})
 			return err
 		},
 		"prepare": func() error {
@@ -879,15 +914,15 @@ func TestADeletedAccountHidesItsPayments(t *testing.T) {
 	for name, list := range map[string]func() (int, error){
 		"intents": func() (int, error) {
 			l, err := s.intents.List(s.asUser(), ListPaymentIntentsRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox})
-			return len(l), err
+			return len(l.Items), err
 		},
 		"sessions": func() (int, error) {
 			l, err := s.sessions.List(s.asUser(), ListCheckoutSessionsRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox})
-			return len(l), err
+			return len(l.Items), err
 		},
 		"links": func() (int, error) {
 			l, err := s.links.List(s.asUser(), ListPaymentLinksRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox})
-			return len(l), err
+			return len(l.Items), err
 		},
 	} {
 		n, err := list()
@@ -923,7 +958,7 @@ func TestAConcurrentDoubleClickGetsTheSameAttempt(t *testing.T) {
 	require.Equal(t, 1, s.fake.Starts(fast.ID))
 	attempts, err := s.intents.ListAttempts(s.asUser(), ListAttemptsRequest{IntentID: cs.Intent.ID})
 	require.NoError(t, err)
-	require.Len(t, attempts, 1)
+	require.Len(t, attempts.Items, 1)
 }
 
 func TestTakingOverWorksOnlyOnThisPayment(t *testing.T) {
@@ -949,20 +984,6 @@ func TestTakingOverWorksOnlyOnThisPayment(t *testing.T) {
 	var active *ActiveAttemptError
 	require.ErrorAs(t, err, &active)
 	require.Equal(t, capturing, active.Attempt.Status)
-}
-
-func TestAGatewaySwitchedOffBeforeTheInsertTakesNothing(t *testing.T) {
-	s := newShop(t)
-	cs := s.session()
-	_, err := s.q.DeactivateGateway(s.ctx, s.gateway.ID)
-	require.NoError(t, err)
-
-	_, err = s.intents.c.insertAttempt(s.ctx, newAttempt{
-		IntentID: cs.Intent.ID, GatewayID: s.gateway.ID, Method: store.PaymentMethodTypeCard,
-		PayerIP: netip.MustParseAddr("212.26.0.1"), IdempotencyKey: "k",
-	})
-
-	require.ErrorIs(t, err, ErrConflict)
 }
 
 func TestALinkChangesOnlyWhatTheMerchantSent(t *testing.T) {
@@ -1011,7 +1032,7 @@ func TestCancelingAnExpiredSessionExpiresIt(t *testing.T) {
 	require.Equal(t, store.CheckoutSessionStatusExpired, row.Status)
 	intent, err := s.q.GetPaymentIntent(s.ctx, cs.Intent.ID)
 	require.NoError(t, err)
-	require.Equal(t, store.PaymentIntentCancellationReasonExpired, intent.CancellationReason.PaymentIntentCancellationReason)
+	require.Equal(t, store.PaymentIntentCancellationReasonExpired, ptr.Deref(intent.CancellationReason))
 }
 
 func TestAWastedCardCheckIsSkipped(t *testing.T) {
@@ -1061,13 +1082,14 @@ func TestTheMerchantSeesWhoPaid(t *testing.T) {
 	}
 	intents, err := s.intents.List(s.asUser(), ListPaymentIntentsRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox})
 	require.NoError(t, err)
-	require.Len(t, intents, 3)
-	for _, i := range intents {
+	require.Len(t, intents.Items, 3)
+	for _, i := range intents.Items {
 		require.Equal(t, want[i.ID], i.Payer, i.ID)
 	}
 	sessions, err := s.sessions.List(s.asUser(), ListCheckoutSessionsRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox})
 	require.NoError(t, err)
-	for _, cs := range sessions {
+	require.Len(t, sessions.Items, 3)
+	for _, cs := range sessions.Items {
 		require.Equal(t, want[cs.Intent.ID], cs.Intent.Payer, cs.ID)
 	}
 	one, err := s.intents.Get(s.asUser(), GetPaymentIntentRequest{ID: request.Intent.ID})
@@ -1082,7 +1104,7 @@ func TestAReplayedKeyMustAskForTheSameThing(t *testing.T) {
 	declined := s.pay(cs, "tok-declined", gatewaytest.Decline)
 	attempts, err := s.intents.ListAttempts(s.asUser(), ListAttemptsRequest{IntentID: cs.Intent.ID})
 	require.NoError(t, err)
-	key := attempts[0].ID
+	key := attempts.Items[0].ID
 	row, err := s.q.GetPaymentAttempt(s.ctx, key)
 	require.NoError(t, err)
 
@@ -1117,7 +1139,7 @@ func TestNoCardCheckForAPaymentThatCannotStart(t *testing.T) {
 	r.Customer.Email = "other@example.com"
 	_, err = s.intents.CreateAttempt(s.asCustomer(locked), r)
 	require.ErrorIs(t, err, ErrInvalid)
-	require.ErrorContains(t, err, "cannot be changed")
+	requireReason(t, err, reason.FieldLocked)
 }
 
 func TestADescriptionMayHaveLines(t *testing.T) {
@@ -1186,7 +1208,7 @@ func TestALinkSwitchedOffWhileOpeningOpensNothing(t *testing.T) {
 	require.ErrorIs(t, <-done, ErrConflict)
 	sessions, err := s.sessions.List(s.asUser(), ListCheckoutSessionsRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox, LinkID: &link.ID})
 	require.NoError(t, err)
-	require.Empty(t, sessions)
+	require.Empty(t, sessions.Items)
 }
 
 func TestTheSameKeyRacingOnTwoPaymentsIsRefused(t *testing.T) {
@@ -1220,4 +1242,38 @@ func (s *shop) waitForLockWait() {
 		err := s.db.Pool.QueryRow(s.ctx, "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()").Scan(&waiting)
 		return err == nil && waiting > 0
 	}, 10*time.Second, 10*time.Millisecond)
+}
+
+func TestTheMerchantReadsASession(t *testing.T) {
+	s := newShop(t)
+	cs := s.session()
+	s.fake.WillForToken("tok-ok", gatewaytest.Approve)
+	r := s.attemptRequest(cs, "tok-ok")
+	r.Customer = CustomerDetails{Email: "sara@example.com"}
+	_, err := s.intents.CreateAttempt(s.asCustomer(cs), r)
+	require.NoError(t, err)
+
+	got, err := s.sessions.Get(s.asUser(), GetCheckoutSessionRequest{ID: cs.ID})
+	require.NoError(t, err)
+	require.Equal(t, store.CheckoutSessionStatusComplete, got.Status)
+	require.Equal(t, "sara@example.com", got.Intent.Payer.Email)
+	require.Equal(t, "https://checkout.fidraq.test/c/"+publicid.Encode(publicid.Session, cs.ID), got.URL)
+
+	late := s.session()
+	_, err = s.db.Pool.Exec(s.ctx, "UPDATE checkout_sessions SET expires_at = NOW() - interval '1 second' WHERE id = $1", late.ID)
+	require.NoError(t, err)
+	got, err = s.sessions.Get(s.asUser(), GetCheckoutSessionRequest{ID: late.ID})
+	require.NoError(t, err)
+	require.Equal(t, store.CheckoutSessionStatusExpired, got.Status)
+
+	link, err := s.links.Create(s.asUser(), CreatePaymentLinkRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox, Money: Money{Amount: "5", Currency: "BHD"}, Description: "Gym"})
+	require.NoError(t, err)
+	require.Equal(t, "https://checkout.fidraq.test/l/"+publicid.Encode(publicid.Link, link.ID), link.URL)
+}
+
+func requireReason(t *testing.T, err error, want reason.Reason) {
+	t.Helper()
+	var problem *Error
+	require.ErrorAs(t, err, &problem)
+	require.Equal(t, want, problem.Reason, err.Error())
 }

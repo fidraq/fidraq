@@ -21,7 +21,11 @@ type Config struct {
 	DashboardURL   string `mapstructure:"DASHBOARD_URL"`
 	JWTPrivateKey  string `mapstructure:"JWT_PRIVATE_KEY"`
 	TrustedProxies string `mapstructure:"TRUSTED_PROXIES"`
+	CheckoutURL    string `mapstructure:"CHECKOUT_URL"`
+	CheckoutLimit  int    `mapstructure:"CHECKOUT_CALLS_PER_MINUTE"`
 }
+
+const defaultCheckoutLimit = 30
 
 func LoadConfig() (*Config, error) {
 	t := reflect.TypeOf(Config{})
@@ -35,6 +39,7 @@ func LoadConfig() (*Config, error) {
 	}
 
 	viper.AutomaticEnv()
+	viper.SetDefault("CHECKOUT_CALLS_PER_MINUTE", defaultCheckoutLimit)
 
 	var cfg Config
 	if err := viper.Unmarshal(&cfg); err != nil {
@@ -54,6 +59,12 @@ func (c *Config) Validate() error {
 	}
 	if c.DashboardURL == "" {
 		return errors.New("DASHBOARD_URL is required")
+	}
+	if c.CheckoutURL == "" {
+		return errors.New("CHECKOUT_URL is required")
+	}
+	if c.CheckoutLimit < 1 {
+		return errors.New("CHECKOUT_CALLS_PER_MINUTE must be at least 1")
 	}
 	if c.Port == 0 {
 		return errors.New("PORT is required")

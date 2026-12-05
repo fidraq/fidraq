@@ -39,6 +39,13 @@ SELECT * FROM payment_attempts
 WHERE payment_intent_id = $1
 ORDER BY created_at, id;
 
+-- name: ListPaymentAttemptsPage :many
+SELECT * FROM payment_attempts
+WHERE payment_intent_id = sqlc.arg(payment_intent_id)
+  AND (sqlc.narg(before_id)::uuid IS NULL OR (created_at, id) < (sqlc.narg(before_created_at)::timestamptz, sqlc.narg(before_id)))
+ORDER BY created_at DESC, id DESC
+LIMIT sqlc.arg(page_size);
+
 -- name: UpdatePaymentAttempt :one
 UPDATE payment_attempts
 SET status = sqlc.arg(status),
@@ -56,7 +63,7 @@ SET status = sqlc.arg(status),
     capture_sent_at = sqlc.narg(capture_sent_at),
     version = version + 1,
     updated_at = NOW()
-WHERE id = sqlc.arg(id)
+WHERE id = sqlc.arg(id) AND version = sqlc.arg(version)
 RETURNING *;
 
 -- name: MarkPaymentAttemptStarted :one
