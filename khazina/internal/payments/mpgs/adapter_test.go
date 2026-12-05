@@ -140,7 +140,22 @@ func TestCapabilities(t *testing.T) {
 	a, _ = adapterAnswering(t, http.StatusCreated, `{"result":"SUCCESS","paymentTypes":{}}`)
 	caps, err := a.Capabilities(context.Background())
 	require.NoError(t, err)
-	require.Equal(t, gateway.Capabilities{CardBrands: []string{}, Currencies: []string{}}, caps)
+	require.Equal(t, gateway.Capabilities{CardBrands: []gateway.CardBrand{}, Currencies: []string{}}, caps)
+}
+
+func TestCardTypesBecomeTheSameBrandsWhateverTheGatewayCallsThem(t *testing.T) {
+	a, _ := adapterAnswering(t, http.StatusOK, `{"result":"SUCCESS","paymentTypes":{"card":{"cardTypes":[
+		{"cardType":"VISA"},{"cardType":"MasterCard"},{"cardType":"American Express"},{"cardType":"AMEX"},
+		{"cardType":"DINERS_CLUB"},{"cardType":"CHINA_UNIONPAY"},{"cardType":"JCB"},{"cardType":"Some New Card"}
+	],"currencies":[{"currency":"BHD"}]}}}`)
+
+	caps, err := a.Capabilities(context.Background())
+
+	require.NoError(t, err)
+	require.Equal(t, []gateway.CardBrand{
+		gateway.BrandVisa, gateway.BrandMastercard, gateway.BrandAmex,
+		gateway.BrandDinersClub, gateway.BrandUnionPay, gateway.BrandJCB, "some new card",
+	}, caps.CardBrands)
 }
 
 func TestPrepareOnlyOffersCards(t *testing.T) {

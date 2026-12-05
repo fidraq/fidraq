@@ -148,10 +148,18 @@ func (c *core) payableGateway(ctx context.Context, accountID uuid.UUID, env stor
 	return g, takes(g, currency)
 }
 
-func takes(g store.Gateway, currency money.Currency) error {
-	var caps gateway.Capabilities
+func capabilitiesOf(g store.Gateway) (gateway.Capabilities, error) {
+	caps := gateway.Capabilities{CardBrands: []gateway.CardBrand{}, Currencies: []string{}}
 	if err := json.Unmarshal(g.Capabilities, &caps); err != nil {
-		return fmt.Errorf("read gateway %s capabilities: %w", g.ID, err)
+		return caps, fmt.Errorf("read gateway %s capabilities: %w", g.ID, err)
+	}
+	return caps, nil
+}
+
+func takes(g store.Gateway, currency money.Currency) error {
+	caps, err := capabilitiesOf(g)
+	if err != nil {
+		return err
 	}
 	if !slices.Contains(caps.Currencies, string(currency)) {
 		return invalid(reason.CurrencyNotAccepted, reason.Params{"currency": string(currency)})

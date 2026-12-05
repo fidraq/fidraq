@@ -123,7 +123,7 @@ func TestSandboxConnectingAWrongPasswordSaysSo(t *testing.T) {
 	require.Nil(t, verr.Gateway.CapabilitiesCheckedAt)
 	require.NotNil(t, verr.Gateway.CheckFailedAt)
 	require.Contains(t, w.gateway.Capabilities.Currencies, "BHD")
-	require.Contains(t, w.gateway.Capabilities.CardBrands, "mastercard")
+	require.Contains(t, w.gateway.Capabilities.CardBrands, gateway.BrandMastercard)
 }
 
 func TestSandboxFrictionlessPayment(t *testing.T) {

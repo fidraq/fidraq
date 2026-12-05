@@ -29,8 +29,8 @@ type Adapter interface {
 }
 
 type Capabilities struct {
-	CardBrands []string `json:"card_brands"`
-	Currencies []string `json:"currencies"`
+	CardBrands []CardBrand `json:"card_brands"`
+	Currencies []string    `json:"currencies"`
 }
 
 type MethodType string

@@ -778,7 +778,7 @@ func TestPaymentLinks(t *testing.T) {
 
 	shown, err := s.links.Show(visitor, ShowPaymentLinkRequest{ID: link.ID})
 	require.NoError(t, err)
-	require.Equal(t, LinkPage{ID: link.ID, MerchantName: "Test Account", Amount: 5000, Currency: money.CurrencyBHD, Description: "Gym month", Available: true}, *shown)
+	require.Equal(t, LinkPage{ID: link.ID, MerchantName: "Test Account", Amount: 5000, Currency: money.CurrencyBHD, Description: "Gym month", Sandbox: true, Available: true}, *shown)
 	_, err = s.links.Get(visitor, GetPaymentLinkRequest{ID: link.ID})
 	require.ErrorIs(t, err, ErrNotFound)
 

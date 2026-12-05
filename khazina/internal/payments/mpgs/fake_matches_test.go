@@ -3,7 +3,6 @@ package mpgs_test
 import (
 	"context"
 	"errors"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -103,7 +102,6 @@ func TestFakeCapabilitiesLookLikeRecordedOnes(t *testing.T) {
 
 	for _, brand := range fake.CardBrands {
 		require.Contains(t, real[0].caps.CardBrands, brand)
-		require.Equal(t, strings.ToLower(brand), brand)
 	}
 	for _, currency := range fake.Currencies {
 		require.Contains(t, real[0].caps.Currencies, currency)

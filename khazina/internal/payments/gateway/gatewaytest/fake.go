@@ -98,7 +98,7 @@ func (f *Fake) Capabilities(context.Context) (gateway.Capabilities, error) {
 	if f.refusesCredentials {
 		return gateway.Capabilities{}, fmt.Errorf("%w: fake gateway", gateway.ErrInvalidCredentials)
 	}
-	return gateway.Capabilities{CardBrands: []string{"mastercard", "visa"}, Currencies: []string{"BHD"}}, nil
+	return gateway.Capabilities{CardBrands: []gateway.CardBrand{gateway.BrandMastercard, gateway.BrandVisa}, Currencies: []string{"BHD"}}, nil
 }
 
 func (f *Fake) Will(attemptID uuid.UUID, o Outcome) {

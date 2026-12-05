@@ -452,9 +452,9 @@ func toGateway(row store.Gateway) (*Gateway, error) {
 	if err != nil {
 		return nil, err
 	}
-	caps := gateway.Capabilities{CardBrands: []string{}, Currencies: []string{}}
-	if err := json.Unmarshal(row.Capabilities, &caps); err != nil {
-		return nil, fmt.Errorf("read gateway %s capabilities: %w", row.ID, err)
+	caps, err := capabilitiesOf(row)
+	if err != nil {
+		return nil, err
 	}
 	return &Gateway{
 		ID:                    row.ID,

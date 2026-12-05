@@ -11,6 +11,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/fidraq/fidraq/khazina/internal/payments"
+	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/publicid"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
 	"github.com/fidraq/fidraq/khazina/internal/store"
@@ -206,7 +207,7 @@ func toGateway(ctx context.Context, g *payments.Gateway) (*gatewaypbv1.Gateway, 
 		Host:                  g.Host,
 		MerchantId:            g.MerchantID,
 		PasswordSet:           g.PasswordSet,
-		Capabilities:          &gatewaypbv1.Capabilities{CardBrands: g.Capabilities.CardBrands, CurrencyCodes: g.Capabilities.Currencies},
+		Capabilities:          &gatewaypbv1.Capabilities{CardBrands: brandNames(g.Capabilities.CardBrands), CurrencyCodes: g.Capabilities.Currencies},
 		CapabilitiesCheckTime: rpc.Timestamp(g.CapabilitiesCheckedAt),
 		CheckFailTime:         rpc.Timestamp(g.CheckFailedAt),
 		CheckFailureReason:    string(g.CheckFailure),
@@ -222,4 +223,12 @@ func checkFailureMessage(ctx context.Context, g *payments.Gateway) string {
 		return ""
 	}
 	return apierr.Localize(ctx, g.CheckFailure, g.CheckFailureParams())
+}
+
+func brandNames(brands []gateway.CardBrand) []string {
+	out := make([]string, len(brands))
+	for i, b := range brands {
+		out[i] = string(b)
+	}
+	return out
 }

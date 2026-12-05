@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
@@ -190,12 +192,14 @@ func (a *Adapter) Capabilities(ctx context.Context) (gateway.Capabilities, error
 	if err != nil {
 		return gateway.Capabilities{}, err
 	}
-	c := gateway.Capabilities{CardBrands: []string{}, Currencies: []string{}}
+	c := gateway.Capabilities{CardBrands: []gateway.CardBrand{}, Currencies: []string{}}
 	if r.PaymentTypes.Card == nil {
 		return c, nil
 	}
 	for _, t := range r.PaymentTypes.Card.CardTypes {
-		c.CardBrands = append(c.CardBrands, strings.ToLower(t.CardType))
+		if brand := cardBrand(t.CardType); !slices.Contains(c.CardBrands, brand) {
+			c.CardBrands = append(c.CardBrands, brand)
+		}
 	}
 	for _, cur := range r.PaymentTypes.Card.Currencies {
 		c.Currencies = append(c.Currencies, cur.Currency)
@@ -216,4 +220,24 @@ func alert(ctx context.Context, name string, apiErr *mpgs.APIError) *zerolog.Eve
 		ev = ev.Err(apiErr).Str("support_code", apiErr.SupportCode)
 	}
 	return ev
+}
+
+func cardBrand(cardType string) gateway.CardBrand {
+	key := strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) {
+			return unicode.ToLower(r)
+		}
+		return -1
+	}, cardType)
+	switch key {
+	case "amex", "americanexpress":
+		return gateway.BrandAmex
+	case "dinersclub", "diners":
+		return gateway.BrandDinersClub
+	case "chinaunionpay", "unionpay":
+		return gateway.BrandUnionPay
+	case "discover", "jcb", "maestro", "mastercard", "rupay", "uatp", "visa":
+		return gateway.CardBrand(key)
+	}
+	return gateway.CardBrand(strings.ToLower(strings.TrimSpace(cardType)))
 }

@@ -177,7 +177,7 @@ var scenarios = []scenario{
 	{name: "capabilities", calls: []call{
 		{do: capabilities, vsFake: true, want: func(t *testing.T, o outcome) {
 			require.NoError(t, o.err)
-			require.Contains(t, o.caps.CardBrands, "mastercard")
+			require.Contains(t, o.caps.CardBrands, gateway.BrandMastercard)
 			require.Contains(t, o.caps.Currencies, "BHD")
 		}},
 	}},

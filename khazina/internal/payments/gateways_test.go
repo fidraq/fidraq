@@ -215,7 +215,7 @@ func TestConnectingAGatewayVerifiesIt(t *testing.T) {
 	require.NotNil(t, gw.CapabilitiesCheckedAt)
 	require.Nil(t, gw.CheckFailedAt)
 	require.Empty(t, gw.CheckFailure)
-	require.Equal(t, gateway.Capabilities{CardBrands: []string{"mastercard", "visa"}, Currencies: []string{"BHD"}}, gw.Capabilities)
+	require.Equal(t, gateway.Capabilities{CardBrands: []gateway.CardBrand{gateway.BrandMastercard, gateway.BrandVisa}, Currencies: []string{"BHD"}}, gw.Capabilities)
 	require.Equal(t, []Credentials{{Host: "credimax.gateway.mastercard.com", MerchantID: "TEST1234", Password: "s3cret-pass"}}, w.built)
 
 	row := w.row(gw.ID)
@@ -771,7 +771,7 @@ func TestTheCheckIsRecordedInTheRequestLog(t *testing.T) {
 	gw, err := gateways.Create(w.ctx, r)
 
 	require.NoError(t, err)
-	require.Equal(t, []string{"mastercard"}, gw.Capabilities.CardBrands)
+	require.Equal(t, []gateway.CardBrand{gateway.BrandMastercard}, gw.Capabilities.CardBrands)
 	require.Equal(t, []string{"POST /api/rest/version/100/merchant/TEST1234/paymentOptionsInquiry"}, asked)
 	rows, err := w.q.ListGatewayRequestsForGateway(w.ctx, store.ListGatewayRequestsForGatewayParams{GatewayID: gw.ID, PageSize: 10})
 	require.NoError(t, err)

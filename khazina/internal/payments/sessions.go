@@ -141,7 +141,9 @@ func (s *Sessions) View(ctx context.Context, r ViewCheckoutSessionRequest) (*Che
 		Description:  session.Intent.Description,
 		MerchantName: account.Name,
 		Customer:     session.Customer,
+		Sandbox:      session.Environment == store.EnvironmentSandbox,
 		Methods:      []gateway.MethodType{},
+		CardBrands:   []gateway.CardBrand{},
 	}
 	attempts, err := s.c.queries.ListPaymentAttempts(ctx, session.Intent.ID)
 	if err != nil {
@@ -158,7 +160,12 @@ func (s *Sessions) View(ctx context.Context, r ViewCheckoutSessionRequest) (*Che
 		if err != nil {
 			return nil, err
 		}
+		caps, err := capabilitiesOf(g)
+		if err != nil {
+			return nil, err
+		}
 		view.Methods = append(view.Methods, gateway.MethodCard)
+		view.CardBrands = caps.CardBrands
 		view.ClientOrigins = origins
 	} else if !errors.Is(err, ErrConflict) && !errors.Is(err, ErrInvalid) {
 		return nil, err
