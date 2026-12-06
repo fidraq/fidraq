@@ -60,7 +60,7 @@ type BrowserDetails struct {
 type PayRequest struct {
 	APIOperation   string            `json:"apiOperation"`
 	Authentication PayAuthentication `json:"authentication"`
-	Device         PayDevice         `json:"device"`
+	Device         *PayDevice        `json:"device,omitempty"`
 	Order          OrderRequest      `json:"order"`
 	Session        SessionRef        `json:"session"`
 }

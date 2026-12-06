@@ -20,6 +20,8 @@ var (
 	ErrGateway             = errors.New("gateway unavailable")
 	ErrIdempotencyMismatch = errors.New("idempotency key was used for another request")
 	ErrUnauthenticated     = errors.New("unauthenticated")
+	ErrAlreadyExists       = errors.New("already exists")
+	ErrForbidden           = errors.New("forbidden")
 
 	errImpossibleMove = errors.New("impossible move")
 	errStaleChange    = errors.New("attempt change built from a stale row")

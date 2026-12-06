@@ -2,9 +2,12 @@ package payments
 
 import (
 	"context"
+	"fmt"
+	"net/url"
 
 	"github.com/google/uuid"
 
+	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
 	"github.com/fidraq/fidraq/khazina/internal/store"
 )
 
@@ -15,9 +18,9 @@ func (c *core) intentFor(ctx context.Context, caller Caller, id uuid.UUID) (stor
 	)
 	switch cl := caller.(type) {
 	case Customer:
-		s, sErr := c.queries.GetCheckoutSessionForCustomer(ctx, cl.SessionID)
+		s, sErr := c.customerSession(ctx, cl)
 		if sErr != nil {
-			return row, notFound(sErr, "get session")
+			return row, sErr
 		}
 		if s.PaymentIntentID != id {
 			return row, ErrNotFound
@@ -44,7 +47,7 @@ func (c *core) sessionFor(ctx context.Context, caller Caller, id uuid.UUID) (sto
 		if cl.SessionID != id {
 			return row, ErrNotFound
 		}
-		row, err = c.queries.GetCheckoutSessionForCustomer(ctx, id)
+		return c.customerSession(ctx, cl)
 	case User:
 		row, err = c.queries.GetCheckoutSessionForUser(ctx, store.GetCheckoutSessionForUserParams{ID: id, UserID: cl.UserID})
 	default:
@@ -54,6 +57,40 @@ func (c *core) sessionFor(ctx context.Context, caller Caller, id uuid.UUID) (sto
 		return row, notFound(err, "get session")
 	}
 	return row, nil
+}
+
+func (c *core) customerSession(ctx context.Context, cl Customer) (store.CheckoutSession, error) {
+	row, err := c.queries.GetCheckoutSessionForCustomer(ctx, cl.SessionID)
+	if err != nil {
+		return row, notFound(err, "get session")
+	}
+	if err := c.allowOrigin(cl.Origin); err != nil {
+		return store.CheckoutSession{}, err
+	}
+	return row, nil
+}
+
+func (c *core) allowOrigin(origin string) error {
+	if origin == "" || origin == originOf(c.checkoutURL) {
+		return nil
+	}
+	return newError(ErrForbidden, reason.OriginNotAllowed)
+}
+
+func originOf(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host
+}
+
+func (c *core) allowedHosts(ctx context.Context, accountID uuid.UUID, env store.Environment) ([]string, error) {
+	hosts, err := c.queries.ListEnabledPaymentMethodDomains(ctx, store.ListEnabledPaymentMethodDomainsParams{AccountID: accountID, Environment: env})
+	if err != nil {
+		return nil, fmt.Errorf("list payment method domains: %w", err)
+	}
+	return hosts, nil
 }
 
 func (c *core) attemptFor(ctx context.Context, caller Caller, id uuid.UUID) (store.PaymentAttempt, error) {

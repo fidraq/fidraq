@@ -1,7 +1,6 @@
 import './fixtures/types';
 import { randomBytes } from 'crypto';
 import fs from 'fs';
-import net from 'net';
 import path from 'path';
 import { PostgreSqlContainer } from '@testcontainers/postgresql';
 import { GenericContainer, Network, Wait } from 'testcontainers';
@@ -10,21 +9,6 @@ import { connectSandboxGateway } from './fixtures/sandbox';
 import { startEdge } from './fixtures/edge';
 import { startTunnel } from './fixtures/tunnel';
 
-function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const server = net.createServer();
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', () => {
-      const address = server.address();
-      if (address === null || typeof address === 'string') {
-        server.close();
-        reject(new Error('could not read the free port'));
-        return;
-      }
-      server.close(() => resolve(address.port));
-    });
-  });
-}
 
 async function globalSetup() {
   console.log('🔑 Generating test secrets...');
@@ -62,14 +46,13 @@ async function globalSetup() {
 
   console.log('💰 Starting khazina...');
   const payPort = 8080;
-  const hostPort = await freePort();
 
   console.log('🚇 Starting ephemeral tunnel...');
   const edgeKey = randomBytes(32).toString('base64url');
   process.env.KHAZINA_TEST_EDGE_KEY = edgeKey;
-  const edge = await startEdge(hostPort, edgeKey);
-  globalThis.edge = edge;
-  const edgeAddress = edge.address();
+  const edge = await startEdge(edgeKey);
+  globalThis.edge = edge.server;
+  const edgeAddress = edge.server.address();
   if (edgeAddress === null || typeof edgeAddress === 'string') throw new Error('the edge proxy has no port');
   const { process: tunnelProcess, publicUrl: baseUrl } = await startTunnel(edgeAddress.port);
   globalThis.tunnelProcess = tunnelProcess;
@@ -96,15 +79,17 @@ async function globalSetup() {
       CHECKOUT_URL: baseUrl,
       TRUSTED_PROXIES: '10.0.0.0/8,172.16.0.0/12,192.168.0.0/16',
     })
-    .withExposedPorts({ container: payPort, host: hostPort })
+    .withExposedPorts(payPort)
     .withWaitStrategy(Wait.forHttp('/health', payPort))
     .start();
 
+  edge.pointAt(payContainer.getMappedPort(payPort));
   console.log(`✅ App is live at: ${baseUrl}`);
 
   process.env.KHAZINA_TEST_ENCRYPTION_KEY = encryptionKey;
   process.env.KHAZINA_TEST_DATABASE_URL = databaseUrl;
   process.env.KHAZINA_TEST_BASE_URL = baseUrl;
+  process.env.KHAZINA_TEST_API_URL = `http://127.0.0.1:${edgeAddress.port}`;
   process.env.KHAZINA_TEST_LOG = logFile;
 
   console.log('💳 Connecting the sandbox merchant to the MPGS sandbox...');

@@ -90,7 +90,7 @@ func (w *connectWorld) newAdapters() *Adapters {
 }
 
 func (w *connectWorld) service(adapters *Adapters) *Gateways {
-	p, err := New(w.db.Pool, w.q, adapters, Config{CheckoutURL: "https://checkout.fidraq.test"})
+	p, err := New(w.db.Pool, w.q, adapters, Config{CheckoutURL: "https://checkout.fidraq.test", ClientSecretKey: testSecretKey})
 	require.NoError(w.t, err)
 	return p.Gateways
 }

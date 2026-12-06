@@ -9,6 +9,7 @@ import (
 	"mime"
 	"net/http"
 	"path"
+	"strings"
 	"time"
 )
 
@@ -35,7 +36,11 @@ func LoadAssets() (*AssetServer, error) {
 	s := &AssetServer{byPath: map[string]asset{}}
 	names := map[string]*string{
 		"checkout.css": &s.Paths.Style,
-		"checkout.js":  &s.Paths.Checkout,
+		"fidraq.js":    &s.Paths.Fidraq,
+		"fidraq.d.ts":  &s.Paths.Types,
+		"hosted.js":    &s.Paths.Hosted,
+		"element.js":   &s.Paths.Element,
+		"challenge.js": &s.Paths.Challenge,
 		"return.js":    &s.Paths.Return,
 	}
 	for name, slot := range names {
@@ -46,7 +51,7 @@ func LoadAssets() (*AssetServer, error) {
 		sum := sha256.Sum256(body)
 		served := AssetPrefix + AssetVersion + "/" + name
 		s.byPath[served] = asset{
-			contentType: mime.TypeByExtension(path.Ext(name)),
+			contentType: contentType(name),
 			etag:        `"` + hex.EncodeToString(sum[:16]) + `"`,
 			body:        body,
 		}
@@ -56,7 +61,34 @@ func LoadAssets() (*AssetServer, error) {
 }
 
 func (s *AssetServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	a, ok := s.byPath[r.URL.Path]
+	s.serve(w, r, r.URL.Path)
+}
+
+func (s *AssetServer) SDK() http.Handler {
+	return s.public(s.Paths.Fidraq)
+}
+
+func (s *AssetServer) SDKTypes() http.Handler {
+	return s.public(s.Paths.Types)
+}
+
+func (s *AssetServer) public(name string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Cross-Origin-Resource-Policy", "cross-origin")
+		s.serve(w, r, name)
+	})
+}
+
+func contentType(name string) string {
+	if strings.HasSuffix(name, ".d.ts") {
+		return "application/typescript; charset=utf-8"
+	}
+	return mime.TypeByExtension(path.Ext(name))
+}
+
+func (s *AssetServer) serve(w http.ResponseWriter, r *http.Request, name string) {
+	a, ok := s.byPath[name]
 	if !ok {
 		http.NotFound(w, r)
 		return

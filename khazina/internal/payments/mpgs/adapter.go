@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/netip"
 	"regexp"
 	"slices"
 	"strings"
@@ -51,9 +52,9 @@ func (a *Adapter) Prepare(ctx context.Context, _ gateway.Intent, method gateway.
 	if created.Session.ID == "" {
 		return gateway.ClientConfig{}, errors.New("mpgs created a session without an id")
 	}
-	return gateway.ClientConfig{Card: &gateway.CardConfig{
+	return gateway.ClientConfig{Card: gateway.MPGSHostedSession{
 		ScriptURL: a.client.SessionScriptURL(),
-		Params:    map[string]string{"session": created.Session.ID},
+		SessionID: created.Session.ID,
 	}}, nil
 }
 
@@ -153,7 +154,7 @@ func (a *Adapter) Capture(ctx context.Context, at gateway.Attempt) (gateway.Step
 	}
 	r, err := a.client.Pay(ctx, at.ID.String(), captureTransaction, mpgs.PayRequest{
 		Authentication: mpgs.PayAuthentication{TransactionID: authTransaction},
-		Device:         mpgs.PayDevice{IPAddress: ipAddress(at)},
+		Device:         payDevice(at),
 		Order:          order,
 		Session:        mpgs.SessionRef{ID: d.Session},
 	})
@@ -207,11 +208,34 @@ func (a *Adapter) Capabilities(ctx context.Context) (gateway.Capabilities, error
 	return c, nil
 }
 
+var notPublic = []netip.Prefix{
+	netip.MustParsePrefix("100.64.0.0/10"),
+	netip.MustParsePrefix("198.18.0.0/15"),
+	netip.MustParsePrefix("192.0.2.0/24"),
+	netip.MustParsePrefix("198.51.100.0/24"),
+	netip.MustParsePrefix("203.0.113.0/24"),
+	netip.MustParsePrefix("2001:db8::/32"),
+}
+
 func ipAddress(at gateway.Attempt) string {
-	if !at.PayerIP.IsValid() {
+	ip := at.PayerIP.Unmap()
+	if !ip.IsGlobalUnicast() || ip.IsPrivate() {
 		return ""
 	}
-	return at.PayerIP.String()
+	for _, prefix := range notPublic {
+		if prefix.Contains(ip) {
+			return ""
+		}
+	}
+	return ip.String()
+}
+
+func payDevice(at gateway.Attempt) *mpgs.PayDevice {
+	ip := ipAddress(at)
+	if ip == "" {
+		return nil
+	}
+	return &mpgs.PayDevice{IPAddress: ip}
 }
 
 func alert(ctx context.Context, name string, apiErr *mpgs.APIError) *zerolog.Event {

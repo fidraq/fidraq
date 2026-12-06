@@ -94,11 +94,12 @@ func wantChallenge(t *testing.T, o outcome) {
 func wantSession(t *testing.T, o outcome) {
 	t.Helper()
 	require.NoError(t, o.err)
-	require.True(t, strings.HasPrefix(o.config.Card.ScriptURL, "https://"))
-	require.Contains(t, o.config.Card.ScriptURL, "/form/version/100/merchant/")
-	require.True(t, strings.HasSuffix(o.config.Card.ScriptURL, "/session.js"))
-	require.True(t, strings.HasPrefix(o.config.Card.Params["session"], "SESSION"))
-	require.Empty(t, o.config.Card.ScriptIntegrity)
+	form, ok := o.config.Card.(gateway.MPGSHostedSession)
+	require.True(t, ok, "MPGS prepares a hosted session, got %T", o.config.Card)
+	require.True(t, strings.HasPrefix(form.ScriptURL, "https://"))
+	require.Contains(t, form.ScriptURL, "/form/version/100/merchant/")
+	require.True(t, strings.HasSuffix(form.ScriptURL, "/session.js"))
+	require.True(t, strings.HasPrefix(form.SessionID, "SESSION"))
 }
 
 func wantCard(brand, localBrand, last4 string) func(*testing.T, outcome) {
@@ -221,7 +222,7 @@ func (r *runner) run(c call) outcome {
 	case prepare:
 		o.config, o.err = r.a.Prepare(r.ctx, intent, gateway.MethodCard)
 		if o.err == nil {
-			r.session = o.config.Card.Params["session"]
+			r.session = o.config.Card.(gateway.MPGSHostedSession).SessionID
 			require.NoError(r.t, r.fill(r.session))
 		}
 	case inspect:

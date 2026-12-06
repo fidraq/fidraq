@@ -14,6 +14,7 @@ import (
 	"github.com/fidraq/fidraq/khazina/internal/pkg/jwt"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/publicid"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
+	"github.com/fidraq/fidraq/khazina/internal/store"
 	"github.com/fidraq/fidraq/khazina/internal/transport/apierr"
 	paymentspbv1 "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/payments/v1"
 	"github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/payments/v1/paymentsv1connect"
@@ -24,6 +25,7 @@ type Services struct {
 	Intents  payments.PaymentIntentService
 	Sessions payments.CheckoutSessionService
 	Links    payments.PaymentLinkService
+	Domains  payments.PaymentMethodDomainService
 }
 
 func Mount(r chi.Router, s Services, v *jwt.Verifier) {
@@ -33,6 +35,7 @@ func Mount(r chi.Router, s Services, v *jwt.Verifier) {
 		paymentsv1connect.RegisterPaymentIntentServiceHandler(server, &intents{s.Intents})
 		paymentsv1connect.RegisterCheckoutSessionServiceHandler(server, &sessions{s.Sessions})
 		paymentsv1connect.RegisterPaymentLinkServiceHandler(server, &links{s.Links})
+		paymentsv1connect.RegisterPaymentMethodDomainServiceHandler(server, &domains{s.Domains})
 		rpc.Mount(r, server)
 	})
 }
@@ -179,7 +182,16 @@ func (h *sessions) CreateCheckoutSession(ctx context.Context, r *paymentspbv1.Cr
 			return nil, apierr.New(ctx, connect.CodeInvalidArgument, reason.DurationNotPositive, reason.Params{"field": "ttl"})
 		}
 	}
+	mode := store.CheckoutUiModeHostedPage
+	if r.UiMode != paymentspbv1.UiMode_UI_MODE_UNSPECIFIED {
+		mode, err = rpc.Reverse(ctx, uiModes, r.UiMode, "ui_mode")
+		if err != nil {
+			return nil, err
+		}
+	}
 	cs, err := h.s.Create(ctx, payments.CreateCheckoutSessionRequest{
+		UIMode:      mode,
+		ReturnURL:   r.ReturnUrl,
 		AccountID:   accountID,
 		Environment: env,
 		Money:       payments.Money{Amount: r.Amount, Currency: r.CurrencyCode},

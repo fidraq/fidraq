@@ -68,7 +68,7 @@ func newWorld(t *testing.T) *world {
 		q:       q,
 		seed:    s,
 		fake:    fake,
-		core:    &core{db: db.Pool, queries: q, gateways: resolver{adapter: fake}},
+		core:    &core{db: db.Pool, queries: q, gateways: resolver{adapter: fake}, checkoutURL: "https://checkout.fidraq.test", secrets: testSecrets},
 		account: account,
 		gateway: s.Gateway(account.ID, store.EnvironmentSandbox),
 	}
@@ -1048,7 +1048,7 @@ func TestReconcileWhenTheGatewayIsDown(t *testing.T) {
 	w := newWorld(t)
 	intent, _ := w.checkout()
 	a := w.pay(intent.ID, gatewaytest.TimeoutAfterCharging)
-	down := &core{db: w.db.Pool, queries: w.q, gateways: resolver{adapter: statusDown{w.fake}}}
+	down := &core{db: w.db.Pool, queries: w.q, gateways: resolver{adapter: statusDown{w.fake}}, secrets: testSecrets}
 
 	_, err := down.reconcile(w.ctx, a.ID)
 
@@ -1153,7 +1153,7 @@ func TestBrokenGatewaySetupFailsTheStartLoudly(t *testing.T) {
 	intent, _ := w.checkout()
 	a, err := w.insert(intent.ID)
 	require.NoError(t, err)
-	broken := &core{db: w.db.Pool, queries: w.q, gateways: brokenResolver{}}
+	broken := &core{db: w.db.Pool, queries: w.q, gateways: brokenResolver{}, secrets: testSecrets}
 
 	after, err := broken.start(w.ctx, a.ID, gateway.StartInput{})
 

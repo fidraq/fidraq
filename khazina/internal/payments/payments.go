@@ -11,7 +11,8 @@ import (
 )
 
 type Config struct {
-	CheckoutURL string
+	CheckoutURL     string
+	ClientSecretKey []byte
 }
 
 type Payments struct {
@@ -19,6 +20,7 @@ type Payments struct {
 	Sessions *Sessions
 	Links    *Links
 	Gateways *Gateways
+	Domains  *Domains
 }
 
 type Option func(*core)
@@ -32,7 +34,11 @@ func New(db *pgxpool.Pool, q *store.Queries, adapters *Adapters, cfg Config, opt
 	if err != nil {
 		return nil, err
 	}
-	c := &core{db: db, queries: q, gateways: adapters, checkoutURL: checkoutURL}
+	secrets, err := newClientSecrets(cfg.ClientSecretKey)
+	if err != nil {
+		return nil, err
+	}
+	c := &core{db: db, queries: q, gateways: adapters, checkoutURL: checkoutURL, secrets: secrets}
 	for _, option := range options {
 		option(c)
 	}
@@ -41,6 +47,7 @@ func New(db *pgxpool.Pool, q *store.Queries, adapters *Adapters, cfg Config, opt
 		Sessions: &Sessions{c: c},
 		Links:    &Links{c: c},
 		Gateways: &Gateways{c: c, adapters: adapters},
+		Domains:  &Domains{c: c},
 	}, nil
 }
 

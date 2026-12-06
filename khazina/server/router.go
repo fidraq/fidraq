@@ -30,7 +30,7 @@ func BuildRouter(deps *dependencies) *chi.Mux {
 	})
 
 	dashboard.Mount(r, deps.dashboard)
-	paymentsapi.Mount(r, paymentsapi.Services{Intents: deps.payments.Intents, Sessions: deps.payments.Sessions, Links: deps.payments.Links}, deps.jwtVerifier)
+	paymentsapi.Mount(r, paymentsapi.Services{Intents: deps.payments.Intents, Sessions: deps.payments.Sessions, Links: deps.payments.Links, Domains: deps.payments.Domains}, deps.jwtVerifier)
 	checkout.Mount(r, deps.payments.Sessions, deps.payments.Intents, deps.checkoutLimits)
 	deps.checkoutPages.Mount(r)
 

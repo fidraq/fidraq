@@ -24,7 +24,7 @@ type service struct {
 }
 
 func Mount(r chi.Router, sessions payments.CheckoutSessionService, intents payments.PaymentIntentService, limits Limits) {
-	server := connect.NewServer(customerInterceptor(), apierr.Validation(), limits.interceptor())
+	server := connect.NewServer(customerInterceptor(sessions), apierr.Validation(), limits.interceptor())
 	checkoutv1connect.RegisterCheckoutServiceHandler(server, &service{sessions: sessions, intents: intents})
 	rpc.Mount(r, server)
 }

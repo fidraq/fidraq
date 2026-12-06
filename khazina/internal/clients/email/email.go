@@ -9,6 +9,7 @@ type EmailerName string
 const (
 	EmailerName_Stdout EmailerName = "stdout"
 	EmailerName_Resend EmailerName = "resend"
+	EmailerName_SMTP   EmailerName = "smtp"
 )
 
 type FromEmail string

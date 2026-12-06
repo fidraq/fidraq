@@ -44,7 +44,9 @@ templ field(c Copy, name, key, kind, autocomplete string, f Field, required bool
 }
 
 templ hostedInput(c Copy, id, key, placeholder string) {
-	<input class="input" type="text" id={ id } title={ c.T(key) } aria-label={ c.T(key) } placeholder={ placeholder } readonly/>
+	<span class="slot">
+		<input class="input" type="text" id={ id } title={ c.T(key) } aria-label={ c.T(key) } placeholder={ placeholder } readonly/>
+	</span>
 }
 
 templ fieldError(c Copy, field, key string) {
@@ -68,6 +70,20 @@ templ cvcMark() {
 		<rect x="0.5" y="0.5" width="29" height="19" rx="3" fill="none" stroke="currentColor" opacity=".4"></rect>
 		<rect x="0.5" y="4" width="29" height="3.5" fill="currentColor" opacity=".4"></rect>
 		<rect x="16" y="10.5" width="10" height="5" rx="1" fill="none" stroke="currentColor"></rect>
+	</svg>
+}
+
+templ errorMark() {
+	<svg class="error-mark" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+		<circle cx="8" cy="8" r="7" fill="none" stroke="currentColor" stroke-width="1.5"></circle>
+		<path d="M8 4.5v4.25" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path>
+		<circle cx="8" cy="11.25" r="0.9" fill="currentColor"></circle>
+	</svg>
+}
+
+templ checkMark() {
+	<svg class="button-check" viewBox="0 0 22 22" width="22" height="22" aria-hidden="true">
+		<path d="M5 11.5l4 4 8-9" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"></path>
 	</svg>
 }
 

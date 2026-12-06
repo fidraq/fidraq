@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/rsa"
@@ -80,6 +81,7 @@ type api struct {
 	intents  paymentsv1connect.PaymentIntentServiceClient
 	sessions paymentsv1connect.CheckoutSessionServiceClient
 	links    paymentsv1connect.PaymentLinkServiceClient
+	domains  paymentsv1connect.PaymentMethodDomainServiceClient
 	gateways gatewayv1connect.GatewayServiceClient
 	auth     authv1connect.AuthServiceClient
 	mail     *mailbox
@@ -130,7 +132,7 @@ func build(t *testing.T, perMinute int, options ...payments.Option) *api {
 	require.NoError(t, err)
 	adapters, err := payments.NewAdapters(payments.AdaptersConfig{EncryptionKey: secret, RequestLog: payments.NewRequestLog(q)})
 	require.NoError(t, err)
-	pay, err := payments.New(db.Pool, q, adapters, payments.Config{CheckoutURL: "https://checkout.fidraq.test"}, options...)
+	pay, err := payments.New(db.Pool, q, adapters, payments.Config{CheckoutURL: "https://checkout.fidraq.test", ClientSecretKey: bytes.Repeat([]byte{7}, 32)}, options...)
 	require.NoError(t, err)
 	mail := &mailbox{}
 	id := identity.New(db.Pool, store.NewTransactionQuerier(db.Pool), mail, email.NewTemplates("https://dashboard.fidraq.test"), issuer, verifier)
@@ -174,6 +176,7 @@ func build(t *testing.T, perMinute int, options ...payments.Option) *api {
 		intents:  paymentsv1connect.NewPaymentIntentServiceClient(client),
 		sessions: paymentsv1connect.NewCheckoutSessionServiceClient(client),
 		links:    paymentsv1connect.NewPaymentLinkServiceClient(client),
+		domains:  paymentsv1connect.NewPaymentMethodDomainServiceClient(client),
 		gateways: gatewayv1connect.NewGatewayServiceClient(client),
 		auth:     authv1connect.NewAuthServiceClient(client),
 		mail:     mail,
@@ -193,16 +196,16 @@ func (a *api) asMerchant() context.Context {
 	return with(a.ctx, map[string]string{"Authorization": "Bearer " + a.login})
 }
 
-func (a *api) asCustomer(sessionID string) context.Context {
-	return with(a.ctx, map[string]string{"Authorization": "Bearer " + sessionID, "X-Forwarded-For": "212.26.0.1", "User-Agent": "Mozilla/5.0 (test)"})
+func (a *api) asCustomer(secret string) context.Context {
+	return with(a.ctx, map[string]string{"Authorization": "Bearer " + secret, "X-Forwarded-For": "212.26.0.1", "User-Agent": "Mozilla/5.0 (test)"})
 }
 
 func (a *api) asArabicMerchant() context.Context {
 	return with(a.ctx, map[string]string{"Authorization": "Bearer " + a.login, "Accept-Language": "ar-SA,ar;q=0.9,en;q=0.5"})
 }
 
-func (a *api) asArabicCustomer(sessionID string) context.Context {
-	return with(a.ctx, map[string]string{"Authorization": "Bearer " + sessionID, "X-Forwarded-For": "212.26.0.1", "User-Agent": "Mozilla/5.0 (test)", "Accept-Language": "ar"})
+func (a *api) asArabicCustomer(secret string) context.Context {
+	return with(a.ctx, map[string]string{"Authorization": "Bearer " + secret, "X-Forwarded-For": "212.26.0.1", "User-Agent": "Mozilla/5.0 (test)", "Accept-Language": "ar"})
 }
 
 type apiError struct {
@@ -239,12 +242,24 @@ func explain(t *testing.T, err error) apiError {
 
 func (a *api) session() *paymentspbv1.CheckoutSession {
 	a.t.Helper()
+	return a.sessionIn(paymentspbv1.UiMode_UI_MODE_ELEMENTS, "https://shop.example/thanks")
+}
+
+func (a *api) hostedSession() *paymentspbv1.CheckoutSession {
+	a.t.Helper()
+	return a.sessionIn(paymentspbv1.UiMode_UI_MODE_HOSTED_PAGE, "")
+}
+
+func (a *api) sessionIn(mode paymentspbv1.UiMode, returnURL string) *paymentspbv1.CheckoutSession {
+	a.t.Helper()
 	res, err := a.sessions.CreateCheckoutSession(a.asMerchant(), &paymentspbv1.CreateCheckoutSessionRequest{
 		AccountId:    a.account.ID.String(),
 		Environment:  paymentspbv1.Environment_ENVIRONMENT_SANDBOX,
+		UiMode:       mode,
 		Amount:       "12.500",
 		CurrencyCode: "BHD",
 		Description:  "Order 1001",
+		ReturnUrl:    returnURL,
 		Ttl:          durationpb.New(time.Hour),
 	})
 	require.NoError(a.t, err)
@@ -272,20 +287,26 @@ func TestAPaymentThroughTheAPI(t *testing.T) {
 	a := newAPI(t, 30)
 	cs := a.session()
 	require.True(t, strings.HasPrefix(cs.Id, "cs_"))
-	require.Equal(t, "https://checkout.fidraq.test/c/"+cs.Id, cs.Url)
+	require.True(t, strings.HasPrefix(cs.ClientSecret, cs.Id+"_secret_"))
+	require.Empty(t, cs.Url, "an elements session has no Fidraq page")
+	require.Equal(t, paymentspbv1.UiMode_UI_MODE_ELEMENTS, cs.UiMode)
+	require.Equal(t, "https://shop.example/thanks", cs.ReturnUrl)
+	hosted := a.hostedSession()
+	require.Equal(t, "https://checkout.fidraq.test/c/"+hosted.Id, hosted.Url)
+	require.Empty(t, hosted.ClientSecret, "a hosted session's page holds its secret; the API never hands it out")
 	require.Equal(t, "12.500", cs.PaymentIntent.Amount)
 
-	view, err := a.checkout.GetCheckout(a.asCustomer(cs.Id), &checkoutpbv1.GetCheckoutRequest{CheckoutSessionId: cs.Id})
+	view, err := a.checkout.GetCheckout(a.asCustomer(cs.ClientSecret), &checkoutpbv1.GetCheckoutRequest{CheckoutSessionId: cs.Id})
 	require.NoError(t, err)
 	require.Equal(t, "Test Account", view.MerchantDisplayName)
 	require.Equal(t, []checkoutpbv1.PaymentMethod{checkoutpbv1.PaymentMethod_PAYMENT_METHOD_CARD}, view.Methods)
 
-	prepared, err := a.checkout.PrepareMethod(a.asCustomer(cs.Id), &checkoutpbv1.PrepareMethodRequest{CheckoutSessionId: cs.Id, Method: checkoutpbv1.PaymentMethod_PAYMENT_METHOD_CARD})
+	prepared, err := a.checkout.PrepareMethod(a.asCustomer(cs.ClientSecret), &checkoutpbv1.PrepareMethodRequest{CheckoutSessionId: cs.Id, Method: checkoutpbv1.PaymentMethod_PAYMENT_METHOD_CARD})
 	require.NoError(t, err)
-	require.Equal(t, "https://fake.gateway.test/hosted-fields.js", prepared.GetCard().ScriptUrl)
+	require.Equal(t, "https://fake.gateway.test/hosted-fields.js", prepared.GetCard().GetMpgsHostedSession().GetScriptUrl())
 
 	a.fake.WillForToken("tok-challenge", gatewaytest.ChallengeThenApprove)
-	created, err := a.checkout.CreateAttempt(a.asCustomer(cs.Id), attemptRequest(cs.PaymentIntent.Id, "tok-challenge"))
+	created, err := a.checkout.CreateAttempt(a.asCustomer(cs.ClientSecret), attemptRequest(cs.PaymentIntent.Id, "tok-challenge"))
 	require.NoError(t, err)
 	attempt := created
 	require.Equal(t, checkoutpbv1.Attempt_STATE_REQUIRES_ACTION, attempt.State)
@@ -299,10 +320,10 @@ func TestAPaymentThroughTheAPI(t *testing.T) {
 	require.Equal(t, "212.26.0.1", row.PayerIP.String())
 	require.Equal(t, "Mozilla/5.0 (test)", row.PayerUserAgent)
 
-	polled, err := a.checkout.GetAttempt(a.asCustomer(cs.Id), &checkoutpbv1.GetAttemptRequest{AttemptId: attempt.Id})
+	polled, err := a.checkout.GetAttempt(a.asCustomer(cs.ClientSecret), &checkoutpbv1.GetAttemptRequest{AttemptId: attempt.Id})
 	require.NoError(t, err)
 	require.Equal(t, checkoutpbv1.Attempt_STATE_REQUIRES_ACTION, polled.State)
-	paid, err := a.checkout.ContinueAttempt(a.asCustomer(cs.Id), &checkoutpbv1.ContinueAttemptRequest{AttemptId: attempt.Id})
+	paid, err := a.checkout.ContinueAttempt(a.asCustomer(cs.ClientSecret), &checkoutpbv1.ContinueAttemptRequest{AttemptId: attempt.Id})
 	require.NoError(t, err)
 	require.Equal(t, checkoutpbv1.Attempt_STATE_SUCCEEDED, paid.State)
 
@@ -329,7 +350,7 @@ func TestEachAPIAcceptsOnlyItsOwnCredential(t *testing.T) {
 	other := a.session()
 	none := a.ctx
 	jwtOnCheckout := a.asMerchant()
-	sessionOnPayments := a.asCustomer(cs.Id)
+	sessionOnPayments := a.asCustomer(cs.ClientSecret)
 
 	_, err := a.checkout.GetCheckout(none, &checkoutpbv1.GetCheckoutRequest{CheckoutSessionId: cs.Id})
 	require.Equal(t, connect.CodeUnauthenticated, code(t, err))
@@ -337,9 +358,9 @@ func TestEachAPIAcceptsOnlyItsOwnCredential(t *testing.T) {
 	require.Equal(t, connect.CodeUnauthenticated, code(t, err))
 	_, err = a.checkout.GetCheckout(with(a.ctx, map[string]string{"Authorization": "Bearer cs_" + strings.Repeat("z", 22)}), &checkoutpbv1.GetCheckoutRequest{CheckoutSessionId: cs.Id})
 	require.Equal(t, connect.CodeUnauthenticated, code(t, err))
-	_, err = a.checkout.GetCheckout(a.asCustomer(other.Id), &checkoutpbv1.GetCheckoutRequest{CheckoutSessionId: cs.Id})
+	_, err = a.checkout.GetCheckout(a.asCustomer(other.ClientSecret), &checkoutpbv1.GetCheckoutRequest{CheckoutSessionId: cs.Id})
 	require.Equal(t, connect.CodeNotFound, code(t, err))
-	_, err = a.checkout.GetAttempt(a.asCustomer(cs.Id), &checkoutpbv1.GetAttemptRequest{AttemptId: publicid.Encode(publicid.Attempt, uuid.New())})
+	_, err = a.checkout.GetAttempt(a.asCustomer(cs.ClientSecret), &checkoutpbv1.GetAttemptRequest{AttemptId: publicid.Encode(publicid.Attempt, uuid.New())})
 	require.Equal(t, connect.CodeNotFound, code(t, err))
 
 	_, err = a.intents.GetPaymentIntent(none, &paymentspbv1.GetPaymentIntentRequest{PaymentIntentId: cs.PaymentIntent.Id})
@@ -404,7 +425,7 @@ func TestErrorsSayWhatWentWrongWithoutLeakingInternals(t *testing.T) {
 	require.Equal(t, "ar", got.locale)
 	require.Equal(t, "في المبلغ منازل عشرية أكثر مما تسمح به BHD.", got.localized)
 
-	_, err = a.checkout.CreateAttempt(a.asArabicCustomer(cs.Id), attemptRequest(cs.PaymentIntent.Id, gatewaytest.InvalidToken))
+	_, err = a.checkout.CreateAttempt(a.asArabicCustomer(cs.ClientSecret), attemptRequest(cs.PaymentIntent.Id, gatewaytest.InvalidToken))
 	got = explain(t, err)
 	require.Equal(t, connect.CodeInvalidArgument, got.code)
 	require.Equal(t, "CARD_TOKEN_REFUSED", got.reason)
@@ -421,11 +442,11 @@ func TestErrorsSayWhatWentWrongWithoutLeakingInternals(t *testing.T) {
 	require.Equal(t, "صيغة account_id غير صحيحة.", got.violations[0].GetLocalizedMessage().GetMessage())
 
 	a.fake.WillForToken("tok-challenge", gatewaytest.ChallengeThenApprove)
-	first, err := a.checkout.CreateAttempt(a.asCustomer(cs.Id), attemptRequest(cs.PaymentIntent.Id, "tok-challenge"))
+	first, err := a.checkout.CreateAttempt(a.asCustomer(cs.ClientSecret), attemptRequest(cs.PaymentIntent.Id, "tok-challenge"))
 	require.NoError(t, err)
 
 	a.fake.WillForToken("tok-second", gatewaytest.Approve)
-	_, err = a.checkout.CreateAttempt(a.asCustomer(cs.Id), attemptRequest(cs.PaymentIntent.Id, "tok-second"))
+	_, err = a.checkout.CreateAttempt(a.asCustomer(cs.ClientSecret), attemptRequest(cs.PaymentIntent.Id, "tok-second"))
 	got = explain(t, err)
 	require.Equal(t, connect.CodeFailedPrecondition, got.code)
 	require.Equal(t, "ATTEMPT_IN_PROGRESS", got.reason)
@@ -446,21 +467,21 @@ func TestErrorsSayWhatWentWrongWithoutLeakingInternals(t *testing.T) {
 	reused.RequestId = "6f1c3a52-6a0e-4c35-9a59-2d1f0b7e8c41"
 	reused.TakeoverAttemptId = &first.Id
 	a.fake.WillForToken("tok-challenge", gatewaytest.ChallengeThenApprove)
-	_, err = a.checkout.CreateAttempt(a.asCustomer(cs.Id), reused)
+	_, err = a.checkout.CreateAttempt(a.asCustomer(cs.ClientSecret), reused)
 	require.NoError(t, err)
 	reused.Customer = &checkoutpbv1.CustomerDetails{Email: "someone@example.com"}
-	_, err = a.checkout.CreateAttempt(a.asCustomer(cs.Id), reused)
+	_, err = a.checkout.CreateAttempt(a.asCustomer(cs.ClientSecret), reused)
 	require.Equal(t, connect.CodeAlreadyExists, code(t, err))
 
 	_, err = a.sessions.CancelCheckoutSession(a.asMerchant(), &paymentspbv1.CancelCheckoutSessionRequest{CheckoutSessionId: cs.Id})
 	require.NoError(t, err)
-	_, err = a.checkout.PrepareMethod(a.asCustomer(cs.Id), &checkoutpbv1.PrepareMethodRequest{CheckoutSessionId: cs.Id, Method: checkoutpbv1.PaymentMethod_PAYMENT_METHOD_CARD})
+	_, err = a.checkout.PrepareMethod(a.asCustomer(cs.ClientSecret), &checkoutpbv1.PrepareMethodRequest{CheckoutSessionId: cs.Id, Method: checkoutpbv1.PaymentMethod_PAYMENT_METHOD_CARD})
 	got = explain(t, err)
 	require.Equal(t, connect.CodeFailedPrecondition, got.code)
 	require.Equal(t, "SESSION_CANCELED", got.reason)
 	require.Equal(t, "This checkout was canceled.", got.message)
 
-	_, err = a.checkout.GetCheckout(a.asCustomer(cs.Id), &checkoutpbv1.GetCheckoutRequest{CheckoutSessionId: "cs_short"})
+	_, err = a.checkout.GetCheckout(a.asCustomer(cs.ClientSecret), &checkoutpbv1.GetCheckoutRequest{CheckoutSessionId: "cs_short"})
 	require.Equal(t, connect.CodeInvalidArgument, code(t, err))
 }
 
@@ -472,19 +493,19 @@ func TestTheCheckoutIsRateLimited(t *testing.T) {
 		_, err := a.checkout.PrepareMethod(ctx, &checkoutpbv1.PrepareMethodRequest{CheckoutSessionId: id, Method: checkoutpbv1.PaymentMethod_PAYMENT_METHOD_CARD})
 		return err
 	}
-	fromIP := func(sessionID, ip string) context.Context {
-		return with(a.ctx, map[string]string{"Authorization": "Bearer " + sessionID, "X-Forwarded-For": ip})
+	fromIP := func(secret, ip string) context.Context {
+		return with(a.ctx, map[string]string{"Authorization": "Bearer " + secret, "X-Forwarded-For": ip})
 	}
 
-	require.NoError(t, prepare(fromIP(cs.Id, "212.26.0.1"), cs.Id))
-	require.NoError(t, prepare(fromIP(cs.Id, "212.26.0.2"), cs.Id))
-	require.Equal(t, connect.CodeResourceExhausted, code(t, prepare(fromIP(cs.Id, "212.26.0.3"), cs.Id)), "a third call on one session")
+	require.NoError(t, prepare(fromIP(cs.ClientSecret, "212.26.0.1"), cs.Id))
+	require.NoError(t, prepare(fromIP(cs.ClientSecret, "212.26.0.2"), cs.Id))
+	require.Equal(t, connect.CodeResourceExhausted, code(t, prepare(fromIP(cs.ClientSecret, "212.26.0.3"), cs.Id)), "a third call on one session")
 
-	require.NoError(t, prepare(fromIP(other.Id, "212.26.0.1"), other.Id))
-	require.Equal(t, connect.CodeResourceExhausted, code(t, prepare(fromIP(other.Id, "212.26.0.1"), other.Id)), "a third call from one IP")
+	require.NoError(t, prepare(fromIP(other.ClientSecret, "212.26.0.1"), other.Id))
+	require.Equal(t, connect.CodeResourceExhausted, code(t, prepare(fromIP(other.ClientSecret, "212.26.0.1"), other.Id)), "a third call from one IP")
 
 	for range 3 {
-		_, err := a.checkout.GetAttempt(fromIP(cs.Id, "212.26.0.1"), &checkoutpbv1.GetAttemptRequest{AttemptId: publicid.Encode(publicid.Attempt, uuid.New())})
+		_, err := a.checkout.GetAttempt(fromIP(cs.ClientSecret, "212.26.0.1"), &checkoutpbv1.GetAttemptRequest{AttemptId: publicid.Encode(publicid.Attempt, uuid.New())})
 		require.Equal(t, connect.CodeNotFound, code(t, err), "polling an attempt is not limited")
 	}
 }
@@ -513,7 +534,7 @@ func TestEveryCostlyCheckoutCallIsLimited(t *testing.T) {
 	for name, call := range calls {
 		n++
 		cs := a.session()
-		ctx := with(a.ctx, map[string]string{"Authorization": "Bearer " + cs.Id, "X-Forwarded-For": fmt.Sprintf("212.26.1.%d", n)})
+		ctx := with(a.ctx, map[string]string{"Authorization": "Bearer " + cs.ClientSecret, "X-Forwarded-For": fmt.Sprintf("212.26.1.%d", n)})
 		for range 2 {
 			require.NotEqual(t, connect.CodeResourceExhausted, codeOrOK(call(ctx, cs)), name)
 		}
@@ -679,10 +700,10 @@ func TestUpdateMasksAndPagesThroughTheAPI(t *testing.T) {
 
 	cs := a.session()
 	a.fake.WillForToken("tok-declined", gatewaytest.Decline)
-	_, err = a.checkout.CreateAttempt(a.asCustomer(cs.Id), attemptRequest(cs.PaymentIntent.Id, "tok-declined"))
+	_, err = a.checkout.CreateAttempt(a.asCustomer(cs.ClientSecret), attemptRequest(cs.PaymentIntent.Id, "tok-declined"))
 	require.NoError(t, err)
 	a.fake.WillForToken("tok-declined-again", gatewaytest.Decline)
-	_, err = a.checkout.CreateAttempt(a.asCustomer(cs.Id), attemptRequest(cs.PaymentIntent.Id, "tok-declined-again"))
+	_, err = a.checkout.CreateAttempt(a.asCustomer(cs.ClientSecret), attemptRequest(cs.PaymentIntent.Id, "tok-declined-again"))
 	require.NoError(t, err)
 
 	first, err := a.intents.ListAttempts(a.asMerchant(), &paymentspbv1.ListAttemptsRequest{PaymentIntentId: cs.PaymentIntent.Id, PageSize: 1})
@@ -817,11 +838,11 @@ func TestARequestIDMustBeAVersion4UUID(t *testing.T) {
 	cs := a.session()
 	r := attemptRequest(cs.PaymentIntent.Id, "tok")
 	r.RequestId = "6f1c3a52-6a0e-1c35-9a59-2d1f0b7e8c41"
-	_, err := a.checkout.CreateAttempt(a.asCustomer(cs.Id), r)
+	_, err := a.checkout.CreateAttempt(a.asCustomer(cs.ClientSecret), r)
 	require.Equal(t, "REQUEST_ID_INVALID", explain(t, err).reason, "a version 1 UUID")
 
 	r.RequestId = "urn:uuid:" + uuid.NewString()
-	_, err = a.checkout.CreateAttempt(a.asCustomer(cs.Id), r)
+	_, err = a.checkout.CreateAttempt(a.asCustomer(cs.ClientSecret), r)
 	got := explain(t, err)
 	require.Equal(t, connect.CodeInvalidArgument, got.code)
 	require.Equal(t, "request_id", got.violations[0].GetField())

@@ -73,14 +73,19 @@ type Browser struct {
 }
 
 type ClientConfig struct {
-	Card *CardConfig
+	Card CardForm
 }
 
-type CardConfig struct {
-	ScriptURL       string
-	ScriptIntegrity string
-	Params          map[string]string
+type CardForm interface {
+	isCardForm()
 }
+
+type MPGSHostedSession struct {
+	ScriptURL string
+	SessionID string
+}
+
+func (MPGSHostedSession) isCardForm() {}
 
 type CredentialField string
 

@@ -16,8 +16,8 @@ templ document(c Copy, assets Assets, title string, body templ.Attributes) {
 	</html>
 }
 
-templ payLayout(c Copy, assets Assets, s Summary) {
-	@document(c, assets, c.F("pay_merchant", map[string]string{"merchant": s.Merchant}), nil) {
+templ payLayout(c Copy, assets Assets, s Summary, embedded bool) {
+	@document(c, assets, c.F("pay_merchant", map[string]string{"merchant": s.Merchant}), bodyClass(embedded)) {
 		<div class="app">
 			<aside class="overview">
 				<div class="business">

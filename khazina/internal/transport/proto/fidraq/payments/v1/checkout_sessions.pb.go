@@ -31,20 +31,26 @@ type CreateCheckoutSessionRequest struct {
 	AccountId string `protobuf:"bytes,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
 	// The environment to create the session in.
 	Environment Environment `protobuf:"varint,2,opt,name=environment,proto3,enum=fidraq.payments.v1.Environment" json:"environment,omitempty"`
+	// How the customer sees the checkout. Unset means UI_MODE_HOSTED_PAGE.
+	UiMode UiMode `protobuf:"varint,3,opt,name=ui_mode,json=uiMode,proto3,enum=fidraq.payments.v1.UiMode" json:"ui_mode,omitempty"`
 	// The amount as a plain decimal, like 12.500. At most as many decimals as
 	// the currency has.
-	Amount string `protobuf:"bytes,3,opt,name=amount,proto3" json:"amount,omitempty"`
+	Amount string `protobuf:"bytes,4,opt,name=amount,proto3" json:"amount,omitempty"`
 	// The ISO 4217 currency, like BHD. The active gateway must accept it.
-	CurrencyCode string `protobuf:"bytes,4,opt,name=currency_code,json=currencyCode,proto3" json:"currency_code,omitempty"`
+	CurrencyCode string `protobuf:"bytes,5,opt,name=currency_code,json=currencyCode,proto3" json:"currency_code,omitempty"`
 	// What the customer is paying for, shown on the checkout page.
-	Description string `protobuf:"bytes,5,opt,name=description,proto3" json:"description,omitempty"`
+	Description string `protobuf:"bytes,6,opt,name=description,proto3" json:"description,omitempty"`
 	// The merchant's own reference, such as an order number.
-	ExternalId string `protobuf:"bytes,6,opt,name=external_id,json=externalId,proto3" json:"external_id,omitempty"`
+	ExternalId string `protobuf:"bytes,7,opt,name=external_id,json=externalId,proto3" json:"external_id,omitempty"`
 	// Customer details to fix on the page; the customer cannot change them.
-	Customer *CustomerDetails `protobuf:"bytes,7,opt,name=customer,proto3" json:"customer,omitempty"`
+	Customer *CustomerDetails `protobuf:"bytes,8,opt,name=customer,proto3" json:"customer,omitempty"`
+	// Where to send the customer after paying, an https address on your site.
+	// Required for UI_MODE_EMBEDDED_PAGE and UI_MODE_ELEMENTS, not allowed for
+	// UI_MODE_HOSTED_PAGE.
+	ReturnUrl string `protobuf:"bytes,9,opt,name=return_url,json=returnUrl,proto3" json:"return_url,omitempty"`
 	// How long the session stays open, from 15 minutes to 30 days. Unset means
 	// 24 hours.
-	Ttl           *durationpb.Duration `protobuf:"bytes,8,opt,name=ttl,proto3" json:"ttl,omitempty"`
+	Ttl           *durationpb.Duration `protobuf:"bytes,10,opt,name=ttl,proto3" json:"ttl,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -93,6 +99,13 @@ func (x *CreateCheckoutSessionRequest) GetEnvironment() Environment {
 	return Environment_ENVIRONMENT_UNSPECIFIED
 }
 
+func (x *CreateCheckoutSessionRequest) GetUiMode() UiMode {
+	if x != nil {
+		return x.UiMode
+	}
+	return UiMode_UI_MODE_UNSPECIFIED
+}
+
 func (x *CreateCheckoutSessionRequest) GetAmount() string {
 	if x != nil {
 		return x.Amount
@@ -126,6 +139,13 @@ func (x *CreateCheckoutSessionRequest) GetCustomer() *CustomerDetails {
 		return x.Customer
 	}
 	return nil
+}
+
+func (x *CreateCheckoutSessionRequest) GetReturnUrl() string {
+	if x != nil {
+		return x.ReturnUrl
+	}
+	return ""
 }
 
 func (x *CreateCheckoutSessionRequest) GetTtl() *durationpb.Duration {
@@ -368,18 +388,22 @@ var File_fidraq_payments_v1_checkout_sessions_proto protoreflect.FileDescriptor
 
 const file_fidraq_payments_v1_checkout_sessions_proto_rawDesc = "" +
 	"\n" +
-	"*fidraq/payments/v1/checkout_sessions.proto\x12\x12fidraq.payments.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1efidraq/payments/v1/types.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1egoogle/protobuf/duration.proto\"\xb1\x03\n" +
+	"*fidraq/payments/v1/checkout_sessions.proto\x12\x12fidraq.payments.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1efidraq/payments/v1/types.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1egoogle/protobuf/duration.proto\"\x99\x04\n" +
 	"\x1cCreateCheckoutSessionRequest\x12+\n" +
 	"\n" +
 	"account_id\x18\x01 \x01(\tB\f\xe2A\x01\x02\xbaH\x05r\x03\xb0\x01\x01R\taccountId\x12Q\n" +
-	"\venvironment\x18\x02 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\x0e\xe2A\x01\x02\xbaH\a\x82\x01\x04\x10\x01 \x00R\venvironment\x12\x1c\n" +
-	"\x06amount\x18\x03 \x01(\tB\x04\xe2A\x01\x02R\x06amount\x12)\n" +
-	"\rcurrency_code\x18\x04 \x01(\tB\x04\xe2A\x01\x02R\fcurrencyCode\x12&\n" +
-	"\vdescription\x18\x05 \x01(\tB\x04\xe2A\x01\x01R\vdescription\x12%\n" +
-	"\vexternal_id\x18\x06 \x01(\tB\x04\xe2A\x01\x01R\n" +
+	"\venvironment\x18\x02 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\x0e\xe2A\x01\x02\xbaH\a\x82\x01\x04\x10\x01 \x00R\venvironment\x12A\n" +
+	"\aui_mode\x18\x03 \x01(\x0e2\x1a.fidraq.payments.v1.UiModeB\f\xe2A\x01\x01\xbaH\x05\x82\x01\x02\x10\x01R\x06uiMode\x12\x1c\n" +
+	"\x06amount\x18\x04 \x01(\tB\x04\xe2A\x01\x02R\x06amount\x12)\n" +
+	"\rcurrency_code\x18\x05 \x01(\tB\x04\xe2A\x01\x02R\fcurrencyCode\x12&\n" +
+	"\vdescription\x18\x06 \x01(\tB\x04\xe2A\x01\x01R\vdescription\x12%\n" +
+	"\vexternal_id\x18\a \x01(\tB\x04\xe2A\x01\x01R\n" +
 	"externalId\x12E\n" +
-	"\bcustomer\x18\a \x01(\v2#.fidraq.payments.v1.CustomerDetailsB\x04\xe2A\x01\x01R\bcustomer\x122\n" +
-	"\x03ttl\x18\b \x01(\v2\x19.google.protobuf.DurationB\x05\xe2A\x02\x01\x04R\x03ttl\"l\n" +
+	"\bcustomer\x18\b \x01(\v2#.fidraq.payments.v1.CustomerDetailsB\x04\xe2A\x01\x01R\bcustomer\x12#\n" +
+	"\n" +
+	"return_url\x18\t \x01(\tB\x04\xe2A\x01\x01R\treturnUrl\x122\n" +
+	"\x03ttl\x18\n" +
+	" \x01(\v2\x19.google.protobuf.DurationB\x05\xe2A\x02\x01\x04R\x03ttl\"l\n" +
 	"\x19GetCheckoutSessionRequest\x12O\n" +
 	"\x13checkout_session_id\x18\x01 \x01(\tB\x1f\xe2A\x01\x02\xbaH\x18r\x162\x14^cs_[0-9A-Za-z]{22}$R\x11checkoutSessionId\"o\n" +
 	"\x1cCancelCheckoutSessionRequest\x12O\n" +
@@ -423,29 +447,31 @@ var file_fidraq_payments_v1_checkout_sessions_proto_goTypes = []any{
 	(*ListCheckoutSessionsRequest)(nil),  // 3: fidraq.payments.v1.ListCheckoutSessionsRequest
 	(*ListCheckoutSessionsResponse)(nil), // 4: fidraq.payments.v1.ListCheckoutSessionsResponse
 	(Environment)(0),                     // 5: fidraq.payments.v1.Environment
-	(*CustomerDetails)(nil),              // 6: fidraq.payments.v1.CustomerDetails
-	(*durationpb.Duration)(nil),          // 7: google.protobuf.Duration
-	(*CheckoutSession)(nil),              // 8: fidraq.payments.v1.CheckoutSession
+	(UiMode)(0),                          // 6: fidraq.payments.v1.UiMode
+	(*CustomerDetails)(nil),              // 7: fidraq.payments.v1.CustomerDetails
+	(*durationpb.Duration)(nil),          // 8: google.protobuf.Duration
+	(*CheckoutSession)(nil),              // 9: fidraq.payments.v1.CheckoutSession
 }
 var file_fidraq_payments_v1_checkout_sessions_proto_depIdxs = []int32{
-	5, // 0: fidraq.payments.v1.CreateCheckoutSessionRequest.environment:type_name -> fidraq.payments.v1.Environment
-	6, // 1: fidraq.payments.v1.CreateCheckoutSessionRequest.customer:type_name -> fidraq.payments.v1.CustomerDetails
-	7, // 2: fidraq.payments.v1.CreateCheckoutSessionRequest.ttl:type_name -> google.protobuf.Duration
-	5, // 3: fidraq.payments.v1.ListCheckoutSessionsRequest.environment:type_name -> fidraq.payments.v1.Environment
-	8, // 4: fidraq.payments.v1.ListCheckoutSessionsResponse.checkout_sessions:type_name -> fidraq.payments.v1.CheckoutSession
-	0, // 5: fidraq.payments.v1.CheckoutSessionService.CreateCheckoutSession:input_type -> fidraq.payments.v1.CreateCheckoutSessionRequest
-	1, // 6: fidraq.payments.v1.CheckoutSessionService.GetCheckoutSession:input_type -> fidraq.payments.v1.GetCheckoutSessionRequest
-	2, // 7: fidraq.payments.v1.CheckoutSessionService.CancelCheckoutSession:input_type -> fidraq.payments.v1.CancelCheckoutSessionRequest
-	3, // 8: fidraq.payments.v1.CheckoutSessionService.ListCheckoutSessions:input_type -> fidraq.payments.v1.ListCheckoutSessionsRequest
-	8, // 9: fidraq.payments.v1.CheckoutSessionService.CreateCheckoutSession:output_type -> fidraq.payments.v1.CheckoutSession
-	8, // 10: fidraq.payments.v1.CheckoutSessionService.GetCheckoutSession:output_type -> fidraq.payments.v1.CheckoutSession
-	8, // 11: fidraq.payments.v1.CheckoutSessionService.CancelCheckoutSession:output_type -> fidraq.payments.v1.CheckoutSession
-	4, // 12: fidraq.payments.v1.CheckoutSessionService.ListCheckoutSessions:output_type -> fidraq.payments.v1.ListCheckoutSessionsResponse
-	9, // [9:13] is the sub-list for method output_type
-	5, // [5:9] is the sub-list for method input_type
-	5, // [5:5] is the sub-list for extension type_name
-	5, // [5:5] is the sub-list for extension extendee
-	0, // [0:5] is the sub-list for field type_name
+	5,  // 0: fidraq.payments.v1.CreateCheckoutSessionRequest.environment:type_name -> fidraq.payments.v1.Environment
+	6,  // 1: fidraq.payments.v1.CreateCheckoutSessionRequest.ui_mode:type_name -> fidraq.payments.v1.UiMode
+	7,  // 2: fidraq.payments.v1.CreateCheckoutSessionRequest.customer:type_name -> fidraq.payments.v1.CustomerDetails
+	8,  // 3: fidraq.payments.v1.CreateCheckoutSessionRequest.ttl:type_name -> google.protobuf.Duration
+	5,  // 4: fidraq.payments.v1.ListCheckoutSessionsRequest.environment:type_name -> fidraq.payments.v1.Environment
+	9,  // 5: fidraq.payments.v1.ListCheckoutSessionsResponse.checkout_sessions:type_name -> fidraq.payments.v1.CheckoutSession
+	0,  // 6: fidraq.payments.v1.CheckoutSessionService.CreateCheckoutSession:input_type -> fidraq.payments.v1.CreateCheckoutSessionRequest
+	1,  // 7: fidraq.payments.v1.CheckoutSessionService.GetCheckoutSession:input_type -> fidraq.payments.v1.GetCheckoutSessionRequest
+	2,  // 8: fidraq.payments.v1.CheckoutSessionService.CancelCheckoutSession:input_type -> fidraq.payments.v1.CancelCheckoutSessionRequest
+	3,  // 9: fidraq.payments.v1.CheckoutSessionService.ListCheckoutSessions:input_type -> fidraq.payments.v1.ListCheckoutSessionsRequest
+	9,  // 10: fidraq.payments.v1.CheckoutSessionService.CreateCheckoutSession:output_type -> fidraq.payments.v1.CheckoutSession
+	9,  // 11: fidraq.payments.v1.CheckoutSessionService.GetCheckoutSession:output_type -> fidraq.payments.v1.CheckoutSession
+	9,  // 12: fidraq.payments.v1.CheckoutSessionService.CancelCheckoutSession:output_type -> fidraq.payments.v1.CheckoutSession
+	4,  // 13: fidraq.payments.v1.CheckoutSessionService.ListCheckoutSessions:output_type -> fidraq.payments.v1.ListCheckoutSessionsResponse
+	10, // [10:14] is the sub-list for method output_type
+	6,  // [6:10] is the sub-list for method input_type
+	6,  // [6:6] is the sub-list for extension type_name
+	6,  // [6:6] is the sub-list for extension extendee
+	0,  // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_fidraq_payments_v1_checkout_sessions_proto_init() }

@@ -21,7 +21,7 @@ import (
 const failurePrefix = "failure_"
 
 var (
-	codeSources = []string{"assets/checkout.js", "../page.go"}
+	codeSources = []string{"assets/element.js", "assets/hosted.js", "../page.go"}
 	scriptTexts = regexp.MustCompile(`\bt\(\s*"([a-z_]+)"`)
 )
 
@@ -74,9 +74,12 @@ func everyPage(c Copy) []templ.Component {
 		ReturnPage(Return{Copy: c, Target: "/c/cs_x?attempt=att_x", AttemptID: "att_x"}),
 		MessagePage(Message{Copy: c, Title: "title", Body: "body"}),
 	}
-	for _, screen := range []Screen{ScreenPay, ScreenAttempt, ScreenPaid, ScreenSessionExpired, ScreenSessionCanceled, ScreenUnavailable} {
-		out = append(out, CheckoutPage(Checkout{Copy: c, Summary: summary, Screen: screen, Customer: customer, Brands: Brands(brandOrder), Data: map[string]any{}}))
+	for _, screen := range []Screen{ScreenPay, ScreenPaid, ScreenSessionExpired, ScreenSessionCanceled, ScreenUnavailable} {
+		for _, embedded := range []bool{false, true} {
+			out = append(out, CheckoutPage(Checkout{Copy: c, Summary: summary, Screen: screen, Customer: customer, Embedded: embedded, Data: map[string]any{}}))
+		}
 	}
+	out = append(out, ElementPage(Element{Copy: c, Brands: Brands(brandOrder), Data: map[string]any{}}), ChallengePage(Challenge{Copy: c}))
 	for _, available := range []bool{true, false} {
 		out = append(out, LinkPage(Link{Copy: c, Summary: summary, Available: available, Error: "error", Action: "/l/plink_x"}))
 	}

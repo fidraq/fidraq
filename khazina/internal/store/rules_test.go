@@ -155,6 +155,7 @@ func TestCompleteSessionWithoutCompletedAtRefused(t *testing.T) {
 		Environment:     w.intent.Environment,
 		PaymentIntentID: w.intent.ID,
 		ExpiresAt:       w.now.Add(time.Hour),
+		UiMode:          store.CheckoutUiModeHostedPage,
 	})
 	require.NoError(t, err)
 
@@ -163,4 +164,36 @@ func TestCompleteSessionWithoutCompletedAtRefused(t *testing.T) {
 		Status: store.CheckoutSessionStatusComplete,
 	})
 	requireRefused(t, err, "checkout_sessions_completed_at")
+}
+
+func TestOnlyFramedSessionsHaveAReturnURL(t *testing.T) {
+	w := newWorld(t)
+	returnURL := "https://shop.example/thanks"
+	params := func(mode store.CheckoutUiMode, url *string) store.CreateCheckoutSessionParams {
+		return store.CreateCheckoutSessionParams{
+			AccountID:       w.account.ID,
+			Environment:     w.intent.Environment,
+			PaymentIntentID: w.intent.ID,
+			ExpiresAt:       w.now.Add(time.Hour),
+			UiMode:          mode,
+			ReturnUrl:       url,
+		}
+	}
+
+	_, err := w.q.CreateCheckoutSession(w.ctx, params(store.CheckoutUiModeHostedPage, &returnURL))
+	requireRefused(t, err, "checkout_sessions_return_url")
+	_, err = w.q.CreateCheckoutSession(w.ctx, params(store.CheckoutUiModeElements, nil))
+	requireRefused(t, err, "checkout_sessions_return_url")
+}
+
+func TestPaymentMethodDomainsAreLowercaseAndLocalhostStaysInTheSandbox(t *testing.T) {
+	w := newWorld(t)
+	add := func(env store.Environment, name string) error {
+		_, err := w.q.CreatePaymentMethodDomain(w.ctx, store.CreatePaymentMethodDomainParams{AccountID: w.account.ID, Environment: env, DomainName: name, Enabled: true})
+		return err
+	}
+
+	requireRefused(t, add(store.EnvironmentSandbox, "Shop.example"), "payment_method_domains_lowercase")
+	requireRefused(t, add(store.EnvironmentProduction, "localhost"), "payment_method_domains_localhost")
+	require.NoError(t, add(store.EnvironmentSandbox, "localhost"))
 }

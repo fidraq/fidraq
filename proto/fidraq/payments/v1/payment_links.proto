@@ -9,7 +9,6 @@ import "google/api/field_behavior.proto";
 import "google/protobuf/field_mask.proto";
 import "google/protobuf/timestamp.proto";
 
-
 // Creates and manages reusable payment links.
 service PaymentLinkService {
   // Creates a link.

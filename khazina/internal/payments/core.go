@@ -26,6 +26,7 @@ type core struct {
 	queries     *store.Queries
 	gateways    GatewayResolver
 	checkoutURL string
+	secrets     clientSecrets
 }
 
 type locked struct {

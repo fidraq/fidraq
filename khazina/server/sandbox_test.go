@@ -50,7 +50,7 @@ func TestSandboxAPaymentThroughTheAPI(t *testing.T) {
 
 	prepared, err := a.checkout.PrepareMethod(customer, &checkoutpbv1.PrepareMethodRequest{CheckoutSessionId: cs.Id, Method: checkoutpbv1.PaymentMethod_PAYMENT_METHOD_CARD})
 	require.NoError(t, err)
-	token := prepared.GetCard().Params["session"]
+	token := prepared.GetCard().GetMpgsHostedSession().GetSessionId()
 	require.NotEmpty(t, token)
 	require.NoError(t, mpgstest.FillCard(a.ctx, cfg, token, mpgstest.FrictionlessCard, mpgstest.Approved))
 

@@ -27,18 +27,19 @@ var limited = []string{
 	checkoutv1connect.CheckoutServiceContinueAttemptProcedure,
 }
 
-func customerInterceptor() connect.ServerInterceptor {
+func customerInterceptor(sessions payments.CheckoutSessionService) connect.ServerInterceptor {
 	return func(next connect.ServerFunc) connect.ServerFunc {
 		return func(ctx context.Context, spec connect.Spec, stream connect.ServerStream) error {
 			token, ok := rpc.Bearer(ctx)
 			if !ok || !strings.HasPrefix(token, string(publicid.Session)) {
 				return apierr.New(ctx, connect.CodeUnauthenticated, reason.SessionTokenRequired)
 			}
-			sessionID, err := publicid.Decode(publicid.Session, token)
-			if err != nil {
+			sessionID, ok := sessions.Authenticate(token)
+			if !ok {
 				return apierr.New(ctx, connect.CodeUnauthenticated, reason.SessionTokenInvalid)
 			}
-			return next(payments.WithCaller(ctx, payments.Customer{SessionID: sessionID}), spec, stream)
+			origin := rpc.Header(ctx, "Origin")
+			return next(payments.WithCaller(ctx, payments.Customer{SessionID: sessionID, Origin: origin}), spec, stream)
 		}
 	}
 }

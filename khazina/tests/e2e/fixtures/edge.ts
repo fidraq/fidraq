@@ -20,8 +20,9 @@ function holdsKey(sent: string | string[] | undefined, key: Buffer): boolean {
   return given.length === key.length && timingSafeEqual(given, key);
 }
 
-export async function startEdge(upstreamPort: number, key: string): Promise<http.Server> {
+export async function startEdge(key: string): Promise<{ server: http.Server; pointAt: (port: number) => void }> {
   const expected = Buffer.from(key);
+  let upstreamPort = 0;
   const log = path.resolve(__dirname, '..', 'logs', 'edge.log');
   fs.mkdirSync(path.dirname(log), { recursive: true });
   fs.writeFileSync(log, '');
@@ -34,6 +35,12 @@ export async function startEdge(upstreamPort: number, key: string): Promise<http
       note(`deny ${label}`);
       req.resume();
       res.writeHead(404).end();
+      return;
+    }
+    if (upstreamPort === 0) {
+      note(`wait ${label}`);
+      req.resume();
+      res.writeHead(503).end();
       return;
     }
     const { [keyHeader]: _, ...headers } = req.headers;
@@ -60,5 +67,10 @@ export async function startEdge(upstreamPort: number, key: string): Promise<http
     pipeline(req, upstream, (err) => err && note(`fail ${label} request: ${err.message}`));
   });
   await new Promise<void>((resolve) => edge.listen(0, '127.0.0.1', resolve));
-  return edge;
+  return {
+    server: edge,
+    pointAt: (port: number) => {
+      upstreamPort = port;
+    },
+  };
 }

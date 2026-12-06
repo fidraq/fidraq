@@ -2,6 +2,7 @@ package checkout
 
 import (
 	"errors"
+	"fmt"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -14,6 +15,11 @@ import (
 )
 
 var (
+	uiModes = map[store.CheckoutUiMode]checkoutpbv1.UiMode{
+		store.CheckoutUiModeHostedPage:   checkoutpbv1.UiMode_UI_MODE_HOSTED_PAGE,
+		store.CheckoutUiModeEmbeddedPage: checkoutpbv1.UiMode_UI_MODE_EMBEDDED_PAGE,
+		store.CheckoutUiModeElements:     checkoutpbv1.UiMode_UI_MODE_ELEMENTS,
+	}
 	sessionStates = map[store.CheckoutSessionStatus]checkoutpbv1.Checkout_State{
 		store.CheckoutSessionStatusOpen:     checkoutpbv1.Checkout_STATE_OPEN,
 		store.CheckoutSessionStatusComplete: checkoutpbv1.Checkout_STATE_COMPLETE,
@@ -71,6 +77,15 @@ func toCheckout(v *payments.CheckoutView) (*checkoutpbv1.Checkout, error) {
 		MerchantDisplayName: v.MerchantName,
 		Customer:            toCustomer(v.Customer),
 		Entered:             toCustomer(v.Entered),
+		ReturnUrl:           v.ReturnURL,
+		CardBrands:          make([]string, 0, len(v.CardBrands)),
+		Sandbox:             v.Sandbox,
+	}
+	if out.UiMode, err = rpc.Mapped(uiModes, v.UIMode); err != nil {
+		return nil, err
+	}
+	for _, b := range v.CardBrands {
+		out.CardBrands = append(out.CardBrands, string(b))
 	}
 	for _, m := range v.Methods {
 		method, err := rpc.Mapped(methods, m)
@@ -142,7 +157,14 @@ func toCardConfig(c *gateway.ClientConfig) (*checkoutpbv1.PrepareMethodResponse,
 	if c == nil || c.Card == nil {
 		return nil, errors.New("the gateway prepared no card form")
 	}
-	return &checkoutpbv1.PrepareMethodResponse{Config: &checkoutpbv1.PrepareMethodResponse_Card{Card: &checkoutpbv1.CardConfig{
-		ScriptUrl: c.Card.ScriptURL, ScriptIntegrity: c.Card.ScriptIntegrity, Params: c.Card.Params,
-	}}}, nil
+	card := &checkoutpbv1.CardConfig{}
+	switch form := c.Card.(type) {
+	case gateway.MPGSHostedSession:
+		card.Form = &checkoutpbv1.CardConfig_MpgsHostedSession{MpgsHostedSession: &checkoutpbv1.MpgsHostedSession{
+			ScriptUrl: form.ScriptURL, SessionId: form.SessionID,
+		}}
+	default:
+		return nil, fmt.Errorf("the gateway prepared a card form fidraq.js cannot run: %T", form)
+	}
+	return &checkoutpbv1.PrepareMethodResponse{Config: &checkoutpbv1.PrepareMethodResponse_Card{Card: card}}, nil
 }

@@ -19,6 +19,13 @@ services:
       timeout: 5s
       retries: 5
 
+  # Catches every email khazina sends in dev. Inbox: http://localhost:8025
+  mail:
+    image: axllent/mailpit:v1.34.0
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
   # Throwaway database for `mise run test`, wiped on every restart.
   testdb:
     image: postgres:18

@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"crypto/hkdf"
+	"crypto/sha256"
 	"fmt"
 	"net/netip"
 	"time"
@@ -70,12 +72,16 @@ func InitDependencies(ctx context.Context, cfg *config.Config) (*dependencies, e
 	if err != nil {
 		return nil, fmt.Errorf("read the encryption key: %w", err)
 	}
+	clientSecretKey, err := hkdf.Key(sha256.New, encryptionKey, nil, "fidraq checkout client secrets", 32)
+	if err != nil {
+		return nil, fmt.Errorf("derive the client secret key: %w", err)
+	}
 	paymentQueries := store.New(dbPool)
 	adapters, err := payments.NewAdapters(payments.AdaptersConfig{EncryptionKey: encryptionKey, RequestLog: payments.NewRequestLog(paymentQueries)})
 	if err != nil {
 		return nil, fmt.Errorf("set up the gateway adapters: %w", err)
 	}
-	pay, err := payments.New(dbPool, paymentQueries, adapters, payments.Config{CheckoutURL: cfg.CheckoutURL})
+	pay, err := payments.New(dbPool, paymentQueries, adapters, payments.Config{CheckoutURL: cfg.CheckoutURL, ClientSecretKey: clientSecretKey})
 	if err != nil {
 		return nil, fmt.Errorf("set up payments: %w", err)
 	}
@@ -115,6 +121,8 @@ func initEmailer(cfg *config.Config) (email.Emailer, error) {
 		return email.NewResendEmailer(resend.NewClient(cfg.ResendAPIKey)), nil
 	case string(email.EmailerName_Stdout):
 		return email.NewStdoutEmailer(), nil
+	case string(email.EmailerName_SMTP):
+		return email.NewSMTPEmailer(email.SMTPConfig{Addr: cfg.SMTPAddr, Username: cfg.SMTPUsername, Password: cfg.SMTPPassword})
 	default:
 		return nil, fmt.Errorf("emailer is not expected: %v", cfg.Emailer)
 	}

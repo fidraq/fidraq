@@ -225,86 +225,115 @@ export declare type Checkout = Message<"fidraq.checkout.v1.Checkout"> & {
   checkoutSessionId: string;
 
   /**
+   * How the merchant shows this checkout.
+   *
+   * @generated from field: fidraq.checkout.v1.UiMode ui_mode = 2;
+   */
+  uiMode: UiMode;
+
+  /**
    * Where the session is in its life.
    *
-   * @generated from field: fidraq.checkout.v1.Checkout.State state = 2;
+   * @generated from field: fidraq.checkout.v1.Checkout.State state = 3;
    */
   state: Checkout_State;
 
   /**
    * When the session closes if it is still unpaid.
    *
-   * @generated from field: google.protobuf.Timestamp expire_time = 3;
+   * @generated from field: google.protobuf.Timestamp expire_time = 4;
    */
   expireTime?: Timestamp | undefined;
 
   /**
    * The intent being paid, starting with pi_.
    *
-   * @generated from field: string payment_intent_id = 4;
+   * @generated from field: string payment_intent_id = 5;
    */
   paymentIntentId: string;
 
   /**
    * Where the intent is in its life.
    *
-   * @generated from field: fidraq.checkout.v1.PaymentIntentState payment_intent_state = 5;
+   * @generated from field: fidraq.checkout.v1.PaymentIntentState payment_intent_state = 6;
    */
   paymentIntentState: PaymentIntentState;
 
   /**
    * The amount as a plain decimal with every minor digit, like 12.500.
    *
-   * @generated from field: string amount = 6;
+   * @generated from field: string amount = 7;
    */
   amount: string;
 
   /**
    * The ISO 4217 currency, like BHD.
    *
-   * @generated from field: string currency_code = 7;
+   * @generated from field: string currency_code = 8;
    */
   currencyCode: string;
 
   /**
    * What the customer is paying for.
    *
-   * @generated from field: string description = 8;
+   * @generated from field: string description = 9;
    */
   description: string;
 
   /**
    * The merchant's name as customers should see it.
    *
-   * @generated from field: string merchant_display_name = 9;
+   * @generated from field: string merchant_display_name = 10;
    */
   merchantDisplayName: string;
 
   /**
+   * Whether this is a sandbox checkout that never moves real money.
+   *
+   * @generated from field: bool sandbox = 11;
+   */
+  sandbox: boolean;
+
+  /**
    * Customer details the merchant fixed; the page shows them read-only.
    *
-   * @generated from field: fidraq.checkout.v1.CustomerDetails customer = 10;
+   * @generated from field: fidraq.checkout.v1.CustomerDetails customer = 12;
    */
   customer?: CustomerDetails | undefined;
 
   /**
    * Customer details the customer entered on an earlier attempt.
    *
-   * @generated from field: fidraq.checkout.v1.CustomerDetails entered = 11;
+   * @generated from field: fidraq.checkout.v1.CustomerDetails entered = 13;
    */
   entered?: CustomerDetails | undefined;
 
   /**
    * The ways the customer can pay.
    *
-   * @generated from field: repeated fidraq.checkout.v1.PaymentMethod methods = 12;
+   * @generated from field: repeated fidraq.checkout.v1.PaymentMethod methods = 14;
    */
   methods: PaymentMethod[];
 
   /**
+   * The card brands the gateway accepts, like visa and mastercard.
+   *
+   * @generated from field: repeated string card_brands = 15;
+   */
+  cardBrands: string[];
+
+  /**
+   * Where to send the customer once the payment ends. Set only for
+   * UI_MODE_EMBEDDED_PAGE and UI_MODE_ELEMENTS.
+   *
+   * @generated from field: string return_url = 16;
+   */
+  returnUrl: string;
+
+  /**
    * The open or capturing attempt, if any, so the page can resume it.
    *
-   * @generated from field: fidraq.checkout.v1.Attempt active_attempt = 13;
+   * @generated from field: fidraq.checkout.v1.Attempt active_attempt = 17;
    */
   activeAttempt?: Attempt | undefined;
 };
@@ -740,25 +769,19 @@ export declare const CardDetailsSchema: GenMessage<CardDetails>;
  */
 export declare type CardConfig = Message<"fidraq.checkout.v1.CardConfig"> & {
   /**
-   * The gateway's script to load.
+   * The gateway's card form. fidraq.js runs the driver named after the field that is set.
    *
-   * @generated from field: string script_url = 1;
+   * @generated from oneof fidraq.checkout.v1.CardConfig.form
    */
-  scriptUrl: string;
-
-  /**
-   * The script's subresource integrity hash, when the gateway publishes one.
-   *
-   * @generated from field: string script_integrity = 2;
-   */
-  scriptIntegrity: string;
-
-  /**
-   * The values the script needs, such as the gateway's session id.
-   *
-   * @generated from field: map<string, string> params = 3;
-   */
-  params: { [key: string]: string };
+  form: {
+    /**
+     * Card fields served by Mastercard Payment Gateway Services in their own frames.
+     *
+     * @generated from field: fidraq.checkout.v1.MpgsHostedSession mpgs_hosted_session = 1;
+     */
+    value: MpgsHostedSession;
+    case: "mpgsHostedSession";
+  } | { case: undefined; value?: undefined };
 };
 
 /**
@@ -766,6 +789,33 @@ export declare type CardConfig = Message<"fidraq.checkout.v1.CardConfig"> & {
  * Use `create(CardConfigSchema)` to create a new message.
  */
 export declare const CardConfigSchema: GenMessage<CardConfig>;
+
+/**
+ * A Mastercard Payment Gateway Services hosted session. The card number, expiry and security code are typed into frames MPGS serves, so they never reach Fidraq.
+ *
+ * @generated from message fidraq.checkout.v1.MpgsHostedSession
+ */
+export declare type MpgsHostedSession = Message<"fidraq.checkout.v1.MpgsHostedSession"> & {
+  /**
+   * The address of the gateway's Session.js.
+   *
+   * @generated from field: string script_url = 1;
+   */
+  scriptUrl: string;
+
+  /**
+   * The gateway session the fields fill, starting with SESSION.
+   *
+   * @generated from field: string session_id = 2;
+   */
+  sessionId: string;
+};
+
+/**
+ * Describes the message fidraq.checkout.v1.MpgsHostedSession.
+ * Use `create(MpgsHostedSessionSchema)` to create a new message.
+ */
+export declare const MpgsHostedSessionSchema: GenMessage<MpgsHostedSession>;
 
 /**
  * A card from the gateway's card form.
@@ -966,8 +1016,51 @@ export enum PaymentIntentState {
 export declare const PaymentIntentStateSchema: GenEnum<PaymentIntentState>;
 
 /**
- * The customer's side of a checkout session. Every call is authorized by the
- * checkout session id sent as the bearer token, and only reaches that session.
+ * How the merchant shows a checkout.
+ *
+ * @generated from enum fidraq.checkout.v1.UiMode
+ */
+export enum UiMode {
+  /**
+   * Never returned.
+   *
+   * @generated from enum value: UI_MODE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * The Fidraq page.
+   *
+   * @generated from enum value: UI_MODE_HOSTED_PAGE = 1;
+   */
+  HOSTED_PAGE = 1,
+
+  /**
+   * The Fidraq page inside the merchant's site.
+   *
+   * @generated from enum value: UI_MODE_EMBEDDED_PAGE = 2;
+   */
+  EMBEDDED_PAGE = 2,
+
+  /**
+   * The merchant's own page built with fidraq.js elements.
+   *
+   * @generated from enum value: UI_MODE_ELEMENTS = 3;
+   */
+  ELEMENTS = 3,
+}
+
+/**
+ * Describes the enum fidraq.checkout.v1.UiMode.
+ */
+export declare const UiModeSchema: GenEnum<UiMode>;
+
+/**
+ * The customer's side of a checkout session, used by fidraq.js. Every call is
+ * authorized by the session's client secret sent as the bearer token, and only
+ * reaches that session. Browsers may call it only from Fidraq's own checkout
+ * pages; a merchant's page goes through the payment element frame fidraq.js
+ * mounts. Servers may call it without an Origin header.
  *
  * @generated from service fidraq.checkout.v1.CheckoutService
  */

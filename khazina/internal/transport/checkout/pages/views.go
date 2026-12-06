@@ -1,10 +1,11 @@
 package pages
 
+import "github.com/a-h/templ"
+
 type Screen string
 
 const (
 	ScreenPay             Screen = "pay"
-	ScreenAttempt         Screen = "attempt"
 	ScreenPaid            Screen = "paid"
 	ScreenSessionExpired  Screen = "session_expired"
 	ScreenSessionCanceled Screen = "session_canceled"
@@ -12,9 +13,13 @@ const (
 )
 
 type Assets struct {
-	Style    string
-	Checkout string
-	Return   string
+	Style     string
+	Fidraq    string
+	Types     string
+	Hosted    string
+	Element   string
+	Challenge string
+	Return    string
 }
 
 type Field struct {
@@ -43,7 +48,20 @@ type Checkout struct {
 	Screen   Screen
 	Customer Customer
 	Brands   []Brand
+	Embedded bool
 	Data     any
+}
+
+type Element struct {
+	Copy   Copy
+	Assets Assets
+	Brands []Brand
+	Data   any
+}
+
+type Challenge struct {
+	Copy   Copy
+	Assets Assets
 }
 
 func (c Checkout) shows(s Screen) bool {
@@ -86,4 +104,11 @@ func direction(kind string) string {
 		return "ltr"
 	}
 	return "auto"
+}
+
+func bodyClass(embedded bool) templ.Attributes {
+	if embedded {
+		return templ.Attributes{"class": "embedded"}
+	}
+	return nil
 }

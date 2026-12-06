@@ -1,0 +1,41 @@
+package pages
+
+templ ElementPage(v Element) {
+	@document(v.Copy, v.Assets, v.Copy.T("card_information"), templ.Attributes{"class": "element"}) {
+		<div class="field">
+			<span class="label" id="card-label">{ v.Copy.T("card_information") }</span>
+			<div class="cells" role="group" aria-labelledby="card-label" data-loading>
+				<div class="cell number" data-cell="number">
+					@hostedInput(v.Copy, "card-number", "card_number", "1234 1234 1234 1234")
+					@brandMarks(v.Brands)
+					@errorMark()
+				</div>
+				<div class="cell expiry" data-cell="expiryMonth expiryYear">
+					@hostedInput(v.Copy, "expiry-month", "expiry_month", v.Copy.T("placeholder_month"))
+					<span class="slash" aria-hidden="true">/</span>
+					@hostedInput(v.Copy, "expiry-year", "expiry_year", v.Copy.T("placeholder_year"))
+					<span class="spacer"></span>
+					@errorMark()
+				</div>
+				<div class="cell cvc" data-cell="securityCode">
+					@hostedInput(v.Copy, "security-code", "security_code", v.Copy.T("placeholder_cvc"))
+					@cvcMark()
+					@errorMark()
+				</div>
+			</div>
+			@fieldError(v.Copy, "number", "invalid_card_number")
+			@fieldError(v.Copy, "expiry", "invalid_expiry_date")
+			@fieldError(v.Copy, "cvc", "invalid_security_code")
+		</div>
+		<p class="field-error" data-card-unavailable role="alert" hidden>{ v.Copy.T("card_unavailable") }</p>
+		@templ.JSONScript("element-data", v.Data)
+		<script src={ v.Assets.Element } defer></script>
+	}
+}
+
+templ ChallengePage(v Challenge) {
+	@document(v.Copy, v.Assets, v.Copy.T("challenge_title"), templ.Attributes{"class": "lone frame"}) {
+		<div class="spinner" aria-hidden="true"></div>
+		<script src={ v.Assets.Challenge } defer></script>
+	}
+}

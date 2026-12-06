@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"strings"
 	"testing"
 
@@ -117,7 +118,42 @@ func TestCaptureWithoutAnIPLeavesTheFieldOut(t *testing.T) {
 	_, err := a.Capture(context.Background(), at)
 
 	require.NoError(t, err)
-	require.Empty(t, got.sent["device"])
+	require.NotContains(t, got.sent, "device")
+}
+
+func TestOnlyAPublicPayerIPReachesTheBank(t *testing.T) {
+	cases := map[string]string{
+		"8.8.8.8":              "8.8.8.8",
+		"::ffff:8.8.8.8":       "8.8.8.8",
+		"2001:4860:4860::8888": "2001:4860:4860::8888",
+		"::1":                  "",
+		"127.0.0.1":            "",
+		"10.0.0.7":             "",
+		"192.168.1.20":         "",
+		"100.64.1.1":           "",
+		"198.18.0.1":           "",
+		"203.0.113.9":          "",
+		"2001:db8::1":          "",
+		"fd00::1":              "",
+		"fe80::1":              "",
+	}
+	for from, want := range cases {
+		t.Run(from, func(t *testing.T) {
+			at := payment
+			at.PayerIP = netip.MustParseAddr(from)
+			at.GatewayData = json.RawMessage(`{"v":1,"session":"SESSION1"}`)
+			a, got := adapterAnswering(t, http.StatusOK, `{"result":"PENDING"}`)
+
+			_, err := a.Capture(context.Background(), at)
+
+			require.NoError(t, err)
+			if want == "" {
+				require.NotContains(t, got.sent, "device")
+				return
+			}
+			require.Equal(t, map[string]any{"ipAddress": want}, got.sent["device"])
+		})
+	}
 }
 
 func TestCaptureNeedsItsGatewayData(t *testing.T) {

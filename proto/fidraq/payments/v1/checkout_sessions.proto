@@ -8,7 +8,6 @@ import "google/api/annotations.proto";
 import "google/api/field_behavior.proto";
 import "google/protobuf/duration.proto";
 
-
 // Creates hosted checkout pages. Each session creates its own payment intent.
 service CheckoutSessionService {
   // Creates a session and its intent. Send the customer to the session's url.
@@ -54,20 +53,29 @@ message CreateCheckoutSessionRequest {
       not_in: [0]
     }
   ];
+  // How the customer sees the checkout. Unset means UI_MODE_HOSTED_PAGE.
+  UiMode ui_mode = 3 [
+    (google.api.field_behavior) = OPTIONAL,
+    (buf.validate.field).enum.defined_only = true
+  ];
   // The amount as a plain decimal, like 12.500. At most as many decimals as
   // the currency has.
-  string amount = 3 [(google.api.field_behavior) = REQUIRED];
+  string amount = 4 [(google.api.field_behavior) = REQUIRED];
   // The ISO 4217 currency, like BHD. The active gateway must accept it.
-  string currency_code = 4 [(google.api.field_behavior) = REQUIRED];
+  string currency_code = 5 [(google.api.field_behavior) = REQUIRED];
   // What the customer is paying for, shown on the checkout page.
-  string description = 5 [(google.api.field_behavior) = OPTIONAL];
+  string description = 6 [(google.api.field_behavior) = OPTIONAL];
   // The merchant's own reference, such as an order number.
-  string external_id = 6 [(google.api.field_behavior) = OPTIONAL];
+  string external_id = 7 [(google.api.field_behavior) = OPTIONAL];
   // Customer details to fix on the page; the customer cannot change them.
-  CustomerDetails customer = 7 [(google.api.field_behavior) = OPTIONAL];
+  CustomerDetails customer = 8 [(google.api.field_behavior) = OPTIONAL];
+  // Where to send the customer after paying, an https address on your site.
+  // Required for UI_MODE_EMBEDDED_PAGE and UI_MODE_ELEMENTS, not allowed for
+  // UI_MODE_HOSTED_PAGE.
+  string return_url = 9 [(google.api.field_behavior) = OPTIONAL];
   // How long the session stays open, from 15 minutes to 30 days. Unset means
   // 24 hours.
-  google.protobuf.Duration ttl = 8 [
+  google.protobuf.Duration ttl = 10 [
     (google.api.field_behavior) = OPTIONAL,
     (google.api.field_behavior) = INPUT_ONLY
   ];

@@ -201,9 +201,9 @@ func (f *Fake) Prepare(_ context.Context, intent gateway.Intent, method gateway.
 	if method != gateway.MethodCard {
 		return gateway.ClientConfig{}, fmt.Errorf("fake gateway does not offer %q", method)
 	}
-	return gateway.ClientConfig{Card: &gateway.CardConfig{
+	return gateway.ClientConfig{Card: gateway.MPGSHostedSession{
 		ScriptURL: "https://fake.gateway.test/hosted-fields.js",
-		Params:    map[string]string{"session": "fake_session_" + intent.ID.String()},
+		SessionID: "fake_session_" + intent.ID.String(),
 	}}, nil
 }
 

@@ -3,6 +3,8 @@ package payments
 import (
 	"context"
 
+	"github.com/google/uuid"
+
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
 )
 
@@ -20,6 +22,7 @@ type PaymentIntentService interface {
 
 type CheckoutSessionService interface {
 	Create(ctx context.Context, r CreateCheckoutSessionRequest) (*CheckoutSession, error)
+	Authenticate(clientSecret string) (uuid.UUID, bool)
 	Get(ctx context.Context, r GetCheckoutSessionRequest) (*CheckoutSession, error)
 	View(ctx context.Context, r ViewCheckoutSessionRequest) (*CheckoutView, error)
 	PrepareMethod(ctx context.Context, r PrepareMethodRequest) (*gateway.ClientConfig, error)
@@ -53,3 +56,10 @@ var (
 	_ PaymentLinkService     = (*Links)(nil)
 	_ GatewayService         = (*Gateways)(nil)
 )
+
+type PaymentMethodDomainService interface {
+	Create(ctx context.Context, r CreatePaymentMethodDomainRequest) (*PaymentMethodDomain, error)
+	Get(ctx context.Context, r GetPaymentMethodDomainRequest) (*PaymentMethodDomain, error)
+	List(ctx context.Context, r ListPaymentMethodDomainsRequest) (List[PaymentMethodDomain], error)
+	Update(ctx context.Context, r UpdatePaymentMethodDomainRequest) (*PaymentMethodDomain, error)
+}

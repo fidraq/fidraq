@@ -1,0 +1,575 @@
+(() => {
+  "use strict"
+
+  const CHANNEL = "fidraq.v1"
+  const ORIGIN = new URL(document.currentScript.src).origin
+  const SECRET = /^(cs_[0-9A-Za-z]{22})_secret_[0-9A-Za-z_-]{20,}$/
+  const LOCALES = ["en", "ar"]
+  const READY_LIMIT_MS = 30000
+  const COMPACT = window.matchMedia("(max-width: 600px)")
+  const PASSING = new Set(["notice", "error"])
+  const INSIDE_OUR_FRAME = window.parent !== window && location.origin === ORIGIN
+  const VARIABLES = ["colorPrimary", "colorBackground", "colorText", "colorDanger", "fontFamily", "fontSizeBase", "spacingUnit", "borderRadius"]
+
+  const TEXT = {
+    en: {
+      element_not_mounted: "The payment form is not on the page. Reload the page and try again.",
+      element_not_ready: "The payment form did not load. Check your connection and reload the page.",
+    },
+    ar: {
+      element_not_mounted: "نموذج الدفع غير موجود في الصفحة. أعد تحميل الصفحة وحاول مرة أخرى.",
+      element_not_ready: "لم يكتمل تحميل نموذج الدفع. تحقّق من اتصالك ثم أعد تحميل الصفحة.",
+    },
+  }
+
+  class FidraqUsageError extends Error {
+    constructor(code, message) {
+      super(message)
+      this.name = "FidraqUsageError"
+      this.code = code
+    }
+  }
+
+  let parentOrigin = null
+  if (INSIDE_OUR_FRAME) {
+    window.addEventListener("message", (event) => {
+      if (event.source === window.parent && event.data?.fidraq === CHANNEL && event.data.type === "init") {
+        parentOrigin = event.origin
+      }
+    })
+  }
+
+  function sessionOf(clientSecret) {
+    const match = typeof clientSecret === "string" ? SECRET.exec(clientSecret) : null
+    if (!match) {
+      throw new FidraqUsageError("invalid_client_secret", "clientSecret must be the client_secret of a checkout session.")
+    }
+    return match[1]
+  }
+
+  function localeOf(asked) {
+    if (LOCALES.includes(asked)) {
+      return asked
+    }
+    const preferred = (navigator.languages ?? [navigator.language]).map((l) => String(l).slice(0, 2).toLowerCase())
+    return preferred.find((l) => LOCALES.includes(l)) ?? "en"
+  }
+
+  function targetOf(target) {
+    const element = typeof target === "string" ? document.querySelector(target) : target
+    if (!(element instanceof HTMLElement)) {
+      throw new FidraqUsageError("invalid_mount_target", "mount needs a CSS selector or an element that is on the page.")
+    }
+    return element
+  }
+
+  function cleanAppearance(appearance) {
+    const variables = {}
+    for (const name of VARIABLES) {
+      const value = appearance?.variables?.[name]
+      if (typeof value === "string") {
+        variables[name] = value
+      }
+    }
+    return { variables }
+  }
+
+  function returnTo(url, sessionId) {
+    return url.replaceAll("{CHECKOUT_SESSION_ID}", encodeURIComponent(sessionId))
+  }
+
+  function emitter() {
+    const handlers = new Map()
+    return {
+      on(event, handler) {
+        if (typeof handler !== "function") {
+          throw new FidraqUsageError("invalid_handler", "on needs an event name and a function.")
+        }
+        const list = handlers.get(event) ?? new Set()
+        list.add(handler)
+        handlers.set(event, list)
+        return () => list.delete(handler)
+      },
+      emit(event, value) {
+        for (const handler of handlers.get(event) ?? []) {
+          try {
+            handler(value)
+          } catch (error) {
+            setTimeout(() => {
+              throw error
+            })
+          }
+        }
+      },
+    }
+  }
+
+  function frame(src, title) {
+    const element = document.createElement("iframe")
+    element.src = src
+    element.title = title
+    element.allow = "payment"
+    element.setAttribute("allowtransparency", "true")
+    element.style.display = "block"
+    element.style.inlineSize = "100%"
+    element.style.border = "0"
+    element.style.colorScheme = "normal"
+    element.style.background = "transparent"
+    return element
+  }
+
+  function listen(source, handle) {
+    const onMessage = (event) => {
+      if (event.origin !== ORIGIN || event.source !== source()) {
+        return
+      }
+      const message = event.data
+      if (message && message.fidraq === CHANNEL) {
+        handle(message)
+      }
+    }
+    window.addEventListener("message", onMessage)
+    return () => window.removeEventListener("message", onMessage)
+  }
+
+  function send(target, message) {
+    target?.postMessage({ fidraq: CHANNEL, ...message }, ORIGIN)
+  }
+
+  function failure(code, message) {
+    return { type: "error", error: { code, message } }
+  }
+
+  function relayedChallenge({ attemptId, action, text, onClose }) {
+    let onReturned = () => {}
+    const onMessage = (event) => {
+      const message = event.data
+      if (event.source !== window.parent || message?.fidraq !== CHANNEL || message.attemptId !== attemptId) {
+        return
+      }
+      if (message.type === "challenge_returned") {
+        onReturned(attemptId)
+      } else if (message.type === "challenge_dismissed") {
+        onClose()
+      }
+    }
+    window.addEventListener("message", onMessage)
+    if (!parentOrigin) {
+      window.removeEventListener("message", onMessage)
+      queueMicrotask(onClose)
+      return { attemptId, returned() {}, remove() {} }
+    }
+    window.parent.postMessage({ fidraq: CHANNEL, type: "challenge", attemptId, action, text }, parentOrigin)
+    return {
+      attemptId,
+      returned(handler) {
+        onReturned = handler
+      },
+      remove() {
+        window.removeEventListener("message", onMessage)
+        window.parent.postMessage({ fidraq: CHANNEL, type: "challenge_close", attemptId }, parentOrigin)
+      },
+    }
+  }
+
+  function challengeOverlay({ sessionId, attemptId, action, text, onClose }) {
+    const previous = { overflow: document.documentElement.style.overflow, focus: document.activeElement }
+    const inerted = []
+    const overlay = document.createElement("div")
+    overlay.setAttribute("role", "dialog")
+    overlay.setAttribute("aria-modal", "true")
+    overlay.setAttribute("aria-label", text?.title ?? "")
+    Object.assign(overlay.style, {
+      position: "fixed",
+      inset: "0",
+      zIndex: "2147483647",
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "center",
+      background: "rgb(15 23 42 / 55%)",
+      padding: "0",
+    })
+    const small = window.matchMedia("(max-width: 520px)").matches
+    const box = document.createElement("div")
+    Object.assign(box.style, {
+      position: "relative",
+      display: "flex",
+      flexDirection: "column",
+      inlineSize: small ? "100vw" : "min(500px, 100vw)",
+      blockSize: small ? "100dvh" : "min(640px, 100dvh)",
+      background: "#ffffff",
+      borderRadius: small ? "0" : "12px",
+      overflow: "hidden",
+      boxShadow: "0 20px 60px rgb(0 0 0 / 30%)",
+    })
+    const bar = document.createElement("div")
+    Object.assign(bar.style, { display: "flex", justifyContent: "flex-end", padding: "6px" })
+    const close = document.createElement("button")
+    close.type = "button"
+    close.textContent = "×"
+    close.setAttribute("aria-label", text?.close ?? "")
+    Object.assign(close.style, {
+      inlineSize: "36px",
+      blockSize: "36px",
+      border: "0",
+      borderRadius: "8px",
+      background: "transparent",
+      color: "#334155",
+      font: "400 26px/1 system-ui, sans-serif",
+      cursor: "pointer",
+    })
+    const challenge = frame(`${ORIGIN}/c/${sessionId}/challenge?attempt=${encodeURIComponent(attemptId)}`, text?.title ?? "")
+    challenge.style.flex = "1"
+    challenge.style.blockSize = "100%"
+    challenge.style.background = "#ffffff"
+    bar.append(close)
+    box.append(bar, challenge)
+    overlay.append(box)
+    document.documentElement.style.overflow = "hidden"
+    for (const sibling of document.body.children) {
+      if (!sibling.inert) {
+        sibling.inert = true
+        inerted.push(sibling)
+      }
+    }
+    document.body.append(overlay)
+    close.focus()
+
+    let closed = false
+    let onReturned = () => {}
+    const stop = listen(
+      () => challenge.contentWindow,
+      (message) => {
+        if (message.type === "hello") {
+          send(challenge.contentWindow, { type: "challenge", action })
+        } else if (message.type === "returned" && message.attemptId === attemptId) {
+          onReturned(attemptId)
+        }
+      },
+    )
+    const onKey = (event) => {
+      if (event.key === "Escape") {
+        dismiss()
+      }
+    }
+    function dismiss() {
+      if (!closed) {
+        onClose()
+      }
+    }
+    close.addEventListener("click", dismiss)
+    document.addEventListener("keydown", onKey)
+    return {
+      attemptId,
+      returned(handler) {
+        onReturned = handler
+      },
+      remove() {
+        closed = true
+        stop()
+        document.removeEventListener("keydown", onKey)
+        overlay.remove()
+        for (const sibling of inerted) {
+          sibling.inert = false
+        }
+        document.documentElement.style.overflow = previous.overflow
+        if (previous.focus instanceof HTMLElement) {
+          previous.focus.focus()
+        }
+      },
+    }
+  }
+
+  function createCheckout({ clientSecret, appearance, locale }) {
+    const sessionId = sessionOf(clientSecret)
+    const events = emitter()
+    const waiting = new Map()
+    const checkout = { session: null, status: "loading" }
+    let element = null
+    let iframe = null
+    let stopListening = null
+    let overlay = null
+    let counter = 0
+    let ready = false
+    let queued = []
+    let readyLimit = 0
+
+    function request(type, payload) {
+      if (!iframe?.contentWindow) {
+        return Promise.resolve(failure("element_not_mounted", TEXT[locale].element_not_mounted))
+      }
+      const id = `${Date.now()}-${++counter}`
+      return new Promise((resolve) => {
+        waiting.set(id, resolve)
+        if (ready) {
+          send(iframe.contentWindow, { type, id, ...payload })
+        } else {
+          queued.push({ type, id, ...payload })
+        }
+      })
+    }
+
+    function becomeReady() {
+      ready = true
+      clearTimeout(readyLimit)
+      for (const message of queued) {
+        send(iframe.contentWindow, message)
+      }
+      queued = []
+    }
+
+    function giveUp() {
+      const result = failure("element_not_ready", TEXT[locale].element_not_ready)
+      console.warn("Fidraq: the payment element did not load. Check that this site is one of the account's payment method domains.")
+      for (const message of queued) {
+        waiting.get(message.id)?.(result)
+        waiting.delete(message.id)
+      }
+      queued = []
+      element?.emit("loaderror", { error: result.error })
+    }
+
+    function closeChallenge() {
+      overlay?.remove()
+      overlay = null
+    }
+
+    function openChallenge(message) {
+      if (overlay?.attemptId === message.attemptId) {
+        return
+      }
+      closeChallenge()
+      const open = INSIDE_OUR_FRAME ? relayedChallenge : challengeOverlay
+      overlay = open({
+        sessionId,
+        attemptId: message.attemptId,
+        action: message.action,
+        text: message.text,
+        onClose: () => {
+          closeChallenge()
+          request("cancel", {})
+        },
+      })
+      overlay.returned((attemptId) => {
+        closeChallenge()
+        send(iframe?.contentWindow, { type: "returned", attemptId })
+      })
+    }
+
+    function handle(message) {
+      switch (message.type) {
+        case "hello":
+          send(iframe.contentWindow, { type: "init", secret: clientSecret, appearance: cleanAppearance(appearance), compact: COMPACT.matches })
+          break
+        case "resize":
+          if (Number.isFinite(message.height)) {
+            iframe.style.blockSize = `${Math.max(0, Math.min(message.height, 2000))}px`
+          }
+          break
+        case "ready":
+          becomeReady()
+          element?.emit("ready", { session: checkout.session })
+          break
+        case "session":
+          checkout.session = message.session
+          break
+        case "change":
+          if (!PASSING.has(message.status)) {
+            checkout.status = message.status
+          }
+          events.emit("change", { status: message.status, error: message.error ?? null, cancelable: Boolean(message.cancelable), capturing: Boolean(message.capturing), session: checkout.session })
+          break
+        case "complete":
+          element?.emit("change", { complete: Boolean(message.complete) })
+          break
+        case "focus":
+        case "blur":
+          element?.emit(message.type, {})
+          break
+        case "challenge":
+          openChallenge(message)
+          break
+        case "challenge_close":
+          closeChallenge()
+          break
+        case "result": {
+          const resolve = waiting.get(message.id)
+          waiting.delete(message.id)
+          resolve?.(message.result)
+          break
+        }
+      }
+    }
+
+    function createPaymentElement() {
+      if (element) {
+        throw new FidraqUsageError("element_exists", "This checkout already has a payment element. Destroy it before you create another.")
+      }
+      const own = emitter()
+      let destroyed = false
+      const self = { emit: own.emit }
+      const current = () => !destroyed && element === self
+      const unmount = () => {
+        if (!current() || !iframe) {
+          return
+        }
+        closeChallenge()
+        stopListening?.()
+        stopListening = null
+        clearTimeout(readyLimit)
+        ready = false
+        queued = []
+        iframe.remove()
+        iframe = null
+        for (const resolve of waiting.values()) {
+          resolve(failure("element_not_mounted", TEXT[locale].element_not_mounted))
+        }
+        waiting.clear()
+      }
+      const mount = (target) => {
+        if (destroyed) {
+          throw new FidraqUsageError("element_destroyed", "This payment element was destroyed. Create a new one with createPaymentElement.")
+        }
+        if (iframe) {
+          throw new FidraqUsageError("element_mounted", "The payment element is already mounted.")
+        }
+        const host = targetOf(target)
+        iframe = frame(`${ORIGIN}/c/${sessionId}/element?lang=${locale}`, "")
+        iframe.style.blockSize = "0px"
+        ready = false
+        readyLimit = setTimeout(giveUp, READY_LIMIT_MS)
+        const stopFrame = listen(() => iframe?.contentWindow, handle)
+        const onCompact = () => send(iframe?.contentWindow, { type: "compact", compact: COMPACT.matches })
+        COMPACT.addEventListener("change", onCompact)
+        stopListening = () => {
+          stopFrame()
+          COMPACT.removeEventListener("change", onCompact)
+        }
+        host.append(iframe)
+      }
+      const focus = () => {
+        if (current()) {
+          send(iframe?.contentWindow, { type: "focus" })
+        }
+      }
+      const destroy = () => {
+        if (!current()) {
+          return
+        }
+        unmount()
+        element = null
+        destroyed = true
+      }
+      element = self
+      return Object.freeze({ on: own.on, mount, unmount, focus, destroy })
+    }
+
+    async function confirm(options = {}) {
+      const result = await request("confirm", { options: { customer: options.customer ?? {}, takeOver: Boolean(options.takeOver) } })
+      const returnUrl = checkout.session?.returnUrl
+      if (result.type === "success" && options.redirect !== "if_required" && returnUrl) {
+        window.location.assign(returnTo(returnUrl, sessionId))
+      }
+      return result
+    }
+
+    return Object.freeze({
+      get session() {
+        return checkout.session
+      },
+      get status() {
+        return checkout.status
+      },
+      createPaymentElement,
+      confirm,
+      cancel: () => request("cancel", {}),
+      on: events.on,
+    })
+  }
+
+  function createEmbedded({ clientSecret, locale }) {
+    const sessionId = sessionOf(clientSecret)
+    let iframe = null
+    let stop = null
+    let overlay = null
+    let destroyed = false
+    const unmount = () => {
+      closeChallenge()
+      stop?.()
+      stop = null
+      iframe?.remove()
+      iframe = null
+    }
+    const destroy = () => {
+      unmount()
+      destroyed = true
+    }
+    const closeChallenge = () => {
+      overlay?.remove()
+      overlay = null
+    }
+    const openChallenge = (message) => {
+      if (overlay?.attemptId === message.attemptId) {
+        return
+      }
+      closeChallenge()
+      const attemptId = message.attemptId
+      overlay = challengeOverlay({
+        sessionId,
+        attemptId,
+        action: message.action,
+        text: message.text,
+        onClose: () => {
+          closeChallenge()
+          send(iframe?.contentWindow, { type: "challenge_dismissed", attemptId })
+        },
+      })
+      overlay.returned(() => {
+        closeChallenge()
+        send(iframe?.contentWindow, { type: "challenge_returned", attemptId })
+      })
+    }
+    return Object.freeze({
+      mount(target) {
+        if (destroyed) {
+          throw new FidraqUsageError("embedded_destroyed", "This embedded checkout was destroyed. Start a new one with initEmbeddedCheckout.")
+        }
+        if (iframe) {
+          throw new FidraqUsageError("embedded_mounted", "The embedded checkout is already mounted.")
+        }
+        const host = targetOf(target)
+        iframe = frame(`${ORIGIN}/e/${sessionId}?lang=${locale}`, "")
+        iframe.style.blockSize = "640px"
+        stop = listen(
+          () => iframe?.contentWindow,
+          (message) => {
+            if (message.type === "hello") {
+              send(iframe.contentWindow, { type: "init", secret: clientSecret })
+            } else if (message.type === "resize" && Number.isFinite(message.height)) {
+              iframe.style.blockSize = `${Math.max(0, Math.min(message.height, 4000))}px`
+            } else if (message.type === "return" && typeof message.returnUrl === "string") {
+              window.location.assign(returnTo(message.returnUrl, sessionId))
+            } else if (message.type === "challenge" && typeof message.attemptId === "string") {
+              openChallenge(message)
+            } else if (message.type === "challenge_close") {
+              closeChallenge()
+            }
+          },
+        )
+        host.append(iframe)
+      },
+      unmount,
+      destroy,
+    })
+  }
+
+  function Fidraq(options = {}) {
+    const locale = localeOf(options.locale)
+    return Object.freeze({
+      initCheckout: async ({ clientSecret, appearance } = {}) => createCheckout({ clientSecret, appearance, locale }),
+      initEmbeddedCheckout: async ({ clientSecret } = {}) => createEmbedded({ clientSecret, locale }),
+    })
+  }
+
+  Object.defineProperty(window, "Fidraq", { value: Fidraq, writable: false, configurable: false })
+})()

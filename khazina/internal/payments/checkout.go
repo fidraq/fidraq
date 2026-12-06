@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/mail"
+	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -31,6 +32,7 @@ const (
 	maxExternalID      = 255
 	maxCustomerName    = 100
 	maxCustomerEmail   = 320
+	maxReturnURL       = 2048
 )
 
 var phoneNumber = regexp.MustCompile(`^\+?[0-9]{6,15}$`)
@@ -63,6 +65,48 @@ func amountProblem(err error, currency money.Currency) *Error {
 		return invalid(reason.AmountTooLarge).because(err)
 	default:
 		return invalid(reason.AmountNotDecimal).because(err)
+	}
+}
+
+func validUIMode(mode store.CheckoutUiMode, returnURL string) (store.CheckoutUiMode, *string, error) {
+	if mode == "" {
+		mode = store.CheckoutUiModeHostedPage
+	}
+	switch mode {
+	case store.CheckoutUiModeHostedPage:
+		if returnURL != "" {
+			return "", nil, invalid(reason.ReturnURLNotAllowed)
+		}
+		return mode, nil, nil
+	case store.CheckoutUiModeEmbeddedPage, store.CheckoutUiModeElements:
+		if returnURL == "" {
+			return "", nil, invalid(reason.ReturnURLRequired, reason.Params{"ui_mode": string(mode)})
+		}
+		if !validReturnURL(returnURL) {
+			return "", nil, invalid(reason.ReturnURLInvalid)
+		}
+		return mode, &returnURL, nil
+	default:
+		return "", nil, invalid(reason.ValueUnknown, reason.Params{"field": "ui_mode"})
+	}
+}
+
+func validReturnURL(raw string) bool {
+	if len(raw) > maxReturnURL || !plainText(raw, false) {
+		return false
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" || u.User != nil || u.Opaque != "" {
+		return false
+	}
+	switch u.Scheme {
+	case "https":
+		return true
+	case "http":
+		host := u.Hostname()
+		return host == "localhost" || host == "127.0.0.1" || host == "::1"
+	default:
+		return false
 	}
 }
 
@@ -177,6 +221,8 @@ type newCheckout struct {
 	LinkID      *uuid.UUID
 	Customer    CustomerDetails
 	ExpiresAt   time.Time
+	UIMode      store.CheckoutUiMode
+	ReturnURL   *string
 }
 
 func (c *core) createCheckout(ctx context.Context, q *store.Queries, n newCheckout) (CheckoutSession, error) {
@@ -200,6 +246,8 @@ func (c *core) createCheckout(ctx context.Context, q *store.Queries, n newChecko
 		CustomerPhone:   orNil(n.Customer.Phone),
 		CustomerEmail:   orNil(n.Customer.Email),
 		ExpiresAt:       n.ExpiresAt,
+		UiMode:          n.UIMode,
+		ReturnUrl:       n.ReturnURL,
 	})
 	if err != nil {
 		return CheckoutSession{}, fmt.Errorf("create session: %w", err)

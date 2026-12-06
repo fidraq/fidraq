@@ -49,7 +49,7 @@ func TestClientSendsAnAuthenticatedJSONRequest(t *testing.T) {
 	require.Equal(t, "/api/rest/version/100/merchant/TEST%201/order/o%2F1/transaction/capture", got.path)
 	require.Equal(t, "Basic "+base64.StdEncoding.EncodeToString([]byte("merchant.TEST 1:pw")), got.auth)
 	require.Equal(t, "application/json", got.ctype)
-	require.JSONEq(t, `{"apiOperation":"PAY","authentication":{"transactionId":""},"device":{},"order":{"amount":"1.250","currency":"BHD"},"session":{"id":""}}`, got.body)
+	require.JSONEq(t, `{"apiOperation":"PAY","authentication":{"transactionId":""},"order":{"amount":"1.250","currency":"BHD"},"session":{"id":""}}`, got.body)
 	require.Equal(t, "1.0", r.Order.Amount.String())
 	require.Equal(t, "1.250", r.Order.TotalCapturedAmount.String())
 }

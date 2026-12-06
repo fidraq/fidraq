@@ -85,7 +85,7 @@ func (s *sandbox) pay(order, session, transaction, ip string) (mpgs.TransactionR
 	partial := false
 	return s.c.Pay(s.ctx, order, transaction, mpgs.PayRequest{
 		Authentication: mpgs.PayAuthentication{TransactionID: "auth"},
-		Device:         mpgs.PayDevice{IPAddress: ip},
+		Device:         &mpgs.PayDevice{IPAddress: ip},
 		Order:          mpgs.OrderRequest{Amount: amount, Currency: currency, AcceptPartialAmount: &partial},
 		Session:        mpgs.SessionRef{ID: session},
 	})
@@ -287,7 +287,7 @@ func TestSandboxOrderReferenceLimit(t *testing.T) {
 
 	_, err := s.c.Pay(s.ctx, order, "capture", mpgs.PayRequest{
 		Authentication: mpgs.PayAuthentication{TransactionID: "auth"},
-		Device:         mpgs.PayDevice{IPAddress: mpgstest.PublicIP},
+		Device:         &mpgs.PayDevice{IPAddress: mpgstest.PublicIP},
 		Order:          mpgs.OrderRequest{Amount: amount, Currency: currency, Reference: strings.Repeat("r", 41), AcceptPartialAmount: &partial},
 		Session:        mpgs.SessionRef{ID: session},
 	})

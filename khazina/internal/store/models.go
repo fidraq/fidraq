@@ -203,6 +203,67 @@ func AllCheckoutSessionStatusValues() []CheckoutSessionStatus {
 	}
 }
 
+type CheckoutUiMode string
+
+const (
+	CheckoutUiModeHostedPage   CheckoutUiMode = "hosted_page"
+	CheckoutUiModeEmbeddedPage CheckoutUiMode = "embedded_page"
+	CheckoutUiModeElements     CheckoutUiMode = "elements"
+)
+
+func (e *CheckoutUiMode) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = CheckoutUiMode(s)
+	case string:
+		*e = CheckoutUiMode(s)
+	default:
+		return fmt.Errorf("unsupported scan type for CheckoutUiMode: %T", src)
+	}
+	return nil
+}
+
+type NullCheckoutUiMode struct {
+	CheckoutUiMode CheckoutUiMode
+	Valid          bool // Valid is true if CheckoutUiMode is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullCheckoutUiMode) Scan(value interface{}) error {
+	if value == nil {
+		ns.CheckoutUiMode, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.CheckoutUiMode.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullCheckoutUiMode) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.CheckoutUiMode), nil
+}
+
+func (e CheckoutUiMode) Valid() bool {
+	switch e {
+	case CheckoutUiModeHostedPage,
+		CheckoutUiModeEmbeddedPage,
+		CheckoutUiModeElements:
+		return true
+	}
+	return false
+}
+
+func AllCheckoutUiModeValues() []CheckoutUiMode {
+	return []CheckoutUiMode{
+		CheckoutUiModeHostedPage,
+		CheckoutUiModeEmbeddedPage,
+		CheckoutUiModeElements,
+	}
+}
+
 type Environment string
 
 const (
@@ -718,6 +779,8 @@ type CheckoutSession struct {
 	PaymentIntentID uuid.UUID
 	PaymentLinkID   *uuid.UUID
 	Status          CheckoutSessionStatus
+	UiMode          CheckoutUiMode
+	ReturnUrl       *string
 	CustomerEmail   *string
 	CustomerName    *string
 	CustomerPhone   *string
@@ -839,6 +902,16 @@ type PaymentLink struct {
 	Description string
 	IsActive    bool
 	ExpiresAt   *time.Time
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+type PaymentMethodDomain struct {
+	ID          uuid.UUID
+	AccountID   uuid.UUID
+	Environment Environment
+	DomainName  string
+	Enabled     bool
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 }

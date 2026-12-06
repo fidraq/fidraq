@@ -24,6 +24,8 @@ type (
 		ExternalID  string
 		Customer    CustomerDetails
 		ExpiresIn   time.Duration
+		UIMode      store.CheckoutUiMode
+		ReturnURL   string
 	}
 	GetCheckoutSessionRequest struct {
 		ID uuid.UUID
@@ -77,6 +79,10 @@ func (s *Sessions) Create(ctx context.Context, r CreateCheckoutSessionRequest) (
 	if err != nil {
 		return nil, err
 	}
+	mode, returnURL, err := validUIMode(r.UIMode, r.ReturnURL)
+	if err != nil {
+		return nil, err
+	}
 	lifetime := r.ExpiresIn
 	if lifetime == 0 {
 		lifetime = sessionLifetime
@@ -103,6 +109,8 @@ func (s *Sessions) Create(ctx context.Context, r CreateCheckoutSessionRequest) (
 			ExternalID:  externalID,
 			Customer:    customer,
 			ExpiresAt:   now.Add(lifetime),
+			UIMode:      mode,
+			ReturnURL:   returnURL,
 		})
 		return err
 	})
@@ -111,6 +119,10 @@ func (s *Sessions) Create(ctx context.Context, r CreateCheckoutSessionRequest) (
 	}
 	session.Intent.Payer = session.Customer
 	return &session, nil
+}
+
+func (s *Sessions) Authenticate(clientSecret string) (uuid.UUID, bool) {
+	return s.c.secrets.Session(clientSecret)
 }
 
 func (s *Sessions) View(ctx context.Context, r ViewCheckoutSessionRequest) (*CheckoutView, error) {
@@ -132,6 +144,9 @@ func (s *Sessions) View(ctx context.Context, r ViewCheckoutSessionRequest) (*Che
 	}
 	view := &CheckoutView{
 		SessionID:    session.ID,
+		UIMode:       session.UIMode,
+		ClientSecret: session.ClientSecret,
+		ReturnURL:    session.ReturnURL,
 		Status:       session.Status,
 		ExpiresAt:    session.ExpiresAt,
 		IntentID:     session.Intent.ID,
@@ -144,6 +159,12 @@ func (s *Sessions) View(ctx context.Context, r ViewCheckoutSessionRequest) (*Che
 		Sandbox:      session.Environment == store.EnvironmentSandbox,
 		Methods:      []gateway.MethodType{},
 		CardBrands:   []gateway.CardBrand{},
+	}
+	if session.UIMode != store.CheckoutUiModeHostedPage {
+		view.FrameHosts, err = s.c.allowedHosts(ctx, session.AccountID, session.Environment)
+		if err != nil {
+			return nil, err
+		}
 	}
 	attempts, err := s.c.queries.ListPaymentAttempts(ctx, session.Intent.ID)
 	if err != nil {

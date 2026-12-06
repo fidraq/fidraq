@@ -40,19 +40,22 @@ type CustomerDetails struct {
 }
 
 type CheckoutSession struct {
-	ID          uuid.UUID
-	AccountID   uuid.UUID
-	Environment store.Environment
-	Intent      PaymentIntent
-	LinkID      *uuid.UUID
-	Status      store.CheckoutSessionStatus
-	Customer    CustomerDetails
-	URL         string
-	ExpiresAt   time.Time
-	CompletedAt *time.Time
-	CanceledAt  *time.Time
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	ID           uuid.UUID
+	AccountID    uuid.UUID
+	Environment  store.Environment
+	Intent       PaymentIntent
+	LinkID       *uuid.UUID
+	Status       store.CheckoutSessionStatus
+	Customer     CustomerDetails
+	UIMode       store.CheckoutUiMode
+	URL          string
+	ReturnURL    string
+	ClientSecret string
+	ExpiresAt    time.Time
+	CompletedAt  *time.Time
+	CanceledAt   *time.Time
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
 }
 
 type PaymentLink struct {
@@ -130,6 +133,10 @@ func (a Attempt) forCheckout() *CheckoutAttempt {
 
 type CheckoutView struct {
 	SessionID     uuid.UUID
+	UIMode        store.CheckoutUiMode
+	ClientSecret  string
+	ReturnURL     string
+	FrameHosts    []string
 	Status        store.CheckoutSessionStatus
 	ExpiresAt     time.Time
 	IntentID      uuid.UUID
@@ -227,7 +234,7 @@ func toIntent(r store.PaymentIntent) PaymentIntent {
 }
 
 func (c *core) toSession(r store.CheckoutSession, intent store.PaymentIntent) CheckoutSession {
-	return CheckoutSession{
+	s := CheckoutSession{
 		ID:          r.ID,
 		AccountID:   r.AccountID,
 		Environment: r.Environment,
@@ -235,13 +242,19 @@ func (c *core) toSession(r store.CheckoutSession, intent store.PaymentIntent) Ch
 		LinkID:      r.PaymentLinkID,
 		Status:      r.Status,
 		Customer:    CustomerDetails{Name: ptr.Deref(r.CustomerName), Phone: ptr.Deref(r.CustomerPhone), Email: ptr.Deref(r.CustomerEmail)},
-		URL:         c.checkoutURL + "/c/" + publicid.Encode(publicid.Session, r.ID),
+		UIMode:      r.UiMode,
+		ReturnURL:   ptr.Deref(r.ReturnUrl),
 		ExpiresAt:   r.ExpiresAt,
 		CompletedAt: r.CompletedAt,
 		CanceledAt:  r.CanceledAt,
 		CreatedAt:   r.CreatedAt,
 		UpdatedAt:   r.UpdatedAt,
 	}
+	s.ClientSecret = c.secrets.For(r.ID)
+	if r.UiMode == store.CheckoutUiModeHostedPage {
+		s.URL = c.checkoutURL + "/c/" + publicid.Encode(publicid.Session, r.ID)
+	}
+	return s
 }
 
 func (c *core) toLink(r store.PaymentLink) PaymentLink {

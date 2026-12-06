@@ -15,6 +15,7 @@ CREATE TYPE payment_intent_status AS ENUM (
     'canceled'
 );
 CREATE TYPE checkout_session_status AS ENUM ('open', 'complete', 'expired', 'canceled');
+CREATE TYPE checkout_ui_mode AS ENUM ('hosted_page', 'embedded_page', 'elements');
 CREATE TYPE payment_method_type AS ENUM ('card', 'apple_pay');
 CREATE TYPE payment_attempt_status AS ENUM (
     'created',
@@ -210,6 +211,23 @@ CREATE INDEX idx_payment_links_list ON payment_links (account_id, environment, c
 -- CHECKOUT SESSIONS
 -- ============================================================================
 
+-- A site where an account's customers pay through an embedded page or
+-- fidraq.js. Host names are stored lowercase, in ASCII (punycode for IDNs).
+CREATE TABLE payment_method_domains (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    account_id UUID NOT NULL REFERENCES accounts(id),
+    environment environment NOT NULL,
+    domain_name VARCHAR(253) NOT NULL,
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    UNIQUE (account_id, environment, domain_name),
+    CONSTRAINT payment_method_domains_lowercase CHECK (domain_name = lower(domain_name)),
+    CONSTRAINT payment_method_domains_localhost CHECK (domain_name != 'localhost' OR environment = 'sandbox')
+);
+
 CREATE TABLE checkout_sessions (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     account_id UUID NOT NULL,
@@ -218,6 +236,8 @@ CREATE TABLE checkout_sessions (
     payment_link_id UUID,
 
     status checkout_session_status NOT NULL DEFAULT 'open',
+    ui_mode checkout_ui_mode NOT NULL DEFAULT 'hosted_page',
+    return_url TEXT,
 
     -- Set by the merchant or by the link page before the session exists, and locked for the customer.
     customer_email VARCHAR(320),
@@ -235,6 +255,7 @@ CREATE TABLE checkout_sessions (
 
     CONSTRAINT checkout_sessions_completed_at CHECK (status != 'complete' OR completed_at IS NOT NULL),
     CONSTRAINT checkout_sessions_canceled_at CHECK (status != 'canceled' OR canceled_at IS NOT NULL),
+    CONSTRAINT checkout_sessions_return_url CHECK ((ui_mode = 'hosted_page') = (return_url IS NULL)),
 
     FOREIGN KEY (payment_intent_id, account_id, environment)
         REFERENCES payment_intents(id, account_id, environment),

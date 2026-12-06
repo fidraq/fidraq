@@ -1,5 +1,21 @@
 import { test, expect } from '../fixtures/test';
-import { cardFormReady, challengeCard, checkoutSession, declinedCard, checkoutStatus, expectPaid, fillCard, sandboxMerchant, paymentLink, watchForPolicyViolations } from '../fixtures/fidraq';
+import {
+  cardField,
+  cardFormReady,
+  challengeCard,
+  challengeWindow,
+  checkoutSession,
+  checkoutStatus,
+  declinedCard,
+  expectPaid,
+  fillCard,
+  frictionlessCard,
+  passChallenge,
+  paymentElement,
+  paymentLink,
+  sandboxMerchant,
+  watchForPolicyViolations,
+} from '../fixtures/fidraq';
 
 test('a customer pays a checkout with a 3-D Secure card through the MPGS sandbox', async ({ page }, info) => {
   const merchant = await sandboxMerchant();
@@ -12,14 +28,14 @@ test('a customer pays a checkout with a 3-D Secure card through the MPGS sandbox
   await cardFormReady(page);
   await page.screenshot({ path: info.outputPath('checkout-en.png'), fullPage: true });
 
-  await fillCard(page, challengeCard, 'Sara Ahmed');
+  await fillCard(paymentElement(page), challengeCard);
   await page.locator('[data-pay]').click();
 
-  const challenge = page.frameLocator('[data-challenge] iframe');
-  await expect(challenge.locator('#acssubmit')).toBeVisible({ timeout: 60000 });
-  await challenge.locator('#acssubmit').scrollIntoViewIfNeeded();
-  await page.screenshot({ path: info.outputPath('challenge-en.png'), fullPage: true });
-  await challenge.locator('#acssubmit').click();
+  await expect(page.getByRole('dialog')).toBeVisible({ timeout: 60000 });
+  await expect(challengeWindow(page).locator('#acssubmit')).toBeVisible({ timeout: 60000 });
+  await page.screenshot({ path: info.outputPath('challenge-en.png') });
+  await passChallenge(page);
+  await expect(page.getByRole('dialog')).toBeHidden();
 
   await expectPaid(page);
   await page.screenshot({ path: info.outputPath('paid-en.png'), fullPage: true });
@@ -50,6 +66,7 @@ test('a customer opens a payment link in Arabic and lands on its checkout', asyn
   await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
   await expect(page.locator('input[name="name"]')).toHaveValue('سارة أحمد');
   await cardFormReady(page);
+  await expect(paymentElement(page).locator('html')).toHaveAttribute('dir', 'rtl');
   await page.screenshot({ path: info.outputPath('checkout-ar.png'), fullPage: true });
   expect(violations).toEqual([]);
 });
@@ -61,14 +78,14 @@ test('a declined card says why and lets the customer try again', async ({ page }
 
   await page.goto(session.url);
   await cardFormReady(page);
-  await fillCard(page, declinedCard, 'Sara Ahmed');
+  await fillCard(paymentElement(page), declinedCard);
   await page.locator('[data-pay]').click();
 
   await expect(page.locator('[data-screen="failed"]')).toBeVisible({ timeout: 60000 });
   await expect(page.locator('[data-failure]')).not.toBeEmpty();
   await page.locator('[data-screen="failed"] [data-retry]').click();
   await expect(page.locator('[data-screen="pay"]')).toBeVisible();
-  await cardFormReady(page);
+  await expect(page.locator('[data-pay]')).toBeEnabled();
   const open = await checkoutStatus(merchant, session.id);
   expect(open.state).toBe('STATE_OPEN');
   expect(violations).toEqual([]);
@@ -84,22 +101,23 @@ test('a second tab sees the payment in progress and takes over after the first c
 
   await first.goto(session.url);
   await cardFormReady(first);
-  await fillCard(first, challengeCard, 'Sara Ahmed');
+  await fillCard(paymentElement(first), challengeCard);
   await first.locator('[data-pay]').click();
-  await expect(first.frameLocator('[data-challenge] iframe').locator('#acssubmit')).toBeVisible({ timeout: 60000 });
-  await expect(first.locator('[data-restart]')).toBeHidden();
+  await expect(challengeWindow(first).locator('#acssubmit')).toBeVisible({ timeout: 60000 });
 
   await second.goto(session.url);
-  await expect(second.locator('[data-screen="in_progress"]')).toBeVisible();
+  await expect(second.locator('[data-screen="in_progress"]')).toBeVisible({ timeout: 30000 });
 
-  await first.locator('[data-screen="challenge"] [data-cancel]').click();
-  await expect(first.locator('[data-screen="ended"]')).toBeVisible({ timeout: 30000 });
+  await first.getByRole('dialog').getByRole('button').click();
+  await expect(first.getByRole('dialog')).toBeHidden();
+  await expect(first.locator('[data-screen="pay"]')).toBeVisible({ timeout: 30000 });
+  await expect(first.locator('[data-banner]')).toBeVisible();
   await expect(second.locator('[data-screen="pay"]')).toBeVisible({ timeout: 30000 });
   await cardFormReady(second);
   expect([...firstViolations, ...secondViolations]).toEqual([]);
 });
 
-test('the card form fits a phone screen in both languages, load after load', async ({ page }) => {
+test('the card form fits a phone screen in both languages, load after load', async ({ page }, info) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const merchant = await sandboxMerchant();
   const session = await checkoutSession(merchant, '12.500', 'Order 2001');
@@ -108,26 +126,89 @@ test('the card form fits a phone screen in both languages, load after load', asy
   for (const lang of ['en', 'ar', 'en', 'ar']) {
     await page.goto(`${session.url}${join}lang=${lang}`);
     await cardFormReady(page);
-    const width = await page.locator('[data-cell="number"]').evaluate((cell) => cell.getBoundingClientRect().width);
+    const element = paymentElement(page);
+    const width = await element.locator('[data-cell="number"]').evaluate((cell) => cell.getBoundingClientRect().width);
     expect(width).toBeLessThanOrEqual(390);
+    const month = await element.locator('iframe[id="#expiry-month"]').evaluate((f) => f.getBoundingClientRect().width);
+    expect(month, 'MM has room for two digits').toBeGreaterThanOrEqual(32);
+    await page.screenshot({ path: info.outputPath(`phone-${lang}.png`), fullPage: true });
   }
 });
 
-test('the card fields light up on focus and a mistyped number says so when the customer moves on', async ({ page }) => {
+test('the card fields light up, move on by themselves and say what is wrong', async ({ page }) => {
   const merchant = await sandboxMerchant();
   const session = await checkoutSession(merchant, '1.000', 'Order 3001');
   await page.goto(session.url);
   await cardFormReady(page);
+  const element = paymentElement(page);
 
-  const numberCell = page.locator('[data-cell="number"]');
-  const number = page.locator('iframe[id="#card-number"]').contentFrame().locator('input:not([aria-hidden="true"])');
+  const numberCell = element.locator('[data-cell="number"]');
+  const number = cardField(element, 'card-number');
   await number.click();
-  await expect(numberCell).toHaveAttribute('data-focus', '');
+  await expect(numberCell).toHaveAttribute('data-focus', 'number');
   await number.pressSequentially('4111 1111 1111 1112', { delay: 20 });
 
-  const month = page.locator('iframe[id="#expiry-month"]').contentFrame().locator('input:not([aria-hidden="true"])');
+  const month = cardField(element, 'expiry-month');
   await month.click();
-  await expect(numberCell).not.toHaveAttribute('data-focus', '');
+  await expect(numberCell).not.toHaveAttribute('data-focus');
   await expect(numberCell).toHaveAttribute('data-invalid', '');
-  await expect(page.locator('[data-error-for="cardNumber"]')).toBeVisible();
+  await expect(numberCell.locator('.error-mark'), 'a red mark takes the place of the card logos').toBeVisible();
+  await expect(numberCell.locator('.brands')).toBeHidden();
+  await expect(element.locator('[data-error-for="number"]')).toBeVisible();
+  const digits = await element.locator('#card-number').evaluate((input) => (input as HTMLElement).style.color);
+  expect(digits, 'the digits themselves turn red').not.toBe('');
+
+  await month.pressSequentially('1', { delay: 20 });
+  await expect(element.locator('[data-cell~="expiryMonth"]')).toHaveAttribute('data-focus', 'expiryMonth');
+  await month.pressSequentially('2', { delay: 20 });
+  await expect(element.locator('[data-cell~="expiryYear"]')).toHaveAttribute('data-focus', 'expiryYear', { timeout: 5000 });
+  await page.keyboard.type('39', { delay: 20 });
+  await expect(element.locator('[data-cell~="expiryYear"]'), 'like Stripe, the cursor stays put once the date is done').toHaveAttribute('data-focus', 'expiryYear');
+});
+
+test('Escape closes the bank window and cancels the attempt, so the customer can pay again', async ({ page }) => {
+  const merchant = await sandboxMerchant();
+  const session = await checkoutSession(merchant, '1.500', 'Order 3002');
+  await page.goto(session.url);
+  await cardFormReady(page);
+  await fillCard(paymentElement(page), challengeCard);
+  await page.locator('[data-pay]').click();
+  await expect(challengeWindow(page).locator('#acssubmit')).toBeVisible({ timeout: 60000 });
+
+  await page.keyboard.press('Escape');
+
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(page.locator('[data-screen="pay"]')).toBeVisible({ timeout: 30000 });
+  await expect(page.locator('[data-pay]')).toBeEnabled({ timeout: 30000 });
+  expect((await checkoutStatus(merchant, session.id)).state).toBe('STATE_OPEN');
+
+  await fillCard(paymentElement(page), frictionlessCard);
+  await page.locator('[data-pay]').click();
+  await expectPaid(page);
+  expect((await checkoutStatus(merchant, session.id)).state).toBe('STATE_COMPLETE');
+});
+
+test('a correct card typed fast never flashes red while the bank checks the number, and it pays', async ({ page }) => {
+  const merchant = await sandboxMerchant();
+  const session = await checkoutSession(merchant, '1.250', 'Order 3003');
+  await page.goto(session.url);
+  await cardFormReady(page);
+  const element = paymentElement(page);
+  await element.locator('[data-cell~="number"]').evaluate((cell) => {
+    const top = window.parent as unknown as { sawRed: boolean };
+    top.sawRed = false;
+    new MutationObserver(() => {
+      if (cell.hasAttribute('data-invalid')) top.sawRed = true;
+    }).observe(cell, { attributes: true, attributeFilter: ['data-invalid'] });
+  });
+
+  for (const [id, value] of [['card-number', frictionlessCard.number], ['expiry-month', frictionlessCard.month], ['expiry-year', frictionlessCard.year], ['security-code', frictionlessCard.cvc]]) {
+    const input = cardField(element, id);
+    await input.click();
+    await input.pressSequentially(value, { delay: 10 });
+  }
+  await page.locator('[data-pay]').click();
+  await expectPaid(page);
+
+  expect(await page.evaluate(() => (window as unknown as { sawRed: boolean }).sawRed), 'the number never turned red on its way to a successful payment').toBe(false);
 });

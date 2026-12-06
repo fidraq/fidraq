@@ -29,7 +29,9 @@ DATABASE_URL = "postgres://fidraq:fidraq@localhost:5432/fidraq?sslmode=disable"
 PORT = "8080"
 DASHBOARD_URL = "http://localhost:5173"
 CHECKOUT_URL = "http://localhost:8080"
-EMAILER = "stdout"
+EMAILER = "smtp"
+SMTP_ADDR = "localhost:1025"
+MAILPIT_URL = "http://localhost:8025"
 VITE_API_URL = "http://localhost:8080"
 
 # ---------------------------------------------------------------------------
@@ -55,6 +57,7 @@ ensure() {
 ensure ENCRYPTION_KEY "openssl rand -base64 32"
 ensure JWT_PRIVATE_KEY "openssl genrsa 2048 2>/dev/null | base64 | tr -d '\n'"
 ensure RESEND_API_KEY "true" 'Only needed with EMAILER = "resend"'
+ensure TUNNEL_SUBDOMAIN "echo fidraq-$(openssl rand -hex 6)" "Your own address for mise run dev:public: https://<this>.loca.lt"
 ensure KHAZINA_TEST_MPGS_BASE_URL "echo https://credimax.gateway.mastercard.com" "MPGS test merchant, used by the e2e tests"
 ensure KHAZINA_TEST_MPGS_MERCHANT_ID "true"
 ensure KHAZINA_TEST_MPGS_API_PASSWORD "true"
@@ -71,18 +74,62 @@ echo "$f is up to date"
 # ---------------------------------------------------------------------------
 
 [tasks.dev]
-description = "Run Postgres, khazina and diwan with hot reload"
+description = "Run Postgres, Mailpit, khazina and diwan with hot reload"
 depends = ["dev:khazina", "dev:diwan"]
 
 [tasks."dev:db"]
-description = "Start the dev Postgres on :5432"
-run = "docker compose up -d --wait db"
+description = "Start the dev Postgres on :5432 and the Mailpit inbox on :8025"
+run = "docker compose up -d --wait db mail"
 
 [tasks."dev:khazina"]
 description = "Run khazina on :8080, restarting on changes"
 depends = ["setup", "dev:db"]
 dir = "khazina"
 run = "mise exec -- watchexec --restart --exts go,sql,templ,js,css,toml --ignore '*_templ.go' -- 'templ generate && go run . migrate && go run .'"
+
+[tasks."dev:public"]
+description = "Run everything with the checkout on a public loca.lt address, so MPGS sees real payers and phones can pay"
+depends = ["dev:tunnel", "dev:khazina:public", "dev:diwan"]
+
+[tasks."dev:tunnel"]
+description = "Open https://$TUNNEL_SUBDOMAIN.loca.lt to khazina on :8080"
+depends = ["setup", "install:e2e"]
+dir = "khazina/tests/e2e"
+run = '''
+echo "Checkout on https://$TUNNEL_SUBDOMAIN.loca.lt"
+echo "loca.lt asks visitors once for a password: it is this machine's public IP, shown by curl -s https://loca.lt/mytunnelpassword"
+exec bun x lt --port "$PORT" --subdomain "$TUNNEL_SUBDOMAIN"
+'''
+
+[tasks."dev:khazina:public"]
+description = "Run khazina on :8080 behind the loca.lt tunnel, restarting on changes"
+depends = ["setup", "dev:db"]
+dir = "khazina"
+run = '''
+export CHECKOUT_URL="https://$TUNNEL_SUBDOMAIN.loca.lt"
+export TRUSTED_PROXIES="127.0.0.1/32,::1/128"
+exec mise exec -- watchexec --restart --exts go,sql,templ,js,css,toml --ignore '*_templ.go' -- 'templ generate && go run . migrate && go run .'
+'''
+
+[tasks."dev:sandbox"]
+description = "Sign in as dev@fidraq.test, connect the MPGS test merchant, add localhost as a domain and print a checkout to pay"
+depends = ["setup"]
+dir = "khazina"
+run = "mise exec -- bun dev/sandbox.ts setup"
+
+[tasks."dev:shop"]
+description = "Run a pretend merchant site on :4242 that uses fidraq.js for embedded checkout and elements"
+depends = ["setup"]
+dir = "khazina"
+run = "mise exec -- bun dev/sandbox.ts shop"
+
+[tasks."dev:reset"]
+description = "Wipe the dev database and the Mailpit inbox"
+run = '''
+docker compose rm --stop --force db mail
+docker volume rm --force fidraq_pgdata
+echo "The dev database and inbox are empty. mise run dev starts fresh."
+'''
 
 [tasks."dev:diwan"]
 description = "Run diwan on :5173"

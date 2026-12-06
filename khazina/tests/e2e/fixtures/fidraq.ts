@@ -1,16 +1,17 @@
 import fs from 'fs';
-import { expect, Page } from '@playwright/test';
+import { expect, FrameLocator, Page } from '@playwright/test';
 import { tunnelHeaders } from './edge';
 
 export const challengeCard = { number: '5123450000000008', month: '01', year: '39', cvc: '100' };
 export const declinedCard = { number: '5123456789012346', month: '05', year: '39', cvc: '100' };
+export const frictionlessCard = { number: '5123456789012346', month: '01', year: '39', cvc: '100' };
 
 export async function call<T>(method: string, body: object, token?: string): Promise<T> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json', ...tunnelHeaders() };
   if (token) {
     headers.Authorization = `Bearer ${token}`;
   }
-  const res = await fetch(new URL(`/${method}`, process.env.KHAZINA_TEST_BASE_URL), { method: 'POST', headers, body: JSON.stringify(body) });
+  const res = await fetch(new URL(`/${method}`, process.env.KHAZINA_TEST_API_URL), { method: 'POST', headers, body: JSON.stringify(body) });
   const text = await res.text();
   if (res.status !== 200) {
     throw new Error(`${method} answered ${res.status}: ${text}`);
@@ -70,15 +71,32 @@ export async function sandboxMerchant(): Promise<Merchant> {
   return { token, accountId: workspace.organizations[0].projects[0].id };
 }
 
-export async function checkoutSession(m: Merchant, amount: string, description: string): Promise<{ id: string; url: string }> {
+export type Session = { id: string; url: string; clientSecret: string };
+export type Mode = 'UI_MODE_HOSTED_PAGE' | 'UI_MODE_EMBEDDED_PAGE' | 'UI_MODE_ELEMENTS';
+
+export async function checkoutSession(m: Merchant, amount: string, description: string, mode: Mode = 'UI_MODE_HOSTED_PAGE', returnUrl = ''): Promise<Session> {
   return call('fidraq.payments.v1.CheckoutSessionService/CreateCheckoutSession', {
     accountId: m.accountId,
     environment: 'ENVIRONMENT_SANDBOX',
+    uiMode: mode,
     amount,
     currencyCode: 'BHD',
     description,
+    returnUrl,
     ttl: '3600s',
   }, m.token);
+}
+
+export async function paymentMethodDomain(m: Merchant, domainName: string) {
+  try {
+    await call('fidraq.payments.v1.PaymentMethodDomainService/CreatePaymentMethodDomain', {
+      accountId: m.accountId,
+      environment: 'ENVIRONMENT_SANDBOX',
+      paymentMethodDomain: { domainName },
+    }, m.token);
+  } catch (err) {
+    if (!String(err).includes('DOMAIN_ALREADY_ADDED')) throw err;
+  }
 }
 
 export async function paymentLink(m: Merchant, amount: string, description: string): Promise<{ id: string; url: string }> {
@@ -115,36 +133,52 @@ export async function watchForPolicyViolations(page: Page): Promise<string[]> {
   return violations;
 }
 
-export async function cardFormReady(page: Page) {
-  const ready = page.locator('[data-pay-form][data-card-ready]');
-  const unavailable = page.locator('[data-card-unavailable]:not([hidden])');
+export function paymentElement(page: Page | FrameLocator): FrameLocator {
+  return page.frameLocator('[data-payment-element] iframe, #payment iframe');
+}
+
+export async function cardFormReady(page: Page | FrameLocator, element: FrameLocator = paymentElement(page)) {
+  const ready = element.locator('body[data-card-ready]');
+  const unavailable = element.locator('[data-card-unavailable]:not([hidden])');
   await expect(ready.or(unavailable)).toBeAttached({ timeout: 30000 });
   if (await unavailable.count()) {
-    throw new Error('the page gave up on the MPGS card form and told the customer it did not load');
+    throw new Error('the payment element gave up on the MPGS card form and told the customer it did not load');
   }
-  const narrow = await page.locator('.cell > iframe').evaluateAll((frames) =>
+  const narrow = await element.locator('.cell > iframe').evaluateAll((frames) =>
     frames.filter((f) => f.getBoundingClientRect().width < 20).map((f) => f.id),
   );
   expect(narrow, 'every secure card field takes real space in its cell').toEqual([]);
 }
 
-export async function fillCard(page: Page, card: typeof challengeCard, name: string) {
+export function cardField(element: FrameLocator, id: string) {
+  return element.frameLocator(`iframe[id="#${id}"]`).locator('input:not([aria-hidden="true"])');
+}
+
+export async function fillCard(element: FrameLocator, card: typeof challengeCard) {
   const fields: [string, string][] = [
     ['card-number', card.number],
     ['expiry-month', card.month],
     ['expiry-year', card.year],
     ['security-code', card.cvc],
-    ['name-on-card', name],
   ];
   for (const [id, value] of fields) {
-    const frame = page.locator(`iframe[id="#${id}"]`).contentFrame();
-    const input = frame.locator('input:not([aria-hidden="true"])');
+    const input = cardField(element, id);
     await input.click();
     await input.pressSequentially(value, { delay: 20 });
   }
 }
 
-export async function expectPaid(page: Page, timeout = 60000) {
+export function challengeWindow(page: Page | FrameLocator): FrameLocator {
+  return page.frameLocator('iframe[src*="/challenge?attempt="]');
+}
+
+export async function passChallenge(page: Page | FrameLocator) {
+  const bank = challengeWindow(page);
+  await expect(bank.locator('#acssubmit')).toBeVisible({ timeout: 60000 });
+  await bank.locator('#acssubmit').click();
+}
+
+export async function expectPaid(page: Page | FrameLocator, timeout = 60000) {
   const failed = page.locator('[data-screen="failed"]');
   await expect(page.locator('[data-screen="paid"]:not([hidden]), [data-screen="failed"]:not([hidden])')).toBeVisible({ timeout });
   if (await failed.isVisible()) {

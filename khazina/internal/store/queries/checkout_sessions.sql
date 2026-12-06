@@ -1,9 +1,10 @@
 -- name: CreateCheckoutSession :one
 INSERT INTO checkout_sessions (
   account_id, environment, payment_intent_id, payment_link_id,
-  customer_name, customer_phone, customer_email, expires_at
+  customer_name, customer_phone, customer_email, expires_at,
+  ui_mode, return_url
 ) VALUES (
-  $1, $2, $3, $4, $5, $6, $7, $8
+  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10
 )
 RETURNING *;
 

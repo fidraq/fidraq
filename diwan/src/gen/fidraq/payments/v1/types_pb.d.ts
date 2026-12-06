@@ -246,7 +246,8 @@ export enum PaymentIntent_CancellationReason {
 export declare const PaymentIntent_CancellationReasonSchema: GenEnum<PaymentIntent_CancellationReason>;
 
 /**
- * A hosted checkout page for one payment intent.
+ * A checkout for one payment intent: a Fidraq page, a Fidraq page inside the
+ * merchant's site, or the merchant's own page built with fidraq.js elements.
  *
  * @generated from message fidraq.payments.v1.CheckoutSession
  */
@@ -294,51 +295,75 @@ export declare type CheckoutSession = Message<"fidraq.payments.v1.CheckoutSessio
   state: CheckoutSession_State;
 
   /**
+   * How the customer sees the checkout.
+   *
+   * @generated from field: fidraq.payments.v1.UiMode ui_mode = 7;
+   */
+  uiMode: UiMode;
+
+  /**
    * Customer details fixed by the merchant; the customer cannot change them.
    *
-   * @generated from field: fidraq.payments.v1.CustomerDetails customer = 7;
+   * @generated from field: fidraq.payments.v1.CustomerDetails customer = 8;
    */
   customer?: CustomerDetails | undefined;
 
   /**
-   * The page to send the customer to.
+   * The Fidraq page to send the customer to. Set only for UI_MODE_HOSTED_PAGE.
    *
-   * @generated from field: string url = 8;
+   * @generated from field: string url = 9;
    */
   url: string;
 
   /**
+   * The key fidraq.js needs to show this session in the browser. Set only for
+   * UI_MODE_EMBEDDED_PAGE and UI_MODE_ELEMENTS. Hand it to your own page only,
+   * never log it or put it in a URL.
+   *
+   * @generated from field: string client_secret = 10;
+   */
+  clientSecret: string;
+
+  /**
+   * Where the customer lands on the merchant's site after paying. Set only for
+   * UI_MODE_EMBEDDED_PAGE and UI_MODE_ELEMENTS.
+   *
+   * @generated from field: string return_url = 11;
+   */
+  returnUrl: string;
+
+  /**
    * When the session closes if it is still unpaid.
    *
-   * @generated from field: google.protobuf.Timestamp expire_time = 9;
+   * @generated from field: google.protobuf.Timestamp expire_time = 12;
    */
   expireTime?: Timestamp | undefined;
 
   /**
    * When the session was paid.
    *
-   * @generated from field: google.protobuf.Timestamp complete_time = 10;
+   * @generated from field: google.protobuf.Timestamp complete_time = 13;
    */
   completeTime?: Timestamp | undefined;
 
   /**
    * When the merchant canceled the session.
    *
-   * @generated from field: google.protobuf.Timestamp cancel_time = 11;
+   * @generated from field: google.protobuf.Timestamp cancel_time = 14;
    */
   cancelTime?: Timestamp | undefined;
 
   /**
    * When the session was created.
    *
-   * @generated from field: google.protobuf.Timestamp create_time = 12;
+   * @generated from field: google.protobuf.Timestamp create_time = 15;
    */
   createTime?: Timestamp | undefined;
 
   /**
    * When the session last changed.
    *
-   * @generated from field: google.protobuf.Timestamp update_time = 13;
+   * @generated from field: google.protobuf.Timestamp update_time = 16;
    */
   updateTime?: Timestamp | undefined;
 };
@@ -395,6 +420,72 @@ export enum CheckoutSession_State {
  * Describes the enum fidraq.payments.v1.CheckoutSession.State.
  */
 export declare const CheckoutSession_StateSchema: GenEnum<CheckoutSession_State>;
+
+/**
+ * A site where an account's customers may pay through an embedded page or
+ * fidraq.js elements.
+ *
+ * @generated from message fidraq.payments.v1.PaymentMethodDomain
+ */
+export declare type PaymentMethodDomain = Message<"fidraq.payments.v1.PaymentMethodDomain"> & {
+  /**
+   * The domain's id, starting with pmd_.
+   *
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * The account the domain belongs to.
+   *
+   * @generated from field: string account_id = 2;
+   */
+  accountId: string;
+
+  /**
+   * The environment the domain counts in.
+   *
+   * @generated from field: fidraq.payments.v1.Environment environment = 3;
+   */
+  environment: Environment;
+
+  /**
+   * The host name, like shop.example.com. Each subdomain is added on its own.
+   * (-- api-linter: core::0122::name-suffix=disabled
+   *     aip.dev/not-precedent: domain_name is the host name itself, the same
+   *     field name Stripe uses for payment method domains. --)
+   *
+   * @generated from field: string domain_name = 4;
+   */
+  domainName: string;
+
+  /**
+   * Whether checkouts work on the domain. Defaults to true.
+   *
+   * @generated from field: optional bool enabled = 5;
+   */
+  enabled?: boolean | undefined;
+
+  /**
+   * When the domain was added.
+   *
+   * @generated from field: google.protobuf.Timestamp create_time = 6;
+   */
+  createTime?: Timestamp | undefined;
+
+  /**
+   * When the domain last changed.
+   *
+   * @generated from field: google.protobuf.Timestamp update_time = 7;
+   */
+  updateTime?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message fidraq.payments.v1.PaymentMethodDomain.
+ * Use `create(PaymentMethodDomainSchema)` to create a new message.
+ */
+export declare const PaymentMethodDomainSchema: GenMessage<PaymentMethodDomain>;
 
 /**
  * A reusable link that opens a new checkout session for a fixed amount each
@@ -1087,4 +1178,46 @@ export enum Environment {
  * Describes the enum fidraq.payments.v1.Environment.
  */
 export declare const EnvironmentSchema: GenEnum<Environment>;
+
+/**
+ * How the customer sees a checkout session.
+ *
+ * @generated from enum fidraq.payments.v1.UiMode
+ */
+export enum UiMode {
+  /**
+   * Never returned. In a request it means UI_MODE_HOSTED_PAGE.
+   *
+   * @generated from enum value: UI_MODE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * A Fidraq page; send the customer to the session's url.
+   *
+   * @generated from enum value: UI_MODE_HOSTED_PAGE = 1;
+   */
+  HOSTED_PAGE = 1,
+
+  /**
+   * A Fidraq page inside the merchant's site, mounted with fidraq.js. The site
+   * must be one of the account's payment method domains.
+   *
+   * @generated from enum value: UI_MODE_EMBEDDED_PAGE = 2;
+   */
+  EMBEDDED_PAGE = 2,
+
+  /**
+   * The merchant's own page built with fidraq.js elements. The site must be
+   * one of the account's payment method domains.
+   *
+   * @generated from enum value: UI_MODE_ELEMENTS = 3;
+   */
+  ELEMENTS = 3,
+}
+
+/**
+ * Describes the enum fidraq.payments.v1.UiMode.
+ */
+export declare const UiModeSchema: GenEnum<UiMode>;
 

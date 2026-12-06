@@ -63,17 +63,30 @@ func (a *api) visit(method, path string, headers map[string]string, form url.Val
 	return page{status: res.StatusCode, header: res.Header, body: string(raw)}
 }
 
+func (a *api) secretOf(cs *paymentspbv1.CheckoutSession) string {
+	a.t.Helper()
+	if cs.ClientSecret != "" {
+		return cs.ClientSecret
+	}
+	p := a.visit(http.MethodGet, "/c/"+cs.Id, map[string]string{"X-Forwarded-For": "198.51.100.77"}, nil)
+	require.Equal(a.t, http.StatusOK, p.status)
+	secret, ok := p.data(a.t)["clientSecret"].(string)
+	require.True(a.t, ok, "the hosted page hands its script the client secret")
+	cs.ClientSecret = secret
+	return secret
+}
+
 func (a *api) pay(cs *paymentspbv1.CheckoutSession, token string, o gatewaytest.Outcome) *checkoutpbv1.Attempt {
 	a.t.Helper()
 	a.fake.WillForToken(token, o)
-	attempt, err := a.checkout.CreateAttempt(a.asCustomer(cs.Id), attemptRequest(cs.PaymentIntent.Id, token))
+	attempt, err := a.checkout.CreateAttempt(a.asCustomer(a.secretOf(cs)), attemptRequest(cs.PaymentIntent.Id, token))
 	require.NoError(a.t, err)
 	return attempt
 }
 
 func TestTheCheckoutPageShowsTheSessionWithoutCallingTheGateway(t *testing.T) {
 	a := newAPI(t, 30)
-	cs := a.session()
+	cs := a.hostedSession()
 
 	got := a.visit(http.MethodGet, "/c/"+cs.Id, nil, nil)
 
@@ -84,20 +97,24 @@ func TestTheCheckoutPageShowsTheSessionWithoutCallingTheGateway(t *testing.T) {
 	data := got.data(t)
 	require.Equal(t, "pay", data["screen"])
 	require.Equal(t, cs.Id, data["sessionId"])
-	require.Equal(t, cs.PaymentIntent.Id, data["intentId"])
-	require.Nil(t, data["attempt"])
+	require.True(t, strings.HasPrefix(data["clientSecret"].(string), cs.Id+"_secret_"), "the hosted page is the session's own page, so it drives fidraq.js with the secret")
+	require.Equal(t, false, data["embedded"])
 	require.Equal(t, 0, a.fake.Prepares(), "a link preview or crawler costs no gateway call")
 }
 
 func TestEveryCheckoutPageIsLockedDown(t *testing.T) {
 	a := newAPI(t, 30)
-	cs := a.session()
+	cs := a.hostedSession()
 	link := a.link(true)
 
 	checkout := a.visit(http.MethodGet, "/c/"+cs.Id, nil, nil)
-	csp := checkout.header.Get("Content-Security-Policy")
-	require.Contains(t, csp, "script-src 'self' https://gateway.fidraq.test;", "scripts come only from us and the gateway's own host")
+	require.NotContains(t, checkout.header.Get("Content-Security-Policy"), "gateway.fidraq.test", "the page itself never runs gateway code; only the element frame does")
+	element := a.visit(http.MethodGet, "/c/"+cs.Id+"/element", nil, nil)
+	csp := element.header.Get("Content-Security-Policy")
+	require.Contains(t, csp, "script-src 'self' https://gateway.fidraq.test;", "the element frame runs scripts only from us and the gateway's own host")
 	require.Contains(t, csp, "connect-src 'self' https://gateway.fidraq.test;")
+	require.Contains(t, csp, "frame-ancestors 'self'", "a hosted session's element sits only inside our own page")
+	require.Equal(t, "SAMEORIGIN", element.header.Get("X-Frame-Options"))
 
 	for name, got := range map[string]page{
 		"checkout":  checkout,
@@ -121,7 +138,7 @@ func TestEveryCheckoutPageIsLockedDown(t *testing.T) {
 
 func TestTheCheckoutSpeaksTheCustomersLanguage(t *testing.T) {
 	a := newAPI(t, 30)
-	cs := a.session()
+	cs := a.hostedSession()
 
 	arabic := a.visit(http.MethodGet, "/c/"+cs.Id, map[string]string{"Accept-Language": "ar-SA,ar;q=0.9"}, nil)
 	require.Contains(t, arabic.body, `lang="ar" dir="rtl"`)
@@ -138,18 +155,18 @@ func TestTheCheckoutSpeaksTheCustomersLanguage(t *testing.T) {
 func TestTheCheckoutShowsHowTheSessionEnded(t *testing.T) {
 	a := newAPI(t, 30)
 
-	paid := a.session()
+	paid := a.hostedSession()
 	a.pay(paid, "tok-paid", gatewaytest.Approve)
 	got := a.visit(http.MethodGet, "/c/"+paid.Id, nil, nil)
 	require.Equal(t, "paid", got.data(t)["screen"])
 	require.Contains(t, got.body, "\u206812.500 BHD\u2069 paid to")
 
-	canceled := a.session()
+	canceled := a.hostedSession()
 	_, err := a.sessions.CancelCheckoutSession(a.asMerchant(), &paymentspbv1.CancelCheckoutSessionRequest{CheckoutSessionId: canceled.Id})
 	require.NoError(t, err)
 	require.Equal(t, "session_canceled", a.visit(http.MethodGet, "/c/"+canceled.Id, nil, nil).data(t)["screen"])
 
-	expired := a.session()
+	expired := a.hostedSession()
 	id, err := publicid.Decode(publicid.Session, expired.Id)
 	require.NoError(t, err)
 	_, err = a.db.Exec(a.ctx, "UPDATE checkout_sessions SET expires_at = now() - interval '1 minute' WHERE id = $1", id)
@@ -159,61 +176,14 @@ func TestTheCheckoutShowsHowTheSessionEnded(t *testing.T) {
 
 func TestTheCheckoutSaysSoWhenItCannotTakeCards(t *testing.T) {
 	a := newAPI(t, 30)
-	cs := a.session()
+	cs := a.hostedSession()
 	_, err := a.gateways.DeactivateGateway(a.asMerchant(), &gatewaypbv1.DeactivateGatewayRequest{GatewayId: publicid.Encode(publicid.Gateway, a.gateway.ID)})
 	require.NoError(t, err)
 
 	got := a.visit(http.MethodGet, "/c/"+cs.Id, nil, nil)
 
 	require.Equal(t, "unavailable", got.data(t)["screen"])
-	require.NotContains(t, got.header.Get("Content-Security-Policy"), "gateway.fidraq.test", "no gateway, no gateway scripts")
-}
-
-func TestTheCheckoutOpensOnTheActiveAttempt(t *testing.T) {
-	a := newAPI(t, 30)
-	cs := a.session()
-	attempt := a.pay(cs, "tok-3ds", gatewaytest.ChallengeThenApprove)
-	require.Equal(t, checkoutpbv1.Attempt_STATE_REQUIRES_ACTION, attempt.State)
-
-	got := a.visit(http.MethodGet, "/c/"+cs.Id, nil, nil)
-
-	data := got.data(t)
-	require.Equal(t, "attempt", data["screen"])
-	shown, ok := data["attempt"].(map[string]any)
-	require.True(t, ok)
-	require.Equal(t, attempt.Id, shown["id"])
-	require.Equal(t, "STATE_REQUIRES_ACTION", shown["state"], "the script gets the attempt exactly as the API returns it")
-	require.NotNil(t, shown["nextAction"])
-}
-
-func TestAReloadShowsHowTheLastAttemptEnded(t *testing.T) {
-	a := newAPI(t, 30)
-	cs := a.session()
-	declined := a.pay(cs, "tok-declined", gatewaytest.Decline)
-
-	got := a.visit(http.MethodGet, "/c/"+cs.Id+"?attempt="+declined.Id, nil, nil)
-
-	shown, ok := got.data(t)["attempt"].(map[string]any)
-	require.True(t, ok)
-	require.Equal(t, "STATE_FAILED", shown["state"])
-	require.Equal(t, "card_declined", shown["failureCode"])
-
-	other := a.session()
-	foreign := a.visit(http.MethodGet, "/c/"+other.Id+"?attempt="+declined.Id, nil, nil)
-	require.Nil(t, foreign.data(t)["attempt"], "a session never shows another session's attempt")
-	require.Equal(t, "pay", foreign.data(t)["screen"])
-}
-
-func TestAPaidSessionIgnoresAnOldAttemptInTheURL(t *testing.T) {
-	a := newAPI(t, 30)
-	cs := a.session()
-	declined := a.pay(cs, "tok-declined", gatewaytest.Decline)
-	a.pay(cs, "tok-paid", gatewaytest.Approve)
-
-	got := a.visit(http.MethodGet, "/c/"+cs.Id+"?attempt="+declined.Id, nil, nil)
-
-	require.Equal(t, "paid", got.data(t)["screen"])
-	require.Nil(t, got.data(t)["attempt"], "a reload of an old tab never shows a failure on a paid session")
+	require.NotContains(t, a.visit(http.MethodGet, "/c/"+cs.Id+"/element", nil, nil).header.Get("Content-Security-Policy"), "gateway.fidraq.test", "no gateway, no gateway scripts")
 }
 
 func TestTheMerchantsDetailsAreLockedAndEverythingIsEscaped(t *testing.T) {
@@ -246,7 +216,7 @@ func TestAMissingOrBrokenSessionIsNotFound(t *testing.T) {
 
 func TestTheBanksReturnContinuesTheAttemptOnce(t *testing.T) {
 	a := newAPI(t, 30)
-	cs := a.session()
+	cs := a.hostedSession()
 	attempt := a.pay(cs, "tok-3ds", gatewaytest.ChallengeThenApprove)
 	attemptID, err := publicid.Decode(publicid.Attempt, attempt.Id)
 	require.NoError(t, err)
@@ -256,9 +226,9 @@ func TestTheBanksReturnContinuesTheAttemptOnce(t *testing.T) {
 	require.Equal(t, http.StatusOK, got.status)
 	require.Equal(t, 1, a.fake.Continues(attemptID), "the return asks the gateway once and trusts nothing it was posted")
 	require.Equal(t, 1, a.fake.Captures(attemptID))
-	require.Contains(t, got.body, `data-target="/c/`+cs.Id+`?attempt=`+attempt.Id+`"`)
-	require.Contains(t, got.header.Get("Content-Security-Policy"), "frame-ancestors 'self'", "the return runs inside the checkout's challenge frame")
-	paid, err := a.checkout.GetAttempt(a.asCustomer(cs.Id), &checkoutpbv1.GetAttemptRequest{AttemptId: attempt.Id})
+	require.Contains(t, got.body, `data-target="/c/`+cs.Id+`"`, "opened as a whole page, the return goes back to the hosted page")
+	require.Contains(t, got.header.Get("Content-Security-Policy"), "frame-ancestors 'self'", "the return runs inside the challenge window on our own page")
+	paid, err := a.checkout.GetAttempt(a.asCustomer(a.secretOf(cs)), &checkoutpbv1.GetAttemptRequest{AttemptId: attempt.Id})
 	require.NoError(t, err)
 	require.Equal(t, checkoutpbv1.Attempt_STATE_SUCCEEDED, paid.State)
 
@@ -269,7 +239,7 @@ func TestTheBanksReturnContinuesTheAttemptOnce(t *testing.T) {
 
 func TestTheReturnDecidesFromTheGatewayNotFromWhatWasPosted(t *testing.T) {
 	a := newAPI(t, 30)
-	cs := a.session()
+	cs := a.hostedSession()
 	attempt := a.pay(cs, "tok-3ds-fails", gatewaytest.ChallengeFails)
 	attemptID, err := publicid.Decode(publicid.Attempt, attempt.Id)
 	require.NoError(t, err)
@@ -278,7 +248,7 @@ func TestTheReturnDecidesFromTheGatewayNotFromWhatWasPosted(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, got.status)
 	require.Equal(t, 0, a.fake.Captures(attemptID), "a forged PROCEED moves no money")
-	failed, err := a.checkout.GetAttempt(a.asCustomer(cs.Id), &checkoutpbv1.GetAttemptRequest{AttemptId: attempt.Id})
+	failed, err := a.checkout.GetAttempt(a.asCustomer(a.secretOf(cs)), &checkoutpbv1.GetAttemptRequest{AttemptId: attempt.Id})
 	require.NoError(t, err)
 	require.Equal(t, checkoutpbv1.Attempt_STATE_FAILED, failed.State)
 }
@@ -295,18 +265,18 @@ func TestAReturnOverTheLimitLeavesTheAttemptForTheCheckoutToContinue(t *testing.
 	require.Equal(t, http.StatusOK, got.status, "the page still tells the checkout the bank is done")
 	require.Contains(t, got.body, `data-attempt="`+attempt.Id+`"`)
 	require.Equal(t, 0, a.fake.Continues(attemptID))
-	waiting, err := a.checkout.GetAttempt(a.asCustomer(cs.Id), &checkoutpbv1.GetAttemptRequest{AttemptId: attempt.Id})
+	waiting, err := a.checkout.GetAttempt(a.asCustomer(a.secretOf(cs)), &checkoutpbv1.GetAttemptRequest{AttemptId: attempt.Id})
 	require.NoError(t, err)
 	require.Equal(t, checkoutpbv1.Attempt_STATE_REQUIRES_ACTION, waiting.State, "nothing is decided without the gateway; the checkout continues it")
 }
 
 func TestAReturnForAnotherSessionsAttemptDoesNothing(t *testing.T) {
 	a := newAPI(t, 30)
-	mine := a.session()
+	mine := a.hostedSession()
 	attempt := a.pay(mine, "tok-3ds", gatewaytest.ChallengeThenApprove)
 	attemptID, err := publicid.Decode(publicid.Attempt, attempt.Id)
 	require.NoError(t, err)
-	other := a.session()
+	other := a.hostedSession()
 
 	got := a.visit(http.MethodPost, "/c/"+other.Id+"/attempts/"+attempt.Id+"/return", nil, url.Values{})
 
@@ -316,7 +286,7 @@ func TestAReturnForAnotherSessionsAttemptDoesNothing(t *testing.T) {
 
 func TestCheckoutPagesAreRateLimited(t *testing.T) {
 	a := newAPI(t, 2)
-	cs := a.session()
+	cs := a.hostedSession()
 
 	for range 2 {
 		require.Equal(t, http.StatusOK, a.visit(http.MethodGet, "/c/"+cs.Id, nil, nil).status)
@@ -329,7 +299,7 @@ func TestCheckoutPagesAreRateLimited(t *testing.T) {
 
 func TestOneSessionCannotUseUpItsNetworksLimit(t *testing.T) {
 	a := newAPI(t, 2)
-	busy, other := a.session(), a.session()
+	busy, other := a.hostedSession(), a.hostedSession()
 
 	for _, ip := range []string{"212.26.0.1", "212.26.0.2"} {
 		require.Equal(t, http.StatusOK, a.visit(http.MethodGet, "/c/"+busy.Id, map[string]string{"X-Forwarded-For": ip}, nil).status)
@@ -340,7 +310,7 @@ func TestOneSessionCannotUseUpItsNetworksLimit(t *testing.T) {
 
 func TestTwoTabsGetTheActiveAttemptInTheErrorTheScriptReads(t *testing.T) {
 	a := newAPI(t, 30)
-	cs := a.session()
+	cs := a.hostedSession()
 	first := a.pay(cs, "tok-3ds", gatewaytest.ChallengeThenApprove)
 	body, err := protojson.Marshal(attemptRequest(cs.PaymentIntent.Id, "tok-second"))
 	require.NoError(t, err)
@@ -348,7 +318,7 @@ func TestTwoTabsGetTheActiveAttemptInTheErrorTheScriptReads(t *testing.T) {
 	req, err := http.NewRequestWithContext(a.ctx, http.MethodPost, a.url+"/fidraq.checkout.v1.CheckoutService/CreateAttempt", strings.NewReader(string(body)))
 	require.NoError(t, err)
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+cs.Id)
+	req.Header.Set("Authorization", "Bearer "+a.secretOf(cs))
 	req.Header.Set("X-Forwarded-For", "212.26.0.1")
 	res, err := http.DefaultClient.Do(req)
 	require.NoError(t, err)
@@ -376,7 +346,7 @@ func TestTwoTabsGetTheActiveAttemptInTheErrorTheScriptReads(t *testing.T) {
 			require.Equal(t, "STATE_REQUIRES_ACTION", d.Debug.Attempt.State)
 		}
 	}
-	require.True(t, found, "checkout.js finds the other tab's attempt in this detail's JSON")
+	require.True(t, found, "the element frame finds the other tab's attempt in this detail's JSON")
 }
 
 func (a *api) link(active bool) *paymentspbv1.PaymentLink {
@@ -479,11 +449,11 @@ func TestOpeningLinksIsLimitedPerNetwork(t *testing.T) {
 
 func TestAssetsKeepOneAddressPerMajorVersion(t *testing.T) {
 	a := newAPI(t, 30)
-	cs := a.session()
+	cs := a.hostedSession()
 	got := a.visit(http.MethodGet, "/c/"+cs.Id, nil, nil)
-	require.Contains(t, got.body, `<script src="/assets/v1/checkout.js"`, "a page from any release finds its script on any pod during a rolling deploy")
+	require.Contains(t, got.body, `<script src="/assets/v1/hosted.js"`, "a page from any release finds its script on any pod during a rolling deploy")
 
-	asset := a.visit(http.MethodGet, "/assets/v1/checkout.js", nil, nil)
+	asset := a.visit(http.MethodGet, "/assets/v1/element.js", nil, nil)
 
 	require.Equal(t, http.StatusOK, asset.status)
 	require.Equal(t, "text/javascript; charset=utf-8", asset.header.Get("Content-Type"))
@@ -492,7 +462,7 @@ func TestAssetsKeepOneAddressPerMajorVersion(t *testing.T) {
 	etag := asset.header.Get("ETag")
 	require.NotEmpty(t, etag)
 
-	again := a.visit(http.MethodGet, "/assets/v1/checkout.js", map[string]string{"If-None-Match": etag}, nil)
+	again := a.visit(http.MethodGet, "/assets/v1/element.js", map[string]string{"If-None-Match": etag}, nil)
 	require.Equal(t, http.StatusNotModified, again.status, "an unchanged script costs a 304, not a download")
 	require.Empty(t, again.body)
 	require.Equal(t, http.StatusNotFound, a.visit(http.MethodGet, "/assets/v1/missing.js", nil, nil).status)
@@ -500,7 +470,7 @@ func TestAssetsKeepOneAddressPerMajorVersion(t *testing.T) {
 
 func TestTheReturnPageRemembersTheAttemptCameBack(t *testing.T) {
 	a := newAPI(t, 30)
-	cs := a.session()
+	cs := a.hostedSession()
 	attempt := a.pay(cs, "tok-3ds", gatewaytest.ChallengeThenApprove)
 
 	got := a.visit(http.MethodGet, "/c/"+cs.Id+"/attempts/"+attempt.Id+"/return", nil, nil)

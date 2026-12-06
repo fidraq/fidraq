@@ -51,9 +51,9 @@ func newSandboxWorld(t *testing.T) *sandboxWorld {
 	account, user := s.AccountWithOwner()
 	w := &sandboxWorld{
 		t: t, ctx: context.Background(), q: q, seed: s, adapters: adapters, account: account, user: user,
-		core: &core{db: db.Pool, queries: q, gateways: adapters},
+		core: &core{db: db.Pool, queries: q, gateways: adapters, secrets: testSecrets},
 	}
-	w.payments, err = New(db.Pool, q, adapters, Config{CheckoutURL: "https://checkout.fidraq.test"})
+	w.payments, err = New(db.Pool, q, adapters, Config{CheckoutURL: "https://checkout.fidraq.test", ClientSecretKey: testSecretKey})
 	require.NoError(t, err)
 	w.ctx = WithCaller(w.ctx, User{UserID: user.ID})
 	w.gateway, err = w.payments.Gateways.Create(w.ctx, CreateGatewayRequest{
@@ -88,7 +88,7 @@ func (w *sandboxWorld) pay(card string, expiry mpgstest.Expiry) (store.PaymentIn
 	tags := gateway.WithTags(w.ctx, gateway.Tags{AccountID: w.account.ID, Environment: gateway.EnvironmentSandbox, GatewayID: w.gateway.ID, IntentID: &intent.ID})
 	cfg, err := adapter.Prepare(tags, gateway.Intent{ID: intent.ID, AmountMinor: intent.AmountMinor, Currency: intent.Currency}, gateway.MethodCard)
 	require.NoError(w.t, err)
-	session := cfg.Card.Params["session"]
+	session := cfg.Card.(gateway.MPGSHostedSession).SessionID
 	require.NoError(w.t, mpgstest.FillCard(w.ctx, mpgstest.Config(w.t), session, card, expiry))
 
 	a, err = w.core.start(w.ctx, a.ID, gateway.StartInput{

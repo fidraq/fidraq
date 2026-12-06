@@ -106,6 +106,7 @@ func (s *Seed) Session(intent store.PaymentIntent) store.CheckoutSession {
 		Environment:     intent.Environment,
 		PaymentIntentID: intent.ID,
 		ExpiresAt:       s.now().Add(24 * time.Hour),
+		UiMode:          store.CheckoutUiModeHostedPage,
 	})
 	require.NoError(s.t, err)
 	return session

@@ -138,7 +138,7 @@ func LinkPage(v Link) templ.Component {
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = payLayout(v.Copy, v.Assets, v.Summary).Render(templ.WithChildren(ctx, templ_7745c5c3_Var2), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = payLayout(v.Copy, v.Assets, v.Summary, false).Render(templ.WithChildren(ctx, templ_7745c5c3_Var2), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

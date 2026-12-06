@@ -33,6 +33,11 @@ var (
 		store.PaymentIntentCancellationReasonMerchantCanceled: paymentspbv1.PaymentIntent_CANCELLATION_REASON_MERCHANT_CANCELED,
 		store.PaymentIntentCancellationReasonExpired:          paymentspbv1.PaymentIntent_CANCELLATION_REASON_EXPIRED,
 	}
+	uiModes = map[store.CheckoutUiMode]paymentspbv1.UiMode{
+		store.CheckoutUiModeHostedPage:   paymentspbv1.UiMode_UI_MODE_HOSTED_PAGE,
+		store.CheckoutUiModeEmbeddedPage: paymentspbv1.UiMode_UI_MODE_EMBEDDED_PAGE,
+		store.CheckoutUiModeElements:     paymentspbv1.UiMode_UI_MODE_ELEMENTS,
+	}
 	sessionStates = map[store.CheckoutSessionStatus]paymentspbv1.CheckoutSession_State{
 		store.CheckoutSessionStatusOpen:     paymentspbv1.CheckoutSession_STATE_OPEN,
 		store.CheckoutSessionStatusComplete: paymentspbv1.CheckoutSession_STATE_COMPLETE,
@@ -134,7 +139,13 @@ func toSession(s payments.CheckoutSession) (*paymentspbv1.CheckoutSession, error
 	if err != nil {
 		return nil, err
 	}
+	mode, err := rpc.Mapped(uiModes, s.UIMode)
+	if err != nil {
+		return nil, err
+	}
 	out := &paymentspbv1.CheckoutSession{
+		UiMode:        mode,
+		ReturnUrl:     s.ReturnURL,
 		Id:            publicid.Encode(publicid.Session, s.ID),
 		AccountId:     s.AccountID.String(),
 		Environment:   env,
@@ -150,6 +161,9 @@ func toSession(s payments.CheckoutSession) (*paymentspbv1.CheckoutSession, error
 	}
 	if s.LinkID != nil {
 		out.PaymentLinkId = publicid.Encode(publicid.Link, *s.LinkID)
+	}
+	if s.UIMode != store.CheckoutUiModeHostedPage {
+		out.ClientSecret = s.ClientSecret
 	}
 	return out, nil
 }
@@ -262,4 +276,20 @@ func listOf[T, P any](items []T, convert func(T) (P, error)) ([]P, error) {
 		out = append(out, p)
 	}
 	return out, nil
+}
+
+func toDomain(d payments.PaymentMethodDomain) (*paymentspbv1.PaymentMethodDomain, error) {
+	env, err := rpc.Mapped(environments, d.Environment)
+	if err != nil {
+		return nil, err
+	}
+	return &paymentspbv1.PaymentMethodDomain{
+		Id:          publicid.Encode(publicid.Domain, d.ID),
+		AccountId:   d.AccountID.String(),
+		Environment: env,
+		DomainName:  d.DomainName,
+		Enabled:     &d.Enabled,
+		CreateTime:  timestamppb.New(d.CreatedAt),
+		UpdateTime:  timestamppb.New(d.UpdatedAt),
+	}, nil
 }

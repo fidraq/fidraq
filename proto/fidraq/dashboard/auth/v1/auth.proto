@@ -6,7 +6,6 @@ import "buf/validate/validate.proto";
 import "google/api/annotations.proto";
 import "google/api/field_behavior.proto";
 
-
 // Signs dashboard users in with emailed links.
 service AuthService {
   // Emails a sign-in link. It answers the same whether or not the email has an

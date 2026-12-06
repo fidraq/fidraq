@@ -5,7 +5,6 @@ package fidraq.dashboard.workspace.v1;
 import "google/api/annotations.proto";
 import "google/api/field_behavior.proto";
 
-
 // What the signed-in user can reach.
 service WorkspaceService {
   // Gets the user's organizations and their projects.

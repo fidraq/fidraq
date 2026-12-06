@@ -1,7 +1,7 @@
 package pages
 
 templ LinkPage(v Link) {
-	@payLayout(v.Copy, v.Assets, v.Summary) {
+	@payLayout(v.Copy, v.Assets, v.Summary, false) {
 		if v.Available {
 			<form class="pay" method="post" action={ templ.SafeURL(v.Action) }>
 				<h2 class="section-title">{ v.Copy.T("details_heading") }</h2>

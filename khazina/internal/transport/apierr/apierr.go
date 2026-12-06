@@ -31,6 +31,8 @@ var kinds = []kind{
 	{payments.ErrGateway, connect.CodeUnavailable, reason.GatewayUnavailable},
 	{payments.ErrInvalid, connect.CodeInvalidArgument, reason.InvalidRequest},
 	{payments.ErrConflict, connect.CodeFailedPrecondition, reason.FailedPrecondition},
+	{payments.ErrAlreadyExists, connect.CodeAlreadyExists, reason.AlreadyExists},
+	{payments.ErrForbidden, connect.CodePermissionDenied, reason.PermissionDenied},
 }
 
 var fallbacks = map[connect.Code]reason.Reason{

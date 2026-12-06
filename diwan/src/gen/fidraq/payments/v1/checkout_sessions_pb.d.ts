@@ -4,7 +4,7 @@
 
 import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import type { Message } from "@bufbuild/protobuf";
-import type { CheckoutSession, CheckoutSessionSchema, CustomerDetails, Environment } from "./types_pb";
+import type { CheckoutSession, CheckoutSessionSchema, CustomerDetails, Environment, UiMode } from "./types_pb";
 import type { Duration } from "@bufbuild/protobuf/wkt";
 
 /**
@@ -33,46 +33,62 @@ export declare type CreateCheckoutSessionRequest = Message<"fidraq.payments.v1.C
   environment: Environment;
 
   /**
+   * How the customer sees the checkout. Unset means UI_MODE_HOSTED_PAGE.
+   *
+   * @generated from field: fidraq.payments.v1.UiMode ui_mode = 3;
+   */
+  uiMode: UiMode;
+
+  /**
    * The amount as a plain decimal, like 12.500. At most as many decimals as
    * the currency has.
    *
-   * @generated from field: string amount = 3;
+   * @generated from field: string amount = 4;
    */
   amount: string;
 
   /**
    * The ISO 4217 currency, like BHD. The active gateway must accept it.
    *
-   * @generated from field: string currency_code = 4;
+   * @generated from field: string currency_code = 5;
    */
   currencyCode: string;
 
   /**
    * What the customer is paying for, shown on the checkout page.
    *
-   * @generated from field: string description = 5;
+   * @generated from field: string description = 6;
    */
   description: string;
 
   /**
    * The merchant's own reference, such as an order number.
    *
-   * @generated from field: string external_id = 6;
+   * @generated from field: string external_id = 7;
    */
   externalId: string;
 
   /**
    * Customer details to fix on the page; the customer cannot change them.
    *
-   * @generated from field: fidraq.payments.v1.CustomerDetails customer = 7;
+   * @generated from field: fidraq.payments.v1.CustomerDetails customer = 8;
    */
   customer?: CustomerDetails | undefined;
+
+  /**
+   * Where to send the customer after paying, an https address on your site.
+   * Required for UI_MODE_EMBEDDED_PAGE and UI_MODE_ELEMENTS, not allowed for
+   * UI_MODE_HOSTED_PAGE.
+   *
+   * @generated from field: string return_url = 9;
+   */
+  returnUrl: string;
 
   /**
    * How long the session stays open, from 15 minutes to 30 days. Unset means
    * 24 hours.
    *
-   * @generated from field: google.protobuf.Duration ttl = 8;
+   * @generated from field: google.protobuf.Duration ttl = 10;
    */
   ttl?: Duration | undefined;
 };

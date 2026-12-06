@@ -11,9 +11,12 @@ import (
 type Caller interface{ isCaller() }
 
 type (
-	Customer struct{ SessionID uuid.UUID }
-	User     struct{ UserID uuid.UUID }
-	Visitor  struct{}
+	Customer struct {
+		SessionID uuid.UUID
+		Origin    string
+	}
+	User    struct{ UserID uuid.UUID }
+	Visitor struct{}
 )
 
 func (Customer) isCaller() {}

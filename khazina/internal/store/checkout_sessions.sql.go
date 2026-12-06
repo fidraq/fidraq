@@ -15,11 +15,12 @@ import (
 const createCheckoutSession = `-- name: CreateCheckoutSession :one
 INSERT INTO checkout_sessions (
   account_id, environment, payment_intent_id, payment_link_id,
-  customer_name, customer_phone, customer_email, expires_at
+  customer_name, customer_phone, customer_email, expires_at,
+  ui_mode, return_url
 ) VALUES (
-  $1, $2, $3, $4, $5, $6, $7, $8
+  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10
 )
-RETURNING id, account_id, environment, payment_intent_id, payment_link_id, status, customer_email, customer_name, customer_phone, expires_at, completed_at, canceled_at, created_at, updated_at
+RETURNING id, account_id, environment, payment_intent_id, payment_link_id, status, ui_mode, return_url, customer_email, customer_name, customer_phone, expires_at, completed_at, canceled_at, created_at, updated_at
 `
 
 type CreateCheckoutSessionParams struct {
@@ -31,6 +32,8 @@ type CreateCheckoutSessionParams struct {
 	CustomerPhone   *string
 	CustomerEmail   *string
 	ExpiresAt       time.Time
+	UiMode          CheckoutUiMode
+	ReturnUrl       *string
 }
 
 func (q *Queries) CreateCheckoutSession(ctx context.Context, arg CreateCheckoutSessionParams) (CheckoutSession, error) {
@@ -43,6 +46,8 @@ func (q *Queries) CreateCheckoutSession(ctx context.Context, arg CreateCheckoutS
 		arg.CustomerPhone,
 		arg.CustomerEmail,
 		arg.ExpiresAt,
+		arg.UiMode,
+		arg.ReturnUrl,
 	)
 	var i CheckoutSession
 	err := row.Scan(
@@ -52,6 +57,8 @@ func (q *Queries) CreateCheckoutSession(ctx context.Context, arg CreateCheckoutS
 		&i.PaymentIntentID,
 		&i.PaymentLinkID,
 		&i.Status,
+		&i.UiMode,
+		&i.ReturnUrl,
 		&i.CustomerEmail,
 		&i.CustomerName,
 		&i.CustomerPhone,
@@ -65,7 +72,7 @@ func (q *Queries) CreateCheckoutSession(ctx context.Context, arg CreateCheckoutS
 }
 
 const getCheckoutSession = `-- name: GetCheckoutSession :one
-SELECT id, account_id, environment, payment_intent_id, payment_link_id, status, customer_email, customer_name, customer_phone, expires_at, completed_at, canceled_at, created_at, updated_at FROM checkout_sessions WHERE id = $1
+SELECT id, account_id, environment, payment_intent_id, payment_link_id, status, ui_mode, return_url, customer_email, customer_name, customer_phone, expires_at, completed_at, canceled_at, created_at, updated_at FROM checkout_sessions WHERE id = $1
 `
 
 func (q *Queries) GetCheckoutSession(ctx context.Context, id uuid.UUID) (CheckoutSession, error) {
@@ -78,6 +85,8 @@ func (q *Queries) GetCheckoutSession(ctx context.Context, id uuid.UUID) (Checkou
 		&i.PaymentIntentID,
 		&i.PaymentLinkID,
 		&i.Status,
+		&i.UiMode,
+		&i.ReturnUrl,
 		&i.CustomerEmail,
 		&i.CustomerName,
 		&i.CustomerPhone,
@@ -91,7 +100,7 @@ func (q *Queries) GetCheckoutSession(ctx context.Context, id uuid.UUID) (Checkou
 }
 
 const getCheckoutSessionByPaymentIntent = `-- name: GetCheckoutSessionByPaymentIntent :one
-SELECT id, account_id, environment, payment_intent_id, payment_link_id, status, customer_email, customer_name, customer_phone, expires_at, completed_at, canceled_at, created_at, updated_at FROM checkout_sessions WHERE payment_intent_id = $1
+SELECT id, account_id, environment, payment_intent_id, payment_link_id, status, ui_mode, return_url, customer_email, customer_name, customer_phone, expires_at, completed_at, canceled_at, created_at, updated_at FROM checkout_sessions WHERE payment_intent_id = $1
 `
 
 func (q *Queries) GetCheckoutSessionByPaymentIntent(ctx context.Context, paymentIntentID uuid.UUID) (CheckoutSession, error) {
@@ -104,6 +113,8 @@ func (q *Queries) GetCheckoutSessionByPaymentIntent(ctx context.Context, payment
 		&i.PaymentIntentID,
 		&i.PaymentLinkID,
 		&i.Status,
+		&i.UiMode,
+		&i.ReturnUrl,
 		&i.CustomerEmail,
 		&i.CustomerName,
 		&i.CustomerPhone,
@@ -117,7 +128,7 @@ func (q *Queries) GetCheckoutSessionByPaymentIntent(ctx context.Context, payment
 }
 
 const getCheckoutSessionForCustomer = `-- name: GetCheckoutSessionForCustomer :one
-SELECT s.id, s.account_id, s.environment, s.payment_intent_id, s.payment_link_id, s.status, s.customer_email, s.customer_name, s.customer_phone, s.expires_at, s.completed_at, s.canceled_at, s.created_at, s.updated_at FROM checkout_sessions s
+SELECT s.id, s.account_id, s.environment, s.payment_intent_id, s.payment_link_id, s.status, s.ui_mode, s.return_url, s.customer_email, s.customer_name, s.customer_phone, s.expires_at, s.completed_at, s.canceled_at, s.created_at, s.updated_at FROM checkout_sessions s
 JOIN accounts a ON a.id = s.account_id
 WHERE s.id = $1 AND a.deleted_at IS NULL
 `
@@ -132,6 +143,8 @@ func (q *Queries) GetCheckoutSessionForCustomer(ctx context.Context, id uuid.UUI
 		&i.PaymentIntentID,
 		&i.PaymentLinkID,
 		&i.Status,
+		&i.UiMode,
+		&i.ReturnUrl,
 		&i.CustomerEmail,
 		&i.CustomerName,
 		&i.CustomerPhone,
@@ -145,7 +158,7 @@ func (q *Queries) GetCheckoutSessionForCustomer(ctx context.Context, id uuid.UUI
 }
 
 const getCheckoutSessionForUser = `-- name: GetCheckoutSessionForUser :one
-SELECT s.id, s.account_id, s.environment, s.payment_intent_id, s.payment_link_id, s.status, s.customer_email, s.customer_name, s.customer_phone, s.expires_at, s.completed_at, s.canceled_at, s.created_at, s.updated_at FROM checkout_sessions s
+SELECT s.id, s.account_id, s.environment, s.payment_intent_id, s.payment_link_id, s.status, s.ui_mode, s.return_url, s.customer_email, s.customer_name, s.customer_phone, s.expires_at, s.completed_at, s.canceled_at, s.created_at, s.updated_at FROM checkout_sessions s
 WHERE s.id = $1
   AND s.account_id IN (
     SELECT a.id FROM accounts a
@@ -170,6 +183,8 @@ func (q *Queries) GetCheckoutSessionForUser(ctx context.Context, arg GetCheckout
 		&i.PaymentIntentID,
 		&i.PaymentLinkID,
 		&i.Status,
+		&i.UiMode,
+		&i.ReturnUrl,
 		&i.CustomerEmail,
 		&i.CustomerName,
 		&i.CustomerPhone,
@@ -183,7 +198,7 @@ func (q *Queries) GetCheckoutSessionForUser(ctx context.Context, arg GetCheckout
 }
 
 const listCheckoutSessionsByPaymentIntentIDs = `-- name: ListCheckoutSessionsByPaymentIntentIDs :many
-SELECT id, account_id, environment, payment_intent_id, payment_link_id, status, customer_email, customer_name, customer_phone, expires_at, completed_at, canceled_at, created_at, updated_at FROM checkout_sessions WHERE payment_intent_id = ANY($1::uuid[])
+SELECT id, account_id, environment, payment_intent_id, payment_link_id, status, ui_mode, return_url, customer_email, customer_name, customer_phone, expires_at, completed_at, canceled_at, created_at, updated_at FROM checkout_sessions WHERE payment_intent_id = ANY($1::uuid[])
 `
 
 func (q *Queries) ListCheckoutSessionsByPaymentIntentIDs(ctx context.Context, ids []uuid.UUID) ([]CheckoutSession, error) {
@@ -202,6 +217,8 @@ func (q *Queries) ListCheckoutSessionsByPaymentIntentIDs(ctx context.Context, id
 			&i.PaymentIntentID,
 			&i.PaymentLinkID,
 			&i.Status,
+			&i.UiMode,
+			&i.ReturnUrl,
 			&i.CustomerEmail,
 			&i.CustomerName,
 			&i.CustomerPhone,
@@ -222,7 +239,7 @@ func (q *Queries) ListCheckoutSessionsByPaymentIntentIDs(ctx context.Context, id
 }
 
 const listCheckoutSessionsForUser = `-- name: ListCheckoutSessionsForUser :many
-SELECT s.id, s.account_id, s.environment, s.payment_intent_id, s.payment_link_id, s.status, s.customer_email, s.customer_name, s.customer_phone, s.expires_at, s.completed_at, s.canceled_at, s.created_at, s.updated_at FROM checkout_sessions s
+SELECT s.id, s.account_id, s.environment, s.payment_intent_id, s.payment_link_id, s.status, s.ui_mode, s.return_url, s.customer_email, s.customer_name, s.customer_phone, s.expires_at, s.completed_at, s.canceled_at, s.created_at, s.updated_at FROM checkout_sessions s
 WHERE s.account_id = $1
   AND s.environment = $2
   AND s.account_id IN (
@@ -271,6 +288,8 @@ func (q *Queries) ListCheckoutSessionsForUser(ctx context.Context, arg ListCheck
 			&i.PaymentIntentID,
 			&i.PaymentLinkID,
 			&i.Status,
+			&i.UiMode,
+			&i.ReturnUrl,
 			&i.CustomerEmail,
 			&i.CustomerName,
 			&i.CustomerPhone,
@@ -328,7 +347,7 @@ func (q *Queries) ListCheckoutSessionsToExpire(ctx context.Context, arg ListChec
 }
 
 const lockCheckoutSessionByPaymentIntent = `-- name: LockCheckoutSessionByPaymentIntent :one
-SELECT id, account_id, environment, payment_intent_id, payment_link_id, status, customer_email, customer_name, customer_phone, expires_at, completed_at, canceled_at, created_at, updated_at FROM checkout_sessions WHERE payment_intent_id = $1 FOR UPDATE
+SELECT id, account_id, environment, payment_intent_id, payment_link_id, status, ui_mode, return_url, customer_email, customer_name, customer_phone, expires_at, completed_at, canceled_at, created_at, updated_at FROM checkout_sessions WHERE payment_intent_id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockCheckoutSessionByPaymentIntent(ctx context.Context, paymentIntentID uuid.UUID) (CheckoutSession, error) {
@@ -341,6 +360,8 @@ func (q *Queries) LockCheckoutSessionByPaymentIntent(ctx context.Context, paymen
 		&i.PaymentIntentID,
 		&i.PaymentLinkID,
 		&i.Status,
+		&i.UiMode,
+		&i.ReturnUrl,
 		&i.CustomerEmail,
 		&i.CustomerName,
 		&i.CustomerPhone,
@@ -360,7 +381,7 @@ SET status = $1,
     canceled_at = $3,
     updated_at = NOW()
 WHERE id = $4
-RETURNING id, account_id, environment, payment_intent_id, payment_link_id, status, customer_email, customer_name, customer_phone, expires_at, completed_at, canceled_at, created_at, updated_at
+RETURNING id, account_id, environment, payment_intent_id, payment_link_id, status, ui_mode, return_url, customer_email, customer_name, customer_phone, expires_at, completed_at, canceled_at, created_at, updated_at
 `
 
 type UpdateCheckoutSessionStatusParams struct {
@@ -385,6 +406,8 @@ func (q *Queries) UpdateCheckoutSessionStatus(ctx context.Context, arg UpdateChe
 		&i.PaymentIntentID,
 		&i.PaymentLinkID,
 		&i.Status,
+		&i.UiMode,
+		&i.ReturnUrl,
 		&i.CustomerEmail,
 		&i.CustomerName,
 		&i.CustomerPhone,

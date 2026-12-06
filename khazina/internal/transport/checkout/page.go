@@ -2,7 +2,6 @@ package checkout
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -15,7 +14,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 	"golang.org/x/text/language"
-	"google.golang.org/protobuf/encoding/protojson"
 
 	"github.com/fidraq/fidraq/khazina/internal/i18n"
 	"github.com/fidraq/fidraq/khazina/internal/payments"
@@ -90,64 +88,107 @@ func NewPages(cfg PagesConfig) (*Pages, error) {
 }
 
 func (p *Pages) Mount(r chi.Router) {
-	r.Get("/c/{session}", p.checkout)
+	r.Get("/c/{session}", p.hosted)
+	r.Get("/e/{session}", p.embedded)
+	r.Get("/c/{session}/element", p.element)
+	r.Get("/c/{session}/challenge", p.challenge)
 	r.Get("/c/{session}/attempts/{attempt}/return", p.returned)
 	r.Post("/c/{session}/attempts/{attempt}/return", p.returned)
 	r.Get("/l/{link}", p.link)
 	r.Post("/l/{link}", p.openLink)
+	r.Method(http.MethodGet, "/v1/fidraq.js", p.assets.SDK())
+	r.Method(http.MethodHead, "/v1/fidraq.js", p.assets.SDK())
+	r.Method(http.MethodGet, "/v1/fidraq.d.ts", p.assets.SDKTypes())
 	r.Method(http.MethodGet, pages.AssetPrefix+"*", p.assets)
 	r.Method(http.MethodHead, pages.AssetPrefix+"*", p.assets)
 }
 
 type pageData struct {
 	SessionID    string            `json:"sessionId"`
-	IntentID     string            `json:"intentId"`
+	ClientSecret string            `json:"clientSecret,omitempty"`
+	Embedded     bool              `json:"embedded"`
+	ReturnURL    string            `json:"returnUrl,omitempty"`
 	Lang         string            `json:"lang"`
-	AcceptHeader string            `json:"acceptHeader"`
 	Screen       pages.Screen      `json:"screen"`
-	Attempt      json.RawMessage   `json:"attempt"`
 	Text         map[string]string `json:"text"`
 }
 
-func (p *Pages) checkout(w http.ResponseWriter, r *http.Request) {
+type elementData struct {
+	SessionID    string            `json:"sessionId"`
+	IntentID     string            `json:"intentId"`
+	Lang         string            `json:"lang"`
+	AcceptHeader string            `json:"acceptHeader"`
+	Text         map[string]string `json:"text"`
+}
+
+func (p *Pages) view(w http.ResponseWriter, r *http.Request) (context.Context, pages.Copy, *payments.CheckoutView, bool) {
 	ctx, c := p.language(r)
 	sessionID, err := publicid.Decode(publicid.Session, chi.URLParam(r, "session"))
 	if err != nil {
 		p.notFound(w, ctx, c)
-		return
+		return ctx, c, nil, false
 	}
 	allowed, err := p.allowCheckout(r, sessionID)
 	if err != nil {
 		p.failed(w, ctx, c, err)
-		return
+		return ctx, c, nil, false
 	}
 	if !allowed {
 		p.tooMany(w, ctx, c)
-		return
+		return ctx, c, nil, false
 	}
 	ctx = payments.WithCaller(ctx, payments.Customer{SessionID: sessionID})
 	view, err := p.sessions.View(ctx, payments.ViewCheckoutSessionRequest{ID: sessionID})
 	if err != nil {
 		p.failed(w, ctx, c, err)
+		return ctx, c, nil, false
+	}
+	return ctx, c, view, true
+}
+
+func (p *Pages) hosted(w http.ResponseWriter, r *http.Request) {
+	ctx, c, view, ok := p.view(w, r)
+	if !ok {
 		return
 	}
-	shown := view.ActiveAttempt
-	if shown == nil && view.Status == store.CheckoutSessionStatusOpen {
-		shown = p.askedFor(ctx, r)
-	}
-	attempt, err := attemptJSON(shown)
-	if err != nil {
-		p.failed(w, ctx, c, err)
+	if view.UIMode != store.CheckoutUiModeHostedPage {
+		p.notFound(w, ctx, c)
 		return
 	}
+	p.page(w, r, ctx, c, view, false)
+}
+
+func (p *Pages) embedded(w http.ResponseWriter, r *http.Request) {
+	ctx, c, view, ok := p.view(w, r)
+	if !ok {
+		return
+	}
+	if view.UIMode != store.CheckoutUiModeEmbeddedPage {
+		p.notFound(w, ctx, c)
+		return
+	}
+	p.page(w, r, ctx, c, view, true)
+}
+
+func (p *Pages) page(w http.ResponseWriter, r *http.Request, ctx context.Context, c pages.Copy, view *payments.CheckoutView, embedded bool) {
 	amount, err := amountOf(view.Amount, view.Currency)
 	if err != nil {
 		p.failed(w, ctx, c, err)
 		return
 	}
-	screen := screenOf(view, shown)
-	sessionPublic := publicid.Encode(publicid.Session, view.SessionID)
-	p.render(w, ctx, http.StatusOK, view.ClientOrigins, "'none'", pages.CheckoutPage(pages.Checkout{
+	screen := screenOf(view)
+	data := pageData{
+		SessionID: publicid.Encode(publicid.Session, view.SessionID),
+		Embedded:  embedded,
+		ReturnURL: view.ReturnURL,
+		Lang:      c.Lang.String(),
+		Screen:    screen,
+		Text:      c.Texts(),
+	}
+	if !embedded {
+		data.ClientSecret = view.ClientSecret
+	}
+	p.render(w, ctx, http.StatusOK, nil, pageAncestors(view), pages.CheckoutPage(pages.Checkout{
 		Copy:   c,
 		Assets: p.assets.Paths,
 		Summary: pages.Summary{
@@ -159,36 +200,39 @@ func (p *Pages) checkout(w http.ResponseWriter, r *http.Request) {
 		},
 		Screen:   screen,
 		Customer: customerFields(view.Customer, view.Entered),
-		Brands:   pages.Brands(view.CardBrands),
-		Data: pageData{
-			SessionID:    sessionPublic,
+		Embedded: embedded,
+		Data:     data,
+	}))
+}
+
+func (p *Pages) element(w http.ResponseWriter, r *http.Request) {
+	ctx, c, view, ok := p.view(w, r)
+	if !ok {
+		return
+	}
+	p.render(w, ctx, http.StatusOK, view.ClientOrigins, frameAncestors(view), pages.ElementPage(pages.Element{
+		Copy:   c,
+		Assets: p.assets.Paths,
+		Brands: pages.Brands(view.CardBrands),
+		Data: elementData{
+			SessionID:    publicid.Encode(publicid.Session, view.SessionID),
 			IntentID:     publicid.Encode(publicid.Intent, view.IntentID),
 			Lang:         c.Lang.String(),
 			AcceptHeader: acceptHeader(r),
-			Screen:       screen,
-			Attempt:      attempt,
 			Text:         c.Texts(),
 		},
 	}))
 }
 
-func (p *Pages) askedFor(ctx context.Context, r *http.Request) *payments.CheckoutAttempt {
-	raw := r.URL.Query().Get("attempt")
-	if raw == "" {
-		return nil
+func (p *Pages) challenge(w http.ResponseWriter, r *http.Request) {
+	ctx, c, view, ok := p.view(w, r)
+	if !ok {
+		return
 	}
-	id, err := publicid.Decode(publicid.Attempt, raw)
-	if err != nil {
-		return nil
-	}
-	attempt, err := p.intents.GetAttempt(ctx, payments.GetAttemptRequest{ID: id})
-	if err != nil {
-		return nil
-	}
-	return attempt
+	p.render(w, ctx, http.StatusOK, nil, frameAncestors(view), pages.ChallengePage(pages.Challenge{Copy: c, Assets: p.assets.Paths}))
 }
 
-func screenOf(view *payments.CheckoutView, shown *payments.CheckoutAttempt) pages.Screen {
+func screenOf(view *payments.CheckoutView) pages.Screen {
 	switch view.Status {
 	case store.CheckoutSessionStatusComplete:
 		return pages.ScreenPaid
@@ -197,29 +241,43 @@ func screenOf(view *payments.CheckoutView, shown *payments.CheckoutAttempt) page
 	case store.CheckoutSessionStatusCanceled:
 		return pages.ScreenSessionCanceled
 	}
-	switch {
-	case shown != nil:
-		return pages.ScreenAttempt
-	case len(view.Methods) == 0:
+	if len(view.Methods) == 0 {
 		return pages.ScreenUnavailable
+	}
+	return pages.ScreenPay
+}
+
+func pageAncestors(view *payments.CheckoutView) string {
+	if view.UIMode == store.CheckoutUiModeEmbeddedPage {
+		return sources(view.FrameHosts)
+	}
+	return "'none'"
+}
+
+func frameAncestors(view *payments.CheckoutView) string {
+	switch view.UIMode {
+	case store.CheckoutUiModeEmbeddedPage:
+		return strings.TrimSpace("'self' " + strings.TrimPrefix(sources(view.FrameHosts), "'none'"))
+	case store.CheckoutUiModeElements:
+		return sources(view.FrameHosts)
 	default:
-		return pages.ScreenPay
+		return "'self'"
 	}
 }
 
-func attemptJSON(a *payments.CheckoutAttempt) (json.RawMessage, error) {
-	if a == nil {
-		return nil, nil
+func sources(hosts []string) string {
+	var out []string
+	for _, h := range hosts {
+		if h == "localhost" {
+			out = append(out, "http://localhost:*", "https://localhost:*")
+			continue
+		}
+		out = append(out, "https://"+h)
 	}
-	out, err := toAttempt(a)
-	if err != nil {
-		return nil, err
+	if len(out) == 0 {
+		return "'none'"
 	}
-	raw, err := protojson.Marshal(out)
-	if err != nil {
-		return nil, fmt.Errorf("encode the attempt for the page: %w", err)
-	}
-	return raw, nil
+	return strings.Join(out, " ")
 }
 
 func customerFields(locked, entered payments.CustomerDetails) pages.Customer {
@@ -248,27 +306,39 @@ func (p *Pages) returned(w http.ResponseWriter, r *http.Request) {
 		p.notFound(w, ctx, c)
 		return
 	}
-	switch allowed, err := p.allowCheckout(r, sessionID); {
+	allowed, err := p.allowCheckout(r, sessionID)
+	switch {
 	case err != nil:
 		log.Ctx(ctx).Error().Err(err).Msg("the bank's return could not be checked against the limits; the checkout continues the attempt itself")
 	case !allowed:
 		log.Ctx(ctx).Warn().Msg("the bank's return was over the checkout limit; the checkout continues the attempt itself")
-	default:
-		ctx := payments.WithCaller(ctx, payments.Customer{SessionID: sessionID})
+	}
+	ctx = payments.WithCaller(ctx, payments.Customer{SessionID: sessionID})
+	if err == nil && allowed {
 		if _, err := p.intents.ContinueAttempt(ctx, payments.ContinueAttemptRequest{ID: attemptID}); err != nil {
 			log.Ctx(ctx).Warn().Err(err).Msg("continuing an attempt after the bank's return failed; the checkout continues it itself")
 		}
 	}
-	target := &url.URL{Path: "/c/" + publicid.Encode(publicid.Session, sessionID)}
-	query := url.Values{"attempt": {publicid.Encode(publicid.Attempt, attemptID)}}
-	if r.URL.Query().Has("lang") {
-		query.Set("lang", c.Lang.String())
+	view, err := p.sessions.View(ctx, payments.ViewCheckoutSessionRequest{ID: sessionID})
+	if err != nil {
+		p.failed(w, ctx, c, err)
+		return
 	}
-	target.RawQuery = query.Encode()
-	p.render(w, ctx, http.StatusOK, nil, "'self'", pages.ReturnPage(pages.Return{
+	target := ""
+	switch view.UIMode {
+	case store.CheckoutUiModeHostedPage:
+		u := &url.URL{Path: "/c/" + publicid.Encode(publicid.Session, sessionID)}
+		if r.URL.Query().Has("lang") {
+			u.RawQuery = url.Values{"lang": {c.Lang.String()}}.Encode()
+		}
+		target = u.String()
+	default:
+		target = strings.ReplaceAll(view.ReturnURL, "{CHECKOUT_SESSION_ID}", publicid.Encode(publicid.Session, sessionID))
+	}
+	p.render(w, ctx, http.StatusOK, nil, frameAncestors(view), pages.ReturnPage(pages.Return{
 		Copy:      c,
 		Assets:    p.assets.Paths,
-		Target:    target.String(),
+		Target:    target,
 		SessionID: publicid.Encode(publicid.Session, sessionID),
 		AttemptID: publicid.Encode(publicid.Attempt, attemptID),
 	}))
@@ -426,9 +496,10 @@ func (p *Pages) render(w http.ResponseWriter, ctx context.Context, status int, o
 	h.Set("Cache-Control", "no-store")
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-	if frameAncestors == "'none'" {
+	switch frameAncestors {
+	case "'none'":
 		h.Set("X-Frame-Options", "DENY")
-	} else {
+	case "'self'":
 		h.Set("X-Frame-Options", "SAMEORIGIN")
 	}
 	w.WriteHeader(status)

@@ -261,7 +261,12 @@ func (c *core) afterAuthentication(ctx context.Context, cl call, step gateway.St
 	err := c.inAttempt(ctx, asked.ID, func(l *locked, current store.PaymentAttempt) error {
 		a = current
 		logger := attemptLog(ctx, current)
-		p, paidEarly, err := authenticationUpdate(current, step, l.now)
+		var p attemptChange
+		var paidEarly bool
+		var err error
+		if callErr == nil {
+			p, paidEarly, err = authenticationUpdate(current, step, l.now)
+		}
 		switch {
 		case paidEarly && isOpen(current.Status):
 			logger.Error().Err(err).Str("alert", "paid_before_capture").Msg("gateway reported a payment before capture, left for reconcile")

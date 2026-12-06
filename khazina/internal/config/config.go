@@ -18,6 +18,9 @@ type Config struct {
 	EncryptionKey  string `mapstructure:"ENCRYPTION_KEY"`
 	Emailer        string `mapstructure:"EMAILER"`
 	ResendAPIKey   string `mapstructure:"RESEND_API_KEY"`
+	SMTPAddr       string `mapstructure:"SMTP_ADDR"`
+	SMTPUsername   string `mapstructure:"SMTP_USERNAME"`
+	SMTPPassword   string `mapstructure:"SMTP_PASSWORD"`
 	DashboardURL   string `mapstructure:"DASHBOARD_URL"`
 	JWTPrivateKey  string `mapstructure:"JWT_PRIVATE_KEY"`
 	TrustedProxies string `mapstructure:"TRUSTED_PROXIES"`
