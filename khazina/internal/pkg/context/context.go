@@ -2,26 +2,24 @@ package fidraqcontext
 
 import (
 	"context"
-	"fmt"
+	"errors"
 
 	"github.com/google/uuid"
-	"github.com/fidraq/fidraq/khazina/internal/app/tenant"
 )
 
 type (
-	customerIDKey struct{}
-	sessionIDKey  struct{}
-	projectKey    struct{}
+	userIDKey    struct{}
+	sessionIDKey struct{}
 )
 
-func WithCustomerID(ctx context.Context, id uuid.UUID) context.Context {
-	return context.WithValue(ctx, customerIDKey{}, id)
+func WithUserID(ctx context.Context, id uuid.UUID) context.Context {
+	return context.WithValue(ctx, userIDKey{}, id)
 }
 
-func CustomerID(ctx context.Context) (uuid.UUID, error) {
-	id, ok := ctx.Value(customerIDKey{}).(uuid.UUID)
+func UserID(ctx context.Context) (uuid.UUID, error) {
+	id, ok := ctx.Value(userIDKey{}).(uuid.UUID)
 	if !ok || id == uuid.Nil {
-		return uuid.Nil, fmt.Errorf("customer id not found in context")
+		return uuid.Nil, errors.New("user id not found in context")
 	}
 	return id, nil
 }
@@ -33,18 +31,7 @@ func WithSessionID(ctx context.Context, id uuid.UUID) context.Context {
 func SessionID(ctx context.Context) (uuid.UUID, error) {
 	id, ok := ctx.Value(sessionIDKey{}).(uuid.UUID)
 	if !ok {
-		return uuid.Nil, fmt.Errorf("session id not found in context")
+		return uuid.Nil, errors.New("session id not found in context")
 	}
 	return id, nil
-}
-
-func WithProject(ctx context.Context, project *tenant.Project) context.Context {
-	return context.WithValue(ctx, projectKey{}, project)
-}
-
-func ProjectFromContext(ctx context.Context) *tenant.Project {
-	if p, ok := ctx.Value(projectKey{}).(*tenant.Project); ok {
-		return p
-	}
-	return nil
 }

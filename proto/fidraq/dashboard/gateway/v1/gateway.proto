@@ -1,0 +1,294 @@
+syntax = "proto3";
+
+package fidraq.dashboard.gateway.v1;
+
+import "buf/validate/validate.proto";
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+import "google/protobuf/empty.proto";
+import "google/protobuf/field_mask.proto";
+import "google/protobuf/timestamp.proto";
+
+// Connects an account to payment gateways. A gateway's credentials must pass a
+// check before it can be activated, and each environment has at most one
+// active gateway.
+service GatewayService {
+  // Connects a gateway and checks its credentials. A failed check still saves
+  // the gateway, and the error carries it as a GatewayCheckFailed detail.
+  rpc CreateGateway(CreateGatewayRequest) returns (Gateway) {
+    option (google.api.http) = {
+      post: "/dashboard/v1/gateways"
+      body: "*"
+    };
+  }
+
+  // Gets one gateway.
+  rpc GetGateway(GetGatewayRequest) returns (Gateway) {
+    option (google.api.http) = {get: "/dashboard/v1/gateways/{gateway_id}"};
+  }
+
+  // Lists an account's gateways in one environment, newest first.
+  rpc ListGateways(ListGatewaysRequest) returns (ListGatewaysResponse) {
+    option (google.api.http) = {get: "/dashboard/v1/gateways"};
+  }
+
+  // Renames a gateway.
+  rpc UpdateGateway(UpdateGatewayRequest) returns (Gateway) {
+    option (google.api.http) = {
+      patch: "/dashboard/v1/gateways/{gateway_id}"
+      body: "gateway"
+    };
+  }
+
+  // Checks a new password against the gateway and saves it only if the check
+  // passes. A refused password changes nothing, and the old one keeps working.
+  // (-- api-linter: core::0134::synonyms=disabled
+  //     aip.dev/not-precedent: the password is input only and never part of
+  //     the Gateway resource, so Update cannot carry it. --)
+  rpc SetGatewayPassword(SetGatewayPasswordRequest) returns (Gateway) {
+    option (google.api.http) = {
+      post: "/dashboard/v1/gateways/{gateway_id}:setPassword"
+      body: "*"
+    };
+  }
+
+  // Makes a checked gateway the one payments go through in its environment.
+  rpc ActivateGateway(ActivateGatewayRequest) returns (Gateway) {
+    option (google.api.http) = {
+      post: "/dashboard/v1/gateways/{gateway_id}:activate"
+      body: "*"
+    };
+  }
+
+  // Stops payments going through a gateway.
+  rpc DeactivateGateway(DeactivateGatewayRequest) returns (Gateway) {
+    option (google.api.http) = {
+      post: "/dashboard/v1/gateways/{gateway_id}:deactivate"
+      body: "*"
+    };
+  }
+
+  // Removes a gateway, deactivating it if it is active. Its past payments stay
+  // readable.
+  rpc DeleteGateway(DeleteGatewayRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {delete: "/dashboard/v1/gateways/{gateway_id}"};
+  }
+
+  // Checks a gateway's credentials again and refreshes what it accepts.
+  rpc RefreshGatewayCapabilities(RefreshGatewayCapabilitiesRequest) returns (Gateway) {
+    option (google.api.http) = {
+      post: "/dashboard/v1/gateways/{gateway_id}:refreshCapabilities"
+      body: "*"
+    };
+  }
+}
+
+// A connection to one merchant account at a payment gateway.
+message Gateway {
+  // The kind of gateway.
+  enum Type {
+    // Never returned.
+    TYPE_UNSPECIFIED = 0;
+    // Mastercard Payment Gateway Services.
+    TYPE_MPGS = 1;
+  }
+
+  // The gateway's id, starting with gw_.
+  string id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The account the gateway belongs to.
+  string account_id = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The environment the gateway serves.
+  Environment environment = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The kind of gateway.
+  Type type = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The merchant's name for the gateway.
+  string display_name = 5 [(google.api.field_behavior) = OPTIONAL];
+  // The gateway's API host, like credimax.gateway.mastercard.com.
+  string host = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The merchant id at the gateway.
+  string merchant_id = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Whether a password is stored. The password itself is never returned.
+  bool password_set = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // What the gateway accepts, from its latest successful check.
+  Capabilities capabilities = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // When the gateway last passed a check.
+  google.protobuf.Timestamp capabilities_check_time = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // When the gateway's latest check failed, if it did.
+  google.protobuf.Timestamp check_fail_time = 11 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Why the latest check failed, as a stable reason code.
+  string check_failure_reason = 12 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Why the latest check failed, in the caller's language.
+  string check_failure_message = 13 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Whether payments in the environment go through this gateway.
+  bool active = 14 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // When the gateway was connected.
+  google.protobuf.Timestamp create_time = 15 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // When the gateway last changed.
+  google.protobuf.Timestamp update_time = 16 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// What a gateway accepts.
+message Capabilities {
+  // The card networks, such as visa and mastercard.
+  repeated string card_brands = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The ISO 4217 currencies, such as BHD.
+  repeated string currency_codes = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Sent with a failed check, so the caller has the gateway as it is now saved.
+message GatewayCheckFailed {
+  // The gateway after the check. CreateGateway and RefreshGatewayCapabilities
+  // record the failure on it; SetGatewayPassword leaves it as it was, since a
+  // refused password is never saved.
+  Gateway gateway = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// The credentials of a Mastercard gateway.
+message MpgsCredentials {
+  // The gateway's API host, like credimax.gateway.mastercard.com.
+  string host = 1 [(google.api.field_behavior) = REQUIRED];
+  // The merchant id at the gateway.
+  string merchant_id = 2 [(google.api.field_behavior) = REQUIRED];
+  // The API password from the gateway's merchant portal.
+  string password = 3 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.field_behavior) = INPUT_ONLY
+  ];
+}
+
+// The request for CreateGateway.
+message CreateGatewayRequest {
+  // The account to connect the gateway to.
+  string account_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.uuid = true
+  ];
+  // The environment the gateway serves.
+  Environment environment = 2 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).enum = {
+      defined_only: true
+      not_in: [0]
+    }
+  ];
+  // The merchant's name for the gateway.
+  string display_name = 3 [(google.api.field_behavior) = REQUIRED];
+  // The gateway's credentials.
+  oneof credentials {
+    option (buf.validate.oneof).required = true;
+    // A Mastercard gateway.
+    MpgsCredentials mpgs = 4;
+  }
+}
+
+// The request for GetGateway.
+message GetGatewayRequest {
+  // The gateway's id, starting with gw_.
+  string gateway_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.pattern = "^gw_[0-9A-Za-z]{22}$"
+  ];
+}
+
+// The request for ListGateways.
+message ListGatewaysRequest {
+  // The account whose gateways to list.
+  string account_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.uuid = true
+  ];
+  // The environment to list.
+  Environment environment = 2 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).enum = {
+      defined_only: true
+      not_in: [0]
+    }
+  ];
+  // The most gateways to return, 1 to 100. Unset returns 25.
+  int32 page_size = 3 [(google.api.field_behavior) = OPTIONAL];
+  // The next_page_token of the previous page.
+  string page_token = 4 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// The response for ListGateways.
+message ListGatewaysResponse {
+  // One page of gateways.
+  repeated Gateway gateways = 1;
+  // Pass as page_token for the next page. Empty on the last page.
+  string next_page_token = 2;
+}
+
+// The request for UpdateGateway.
+message UpdateGatewayRequest {
+  // The gateway's id, starting with gw_.
+  string gateway_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.pattern = "^gw_[0-9A-Za-z]{22}$"
+  ];
+  // The new values, in the fields named by update_mask.
+  Gateway gateway = 2 [(google.api.field_behavior) = REQUIRED];
+  // The fields to change. Only display_name can change. Unset means every
+  // field gateway sets to a non-default value.
+  google.protobuf.FieldMask update_mask = 3 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// The request for SetGatewayPassword.
+message SetGatewayPasswordRequest {
+  // The gateway's id, starting with gw_.
+  string gateway_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.pattern = "^gw_[0-9A-Za-z]{22}$"
+  ];
+  // The new API password.
+  string password = 2 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.field_behavior) = INPUT_ONLY
+  ];
+}
+
+// The request for ActivateGateway.
+message ActivateGatewayRequest {
+  // The gateway's id, starting with gw_.
+  string gateway_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.pattern = "^gw_[0-9A-Za-z]{22}$"
+  ];
+}
+
+// The request for DeactivateGateway.
+message DeactivateGatewayRequest {
+  // The gateway's id, starting with gw_.
+  string gateway_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.pattern = "^gw_[0-9A-Za-z]{22}$"
+  ];
+}
+
+// The request for DeleteGateway.
+message DeleteGatewayRequest {
+  // The gateway's id, starting with gw_.
+  string gateway_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.pattern = "^gw_[0-9A-Za-z]{22}$"
+  ];
+}
+
+// The request for RefreshGatewayCapabilities.
+message RefreshGatewayCapabilitiesRequest {
+  // The gateway's id, starting with gw_.
+  string gateway_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.pattern = "^gw_[0-9A-Za-z]{22}$"
+  ];
+}
+
+// Where a gateway lives.
+enum Environment {
+  // Never valid in a request.
+  ENVIRONMENT_UNSPECIFIED = 0;
+  // The gateway's test system.
+  ENVIRONMENT_TEST = 1;
+  // Real payments.
+  ENVIRONMENT_LIVE = 2;
+}

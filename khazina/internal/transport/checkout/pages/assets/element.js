@@ -1,0 +1,882 @@
+(() => {
+  "use strict"
+
+  const data = JSON.parse(document.getElementById("element-data").textContent)
+  const API = "/fidraq.checkout.v1.CheckoutService/"
+  const CHANNEL = "fidraq.v1"
+  const POLL_MS = 2000
+  const SLOW_POLL_MS = 6000
+  const CONTINUE_MS = 5000
+  const NETWORK_RETRIES = 2
+  const CARD_FORM_LIMIT_MS = 20000
+  const TRANSPORT_FAILURES = [408, 502, 503, 504]
+  const OPEN = new Set(["STATE_CREATED", "STATE_REQUIRES_ACTION", "STATE_PROCESSING", "STATE_CAPTURING"])
+  const SESSION_ENDED = new Set(["SESSION_EXPIRED", "SESSION_CANCELED", "SESSION_COMPLETE", "INTENT_PAID", "INTENT_CANCELED"])
+  const ROLES = ["number", "expiryMonth", "expiryYear", "securityCode"]
+  const ERROR_KEY = { number: "number", expiryMonth: "expiry", expiryYear: "expiry", securityCode: "cvc" }
+  const ERROR_TEXT = { number: "invalid_card_number", expiry: "invalid_expiry_date", cvc: "invalid_security_code" }
+  const INPUTS = { number: "card-number", expiryMonth: "expiry-month", expiryYear: "expiry-year", securityCode: "security-code" }
+  const APPEARANCE = {
+    colorPrimary: "--fidraq-color-primary",
+    colorBackground: "--fidraq-color-background",
+    colorText: "--fidraq-color-text",
+    colorDanger: "--fidraq-color-danger",
+    fontFamily: "--fidraq-font-family",
+    fontSizeBase: "--fidraq-font-size-base",
+    spacingUnit: "--fidraq-spacing-unit",
+    borderRadius: "--fidraq-border-radius",
+  }
+
+  const $ = (selector, root = document) => root.querySelector(selector)
+  const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector))
+  const t = (key) => data.text[key] ?? data.text.error_generic
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+  const state = {
+    parent: null,
+    secret: "",
+    checkout: null,
+    card: null,
+    cardReady: false,
+    attempt: null,
+    watching: false,
+    takeover: null,
+    pending: null,
+    pollTimer: 0,
+    lastContinue: 0,
+    confirming: null,
+    customer: {},
+    validity: {},
+    awaiting: new Set(),
+  }
+
+  class ApiError extends Error {
+    constructor({ code, reason, message, details, network }) {
+      super(message)
+      this.code = code
+      this.reason = reason
+      this.details = details
+      this.network = network
+    }
+
+    detail(type) {
+      return this.details.find((d) => d.type === type)?.debug
+    }
+  }
+
+  function offline() {
+    return new ApiError({ code: "unavailable", reason: "", message: t("error_offline"), details: [], network: true })
+  }
+
+  async function call(method, body) {
+    let response
+    try {
+      response = await fetch(API + method, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Connect-Protocol-Version": "1",
+          "Accept-Language": data.lang,
+          Authorization: `Bearer ${state.secret}`,
+        },
+        body: JSON.stringify(body),
+        credentials: "omit",
+        cache: "no-store",
+      })
+    } catch {
+      throw offline()
+    }
+    const payload = await response.json().catch(() => ({}))
+    if (response.ok) {
+      return payload
+    }
+    if (payload.code === undefined && TRANSPORT_FAILURES.includes(response.status)) {
+      throw offline()
+    }
+    const details = Array.isArray(payload.details) ? payload.details : []
+    const debug = (type) => details.find((d) => d.type === type)?.debug
+    throw new ApiError({
+      code: payload.code ?? "unknown",
+      reason: debug("google.rpc.ErrorInfo")?.reason ?? "",
+      message: debug("google.rpc.LocalizedMessage")?.message ?? t("error_generic"),
+      details,
+      network: false,
+    })
+  }
+
+  function idSet(name) {
+    const key = `fidraq.${name}.${data.sessionId}`
+    const list = () => {
+      try {
+        return JSON.parse(sessionStorage.getItem(key) ?? "[]")
+      } catch {
+        return []
+      }
+    }
+    return {
+      has: (id) => list().includes(id),
+      add(id) {
+        try {
+          sessionStorage.setItem(key, JSON.stringify([...list(), id].slice(-20)))
+        } catch {
+          return
+        }
+      },
+    }
+  }
+
+  const own = idSet("attempts")
+  const returned = idSet("returned")
+
+  function post(message) {
+    if (state.parent) {
+      window.parent.postMessage({ fidraq: CHANNEL, ...message }, state.parent)
+    }
+  }
+
+  function emit(status, extra = {}) {
+    post({ type: "change", status, ...extra })
+  }
+
+  function errorOf(code, message, field) {
+    return field ? { code, message, field } : { code, message }
+  }
+
+  function settle(result) {
+    const pending = state.confirming
+    state.confirming = null
+    if (pending) {
+      post({ type: "result", id: pending, result })
+    }
+  }
+
+  function loadScript(src) {
+    return new Promise((resolve, reject) => {
+      const script = document.createElement("script")
+      script.src = src
+      script.onload = () => resolve()
+      script.onerror = () => reject(new Error("the card form script did not load"))
+      document.head.append(script)
+    })
+  }
+
+  const drivers = {
+    mpgsHostedSession: {
+      async load(config, ui) {
+        const session = config.sessionId
+        if (!config.scriptUrl || !session) {
+          throw new Error("the gateway sent no card form")
+        }
+        await loadScript(config.scriptUrl)
+        const gateway = window.PaymentSession
+        if (typeof gateway === "undefined") {
+          throw new Error("the card form script did not start")
+        }
+        const selectors = {
+          number: "#card-number",
+          expiryMonth: "#expiry-month",
+          expiryYear: "#expiry-year",
+          securityCode: "#security-code",
+        }
+        const fields = ROLES.map((role) => `card.${role}`)
+        const roleOf = (field) => ROLES.find((role) => field === role || field === `card.${role}` || field === selectors[role])
+        const next = { expiryMonth: "card.expiryYear" }
+        let updated = null
+        pinSizes()
+        await new Promise((resolve, reject) => {
+          const limit = setTimeout(() => reject(new Error("the card form took too long to start")), CARD_FORM_LIMIT_MS)
+          gateway.configure({
+            session,
+            fields: { card: selectors },
+            frameEmbeddingMitigation: ["javascript"],
+            callbacks: {
+              initialized(response) {
+                clearTimeout(limit)
+                if (response?.status && response.status !== "ok") {
+                  reject(new Error("the card form did not start"))
+                  return
+                }
+                resolve()
+              },
+              formSessionUpdate(response) {
+                const done = updated
+                updated = null
+                if (!done) {
+                  return
+                }
+                if (response.status === "ok") {
+                  done({ ok: true, token: session })
+                  return
+                }
+                if (response.status === "fields_in_error") {
+                  const named = Object.keys(response.errors ?? {})
+                  done({ ok: false, fields: ROLES.filter((role) => named.includes(role === "number" ? "cardNumber" : role)) })
+                  return
+                }
+                done({ ok: false, fields: [], message: t(response.status === "request_timeout" ? "card_request_timeout" : "card_request_failed") })
+              },
+            },
+            interaction: { displayControl: { formatCard: "EMBOSSED", invalidFieldCharacters: "REJECT" } },
+          })
+        })
+        if (typeof gateway.setLocale === "function") {
+          gateway.setLocale(data.lang)
+        }
+        gateway.onFocus(fields, (selector) => ui.focus(roleOf(selector), true))
+        const verdictOf = (result) => ({
+          valid: result.isValid,
+          empty: result.errorReason === "EMPTY",
+          pending: result.errorReason === "AWAITING_SERVER_RESPONSE",
+        })
+        gateway.onBlur(fields, (selector) => {
+          const role = roleOf(selector)
+          ui.focus(role, false)
+          gateway.validate("card", (results) => {
+            const result = results?.card?.[role]
+            if (result) {
+              ui.settled(role, verdictOf(result))
+            }
+          })
+        })
+        gateway.onValidityChange(fields, (field, result) => {
+          const role = roleOf(field)
+          if (!role) {
+            return
+          }
+          ui.validity(role, verdictOf(result))
+          if (result.isValid && next[role] && ui.focused(role)) {
+            gateway.setFocus(next[role])
+          }
+        })
+        gateway.onCardTypeChange((_, result) => {
+          ui.brand(result.status === "SUPPORTED" ? brandOf(result.brand) : "")
+        })
+        return {
+          tokenize() {
+            return new Promise((resolve) => {
+              updated = resolve
+              gateway.updateSessionFromForm("card")
+            })
+          },
+          focus(role) {
+            gateway.setFocus(`card.${role ?? "number"}`)
+          },
+        }
+      },
+    },
+  }
+
+  function brandOf(gatewayBrand) {
+    const known = { AMEX: "amex", CHINA_UNIONPAY: "unionpay", DINERS_CLUB: "diners_club" }
+    return known[gatewayBrand] ?? String(gatewayBrand ?? "").toLowerCase()
+  }
+
+  function cellOf(role) {
+    return $(`[data-cell~="${role}"]`)
+  }
+
+  const ui = {
+    focused: (role) => cellOf(role)?.dataset.focus === role,
+    focus(role, on) {
+      const cell = cellOf(role)
+      if (!cell) {
+        return
+      }
+      if (on) {
+        cell.dataset.focus = role
+      } else if (cell.dataset.focus === role) {
+        delete cell.dataset.focus
+      }
+      post({ type: on ? "focus" : "blur" })
+    },
+    settled(role, verdict) {
+      if (verdict.pending) {
+        state.awaiting.add(role)
+      } else if (!verdict.valid && !verdict.empty && !ui.focused(role)) {
+        showError(role, true)
+      }
+    },
+    validity(role, result) {
+      state.validity[role] = result
+      if (result.valid) {
+        state.awaiting.delete(role)
+        showError(role, false)
+      } else if (!result.pending && state.awaiting.delete(role)) {
+        ui.settled(role, result)
+      }
+      post({ type: "complete", complete: ROLES.every((r) => state.validity[r]?.valid) })
+    },
+    brand(id) {
+      const brands = $("[data-brands]")
+      if (!brands) {
+        return
+      }
+      const match = id ? brands.querySelector(`[data-brand="${CSS.escape(id)}"]`) : null
+      for (const brand of brands.children) {
+        delete brand.dataset.match
+      }
+      if (match) {
+        match.dataset.match = ""
+        brands.dataset.detected = ""
+      } else {
+        delete brands.dataset.detected
+      }
+    },
+  }
+
+  const shownErrors = {}
+
+  function showError(role, on) {
+    const key = ERROR_KEY[role]
+    const roles = (shownErrors[key] ??= new Set())
+    if (on) {
+      roles.add(role)
+    } else {
+      roles.delete(role)
+    }
+    $(`[data-error-for="${key}"]`).hidden = roles.size === 0
+    const input = document.getElementById(INPUTS[role])
+    if (input) {
+      input.style.color = on ? getComputedStyle(document.documentElement).getPropertyValue("--fidraq-color-danger").trim() : ""
+    }
+    const cell = cellOf(role)
+    if (cell.dataset.cell.split(" ").some((r) => shownErrors[ERROR_KEY[r]]?.has(r))) {
+      cell.dataset.invalid = ""
+    } else {
+      delete cell.dataset.invalid
+    }
+  }
+
+  function pinSizes() {
+    const fit = (host) => {
+      const box = host.parentElement.getBoundingClientRect()
+      const width = `${Math.floor(box.width)}px`
+      const height = `${Math.floor(box.height)}px`
+      if (host.style.width !== width) {
+        host.style.width = width
+      }
+      if (host.style.height !== height) {
+        host.style.height = height
+      }
+    }
+    const hosts = Object.values(INPUTS).map((id) => document.getElementById(id))
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        fit(entry.target.querySelector("input"))
+      }
+    })
+    for (const host of hosts) {
+      fit(host)
+      observer.observe(host.parentElement)
+    }
+  }
+
+  function compact(on) {
+    document.documentElement.toggleAttribute("data-compact", on === true)
+  }
+
+  function challengeText() {
+    return { title: t("challenge_title"), close: t("challenge_close") }
+  }
+
+  function clearErrors() {
+    for (const role of ROLES) {
+      showError(role, false)
+    }
+  }
+
+  function cycleBrands() {
+    const brands = $("[data-brands]")
+    const extra = brands ? [...brands.children].slice(3) : []
+    if (extra.length < 2) {
+      return
+    }
+    brands.dataset.cycling = ""
+    let shown = 0
+    extra[shown].dataset.shown = ""
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      return
+    }
+    setInterval(() => {
+      delete extra[shown].dataset.shown
+      shown = (shown + 1) % extra.length
+      extra[shown].dataset.shown = ""
+    }, 2500)
+  }
+
+  function cardUnavailable(message) {
+    $("[data-card-unavailable]").hidden = false
+    if (message) {
+      $("[data-card-unavailable]").textContent = message
+    }
+    emit("unavailable", { error: errorOf("card_form_unavailable", message ?? t("card_unavailable")) })
+  }
+
+  async function openCard() {
+    if (state.card) {
+      return
+    }
+    let config
+    try {
+      config = await call("PrepareMethod", { checkoutSessionId: data.sessionId, method: "PAYMENT_METHOD_CARD" })
+    } catch (error) {
+      if (SESSION_ENDED.has(error.reason)) {
+        await refreshCheckout()
+        return
+      }
+      cardUnavailable(error.message)
+      return
+    }
+    const [name, form] = Object.entries(config.card ?? {}).find(([key]) => Object.hasOwn(drivers, key)) ?? []
+    if (!form) {
+      cardUnavailable()
+      return
+    }
+    try {
+      state.card = await drivers[name].load(form, ui)
+    } catch {
+      cardUnavailable()
+      return
+    }
+    for (const group of $$(".cells[data-loading]")) {
+      delete group.dataset.loading
+    }
+    document.body.dataset.cardReady = ""
+    state.cardReady = true
+    cycleBrands()
+    emit("open")
+  }
+
+  function browser() {
+    return {
+      acceptHeader: data.acceptHeader,
+      languageCode: navigator.language || data.lang,
+      screenWidth: window.screen.width,
+      screenHeight: window.screen.height,
+      colorDepth: window.screen.colorDepth,
+      timeZoneOffset: new Date().getTimezoneOffset(),
+    }
+  }
+
+  function cleanCustomer(input) {
+    const out = {}
+    for (const name of ["name", "phone", "email"]) {
+      const value = typeof input?.[name] === "string" ? input[name].trim() : ""
+      if (value !== "") {
+        out[name] = value
+      }
+    }
+    return out
+  }
+
+  async function confirm(id, options) {
+    if (state.confirming) {
+      post({ type: "result", id, result: { type: "error", error: errorOf("confirm_in_progress", t("error_generic")) } })
+      return
+    }
+    state.confirming = id
+    if (!state.cardReady) {
+      settle({ type: "error", error: errorOf("card_form_unavailable", t("card_unavailable")) })
+      return
+    }
+    if (options?.takeOver && state.attempt && state.watching) {
+      state.takeover = state.attempt.id
+      state.watching = false
+      state.attempt = null
+      stopPolling()
+    }
+    state.customer = cleanCustomer(options?.customer)
+    clearErrors()
+    const tokenized = await state.card.tokenize()
+    if (!tokenized.ok) {
+      for (const role of tokenized.fields) {
+        showError(role, true)
+      }
+      const first = tokenized.fields[0]
+      if (first) {
+        settle({ type: "error", error: errorOf("card_invalid", t(ERROR_TEXT[ERROR_KEY[first]]), ERROR_KEY[first]) })
+      } else {
+        settle({ type: "error", error: errorOf("card_form_failed", tokenized.message) })
+      }
+      return
+    }
+    emit("processing")
+    await createAttempt(tokenized.token)
+  }
+
+  async function createAttempt(token) {
+    const body = {
+      paymentIntentId: data.intentId,
+      browser: browser(),
+      card: { token },
+      customer: state.customer,
+    }
+    if (state.takeover) {
+      body.takeoverAttemptId = state.takeover
+    }
+    const fingerprint = JSON.stringify([body.card, body.customer, body.takeoverAttemptId ?? null])
+    if (state.pending?.fingerprint !== fingerprint) {
+      state.pending = { fingerprint, requestId: crypto.randomUUID() }
+    }
+    body.requestId = state.pending.requestId
+    for (let retry = 0; ; retry++) {
+      try {
+        const attempt = await call("CreateAttempt", body)
+        state.takeover = null
+        state.pending = null
+        own.add(attempt.id)
+        follow(attempt)
+        return
+      } catch (error) {
+        if (error.network && retry < NETWORK_RETRIES) {
+          await sleep(1000 * (retry + 1))
+          continue
+        }
+        await refused(error)
+        return
+      }
+    }
+  }
+
+  async function refused(error) {
+    if (error.code === "invalid_argument" || error.reason === "REQUEST_ID_REUSED") {
+      state.pending = null
+    }
+    const active = error.detail("fidraq.checkout.v1.ActiveAttempt")?.attempt
+    if (active) {
+      watch(active)
+      settle({ type: "error", error: errorOf("payment_in_progress", t("in_progress_body")) })
+      return
+    }
+    if (error.reason === "ATTEMPTS_EXHAUSTED") {
+      emit("exhausted")
+      settle({ type: "error", error: errorOf("attempts_exhausted", error.message) })
+      return
+    }
+    if (SESSION_ENDED.has(error.reason)) {
+      await refreshCheckout()
+      settle({ type: "error", error: errorOf("session_ended", error.message) })
+      return
+    }
+    emit("open", { error: errorOf(error.network ? "network" : "api_error", error.message) })
+    settle({ type: "error", error: errorOf(error.network ? "network" : "api_error", error.message) })
+  }
+
+  function watch(attempt) {
+    state.watching = true
+    follow(attempt)
+  }
+
+  function follow(attempt) {
+    state.attempt = attempt
+    if (state.watching && OPEN.has(attempt.state)) {
+      emit("in_progress_elsewhere", { capturing: attempt.state === "STATE_CAPTURING" })
+      schedulePoll(POLL_MS)
+      return
+    }
+    switch (attempt.state) {
+      case "STATE_CREATED":
+      case "STATE_PROCESSING":
+        post({ type: "challenge_close" })
+        emit("processing", { cancelable: attempt.state === "STATE_PROCESSING" })
+        break
+      case "STATE_REQUIRES_ACTION":
+        if (returned.has(attempt.id)) {
+          post({ type: "challenge_close" })
+          emit("processing", { cancelable: true })
+        } else {
+          emit("requires_action")
+          post({ type: "challenge", attemptId: attempt.id, action: attempt.nextAction ?? {}, text: challengeText() })
+        }
+        break
+      case "STATE_CAPTURING":
+        post({ type: "challenge_close" })
+        emit("confirming")
+        break
+      case "STATE_SUCCEEDED":
+        finish()
+        emit("succeeded")
+        settle({ type: "success" })
+        return
+      case "STATE_FAILED": {
+        finish()
+        const wasWatching = state.watching
+        state.watching = false
+        state.attempt = null
+        if (wasWatching) {
+          emit("open")
+          return
+        }
+        const error = errorOf("card_declined", t(`failure_${attempt.failureCode}`))
+        emit("failed", { error })
+        settle({ type: "error", error })
+        return
+      }
+      default: {
+        finish()
+        const wasWatching = state.watching
+        state.watching = false
+        state.attempt = null
+        if (wasWatching) {
+          emit("open")
+          return
+        }
+        endedAttempt()
+        return
+      }
+    }
+    schedulePoll(POLL_MS)
+  }
+
+  async function endedAttempt() {
+    const open = await refreshCheckout()
+    if (open) {
+      const error = errorOf("payment_canceled", t("ended_body"))
+      emit("open", { error })
+      settle({ type: "error", error })
+    }
+  }
+
+  function finish() {
+    stopPolling()
+    post({ type: "challenge_close" })
+  }
+
+  function summaryOf(checkout) {
+    return {
+      id: checkout.checkoutSessionId,
+      uiMode: String(checkout.uiMode ?? "").replace(/^UI_MODE_/, "").toLowerCase(),
+      status: String(checkout.state ?? "").replace(/^STATE_/, "").toLowerCase(),
+      amount: checkout.amount,
+      currency: checkout.currencyCode,
+      description: checkout.description ?? "",
+      merchantName: checkout.merchantDisplayName,
+      testMode: Boolean(checkout.testMode),
+      cardBrands: checkout.cardBrands ?? [],
+      customer: checkout.customer ?? {},
+      returnUrl: checkout.returnUrl ?? "",
+      expiresAt: checkout.expireTime,
+    }
+  }
+
+  async function refreshCheckout() {
+    let checkout
+    try {
+      checkout = await call("GetCheckout", { checkoutSessionId: data.sessionId })
+    } catch (error) {
+      emit("error", { error: errorOf(error.network ? "network" : "api_error", error.message) })
+      return false
+    }
+    state.checkout = checkout
+    post({ type: "session", session: summaryOf(checkout) })
+    switch (checkout.state) {
+      case "STATE_COMPLETE":
+        finish()
+        emit("complete")
+        settle({ type: "success" })
+        return false
+      case "STATE_EXPIRED":
+        finish()
+        emit("expired")
+        return false
+      case "STATE_CANCELED":
+        finish()
+        emit("canceled")
+        return false
+    }
+    if (checkout.activeAttempt && checkout.activeAttempt.id !== state.attempt?.id) {
+      if (own.has(checkout.activeAttempt.id)) {
+        follow(checkout.activeAttempt)
+      } else {
+        watch(checkout.activeAttempt)
+      }
+      return false
+    }
+    return true
+  }
+
+  function stopPolling() {
+    clearTimeout(state.pollTimer)
+    state.pollTimer = 0
+  }
+
+  function schedulePoll(ms) {
+    stopPolling()
+    state.pollTimer = setTimeout(poll, ms)
+  }
+
+  async function callFor(current, method) {
+    try {
+      const next = await call(method, { attemptId: current.id })
+      return state.attempt?.id === current.id ? next : null
+    } catch (error) {
+      if (state.attempt?.id !== current.id) {
+        return null
+      }
+      throw error
+    }
+  }
+
+  function needsContinue(attempt) {
+    if (state.watching) {
+      return false
+    }
+    return attempt.state === "STATE_PROCESSING" || (attempt.state === "STATE_REQUIRES_ACTION" && returned.has(attempt.id))
+  }
+
+  async function poll() {
+    const current = state.attempt
+    if (!current || !OPEN.has(current.state)) {
+      return
+    }
+    let next
+    try {
+      if (needsContinue(current) && Date.now() - state.lastContinue >= CONTINUE_MS) {
+        state.lastContinue = Date.now()
+        next = await callFor(current, "ContinueAttempt")
+      } else {
+        next = await callFor(current, "GetAttempt")
+      }
+    } catch (error) {
+      if (!error.network && error.reason !== "RATE_LIMITED") {
+        emit("notice", { error: errorOf("api_error", error.message) })
+      }
+      schedulePoll(SLOW_POLL_MS)
+      return
+    }
+    if (!next) {
+      return
+    }
+    if (next.state === current.state) {
+      state.attempt = next
+      schedulePoll(POLL_MS)
+      return
+    }
+    follow(next)
+  }
+
+  async function refreshAttempt() {
+    const current = state.attempt
+    if (!current) {
+      return
+    }
+    let next
+    try {
+      next = await callFor(current, "GetAttempt")
+    } catch {
+      schedulePoll(POLL_MS)
+      return
+    }
+    if (next) {
+      follow(next)
+    }
+  }
+
+  async function cancel(id) {
+    const current = state.attempt
+    if (!current) {
+      post({ type: "result", id, result: { type: "success" } })
+      return
+    }
+    stopPolling()
+    try {
+      const next = await callFor(current, "CancelAttempt")
+      if (next) {
+        follow(next)
+      }
+      post({ type: "result", id, result: { type: "success" } })
+    } catch (error) {
+      schedulePoll(POLL_MS)
+      post({ type: "result", id, result: { type: "error", error: errorOf("api_error", error.message) } })
+    }
+  }
+
+  function onReturned(attemptId) {
+    if (attemptId !== state.attempt?.id) {
+      return
+    }
+    returned.add(attemptId)
+    state.lastContinue = 0
+    refreshAttempt()
+  }
+
+  function applyAppearance(appearance) {
+    const variables = appearance?.variables ?? {}
+    for (const [name, property] of Object.entries(APPEARANCE)) {
+      const value = variables[name]
+      if (typeof value === "string" && value.length <= 200 && !/[;{}<>]/.test(value)) {
+        document.documentElement.style.setProperty(property, value)
+      }
+    }
+  }
+
+  function watchSize() {
+    let last = 0
+    const report = () => {
+      const height = Math.ceil(document.documentElement.getBoundingClientRect().height)
+      if (height !== last) {
+        last = height
+        post({ type: "resize", height })
+      }
+    }
+    new ResizeObserver(report).observe(document.documentElement)
+    report()
+  }
+
+  async function init(message, origin) {
+    if (state.parent) {
+      return
+    }
+    if (typeof message.secret !== "string" || !message.secret.startsWith(`${data.sessionId}_secret_`)) {
+      return
+    }
+    state.parent = origin
+    state.secret = message.secret
+    applyAppearance(message.appearance)
+    compact(message.compact)
+    watchSize()
+    const open = await refreshCheckout()
+    if (state.checkout?.state === "STATE_OPEN") {
+      await openCard()
+    }
+    post({ type: "ready" })
+    if (open && state.cardReady) {
+      emit("open")
+    }
+  }
+
+  window.addEventListener("message", (event) => {
+    if (event.source !== window.parent) {
+      return
+    }
+    const message = event.data
+    if (!message || message.fidraq !== CHANNEL) {
+      return
+    }
+    if (message.type === "init") {
+      init(message, event.origin)
+      return
+    }
+    if (event.origin !== state.parent) {
+      return
+    }
+    switch (message.type) {
+      case "confirm":
+        confirm(message.id, message.options)
+        break
+      case "cancel":
+        cancel(message.id)
+        break
+      case "returned":
+        onReturned(message.attemptId)
+        break
+      case "focus":
+        state.card?.focus(message.role)
+        break
+      case "compact":
+        compact(message.compact)
+        break
+    }
+  })
+  window.parent.postMessage({ fidraq: CHANNEL, type: "hello" }, "*")
+})()

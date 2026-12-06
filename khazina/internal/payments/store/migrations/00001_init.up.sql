@@ -1,0 +1,319 @@
+-- ============================================================================
+-- TYPES
+-- ============================================================================
+
+CREATE TYPE environment AS ENUM ('test', 'live');
+CREATE TYPE gateway_type AS ENUM ('mpgs');
+CREATE TYPE payment_intent_status AS ENUM (
+    'requires_payment_method',
+    'requires_action',
+    'processing',
+    'succeeded',
+    'canceled'
+);
+CREATE TYPE checkout_session_status AS ENUM ('open', 'complete', 'expired', 'canceled');
+CREATE TYPE checkout_ui_mode AS ENUM ('hosted_page', 'embedded_page', 'elements');
+CREATE TYPE payment_method_type AS ENUM ('card', 'apple_pay');
+CREATE TYPE payment_attempt_status AS ENUM (
+    'created',
+    'requires_action',
+    'processing',
+    'capturing',
+    'succeeded',
+    'failed',
+    'expired',
+    'canceled'
+);
+CREATE TYPE payment_intent_cancellation_reason AS ENUM ('merchant_canceled', 'expired');
+CREATE TYPE payment_attempt_cancellation_reason AS ENUM ('merchant_canceled', 'customer_canceled');
+CREATE TYPE authentication_method AS ENUM ('three_d_secure', 'device', 'none');
+CREATE TYPE authentication_status AS ENUM ('authenticated', 'attempted', 'failed', 'unavailable');
+
+-- ============================================================================
+-- GATEWAYS
+-- ============================================================================
+
+CREATE TABLE gateways (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    account_id UUID NOT NULL REFERENCES identity.accounts(id),
+    environment environment NOT NULL,
+
+    type gateway_type NOT NULL,
+    name VARCHAR(100) NOT NULL,
+
+    -- What the merchant entered (for MPGS: host and merchant id); fixed once created.
+    config JSONB NOT NULL DEFAULT '{}',
+    secret BYTEA NOT NULL,
+    -- What verification discovered from the gateway (card brands, currencies).
+    capabilities JSONB NOT NULL DEFAULT '{}',
+    capabilities_checked_at TIMESTAMPTZ,
+    -- Set when the latest check with the stored password failed; cleared by the next one that passes.
+    check_failed_at TIMESTAMPTZ,
+    check_error TEXT,
+
+    is_active BOOLEAN NOT NULL DEFAULT false,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    deleted_at TIMESTAMPTZ,
+
+    CONSTRAINT gateways_active_is_verified CHECK (NOT is_active OR capabilities_checked_at IS NOT NULL),
+    CONSTRAINT gateways_check_failure_has_reason CHECK ((check_failed_at IS NULL) = (check_error IS NULL)),
+
+    UNIQUE (id, account_id, environment)
+);
+
+CREATE UNIQUE INDEX idx_gateways_one_active ON gateways (account_id, environment)
+    WHERE is_active AND deleted_at IS NULL;
+
+-- One gateway per merchant account: a failed connect is fixed, not connected again.
+CREATE UNIQUE INDEX idx_gateways_one_per_merchant ON gateways (account_id, environment, type, (config->>'host'), (config->>'merchant_id'))
+    WHERE deleted_at IS NULL;
+
+-- ============================================================================
+-- PAYMENT INTENTS
+-- ============================================================================
+
+CREATE TABLE payment_intents (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    account_id UUID NOT NULL REFERENCES identity.accounts(id),
+    environment environment NOT NULL,
+
+    amount_minor BIGINT NOT NULL CHECK (amount_minor > 0),
+    currency VARCHAR(3) NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
+
+    status payment_intent_status NOT NULL DEFAULT 'requires_payment_method',
+    cancellation_reason payment_intent_cancellation_reason,
+
+    description TEXT,
+    external_id VARCHAR(255),
+
+    succeeded_at TIMESTAMPTZ,
+    canceled_at TIMESTAMPTZ,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT payment_intents_succeeded_at CHECK (status != 'succeeded' OR succeeded_at IS NOT NULL),
+    CONSTRAINT payment_intents_canceled_at CHECK (status != 'canceled' OR canceled_at IS NOT NULL),
+    CONSTRAINT payment_intents_cancellation_reason CHECK ((status = 'canceled') = (cancellation_reason IS NOT NULL)),
+
+    UNIQUE (id, account_id, environment)
+);
+
+CREATE INDEX idx_payment_intents_external_id ON payment_intents (account_id, environment, external_id)
+    WHERE external_id IS NOT NULL;
+
+CREATE INDEX idx_payment_intents_list ON payment_intents (account_id, environment, created_at DESC, id DESC);
+
+-- The dashboard's default view (succeeded only): link clicks leave many unpaid intents behind.
+CREATE INDEX idx_payment_intents_list_by_status ON payment_intents (account_id, environment, status, created_at DESC, id DESC);
+
+-- ============================================================================
+-- PAYMENT LINKS
+-- ============================================================================
+
+CREATE TABLE payment_links (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    account_id UUID NOT NULL REFERENCES identity.accounts(id),
+    environment environment NOT NULL,
+
+    amount_minor BIGINT NOT NULL CHECK (amount_minor > 0),
+    currency VARCHAR(3) NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
+    description TEXT NOT NULL,
+
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    expires_at TIMESTAMPTZ,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    UNIQUE (id, account_id, environment)
+);
+
+CREATE INDEX idx_payment_links_list ON payment_links (account_id, environment, created_at DESC, id DESC);
+
+-- ============================================================================
+-- CHECKOUT SESSIONS
+-- ============================================================================
+
+-- A site where an account's customers pay through an embedded page or
+-- fidraq.js. Host names are stored lowercase, in ASCII (punycode for IDNs).
+CREATE TABLE payment_method_domains (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    account_id UUID NOT NULL REFERENCES identity.accounts(id),
+    environment environment NOT NULL,
+    domain_name VARCHAR(253) NOT NULL,
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    UNIQUE (account_id, environment, domain_name),
+    CONSTRAINT payment_method_domains_lowercase CHECK (domain_name = lower(domain_name)),
+    CONSTRAINT payment_method_domains_localhost CHECK (domain_name != 'localhost' OR environment = 'test')
+);
+
+CREATE TABLE checkout_sessions (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    account_id UUID NOT NULL,
+    environment environment NOT NULL,
+    payment_intent_id UUID NOT NULL UNIQUE,
+    payment_link_id UUID,
+
+    status checkout_session_status NOT NULL DEFAULT 'open',
+    ui_mode checkout_ui_mode NOT NULL DEFAULT 'hosted_page',
+    return_url TEXT,
+
+    -- Set by the merchant or by the link page before the session exists, and locked for the customer.
+    customer_email VARCHAR(320),
+    customer_name VARCHAR(100),
+    -- E.164, for example +97333123456.
+    customer_phone VARCHAR(20),
+
+    -- No default: the service sets it from the database clock, 24 hours or the link's expiry.
+    expires_at TIMESTAMPTZ NOT NULL,
+    completed_at TIMESTAMPTZ,
+    canceled_at TIMESTAMPTZ,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT checkout_sessions_completed_at CHECK (status != 'complete' OR completed_at IS NOT NULL),
+    CONSTRAINT checkout_sessions_canceled_at CHECK (status != 'canceled' OR canceled_at IS NOT NULL),
+    CONSTRAINT checkout_sessions_return_url CHECK ((ui_mode = 'hosted_page') = (return_url IS NULL)),
+
+    FOREIGN KEY (payment_intent_id, account_id, environment)
+        REFERENCES payment_intents(id, account_id, environment),
+    FOREIGN KEY (payment_link_id, account_id, environment)
+        REFERENCES payment_links(id, account_id, environment)
+);
+
+CREATE INDEX idx_checkout_sessions_payment_link ON checkout_sessions (payment_link_id)
+    WHERE payment_link_id IS NOT NULL;
+CREATE INDEX idx_checkout_sessions_list ON checkout_sessions (account_id, environment, created_at DESC, id DESC);
+
+-- ============================================================================
+-- PAYMENT ATTEMPTS
+-- ============================================================================
+
+CREATE TABLE payment_attempts (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    account_id UUID NOT NULL,
+    environment environment NOT NULL,
+    payment_intent_id UUID NOT NULL,
+    gateway_id UUID NOT NULL,
+
+    -- An attempt always charges its intent's amount and currency.
+    payment_method_type payment_method_type NOT NULL,
+    status payment_attempt_status NOT NULL DEFAULT 'created',
+    cancellation_reason payment_attempt_cancellation_reason,
+
+    -- The gateway order id is this attempt's id; gateway_data is the adapter's private state.
+    gateway_data JSONB NOT NULL DEFAULT '{"v": 1}',
+    -- What the customer must do now while requires_action; safe to send to the browser.
+    next_action JSONB,
+    -- What we show for this method, normalized by the adapter: card brand, last 4, ...
+    payment_method_details JSONB,
+
+    authentication_method authentication_method,
+    authentication_status authentication_status,
+    eci VARCHAR(2),
+    liability_shift BOOLEAN,
+
+    failure_code VARCHAR(50),
+    -- The gateway's own code behind failure_code, kept here because the request log fails open.
+    gateway_failure_code VARCHAR(100),
+
+    payer_ip INET NOT NULL,
+    payer_user_agent TEXT NOT NULL,
+
+    idempotency_key VARCHAR(64) NOT NULL,
+    -- SHA-256 of what the request asked for; a replayed key with a different request is refused.
+    request_hash BYTEA NOT NULL CHECK (octet_length(request_hash) = 32),
+
+    -- What the customer typed for this attempt, filling what the session left empty.
+    customer_email VARCHAR(320),
+    customer_name VARCHAR(100),
+    customer_phone VARCHAR(20),
+
+    -- No default: the insert sets 15 minutes from now, or the session's expiry if that is sooner.
+    expires_at TIMESTAMPTZ NOT NULL,
+    -- Raised by one in every UPDATE query, never set from Go; a gateway answer is applied only to the version it was asked about.
+    version BIGINT NOT NULL DEFAULT 0,
+    -- When we committed to sending the capture, just before the call. NULL while capturing means the gateway
+    -- reported a payment we never asked for, so reconcile's not-found rule must never fail it: a person decides.
+    capture_sent_at TIMESTAMPTZ,
+    -- When Start was claimed: a second Start never reaches the gateway, so no transaction id is sent twice.
+    started_at TIMESTAMPTZ,
+    -- When the attempt entered capturing. Reconcile and the one-hour alert measure from it.
+    capturing_at TIMESTAMPTZ,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT payment_attempts_cancellation_reason CHECK ((status = 'canceled') = (cancellation_reason IS NOT NULL)),
+    CONSTRAINT payment_attempts_capturing_at CHECK (status NOT IN ('capturing', 'succeeded') OR capturing_at IS NOT NULL),
+
+    CONSTRAINT payment_attempts_idempotency_key UNIQUE (account_id, environment, idempotency_key),
+    UNIQUE (id, account_id, environment),
+    UNIQUE (id, payment_intent_id),
+    FOREIGN KEY (payment_intent_id, account_id, environment)
+        REFERENCES payment_intents(id, account_id, environment),
+    CONSTRAINT payment_attempts_gateway_same_account FOREIGN KEY (gateway_id, account_id, environment)
+        REFERENCES gateways(id, account_id, environment)
+);
+
+CREATE INDEX idx_payment_attempts_payment_intent ON payment_attempts (payment_intent_id);
+
+CREATE UNIQUE INDEX idx_payment_attempts_one_active_per_intent ON payment_attempts (payment_intent_id)
+    WHERE status IN ('created', 'requires_action', 'processing', 'capturing');
+
+CREATE UNIQUE INDEX idx_payment_attempts_one_capture_per_intent ON payment_attempts (payment_intent_id)
+    WHERE status IN ('capturing', 'succeeded');
+
+CREATE INDEX idx_payment_attempts_capturing ON payment_attempts (capturing_at)
+    WHERE status = 'capturing';
+
+-- ============================================================================
+-- GATEWAY REQUESTS
+-- ============================================================================
+
+-- Every HTTP call to a gateway, recorded by the adapters' HTTP transport. A log for
+-- people and disputes; payment logic never reads it.
+CREATE TABLE gateway_requests (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    account_id UUID NOT NULL,
+    environment environment NOT NULL,
+    gateway_id UUID NOT NULL,
+    payment_intent_id UUID,
+    payment_attempt_id UUID,
+
+    method VARCHAR(10) NOT NULL,
+    url TEXT NOT NULL,
+    -- Every header name; values only for headers on the allowlist, others read [redacted].
+    request_headers TEXT NOT NULL,
+    response_headers TEXT,
+    -- Text, not JSONB: a failing gateway may answer with HTML, and that is the answer worth keeping.
+    request_body TEXT,
+    response_body TEXT,
+    -- NULL when no response came back; error says why.
+    http_status SMALLINT,
+    error TEXT,
+
+    started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    finished_at TIMESTAMPTZ,
+
+    CONSTRAINT gateway_requests_attempt_has_intent CHECK (payment_attempt_id IS NULL OR payment_intent_id IS NOT NULL),
+
+    FOREIGN KEY (gateway_id, account_id, environment)
+        REFERENCES gateways(id, account_id, environment),
+    FOREIGN KEY (payment_intent_id, account_id, environment)
+        REFERENCES payment_intents(id, account_id, environment),
+    FOREIGN KEY (payment_attempt_id, payment_intent_id)
+        REFERENCES payment_attempts(id, payment_intent_id)
+);
+
+CREATE INDEX idx_gateway_requests_payment_intent ON gateway_requests (payment_intent_id, started_at DESC, id DESC)
+    WHERE payment_intent_id IS NOT NULL;
+CREATE INDEX idx_gateway_requests_gateway ON gateway_requests (gateway_id, started_at DESC, id DESC);

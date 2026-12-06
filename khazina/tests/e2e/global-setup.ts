@@ -1,16 +1,19 @@
 import './fixtures/types';
+import { randomBytes } from 'crypto';
+import fs from 'fs';
 import path from 'path';
 import { PostgreSqlContainer } from '@testcontainers/postgresql';
 import { GenericContainer, Network, Wait } from 'testcontainers';
-import { DB_CONFIG, generateTestEncryptionKey, generateTestJWTKey, generateTestSecret } from './fixtures/config';
+import { DB_CONFIG, generateTestEncryptionKey, generateTestJWTKey } from './fixtures/config';
+import { connectSandboxGateway } from './fixtures/sandbox';
+import { startEdge } from './fixtures/edge';
 import { startTunnel } from './fixtures/tunnel';
-import { waitForHealthCheck } from './fixtures/health';
+
 
 async function globalSetup() {
   console.log('🔑 Generating test secrets...');
   const encryptionKey = generateTestEncryptionKey();
   const jwtKey = generateTestJWTKey();
-  const verifyDomainSecret = generateTestSecret();
 
   console.log('🛜 Starting shared network...');
   const sharedNetwork = await new Network().start();
@@ -31,47 +34,72 @@ async function globalSetup() {
     .fromDockerfile(path.resolve(__dirname, '../..'), 'Dockerfile')
     .build();
 
+  const containerDatabaseUrl = `postgres://${DB_CONFIG.user}:${DB_CONFIG.password}@db:${DB_CONFIG.port}/${DB_CONFIG.database}?sslmode=disable`;
+
+  console.log('🗄️  Running migrations...');
+  await payImage
+    .withNetwork(sharedNetwork)
+    .withEnvironment({ DATABASE_URL: containerDatabaseUrl })
+    .withCommand(['/main', 'migrate'])
+    .withWaitStrategy(Wait.forOneShotStartup())
+    .start();
+
   console.log('💰 Starting khazina...');
   const payPort = 8080;
+
+  console.log('🚇 Starting ephemeral tunnel...');
+  const edgeKey = randomBytes(32).toString('base64url');
+  process.env.KHAZINA_TEST_EDGE_KEY = edgeKey;
+  const edge = await startEdge(edgeKey);
+  globalThis.edge = edge.server;
+  const edgeAddress = edge.server.address();
+  if (edgeAddress === null || typeof edgeAddress === 'string') throw new Error('the edge proxy has no port');
+  const { process: tunnelProcess, publicUrl: baseUrl } = await startTunnel(edgeAddress.port);
+  globalThis.tunnelProcess = tunnelProcess;
+  const logFile = path.resolve(__dirname, 'logs', 'khazina.log');
+  fs.mkdirSync(path.dirname(logFile), { recursive: true });
+  fs.writeFileSync(logFile, '');
+  fs.rmSync(`${logFile}.sign-in.lock`, { force: true });
   const payContainer = await payImage
+    .withLogConsumer((stream) => {
+      stream.on('data', (line) => {
+        fs.appendFileSync(logFile, line);
+        console.log(`[BACKEND]: ${line}`);
+      });
+    })
     .withNetwork(sharedNetwork)
+    .withCommand(['/main'])
     .withEnvironment({
-      DATABASE_URL: `postgres://${DB_CONFIG.user}:${DB_CONFIG.password}@db:${DB_CONFIG.port}/${DB_CONFIG.database}?sslmode=disable`,
+      DATABASE_URL: containerDatabaseUrl,
       PORT: payPort.toString(),
       ENCRYPTION_KEY: encryptionKey,
-      VERIFY_DOMAIN_SECRET: verifyDomainSecret,
       JWT_PRIVATE_KEY: jwtKey,
       EMAILER: 'stdout',
       DASHBOARD_URL: 'http://localhost:5173',
+      CHECKOUT_URL: baseUrl,
+      API_URL: `http://127.0.0.1:${edgeAddress.port}`,
+      TRUSTED_PROXIES: '10.0.0.0/8,172.16.0.0/12,192.168.0.0/16',
+      CHECKOUT_CALLS_PER_MINUTE: '600',
     })
     .withExposedPorts(payPort)
     .withWaitStrategy(Wait.forHttp('/health', payPort))
     .start();
 
-  console.log('📝 Streaming backend logs...');
-  const stream = await payContainer.logs();
-  stream.on('data', (line) => {
-    console.log(`[BACKEND]: ${line}`);
-  });
-
-  const localPort = payContainer.getMappedPort(payPort);
-
-  console.log('🚇 Starting ephemeral tunnel...');
-  const { process: tunnelProcess, publicUrl } = await startTunnel(localPort);
-
-  console.log(`✅ App is live at: ${publicUrl}`);
-
-  // TODO: see if this is needed later, but for now it causes issues more than it solves
-  //await waitForHealthCheck(`${publicUrl}/health`, 60_000);
+  edge.pointAt(payContainer.getMappedPort(payPort));
+  console.log(`✅ App is live at: ${baseUrl}`);
 
   process.env.KHAZINA_TEST_ENCRYPTION_KEY = encryptionKey;
   process.env.KHAZINA_TEST_DATABASE_URL = databaseUrl;
-  process.env.KHAZINA_TEST_BASE_URL = publicUrl;
+  process.env.KHAZINA_TEST_BASE_URL = baseUrl;
+  process.env.KHAZINA_TEST_API_URL = `http://127.0.0.1:${edgeAddress.port}`;
+  process.env.KHAZINA_TEST_LOG = logFile;
+
+  console.log('💳 Connecting the sandbox merchant to the MPGS sandbox...');
+  await connectSandboxGateway();
 
   globalThis.pgContainer = pgContainer;
   globalThis.payContainer = payContainer;
   globalThis.sharedNetwork = sharedNetwork;
-  globalThis.tunnelProcess = tunnelProcess;
 }
 
 export default globalSetup;

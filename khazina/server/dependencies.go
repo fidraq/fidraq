@@ -2,46 +2,39 @@ package server
 
 import (
 	"context"
+	"crypto/hkdf"
+	"crypto/sha256"
 	"fmt"
+	"net/netip"
+	"time"
 
-	"connectrpc.com/connect"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/resendlabs/resend-go"
-	"github.com/rs/zerolog/log"
+	"github.com/resend/resend-go/v3"
 
-	"github.com/fidraq/fidraq/khazina/internal/app/auth"
-	"github.com/fidraq/fidraq/khazina/internal/app/gateway"
-	"github.com/fidraq/fidraq/khazina/internal/app/membership"
-	"github.com/fidraq/fidraq/khazina/internal/app/payment"
-	"github.com/fidraq/fidraq/khazina/internal/app/tenant"
 	"github.com/fidraq/fidraq/khazina/internal/clients/email"
 	"github.com/fidraq/fidraq/khazina/internal/config"
+	"github.com/fidraq/fidraq/khazina/internal/database"
+	"github.com/fidraq/fidraq/khazina/internal/identity"
+	"github.com/fidraq/fidraq/khazina/internal/payments"
+	"github.com/fidraq/fidraq/khazina/internal/payments/store"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/jwt"
-	"github.com/fidraq/fidraq/khazina/internal/store"
+	"github.com/fidraq/fidraq/khazina/internal/transport/checkout"
 	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard"
 	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard/authv1"
-	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard/projectv1"
+	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard/gatewayv1"
 	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard/workspacev1"
-	"github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/auth/v1/authpbv1connect"
-	"github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/project/v1/projectpbv1connect"
-	"github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/workspace/v1/workspacepbv1connect"
 )
 
 type dependencies struct {
-	dbPool                *pgxpool.Pool
-	tenantSvc             tenant.Service
-	paymentSvc            payment.Service
-	gatewaySvc            gateway.Service
-	authSvc               auth.AuthService
-	dashboardAuthSvc      authpbv1connect.AuthServiceHandler
-	membershipSvc         membership.MembershipService
-	dashboardWorkspaceSvc workspacepbv1connect.WorkspaceServiceHandler
-	dashboardProjectSvc   projectpbv1connect.ProjectServiceHandler
-	authInterceptor       connect.UnaryInterceptorFunc
-	emailer               email.Emailer
-	emailTemplates        email.Templates
-	encryptionKey         []byte
-	cfg                   *config.Config
+	dbPool         *pgxpool.Pool
+	trustedProxies []netip.Prefix
+	dashboard      dashboard.Handlers
+	payments       *payments.Payments
+	jwtVerifier    *jwt.Verifier
+	checkoutLimits checkout.Limits
+	checkoutPages  *checkout.Pages
+	apiHost        string
+	checkoutHost   string
 }
 
 func (d *dependencies) Cleanup() {
@@ -49,83 +42,90 @@ func (d *dependencies) Cleanup() {
 }
 
 func InitDependencies(ctx context.Context, cfg *config.Config) (*dependencies, error) {
-	dsn := cfg.DatabaseURL
-
-	log.Info().Msg("running database migrations...")
-	if err := store.RunMigrations(dsn); err != nil {
-		return nil, fmt.Errorf("failed to run migrations: %w", err)
-	}
-	log.Info().Msg("migrations completed")
-
-	poolConfig, err := pgxpool.ParseConfig(dsn)
+	trustedProxies, err := cfg.ParseTrustedProxies()
 	if err != nil {
-		return nil, fmt.Errorf("unable to parse db config: %w", err)
+		return nil, err
 	}
 
-	dbPool, err := pgxpool.NewWithConfig(ctx, poolConfig)
+	apiHost, checkoutHost, err := cfg.Hosts()
 	if err != nil {
-		return nil, fmt.Errorf("failed to create connection pool: %w", err)
+		return nil, err
 	}
 
-	queries := store.NewTransactionQuerier(dbPool)
-
-	encryptionKey, err := cfg.GetEncryptionKey()
+	dbPool, err := database.NewPool(ctx, cfg.DatabaseURL)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get encryption key: %w", err)
+		return nil, err
 	}
-
-	gatewayResolver := payment.NewGatewayResolver(encryptionKey)
-
-	tenantSvc := tenant.NewService(queries)
-	paymentSvc := payment.New(dbPool, queries, gatewayResolver)
-	gatewaySvc := gateway.New(queries, encryptionKey)
 
 	emailer, err := initEmailer(cfg)
 	if err != nil {
 		return nil, err
 	}
 
-	emailTemplates := email.NewTemplates(cfg.DashboardURL)
-
 	jwtIssuer, jwtVerifier, err := jwt.ParseJWTPrivateKey(cfg.JWTPrivateKey)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse jwt private key: %w", err)
 	}
 
-	authInterceptor := dashboard.NewAuthTokenInterceptor(jwtVerifier)
-	authSvc := auth.New(dbPool, queries, emailer, emailTemplates, jwtIssuer, jwtVerifier)
-	dashboardAuthSvc := authv1.New(authSvc)
+	id := identity.New(dbPool, emailer, email.NewTemplates(cfg.DashboardURL), jwtIssuer, jwtVerifier)
 
-	membershipSvc := membership.New(dbPool, queries)
-	dashboardWorkspaceSvc := workspacev1.New(membershipSvc)
-
-	dashboardProjectSvc := projectv1.New(gatewaySvc, membershipSvc)
+	encryptionKey, err := cfg.GetEncryptionKey()
+	if err != nil {
+		return nil, fmt.Errorf("read the encryption key: %w", err)
+	}
+	clientSecretKey, err := hkdf.Key(sha256.New, encryptionKey, nil, "fidraq checkout client secrets", 32)
+	if err != nil {
+		return nil, fmt.Errorf("derive the client secret key: %w", err)
+	}
+	paymentQueries := store.New(dbPool)
+	adapters, err := payments.NewAdapters(payments.AdaptersConfig{EncryptionKey: encryptionKey, RequestLog: payments.NewRequestLog(paymentQueries)})
+	if err != nil {
+		return nil, fmt.Errorf("set up the gateway adapters: %w", err)
+	}
+	pay, err := payments.New(dbPool, id.Accounts, adapters, payments.Config{CheckoutURL: cfg.CheckoutURL, ClientSecretKey: clientSecretKey})
+	if err != nil {
+		return nil, fmt.Errorf("set up payments: %w", err)
+	}
+	limits := checkout.NewLimits(cfg.CheckoutLimit, time.Now)
+	checkoutPages, err := checkout.NewPages(checkout.PagesConfig{
+		Sessions:           pay.Sessions,
+		Intents:            pay.Intents,
+		Links:              pay.Links,
+		Limits:             limits,
+		LinkOpensPerMinute: cfg.LinkOpenLimit,
+		CheckoutURL:        cfg.CheckoutURL,
+		Now:                time.Now,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("set up the checkout pages: %w", err)
+	}
 
 	return &dependencies{
-		dbPool:                dbPool,
-		tenantSvc:             tenantSvc,
-		paymentSvc:            paymentSvc,
-		gatewaySvc:            gatewaySvc,
-		authSvc:               authSvc,
-		dashboardAuthSvc:      dashboardAuthSvc,
-		membershipSvc:         membershipSvc,
-		dashboardWorkspaceSvc: dashboardWorkspaceSvc,
-		dashboardProjectSvc:   dashboardProjectSvc,
-		authInterceptor:       authInterceptor,
-		emailer:               emailer,
-		emailTemplates:        emailTemplates,
-		encryptionKey:         encryptionKey,
-		cfg:                   cfg,
+		dbPool:         dbPool,
+		trustedProxies: trustedProxies,
+		dashboard: dashboard.Handlers{
+			Auth:            authv1.New(id.Auth),
+			Workspace:       workspacev1.New(id.Organizations),
+			Gateway:         gatewayv1.New(pay.Gateways),
+			AuthInterceptor: dashboard.NewAuthTokenInterceptor(jwtVerifier),
+		},
+		payments:       pay,
+		jwtVerifier:    jwtVerifier,
+		checkoutLimits: limits,
+		checkoutPages:  checkoutPages,
+		apiHost:        apiHost,
+		checkoutHost:   checkoutHost,
 	}, nil
 }
 
 func initEmailer(cfg *config.Config) (email.Emailer, error) {
 	switch cfg.Emailer {
 	case string(email.EmailerName_Resend):
-		resendCli := resend.NewClient(cfg.ResendAPIKey)
-		return email.NewResendEmailer(resendCli), nil
+		return email.NewResendEmailer(resend.NewClient(cfg.ResendAPIKey)), nil
 	case string(email.EmailerName_Stdout):
 		return email.NewStdoutEmailer(), nil
+	case string(email.EmailerName_SMTP):
+		return email.NewSMTPEmailer(email.SMTPConfig{Addr: cfg.SMTPAddr, Username: cfg.SMTPUsername, Password: cfg.SMTPPassword})
 	default:
 		return nil, fmt.Errorf("emailer is not expected: %v", cfg.Emailer)
 	}

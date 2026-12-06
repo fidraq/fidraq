@@ -1,0 +1,50 @@
+# Google API linter (https://linter.aip.dev), run by mise run lint:proto.
+#
+# Fidraq follows the AIPs except where it deliberately looks like Stripe
+# (docs/design/payments-core-v1.md, "API style"):
+#   - resources are named by prefixed ids such as pi_..., not AIP-122 resource
+#     names, so there is no name field, no google.api.resource annotation and
+#     no method_signature built on name;
+#   - collections belong to an account and an environment, sent as account_id
+#     and environment, not an AIP-132 parent;
+#   - Create takes the resource's fields flat in the request, like Stripe,
+#     not a resource message plus an id.
+# The rules turned off below are the ones that would demand those three things.
+# Every other rule runs, and single exceptions are turned off in the .proto
+# next to the reason.
+- included_paths:
+    - "fidraq/**/*.proto"
+  disabled_rules:
+    - core::0123::resource-annotation
+    - core::0127::resource-name-extraction
+    - core::0131::http-uri-name
+    - core::0131::method-signature
+    - core::0131::request-name-required
+    - core::0131::request-required-fields
+    - core::0131::request-unknown-fields
+    - core::0132::request-required-fields
+    - core::0132::request-unknown-fields
+    - core::0133::http-body
+    - core::0133::request-id-field
+    - core::0133::request-parent-required
+    - core::0133::request-required-fields
+    - core::0133::request-resource-field
+    - core::0133::request-unknown-fields
+    - core::0134::http-uri-name
+    - core::0134::method-signature
+    - core::0134::request-required-fields
+    - core::0134::request-unknown-fields
+    - core::0135::http-uri-name
+    - core::0135::method-signature
+    - core::0135::request-name-required
+    - core::0135::request-required-fields
+    - core::0135::request-unknown-fields
+    # Without resource annotations the linter cannot tell that :cancel on
+    # /paymentIntents/{payment_intent_id} acts on a PaymentIntent, so it asks
+    # for :cancelPaymentIntent and a CancelPaymentIntentResponse.
+    - core::0136::http-uri-suffix
+    - core::0136::response-message-name
+    # Fidraq ships Go and TypeScript clients, not Java.
+    - core::0191::java-multiple-files
+    - core::0191::java-outer-classname
+    - core::0191::java-package

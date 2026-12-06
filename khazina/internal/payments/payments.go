@@ -1,0 +1,60 @@
+package payments
+
+import (
+	"fmt"
+	"net/url"
+	"strings"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/fidraq/fidraq/khazina/internal/payments/store"
+)
+
+type Config struct {
+	CheckoutURL     string
+	ClientSecretKey []byte
+}
+
+type Payments struct {
+	Intents  *Intents
+	Sessions *Sessions
+	Links    *Links
+	Gateways *Gateways
+	Domains  *Domains
+}
+
+type Option func(*core)
+
+func WithResolver(r GatewayResolver) Option {
+	return func(c *core) { c.gateways = r }
+}
+
+func New(db *pgxpool.Pool, accounts Accounts, adapters *Adapters, cfg Config, options ...Option) (*Payments, error) {
+	checkoutURL, err := checkoutBase(cfg.CheckoutURL)
+	if err != nil {
+		return nil, err
+	}
+	secrets, err := newClientSecrets(cfg.ClientSecretKey)
+	if err != nil {
+		return nil, err
+	}
+	c := &core{db: db, queries: store.New(db), accounts: accounts, gateways: adapters, checkoutURL: checkoutURL, secrets: secrets}
+	for _, option := range options {
+		option(c)
+	}
+	return &Payments{
+		Intents:  &Intents{c: c},
+		Sessions: &Sessions{c: c},
+		Links:    &Links{c: c},
+		Gateways: &Gateways{c: c, adapters: adapters},
+		Domains:  &Domains{c: c},
+	}, nil
+}
+
+func checkoutBase(raw string) (string, error) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" && u.Scheme != "http" || u.Host == "" || u.RawQuery != "" || u.Fragment != "" || u.User != nil {
+		return "", fmt.Errorf("the checkout URL %q must be an http or https URL with a host and nothing after the path", raw)
+	}
+	return strings.TrimSuffix(u.String(), "/"), nil
+}

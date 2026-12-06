@@ -7,34 +7,18 @@ on:
 jobs:
   test:
     timeout-minutes: 60
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: oven-sh/setup-bun@b7a1c7ccf290d58743029c4f6903da283811b979 # v2.1.0
+      - uses: jdx/mise-action@90f833d396d0cc3674b631d2d225e306476c303a # v5.2.10
         with:
-          bun-version: latest
-
-      - name: Install dependencies
-        working-directory: khazina/tests/e2e
-        run: bun install --frozen-lockfile
-
-      - name: Install Playwright Browsers
-        working-directory: khazina/tests/e2e
-        run: bun run playwright install --with-deps
+          minimum_release_age: 14d
 
       - name: Run Playwright tests
-        working-directory: khazina/tests/e2e
-        run: bun run playwright test -j 1
+        run: mise run test:e2e
         env:
           KHAZINA_TEST_MPGS_BASE_URL: ${{ secrets.KHAZINA_TEST_MPGS_BASE_URL }}
           KHAZINA_TEST_MPGS_MERCHANT_ID: ${{ secrets.KHAZINA_TEST_MPGS_MERCHANT_ID }}
           KHAZINA_TEST_MPGS_API_PASSWORD: ${{ secrets.KHAZINA_TEST_MPGS_API_PASSWORD }}
           CI: true
-
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
-        if: always()
-        with:
-          name: e2e-debug-bundle
-          path: khazina/tests/e2e/playwright-report/
-          retention-days: 30

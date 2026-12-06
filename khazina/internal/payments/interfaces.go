@@ -1,0 +1,71 @@
+package payments
+
+import (
+	"context"
+
+	"github.com/google/uuid"
+
+	"github.com/fidraq/fidraq/khazina/internal/identity"
+	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
+)
+
+type PaymentIntentService interface {
+	Get(ctx context.Context, r GetPaymentIntentRequest) (*PaymentIntent, error)
+	List(ctx context.Context, r ListPaymentIntentsRequest) (List[PaymentIntent], error)
+	Cancel(ctx context.Context, r CancelPaymentIntentRequest) (*PaymentIntent, error)
+	CreateAttempt(ctx context.Context, r CreateAttemptRequest) (*CheckoutAttempt, error)
+	GetAttempt(ctx context.Context, r GetAttemptRequest) (*CheckoutAttempt, error)
+	ContinueAttempt(ctx context.Context, r ContinueAttemptRequest) (*CheckoutAttempt, error)
+	CancelAttempt(ctx context.Context, r CancelAttemptRequest) (*CheckoutAttempt, error)
+	ListAttempts(ctx context.Context, r ListAttemptsRequest) (List[Attempt], error)
+	ListGatewayRequests(ctx context.Context, r ListGatewayRequestsRequest) (List[GatewayRequest], error)
+}
+
+type CheckoutSessionService interface {
+	Create(ctx context.Context, r CreateCheckoutSessionRequest) (*CheckoutSession, error)
+	Authenticate(clientSecret string) (uuid.UUID, bool)
+	Get(ctx context.Context, r GetCheckoutSessionRequest) (*CheckoutSession, error)
+	View(ctx context.Context, r ViewCheckoutSessionRequest) (*CheckoutView, error)
+	PrepareMethod(ctx context.Context, r PrepareMethodRequest) (*gateway.ClientConfig, error)
+	Cancel(ctx context.Context, r CancelCheckoutSessionRequest) (*CheckoutSession, error)
+	List(ctx context.Context, r ListCheckoutSessionsRequest) (List[CheckoutSession], error)
+}
+
+type PaymentLinkService interface {
+	Create(ctx context.Context, r CreatePaymentLinkRequest) (*PaymentLink, error)
+	Get(ctx context.Context, r GetPaymentLinkRequest) (*PaymentLink, error)
+	Show(ctx context.Context, r ShowPaymentLinkRequest) (*LinkPage, error)
+	List(ctx context.Context, r ListPaymentLinksRequest) (List[PaymentLink], error)
+	Update(ctx context.Context, r UpdatePaymentLinkRequest) (*PaymentLink, error)
+	Open(ctx context.Context, r OpenPaymentLinkRequest) (*CheckoutSession, error)
+}
+
+type GatewayService interface {
+	Create(ctx context.Context, r CreateGatewayRequest) (*Gateway, error)
+	Get(ctx context.Context, r GetGatewayRequest) (*Gateway, error)
+	List(ctx context.Context, r ListGatewaysRequest) (List[Gateway], error)
+	Update(ctx context.Context, r UpdateGatewayRequest) (*Gateway, error)
+	Activate(ctx context.Context, r ActivateGatewayRequest) (*Gateway, error)
+	Deactivate(ctx context.Context, r DeactivateGatewayRequest) (*Gateway, error)
+	Delete(ctx context.Context, r DeleteGatewayRequest) error
+	RefreshCapabilities(ctx context.Context, r RefreshCapabilitiesRequest) (*Gateway, error)
+}
+
+var (
+	_ PaymentIntentService   = (*Intents)(nil)
+	_ CheckoutSessionService = (*Sessions)(nil)
+	_ PaymentLinkService     = (*Links)(nil)
+	_ GatewayService         = (*Gateways)(nil)
+)
+
+type PaymentMethodDomainService interface {
+	Create(ctx context.Context, r CreatePaymentMethodDomainRequest) (*PaymentMethodDomain, error)
+	Get(ctx context.Context, r GetPaymentMethodDomainRequest) (*PaymentMethodDomain, error)
+	List(ctx context.Context, r ListPaymentMethodDomainsRequest) (List[PaymentMethodDomain], error)
+	Update(ctx context.Context, r UpdatePaymentMethodDomainRequest) (*PaymentMethodDomain, error)
+}
+
+type Accounts interface {
+	ScopeForUser(ctx context.Context, userID uuid.UUID) (identity.Scope, error)
+	Get(ctx context.Context, id uuid.UUID) (identity.Account, error)
+}

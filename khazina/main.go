@@ -9,14 +9,35 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/fidraq/fidraq/khazina/internal/config"
+	"github.com/fidraq/fidraq/khazina/internal/database"
 	"github.com/fidraq/fidraq/khazina/server"
 )
 
 func main() {
-	ctx := context.Background()
-
 	zerolog.TimeFieldFormat = time.RFC3339
 	log.Logger = zerolog.New(os.Stderr).With().Timestamp().Logger()
+	zerolog.DefaultContextLogger = &log.Logger
+
+	if len(os.Args) > 1 && os.Args[1] == "migrate" {
+		migrate()
+		return
+	}
+	serve()
+}
+
+func migrate() {
+	dsn := os.Getenv("DATABASE_URL")
+	if dsn == "" {
+		log.Fatal().Msg("DATABASE_URL is required")
+	}
+	if err := database.Migrate(context.Background(), dsn); err != nil {
+		log.Fatal().Err(err).Msg("migrations failed")
+	}
+	log.Info().Msg("migrations applied")
+}
+
+func serve() {
+	ctx := context.Background()
 
 	cfg, err := config.LoadConfig()
 	if err != nil {
@@ -29,7 +50,5 @@ func main() {
 	}
 	defer deps.Cleanup()
 
-	r := server.BuildRouter(cfg, deps)
-
-	server.RunServer(ctx, cfg, r)
+	server.RunServer(ctx, cfg, server.BuildRouter(deps))
 }

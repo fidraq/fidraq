@@ -9,48 +9,48 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as DashboardRouteImport } from './routes/_dashboard'
-import { Route as AuthRouteImport } from './routes/_auth'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as DashboardProjectIdRouteImport } from './routes/_dashboard/$projectId'
-import { Route as AuthMagicLinkRouteImport } from './routes/_auth/magic-link'
+import { Route as AuthRouteImport } from './routes/_auth'
+import { Route as DashboardRouteImport } from './routes/_dashboard'
 import { Route as AuthAuthRouteImport } from './routes/_auth/auth'
-import { Route as DashboardProjectIdSettingsRouteImport } from './routes/_dashboard/$projectId/settings'
-import { Route as DashboardProjectIdInvoicesRouteImport } from './routes/_dashboard/$projectId/invoices'
+import { Route as AuthMagicLinkRouteImport } from './routes/_auth/magic-link'
+import { Route as DashboardProjectIdRouteImport } from './routes/_dashboard/$projectId'
 import { Route as DashboardProjectIdGatewaysRouteImport } from './routes/_dashboard/$projectId/gateways'
+import { Route as DashboardProjectIdInvoicesRouteImport } from './routes/_dashboard/$projectId/invoices'
+import { Route as DashboardProjectIdSettingsRouteImport } from './routes/_dashboard/$projectId/settings'
 
-const DashboardRoute = DashboardRouteImport.update({
-  id: '/_dashboard',
+const IndexRoute = IndexRouteImport.update({
+  id: '/',
+  path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthRoute = AuthRouteImport.update({
   id: '/_auth',
   getParentRoute: () => rootRouteImport,
 } as any)
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
+const DashboardRoute = DashboardRouteImport.update({
+  id: '/_dashboard',
   getParentRoute: () => rootRouteImport,
-} as any)
-const DashboardProjectIdRoute = DashboardProjectIdRouteImport.update({
-  id: '/$projectId',
-  path: '/$projectId',
-  getParentRoute: () => DashboardRoute,
-} as any)
-const AuthMagicLinkRoute = AuthMagicLinkRouteImport.update({
-  id: '/magic-link',
-  path: '/magic-link',
-  getParentRoute: () => AuthRoute,
 } as any)
 const AuthAuthRoute = AuthAuthRouteImport.update({
   id: '/auth',
   path: '/auth',
   getParentRoute: () => AuthRoute,
 } as any)
-const DashboardProjectIdSettingsRoute =
-  DashboardProjectIdSettingsRouteImport.update({
-    id: '/settings',
-    path: '/settings',
+const AuthMagicLinkRoute = AuthMagicLinkRouteImport.update({
+  id: '/magic-link',
+  path: '/magic-link',
+  getParentRoute: () => AuthRoute,
+} as any)
+const DashboardProjectIdRoute = DashboardProjectIdRouteImport.update({
+  id: '/$projectId',
+  path: '/$projectId',
+  getParentRoute: () => DashboardRoute,
+} as any)
+const DashboardProjectIdGatewaysRoute =
+  DashboardProjectIdGatewaysRouteImport.update({
+    id: '/gateways',
+    path: '/gateways',
     getParentRoute: () => DashboardProjectIdRoute,
   } as any)
 const DashboardProjectIdInvoicesRoute =
@@ -59,10 +59,10 @@ const DashboardProjectIdInvoicesRoute =
     path: '/invoices',
     getParentRoute: () => DashboardProjectIdRoute,
   } as any)
-const DashboardProjectIdGatewaysRoute =
-  DashboardProjectIdGatewaysRouteImport.update({
-    id: '/gateways',
-    path: '/gateways',
+const DashboardProjectIdSettingsRoute =
+  DashboardProjectIdSettingsRouteImport.update({
+    id: '/settings',
+    path: '/settings',
     getParentRoute: () => DashboardProjectIdRoute,
   } as any)
 
@@ -136,11 +136,11 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/_dashboard': {
-      id: '/_dashboard'
-      path: ''
+    '/': {
+      id: '/'
+      path: '/'
       fullPath: '/'
-      preLoaderRoute: typeof DashboardRouteImport
+      preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_auth': {
@@ -150,26 +150,12 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/': {
-      id: '/'
-      path: '/'
+    '/_dashboard': {
+      id: '/_dashboard'
+      path: ''
       fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
+      preLoaderRoute: typeof DashboardRouteImport
       parentRoute: typeof rootRouteImport
-    }
-    '/_dashboard/$projectId': {
-      id: '/_dashboard/$projectId'
-      path: '/$projectId'
-      fullPath: '/$projectId'
-      preLoaderRoute: typeof DashboardProjectIdRouteImport
-      parentRoute: typeof DashboardRoute
-    }
-    '/_auth/magic-link': {
-      id: '/_auth/magic-link'
-      path: '/magic-link'
-      fullPath: '/magic-link'
-      preLoaderRoute: typeof AuthMagicLinkRouteImport
-      parentRoute: typeof AuthRoute
     }
     '/_auth/auth': {
       id: '/_auth/auth'
@@ -178,11 +164,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthAuthRouteImport
       parentRoute: typeof AuthRoute
     }
-    '/_dashboard/$projectId/settings': {
-      id: '/_dashboard/$projectId/settings'
-      path: '/settings'
-      fullPath: '/$projectId/settings'
-      preLoaderRoute: typeof DashboardProjectIdSettingsRouteImport
+    '/_auth/magic-link': {
+      id: '/_auth/magic-link'
+      path: '/magic-link'
+      fullPath: '/magic-link'
+      preLoaderRoute: typeof AuthMagicLinkRouteImport
+      parentRoute: typeof AuthRoute
+    }
+    '/_dashboard/$projectId': {
+      id: '/_dashboard/$projectId'
+      path: '/$projectId'
+      fullPath: '/$projectId'
+      preLoaderRoute: typeof DashboardProjectIdRouteImport
+      parentRoute: typeof DashboardRoute
+    }
+    '/_dashboard/$projectId/gateways': {
+      id: '/_dashboard/$projectId/gateways'
+      path: '/gateways'
+      fullPath: '/$projectId/gateways'
+      preLoaderRoute: typeof DashboardProjectIdGatewaysRouteImport
       parentRoute: typeof DashboardProjectIdRoute
     }
     '/_dashboard/$projectId/invoices': {
@@ -192,11 +192,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardProjectIdInvoicesRouteImport
       parentRoute: typeof DashboardProjectIdRoute
     }
-    '/_dashboard/$projectId/gateways': {
-      id: '/_dashboard/$projectId/gateways'
-      path: '/gateways'
-      fullPath: '/$projectId/gateways'
-      preLoaderRoute: typeof DashboardProjectIdGatewaysRouteImport
+    '/_dashboard/$projectId/settings': {
+      id: '/_dashboard/$projectId/settings'
+      path: '/settings'
+      fullPath: '/$projectId/settings'
+      preLoaderRoute: typeof DashboardProjectIdSettingsRouteImport
       parentRoute: typeof DashboardProjectIdRoute
     }
   }

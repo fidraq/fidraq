@@ -3,7 +3,7 @@ package email
 import (
 	"context"
 
-	"github.com/resendlabs/resend-go"
+	"github.com/resend/resend-go/v3"
 	"github.com/rs/zerolog/log"
 )
 
@@ -11,12 +11,13 @@ type resendEmailer struct {
 	resend *resend.Client
 }
 
-func (e *resendEmailer) Send(ctx context.Context, from FromEmail, to, subject, body string) error {
+func (e *resendEmailer) Send(ctx context.Context, from FromEmail, to string, email Template) error {
 	resp, err := e.resend.Emails.Send(&resend.SendEmailRequest{
 		From:    string(from),
 		To:      []string{to},
-		Subject: subject,
-		Html:    body,
+		Subject: email.Subject,
+		Html:    email.HTML,
+		Text:    email.Text,
 	})
 	if err != nil {
 		log.Ctx(ctx).Error().Err(err).Msg("failed to send email")
@@ -26,10 +27,6 @@ func (e *resendEmailer) Send(ctx context.Context, from FromEmail, to, subject, b
 	log.Ctx(ctx).Info().Str("id", resp.Id).Msg("email sent")
 
 	return nil
-}
-
-func (e *resendEmailer) SendFromTemplate(ctx context.Context, from FromEmail, to string, template Template) error {
-	return e.Send(ctx, from, to, template.Subject, template.HTML)
 }
 
 func NewResendEmailer(resend *resend.Client) Emailer {

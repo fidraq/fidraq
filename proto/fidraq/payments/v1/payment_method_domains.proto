@@ -1,0 +1,115 @@
+syntax = "proto3";
+
+package fidraq.payments.v1;
+
+import "buf/validate/validate.proto";
+import "fidraq/payments/v1/types.proto";
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+import "google/protobuf/field_mask.proto";
+
+// Manages the sites where an account's customers may pay through an embedded
+// page or fidraq.js elements. Checkouts on any other site are refused.
+service PaymentMethodDomainService {
+  // Adds a domain.
+  rpc CreatePaymentMethodDomain(CreatePaymentMethodDomainRequest) returns (PaymentMethodDomain) {
+    option (google.api.http) = {
+      post: "/v1/paymentMethodDomains"
+      body: "payment_method_domain"
+    };
+  }
+
+  // Gets one domain.
+  rpc GetPaymentMethodDomain(GetPaymentMethodDomainRequest) returns (PaymentMethodDomain) {
+    option (google.api.http) = {get: "/v1/paymentMethodDomains/{payment_method_domain_id}"};
+  }
+
+  // Lists an account's domains in one environment, newest first.
+  rpc ListPaymentMethodDomains(ListPaymentMethodDomainsRequest) returns (ListPaymentMethodDomainsResponse) {
+    option (google.api.http) = {get: "/v1/paymentMethodDomains"};
+  }
+
+  // Turns a domain on or off.
+  rpc UpdatePaymentMethodDomain(UpdatePaymentMethodDomainRequest) returns (PaymentMethodDomain) {
+    option (google.api.http) = {
+      patch: "/v1/paymentMethodDomains/{payment_method_domain_id}"
+      body: "payment_method_domain"
+    };
+  }
+}
+
+// The request for CreatePaymentMethodDomain.
+message CreatePaymentMethodDomainRequest {
+  // The account the domain is for.
+  string account_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.uuid = true
+  ];
+  // The environment the domain counts in.
+  Environment environment = 2 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).enum = {
+      defined_only: true
+      not_in: [0]
+    }
+  ];
+  // The domain to add.
+  PaymentMethodDomain payment_method_domain = 3 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).required = true
+  ];
+}
+
+// The request for GetPaymentMethodDomain.
+message GetPaymentMethodDomainRequest {
+  // The domain's id, starting with pmd_.
+  string payment_method_domain_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.pattern = "^pmd_[0-9A-Za-z]{22}$"
+  ];
+}
+
+// The request for ListPaymentMethodDomains.
+message ListPaymentMethodDomainsRequest {
+  // The account whose domains to list.
+  string account_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.uuid = true
+  ];
+  // The environment to list.
+  Environment environment = 2 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).enum = {
+      defined_only: true
+      not_in: [0]
+    }
+  ];
+  // At most this many domains; 0 means the default.
+  int32 page_size = 3 [(google.api.field_behavior) = OPTIONAL];
+  // The next_page_token of the previous page.
+  string page_token = 4 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// The response for ListPaymentMethodDomains.
+message ListPaymentMethodDomainsResponse {
+  // The domains on this page.
+  repeated PaymentMethodDomain payment_method_domains = 1;
+  // Pass as page_token for the next page; empty on the last page.
+  string next_page_token = 2;
+}
+
+// The request for UpdatePaymentMethodDomain.
+message UpdatePaymentMethodDomainRequest {
+  // The domain's id, starting with pmd_.
+  string payment_method_domain_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.pattern = "^pmd_[0-9A-Za-z]{22}$"
+  ];
+  // The new values. Only enabled can change.
+  PaymentMethodDomain payment_method_domain = 2 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).required = true
+  ];
+  // The fields to change; only enabled. Unset means every field that is set.
+  google.protobuf.FieldMask update_mask = 3 [(google.api.field_behavior) = OPTIONAL];
+}

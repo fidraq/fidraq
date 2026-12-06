@@ -1,0 +1,140 @@
+syntax = "proto3";
+
+package fidraq.payments.v1;
+
+import "buf/validate/validate.proto";
+import "fidraq/payments/v1/types.proto";
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+
+// Reads and cancels payment intents. Intents are created through checkout
+// sessions.
+service PaymentIntentService {
+  // Gets one intent.
+  rpc GetPaymentIntent(GetPaymentIntentRequest) returns (PaymentIntent) {
+    option (google.api.http) = {get: "/v1/paymentIntents/{payment_intent_id}"};
+  }
+
+  // Lists an account's intents in one environment, newest first.
+  rpc ListPaymentIntents(ListPaymentIntentsRequest) returns (ListPaymentIntentsResponse) {
+    option (google.api.http) = {get: "/v1/paymentIntents"};
+  }
+
+  // Cancels an unpaid intent that has no checkout session. Cancel the session
+  // instead when it has one. Canceling a canceled intent changes nothing.
+  rpc CancelPaymentIntent(CancelPaymentIntentRequest) returns (PaymentIntent) {
+    option (google.api.http) = {
+      post: "/v1/paymentIntents/{payment_intent_id}:cancel"
+      body: "*"
+    };
+  }
+
+  // Lists the attempts made to pay an intent, newest first.
+  rpc ListAttempts(ListAttemptsRequest) returns (ListAttemptsResponse) {
+    option (google.api.http) = {get: "/v1/paymentIntents/{payment_intent_id}/attempts"};
+  }
+
+  // Lists the calls made to the gateway for an intent, newest first.
+  rpc ListGatewayRequests(ListGatewayRequestsRequest) returns (ListGatewayRequestsResponse) {
+    option (google.api.http) = {get: "/v1/paymentIntents/{payment_intent_id}/gatewayRequests"};
+  }
+}
+
+// The request for GetPaymentIntent.
+message GetPaymentIntentRequest {
+  // The intent's id, starting with pi_.
+  string payment_intent_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.pattern = "^pi_[0-9A-Za-z]{22}$"
+  ];
+}
+
+// The request for ListPaymentIntents.
+message ListPaymentIntentsRequest {
+  // The account whose intents to list.
+  string account_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.uuid = true
+  ];
+  // The environment to list.
+  Environment environment = 2 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).enum = {
+      defined_only: true
+      not_in: [0]
+    }
+  ];
+  // Only intents in this state. Unset lists every state.
+  // (-- api-linter: core::0216::state-field-output-only=disabled
+  //     aip.dev/not-precedent: a filter on the intents' state, not a state of
+  //     this request. --)
+  PaymentIntent.State state = 3 [
+    (google.api.field_behavior) = OPTIONAL,
+    (buf.validate.field).enum.defined_only = true
+  ];
+  // Only intents with this external id.
+  string external_id = 4 [(google.api.field_behavior) = OPTIONAL];
+  // The most intents to return, 1 to 100. Unset returns 25.
+  int32 page_size = 5 [(google.api.field_behavior) = OPTIONAL];
+  // The next_page_token of the previous page.
+  string page_token = 6 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// The response for ListPaymentIntents.
+message ListPaymentIntentsResponse {
+  // One page of intents.
+  repeated PaymentIntent payment_intents = 1;
+  // Pass as page_token for the next page. Empty on the last page.
+  string next_page_token = 2;
+}
+
+// The request for CancelPaymentIntent.
+message CancelPaymentIntentRequest {
+  // The intent's id, starting with pi_.
+  string payment_intent_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.pattern = "^pi_[0-9A-Za-z]{22}$"
+  ];
+}
+
+// The request for ListAttempts.
+message ListAttemptsRequest {
+  // The intent's id, starting with pi_.
+  string payment_intent_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.pattern = "^pi_[0-9A-Za-z]{22}$"
+  ];
+  // The most attempts to return, 1 to 100. Unset returns 25.
+  int32 page_size = 2 [(google.api.field_behavior) = OPTIONAL];
+  // The next_page_token of the previous page.
+  string page_token = 3 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// The response for ListAttempts.
+message ListAttemptsResponse {
+  // One page of attempts.
+  repeated Attempt attempts = 1;
+  // Pass as page_token for the next page. Empty on the last page.
+  string next_page_token = 2;
+}
+
+// The request for ListGatewayRequests.
+message ListGatewayRequestsRequest {
+  // The intent's id, starting with pi_.
+  string payment_intent_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.pattern = "^pi_[0-9A-Za-z]{22}$"
+  ];
+  // The most requests to return, 1 to 100. Unset returns 25.
+  int32 page_size = 2 [(google.api.field_behavior) = OPTIONAL];
+  // The next_page_token of the previous page.
+  string page_token = 3 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// The response for ListGatewayRequests.
+message ListGatewayRequestsResponse {
+  // One page of gateway requests.
+  repeated GatewayRequest gateway_requests = 1;
+  // Pass as page_token for the next page. Empty on the last page.
+  string next_page_token = 2;
+}

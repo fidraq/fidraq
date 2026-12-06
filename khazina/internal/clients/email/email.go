@@ -9,6 +9,7 @@ type EmailerName string
 const (
 	EmailerName_Stdout EmailerName = "stdout"
 	EmailerName_Resend EmailerName = "resend"
+	EmailerName_SMTP   EmailerName = "smtp"
 )
 
 type FromEmail string
@@ -30,6 +31,5 @@ func MapStringToFromEmail(from string) FromEmail {
 }
 
 type Emailer interface {
-	Send(ctx context.Context, from FromEmail, to, subject, body string) error
-	SendFromTemplate(ctx context.Context, from FromEmail, to string, template Template) error
+	Send(ctx context.Context, from FromEmail, to string, email Template) error
 }

@@ -1,0 +1,477 @@
+package payments
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/rs/zerolog/log"
+
+	"github.com/fidraq/fidraq/khazina/internal/identity"
+	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
+	"github.com/fidraq/fidraq/khazina/internal/payments/store"
+	"github.com/fidraq/fidraq/khazina/internal/pkg/ptr"
+	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
+)
+
+const (
+	maxGatewayName  = 100
+	uniqueViolation = "23505"
+)
+
+type Gateway struct {
+	ID                    uuid.UUID
+	AccountID             uuid.UUID
+	Environment           store.Environment
+	Type                  store.GatewayType
+	Name                  string
+	Host                  string
+	MerchantID            string
+	PasswordSet           bool
+	Capabilities          gateway.Capabilities
+	CapabilitiesCheckedAt *time.Time
+	CheckFailedAt         *time.Time
+	CheckFailure          reason.Reason
+	IsActive              bool
+	CreatedAt             time.Time
+	UpdatedAt             time.Time
+}
+
+type (
+	CreateGatewayRequest struct {
+		AccountID   uuid.UUID
+		Environment store.Environment
+		Type        store.GatewayType
+		Name        string
+		Credentials Credentials
+	}
+	GetGatewayRequest struct {
+		ID uuid.UUID
+	}
+	ListGatewaysRequest struct {
+		AccountID   uuid.UUID
+		Environment store.Environment
+		Page        Page
+	}
+	UpdateGatewayRequest struct {
+		ID       uuid.UUID
+		Name     *string
+		Password *string
+	}
+	ActivateGatewayRequest     GetGatewayRequest
+	DeactivateGatewayRequest   GetGatewayRequest
+	DeleteGatewayRequest       GetGatewayRequest
+	RefreshCapabilitiesRequest GetGatewayRequest
+)
+
+type VerificationError struct {
+	Gateway *Gateway
+	Reason  reason.Reason
+	Err     error
+}
+
+func (e *VerificationError) Params() reason.Params {
+	return failureParams(e.Reason, e.Gateway.Host)
+}
+
+func (g *Gateway) CheckFailureParams() reason.Params {
+	return failureParams(g.CheckFailure, g.Host)
+}
+
+func failureParams(r reason.Reason, host string) reason.Params {
+	if r == reason.GatewayUnreachable {
+		return reason.Params{"host": host}
+	}
+	return reason.Params{}
+}
+
+func (e *VerificationError) Error() string {
+	return fmt.Sprintf("gateway %s was not verified: %s: %v", e.Gateway.ID, e.Reason, e.Err)
+}
+
+func (e *VerificationError) Unwrap() []error {
+	if errors.Is(e.Err, gateway.ErrInvalidCredentials) {
+		return []error{ErrInvalid, e.Err}
+	}
+	return []error{ErrGateway, e.Err}
+}
+
+var errChangedDuringCheck = conflict(reason.GatewayChangedDuringCheck)
+
+type Gateways struct {
+	c        *core
+	adapters *Adapters
+}
+
+func (g *Gateways) Create(ctx context.Context, r CreateGatewayRequest) (*Gateway, error) {
+	user, err := userFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := g.c.requireAccount(ctx, user, r.AccountID, identity.ManageGateways); err != nil {
+		return nil, err
+	}
+	name, err := validName(r.Name)
+	if err != nil {
+		return nil, err
+	}
+	if r.Environment != store.EnvironmentTest && r.Environment != store.EnvironmentLive {
+		return nil, invalid(reason.EnvironmentUnknown, reason.Params{"environment": string(r.Environment)})
+	}
+	creds := r.Credentials
+	creds.Host = strings.ToLower(strings.TrimSpace(creds.Host))
+	creds.MerchantID = strings.TrimSpace(creds.MerchantID)
+	if err := g.adapters.check(r.Type, creds); err != nil {
+		return nil, err
+	}
+	config, err := json.Marshal(gatewayConfig{Host: creds.Host, MerchantID: creds.MerchantID})
+	if err != nil {
+		return nil, fmt.Errorf("encode gateway config: %w", err)
+	}
+	id := uuid.New()
+	secret, err := g.adapters.seal(id, creds.Password)
+	if err != nil {
+		return nil, fmt.Errorf("encrypt gateway password: %w", err)
+	}
+	row, err := g.c.queries.CreateGateway(ctx, store.CreateGatewayParams{
+		ID:          id,
+		AccountID:   r.AccountID,
+		Environment: r.Environment,
+		Type:        r.Type,
+		Name:        name,
+		Config:      config,
+		Secret:      secret,
+	})
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == uniqueViolation {
+		return nil, conflict(reason.GatewayAlreadyConnected, reason.Params{"merchant_id": creds.MerchantID, "host": creds.Host, "environment": string(r.Environment)})
+	}
+	if err != nil {
+		return nil, fmt.Errorf("create gateway: %w", err)
+	}
+	return g.checkStored(ctx, row, creds)
+}
+
+func (g *Gateways) Get(ctx context.Context, r GetGatewayRequest) (*Gateway, error) {
+	row, err := g.owned(ctx, r.ID, identity.ViewPayments)
+	if err != nil {
+		return nil, err
+	}
+	return toGateway(row)
+}
+
+func (g *Gateways) List(ctx context.Context, r ListGatewaysRequest) (List[Gateway], error) {
+	user, err := userFrom(ctx)
+	if err != nil {
+		return List[Gateway]{}, err
+	}
+	if err := validEnvironment(r.Environment); err != nil {
+		return List[Gateway]{}, err
+	}
+	size, err := r.Page.size()
+	if err != nil {
+		return List[Gateway]{}, err
+	}
+	beforeAt, beforeID := r.Page.before()
+	scope, err := g.c.scope(ctx, user)
+	if err != nil {
+		return List[Gateway]{}, err
+	}
+	rows, err := g.c.queries.ListGatewaysInScope(ctx, store.ListGatewaysInScopeParams{
+		AccountID:       r.AccountID,
+		Environment:     r.Environment,
+		AccountIDs:      scope.AccountIDs(identity.ViewPayments),
+		BeforeCreatedAt: beforeAt,
+		BeforeID:        beforeID,
+		PageSize:        size + 1,
+	})
+	if err != nil {
+		return List[Gateway]{}, fmt.Errorf("list gateways: %w", err)
+	}
+	out := make([]Gateway, 0, len(rows))
+	for _, row := range rows {
+		gw, err := toGateway(row)
+		if err != nil {
+			return List[Gateway]{}, err
+		}
+		out = append(out, *gw)
+	}
+	return listOf(out, size, func(gw Gateway) Cursor { return Cursor{At: gw.CreatedAt, ID: gw.ID} }), nil
+}
+
+func (g *Gateways) Update(ctx context.Context, r UpdateGatewayRequest) (*Gateway, error) {
+	row, err := g.owned(ctx, r.ID, identity.ManageGateways)
+	if err != nil {
+		return nil, err
+	}
+	var name *string
+	if r.Name != nil {
+		valid, err := validName(*r.Name)
+		if err != nil {
+			return nil, err
+		}
+		name = &valid
+	}
+	if r.Password == nil {
+		if name == nil {
+			return nil, invalid(reason.NothingToUpdate)
+		}
+		renamed, err := g.c.queries.RenameGateway(ctx, store.RenameGatewayParams{ID: row.ID, Name: *name})
+		if err != nil {
+			return nil, notFound(err, "rename gateway")
+		}
+		return toGateway(renamed)
+	}
+	cfg, err := readConfig(row)
+	if err != nil {
+		return nil, err
+	}
+	creds := Credentials{Host: cfg.Host, MerchantID: cfg.MerchantID, Password: *r.Password}
+	if err := g.adapters.check(row.Type, creds); err != nil {
+		return nil, err
+	}
+	caps, err := g.capabilities(ctx, row, creds)
+	if err != nil {
+		return nil, refused(row, checkFailure(err), err)
+	}
+	secret, err := g.adapters.seal(row.ID, creds.Password)
+	if err != nil {
+		return nil, fmt.Errorf("encrypt gateway password: %w", err)
+	}
+	return g.rotate(ctx, row, name, secret, caps)
+}
+
+func (g *Gateways) rotate(ctx context.Context, row store.Gateway, name *string, secret []byte, caps gateway.Capabilities) (*Gateway, error) {
+	capabilities, err := json.Marshal(caps)
+	if err != nil {
+		return nil, fmt.Errorf("encode capabilities: %w", err)
+	}
+	tx, err := g.c.db.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	q := g.c.queries.WithTx(tx)
+	saved, err := q.RotateGatewaySecret(ctx, store.RotateGatewaySecretParams{ID: row.ID, Secret: secret, CheckedSecret: row.Secret, Capabilities: capabilities})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, g.changed(ctx, row.ID)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("save rotated password: %w", err)
+	}
+	if name != nil {
+		if saved, err = q.RenameGateway(ctx, store.RenameGatewayParams{ID: row.ID, Name: *name}); err != nil {
+			return nil, fmt.Errorf("rename gateway: %w", err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("commit: %w", err)
+	}
+	return toGateway(saved)
+}
+
+func (g *Gateways) RefreshCapabilities(ctx context.Context, r RefreshCapabilitiesRequest) (*Gateway, error) {
+	row, err := g.owned(ctx, r.ID, identity.ManageGateways)
+	if err != nil {
+		return nil, err
+	}
+	creds, err := g.adapters.credentials(row)
+	if err != nil {
+		return nil, g.recordFailure(ctx, row, reason.GatewayPasswordUnreadable, err)
+	}
+	return g.checkStored(ctx, row, creds)
+}
+
+func (g *Gateways) Activate(ctx context.Context, r ActivateGatewayRequest) (*Gateway, error) {
+	row, err := g.owned(ctx, r.ID, identity.ManageGateways)
+	if err != nil {
+		return nil, err
+	}
+	if row.IsActive {
+		return toGateway(row)
+	}
+	if row.CapabilitiesCheckedAt == nil {
+		return nil, conflict(reason.GatewayNotVerified)
+	}
+	if row.CheckFailedAt != nil {
+		return nil, conflict(reason.GatewayCheckFailed)
+	}
+	activated, err := g.c.queries.ActivateGateway(ctx, row.ID)
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == uniqueViolation {
+		return nil, conflict(reason.AnotherGatewayActive, reason.Params{"environment": string(row.Environment)})
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		if _, err := g.owned(ctx, row.ID, identity.ManageGateways); err != nil {
+			return nil, err
+		}
+		return nil, conflict(reason.GatewayCheckFailed)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("activate gateway: %w", err)
+	}
+	return toGateway(activated)
+}
+
+func (g *Gateways) Deactivate(ctx context.Context, r DeactivateGatewayRequest) (*Gateway, error) {
+	row, err := g.owned(ctx, r.ID, identity.ManageGateways)
+	if err != nil {
+		return nil, err
+	}
+	row, err = g.c.queries.DeactivateGateway(ctx, row.ID)
+	if err != nil {
+		return nil, notFound(err, "deactivate gateway")
+	}
+	return toGateway(row)
+}
+
+func (g *Gateways) Delete(ctx context.Context, r DeleteGatewayRequest) error {
+	row, err := g.owned(ctx, r.ID, identity.ManageGateways)
+	if err != nil {
+		return err
+	}
+	if err := g.c.queries.DeleteGateway(ctx, row.ID); err != nil {
+		return fmt.Errorf("delete gateway: %w", err)
+	}
+	return nil
+}
+
+func (g *Gateways) checkStored(ctx context.Context, row store.Gateway, creds Credentials) (*Gateway, error) {
+	caps, err := g.capabilities(ctx, row, creds)
+	if err != nil {
+		return nil, g.recordFailure(ctx, row, checkFailure(err), err)
+	}
+	capabilities, err := json.Marshal(caps)
+	if err != nil {
+		return nil, fmt.Errorf("encode capabilities: %w", err)
+	}
+	saved, err := g.c.queries.SetGatewayCapabilities(ctx, store.SetGatewayCapabilitiesParams{ID: row.ID, CheckedSecret: row.Secret, Capabilities: capabilities})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, g.changed(ctx, row.ID)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("save gateway capabilities: %w", err)
+	}
+	return toGateway(saved)
+}
+
+func (g *Gateways) recordFailure(ctx context.Context, row store.Gateway, why reason.Reason, cause error) error {
+	code := string(why)
+	failed, err := g.c.queries.SetGatewayCheckFailed(ctx, store.SetGatewayCheckFailedParams{ID: row.ID, CheckedSecret: row.Secret, CheckError: &code})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return g.changed(ctx, row.ID)
+	}
+	if err != nil {
+		return fmt.Errorf("save failed gateway check: %w", err)
+	}
+	if failed.IsActive {
+		log.Ctx(ctx).Error().Err(cause).Str("alert", "gateway_check_failed").Str("gateway_id", row.ID.String()).Msg("the active gateway failed its check; payments through it will fail until the password is fixed")
+	}
+	return refused(failed, why, cause)
+}
+
+func (g *Gateways) changed(ctx context.Context, id uuid.UUID) error {
+	current, err := g.c.queries.GetGateway(ctx, id)
+	if err != nil {
+		return fmt.Errorf("get gateway: %w", err)
+	}
+	if current.DeletedAt != nil {
+		return ErrNotFound
+	}
+	return errChangedDuringCheck
+}
+
+func (g *Gateways) capabilities(ctx context.Context, row store.Gateway, creds Credentials) (gateway.Capabilities, error) {
+	adapter, err := g.adapters.build(row.Type, creds)
+	if err != nil {
+		return gateway.Capabilities{}, err
+	}
+	caps, err := adapter.Capabilities(gateway.WithTags(ctx, gateway.Tags{
+		AccountID:   row.AccountID,
+		Environment: gateway.Environment(row.Environment),
+		GatewayID:   row.ID,
+	}))
+	if err != nil {
+		log.Ctx(ctx).Warn().Err(err).Str("gateway_id", row.ID.String()).Msg("gateway check failed")
+	}
+	return caps, err
+}
+
+func refused(row store.Gateway, why reason.Reason, err error) error {
+	current, convErr := toGateway(row)
+	if convErr != nil {
+		return convErr
+	}
+	return &VerificationError{Gateway: current, Reason: why, Err: err}
+}
+
+func checkFailure(err error) reason.Reason {
+	switch {
+	case errors.Is(err, gateway.ErrInvalidCredentials):
+		return reason.GatewayCredentialsRefused
+	case errors.Is(err, gateway.ErrNotSent):
+		return reason.GatewayUnreachable
+	default:
+		return reason.GatewayCheckRejected
+	}
+}
+
+func (g *Gateways) owned(ctx context.Context, id uuid.UUID, need identity.Permission) (store.Gateway, error) {
+	user, err := userFrom(ctx)
+	if err != nil {
+		return store.Gateway{}, err
+	}
+	return g.c.gatewayFor(ctx, user, id, need)
+}
+
+func notFound(err error, what string) error {
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	}
+	return fmt.Errorf("%s: %w", what, err)
+}
+
+func validName(name string) (string, error) {
+	name, err := validText("display_name", name, maxGatewayName)
+	if err != nil {
+		return "", err
+	}
+	if name == "" {
+		return "", invalid(reason.GatewayNameRequired)
+	}
+	return name, nil
+}
+
+func toGateway(row store.Gateway) (*Gateway, error) {
+	cfg, err := readConfig(row)
+	if err != nil {
+		return nil, err
+	}
+	caps, err := capabilitiesOf(row)
+	if err != nil {
+		return nil, err
+	}
+	return &Gateway{
+		ID:                    row.ID,
+		AccountID:             row.AccountID,
+		Environment:           row.Environment,
+		Type:                  row.Type,
+		Name:                  row.Name,
+		Host:                  cfg.Host,
+		MerchantID:            cfg.MerchantID,
+		PasswordSet:           len(row.Secret) > 0,
+		Capabilities:          caps,
+		CapabilitiesCheckedAt: row.CapabilitiesCheckedAt,
+		CheckFailedAt:         row.CheckFailedAt,
+		CheckFailure:          reason.Reason(ptr.Deref(row.CheckError)),
+		IsActive:              row.IsActive,
+		CreatedAt:             row.CreatedAt,
+		UpdatedAt:             row.UpdatedAt,
+	}, nil
+}

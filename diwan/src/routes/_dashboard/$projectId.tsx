@@ -26,7 +26,7 @@ function ProjectLayout() {
     if (!projectExists || projectId === SENTINEL_PROJECT_ID) {
       const firstProject = workspace.organizations[0]?.projects[0]
       if (firstProject) {
-        navigate({
+        void navigate({
           to: '/$projectId',
           params: { projectId: firstProject.id },
           replace: true,

@@ -1,0 +1,195 @@
+package payments
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/google/uuid"
+
+	mpgsclient "github.com/fidraq/fidraq/khazina/internal/clients/mpgs"
+	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
+	"github.com/fidraq/fidraq/khazina/internal/payments/mpgs"
+	"github.com/fidraq/fidraq/khazina/internal/payments/store"
+	"github.com/fidraq/fidraq/khazina/internal/pkg/crypto"
+	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
+)
+
+const (
+	gatewayCallTimeout = 30 * time.Second
+	currentKeyVersion  = byte(1)
+)
+
+type Credentials struct {
+	Host       string
+	MerchantID string
+	Password   string
+}
+
+type gatewayConfig struct {
+	Host       string `json:"host"`
+	MerchantID string `json:"merchant_id"`
+}
+
+type gatewayKind struct {
+	origins   func(gatewayConfig) []string
+	check     func(Credentials) error
+	build     func(Credentials, *http.Client) (gateway.Adapter, error)
+	redaction gateway.Redaction
+}
+
+type AdaptersConfig struct {
+	EncryptionKey []byte
+	RequestLog    gateway.RequestLog
+}
+
+type Adapters struct {
+	keys       map[byte][]byte
+	requestLog gateway.RequestLog
+	transport  http.RoundTripper
+	kinds      map[store.GatewayType]gatewayKind
+}
+
+func NewAdapters(cfg AdaptersConfig) (*Adapters, error) {
+	if len(cfg.EncryptionKey) != 32 {
+		return nil, crypto.ErrInvalidKey
+	}
+	return &Adapters{
+		keys:       map[byte][]byte{currentKeyVersion: cfg.EncryptionKey},
+		requestLog: cfg.RequestLog,
+		transport:  http.DefaultTransport,
+		kinds: map[store.GatewayType]gatewayKind{
+			store.GatewayTypeMpgs: {
+				origins: func(cfg gatewayConfig) []string {
+					return []string{mpgsclient.Origin(cfg.Host)}
+				},
+				check: func(c Credentials) error {
+					return mpgs.CheckCredentials(c.Host, c.MerchantID, c.Password)
+				},
+				build:     buildMPGS,
+				redaction: mpgs.Redaction,
+			},
+		},
+	}, nil
+}
+
+func buildMPGS(c Credentials, httpClient *http.Client) (gateway.Adapter, error) {
+	client, err := mpgsclient.New(mpgsclient.Config{Host: c.Host, MerchantID: c.MerchantID, Password: c.Password}, httpClient)
+	if err != nil {
+		return nil, err
+	}
+	return mpgs.New(client), nil
+}
+
+func (a *Adapters) Adapter(_ context.Context, g store.Gateway) (gateway.Adapter, error) {
+	creds, err := a.credentials(g)
+	if err != nil {
+		return nil, err
+	}
+	return a.build(g.Type, creds)
+}
+
+func (a *Adapters) Origins(g store.Gateway) ([]string, error) {
+	cfg, err := readConfig(g)
+	if err != nil {
+		return nil, err
+	}
+	k, err := a.kind(g.Type)
+	if err != nil {
+		return nil, err
+	}
+	return k.origins(cfg), nil
+}
+
+func (a *Adapters) kind(t store.GatewayType) (gatewayKind, error) {
+	k, ok := a.kinds[t]
+	if !ok {
+		return gatewayKind{}, invalid(reason.GatewayTypeUnknown, reason.Params{"type": string(t)})
+	}
+	return k, nil
+}
+
+func (a *Adapters) check(t store.GatewayType, creds Credentials) error {
+	k, err := a.kind(t)
+	if err != nil {
+		return err
+	}
+	return credentialProblem(k.check(creds), creds)
+}
+
+func credentialProblem(err error, creds Credentials) error {
+	var bad *gateway.CredentialError
+	if !errors.As(err, &bad) {
+		return err
+	}
+	switch bad.Field {
+	case gateway.CredentialHost:
+		return invalid(reason.GatewayHostInvalid, reason.Params{"host": creds.Host}).because(err)
+	case gateway.CredentialMerchantID:
+		return invalid(reason.GatewayMerchantIDInvalid).because(err)
+	default:
+		return invalid(reason.GatewayPasswordInvalid, reason.Params{"count": strconv.Itoa(bad.MaxLength)}).because(err)
+	}
+}
+
+func (a *Adapters) build(t store.GatewayType, creds Credentials) (gateway.Adapter, error) {
+	if err := a.check(t, creds); err != nil {
+		return nil, err
+	}
+	k, err := a.kind(t)
+	if err != nil {
+		return nil, err
+	}
+	return k.build(creds, gateway.NewHTTPClient(a.requestLog, k.redaction, gatewayCallTimeout, a.transport))
+}
+
+func readConfig(g store.Gateway) (gatewayConfig, error) {
+	var cfg gatewayConfig
+	if err := json.Unmarshal(g.Config, &cfg); err != nil {
+		return gatewayConfig{}, fmt.Errorf("read gateway %s config: %w", g.ID, err)
+	}
+	return cfg, nil
+}
+
+func (a *Adapters) credentials(g store.Gateway) (Credentials, error) {
+	cfg, err := readConfig(g)
+	if err != nil {
+		return Credentials{}, err
+	}
+	password, err := a.open(g.ID, g.Secret)
+	if err != nil {
+		return Credentials{}, fmt.Errorf("decrypt gateway %s password: %w", g.ID, err)
+	}
+	return Credentials{Host: cfg.Host, MerchantID: cfg.MerchantID, Password: password}, nil
+}
+
+func boundTo(version byte, gatewayID uuid.UUID) []byte {
+	return append([]byte{version}, gatewayID[:]...)
+}
+
+func (a *Adapters) seal(gatewayID uuid.UUID, password string) ([]byte, error) {
+	sealed, err := crypto.EncryptBound([]byte(password), a.keys[currentKeyVersion], boundTo(currentKeyVersion, gatewayID))
+	if err != nil {
+		return nil, err
+	}
+	return append([]byte{currentKeyVersion}, sealed...), nil
+}
+
+func (a *Adapters) open(gatewayID uuid.UUID, secret []byte) (string, error) {
+	if len(secret) < 2 {
+		return "", errors.New("stored secret is too short to hold a key version")
+	}
+	key, ok := a.keys[secret[0]]
+	if !ok {
+		return "", fmt.Errorf("stored secret uses key version %d, which this server does not have", secret[0])
+	}
+	plain, err := crypto.DecryptBound(secret[1:], key, boundTo(secret[0], gatewayID))
+	if err != nil {
+		return "", err
+	}
+	return string(plain), nil
+}

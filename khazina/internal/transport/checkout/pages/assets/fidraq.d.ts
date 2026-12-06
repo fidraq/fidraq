@@ -1,0 +1,146 @@
+export type Locale = "auto" | "en" | "ar";
+
+export interface FidraqOptions {
+  locale?: Locale;
+}
+
+export interface Appearance {
+  variables?: {
+    colorPrimary?: string;
+    colorBackground?: string;
+    colorText?: string;
+    colorDanger?: string;
+    fontFamily?: string;
+    fontSizeBase?: string;
+    spacingUnit?: string;
+    borderRadius?: string;
+  };
+}
+
+export interface CustomerDetails {
+  name?: string;
+  email?: string;
+  phone?: string;
+}
+
+export interface CheckoutSession {
+  id: string;
+  uiMode: "hosted_page" | "embedded_page" | "elements";
+  status: "open" | "complete" | "expired" | "canceled";
+  amount: string;
+  currency: string;
+  description: string;
+  merchantName: string;
+  testMode: boolean;
+  cardBrands: string[];
+  customer: CustomerDetails;
+  returnUrl: string;
+  expiresAt: string;
+}
+
+export type CheckoutStatus =
+  | "loading"
+  | "open"
+  | "unavailable"
+  | "processing"
+  | "requires_action"
+  | "confirming"
+  | "succeeded"
+  | "failed"
+  | "in_progress_elsewhere"
+  | "exhausted"
+  | "complete"
+  | "expired"
+  | "canceled"
+  | "notice"
+  | "error";
+
+export type FidraqErrorCode =
+  | "card_invalid"
+  | "card_declined"
+  | "card_form_unavailable"
+  | "card_form_failed"
+  | "payment_in_progress"
+  | "payment_canceled"
+  | "attempts_exhausted"
+  | "session_ended"
+  | "confirm_in_progress"
+  | "element_not_mounted"
+  | "element_not_ready"
+  | "network"
+  | "api_error";
+
+export type FidraqUsageErrorCode =
+  | "invalid_client_secret"
+  | "invalid_mount_target"
+  | "invalid_handler"
+  | "element_exists"
+  | "element_mounted"
+  | "element_destroyed"
+  | "embedded_mounted"
+  | "embedded_destroyed";
+
+export interface FidraqUsageError extends Error {
+  readonly name: "FidraqUsageError";
+  readonly code: FidraqUsageErrorCode;
+}
+
+export interface FidraqError {
+  code: FidraqErrorCode;
+  message: string;
+  field?: "number" | "expiry" | "cvc";
+}
+
+export interface CheckoutChange {
+  status: CheckoutStatus;
+  error: FidraqError | null;
+  cancelable: boolean;
+  capturing: boolean;
+  session: CheckoutSession | null;
+}
+
+export type ConfirmResult = { type: "success" } | { type: "error"; error: FidraqError };
+
+export interface ConfirmOptions {
+  customer?: CustomerDetails;
+  takeOver?: boolean;
+  redirect?: "always" | "if_required";
+}
+
+export interface PaymentElement {
+  mount(target: string | HTMLElement): void;
+  unmount(): void;
+  destroy(): void;
+  focus(): void;
+  on(event: "ready", handler: (event: { session: CheckoutSession | null }) => void): () => void;
+  on(event: "loaderror", handler: (event: { error: FidraqError }) => void): () => void;
+  on(event: "change", handler: (event: { complete: boolean }) => void): () => void;
+  on(event: "focus" | "blur", handler: (event: Record<string, never>) => void): () => void;
+}
+
+export interface Checkout {
+  readonly session: CheckoutSession | null;
+  readonly status: CheckoutStatus;
+  createPaymentElement(): PaymentElement;
+  confirm(options?: ConfirmOptions): Promise<ConfirmResult>;
+  cancel(): Promise<ConfirmResult>;
+  on(event: "change", handler: (event: CheckoutChange) => void): () => void;
+}
+
+export interface EmbeddedCheckout {
+  mount(target: string | HTMLElement): void;
+  unmount(): void;
+  destroy(): void;
+}
+
+export interface Fidraq {
+  initCheckout(options: { clientSecret: string; appearance?: Appearance }): Promise<Checkout>;
+  initEmbeddedCheckout(options: { clientSecret: string }): Promise<EmbeddedCheckout>;
+}
+
+declare global {
+  interface Window {
+    Fidraq: (options?: FidraqOptions) => Fidraq;
+  }
+  function Fidraq(options?: FidraqOptions): Fidraq;
+}

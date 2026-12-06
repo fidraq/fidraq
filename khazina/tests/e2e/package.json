@@ -7,17 +7,14 @@
   "keywords": [],
   "author": "",
   "license": "",
-  "packageManager": "pnpm@10.11.0",
   "devDependencies": {
-    "@playwright/test": "1.57.0",
-    "@testcontainers/postgresql": "11.10.0",
-    "@types/localtunnel": "^2.0.4",
-    "@types/node": "25.0.2",
-    "@types/node-fetch": "2.6.13",
-    "@types/pg": "8.16.0",
-    "localtunnel": "2.0.2",
-    "node-fetch": "3.3.2",
-    "pg": "8.16.3",
-    "testcontainers": "11.10.0"
+    "@playwright/test": "1.65.1",
+    "@testcontainers/postgresql": "12.2.2",
+    "@types/node": "26.6.6",
+    "testcontainers": "12.2.2"
+  },
+  "overrides": {
+    "axios": "0.35.0",
+    "glob": "14.0.6"
   }
 }

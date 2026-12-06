@@ -1,0 +1,50 @@
+package pages
+
+templ document(c Copy, assets Assets, title string, body templ.Attributes) {
+	<!DOCTYPE html>
+	<html lang={ c.Lang.String() } dir={ c.Dir() }>
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<meta name="robots" content="noindex, nofollow"/>
+			<title>{ title }</title>
+			<link rel="stylesheet" href={ assets.Style }/>
+		</head>
+		<body { body... }>
+			{ children... }
+		</body>
+	</html>
+}
+
+templ payLayout(c Copy, assets Assets, s Summary, embedded bool) {
+	@document(c, assets, c.F("pay_merchant", map[string]string{"merchant": s.Merchant}), bodyClass(embedded)) {
+		<div class="app">
+			<aside class="overview">
+				<div class="business">
+					<span class="business-name">{ s.Merchant }</span>
+					if s.TestMode {
+						<span class="badge">{ c.T("test_mode") }</span>
+					}
+				</div>
+				<p class="pay-to">{ c.F("pay_merchant", map[string]string{"merchant": s.Merchant}) }</p>
+				<p class="total"><bdi>{ s.Amount }</bdi></p>
+				if s.Description != "" {
+					<p class="description">{ s.Description }</p>
+				}
+			</aside>
+			<main class="main">
+				{ children... }
+			</main>
+			@footer(c, s.OtherLanguage)
+		</div>
+	}
+}
+
+templ footer(c Copy, otherLanguage string) {
+	<footer class="footer">
+		<span>{ c.T("footer") }</span>
+		if otherLanguage != "" {
+			<a class="language" href={ templ.SafeURL(otherLanguage) } hreflang={ otherHreflang(c) } lang={ otherHreflang(c) }>{ c.T("other_language") }</a>
+		}
+	</footer>
+}

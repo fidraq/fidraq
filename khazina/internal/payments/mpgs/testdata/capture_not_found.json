@@ -1,0 +1,206 @@
+{
+  "attempt_id": "a0bb9784-1e19-425a-a090-c35178697132",
+  "answers": [
+    {
+      "method": "POST",
+      "path": "session",
+      "status": 201,
+      "body": {
+        "merchant": "TESTMERCHANT",
+        "result": "SUCCESS",
+        "session": {
+          "aes256Key": "[redacted]",
+          "authenticationLimit": 5,
+          "id": "SESSION0002962141976J7301892E92",
+          "updateStatus": "NO_UPDATE",
+          "version": "a560a78301"
+        }
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "order/a0bb9784-1e19-425a-a090-c35178697132/transaction/auth",
+      "status": 201,
+      "body": {
+        "authentication": {
+          "3ds2": {
+            "authenticationScheme": "MASTERCARD",
+            "directoryServerId": "A999999999",
+            "methodCompleted": false,
+            "methodSupported": "SUPPORTED",
+            "protocolVersion": "2.2.0",
+            "requestorId": "MAS00001_INT_MPGS_APTESTMERCHANT",
+            "requestorName": "R B CONSULT"
+          },
+          "acceptVersions": "3DS1,3DS2,PASSKEY",
+          "channel": "PAYER_BROWSER",
+          "purpose": "PAYMENT_TRANSACTION",
+          "redirect": {
+            "customizedHtml": {
+              "3ds2": {
+                "methodPostData": "eyJ0aHJlZURTTWV0aG9kTm90aWZpY2F0aW9uVVJMIjoiaHR0cHM6Ly9hcC5nYXRld2F5Lm1hc3RlcmNhcmQuY29tL2NhbGxiYWNrSW50ZXJmYWNlL2dhdGV3YXkvMWNmYjdiZDAxZDUyY2RiYzk5NGZkODQ4Mzc3NTEzNjhkYjU0ODEzY2Y3ZmU3YjU5MWZjZWM0ZGEwY2VmMDBiOCIsInRocmVlRFNTZXJ2ZXJUcmFuc0lEIjoiMmNlNzY1ZDAtNDcyNS00MDY1LTk3ZDAtZjliZGIwNjJhMDYzIn0=",
+                "methodUrl": "https://ap.gateway.mastercard.com/acs/mastercard/v2/method"
+              }
+            },
+            "html": "\u003cdiv id=\"initiate3dsSimpleRedirect\" xmlns=\"http://www.w3.org/1999/html\"\u003e \u003ciframe id=\"methodFrame\" name=\"methodFrame\" height=\"100\" width=\"200\" \u003e \u003c/iframe\u003e \u003cform id =\"initiate3dsSimpleRedirectForm\" method=\"POST\" action=\"https://ap.gateway.mastercard.com/acs/mastercard/v2/method\" target=\"methodFrame\"\u003e \u003cinput type=\"hidden\" name=\"threeDSMethodData\" value=\"eyJ0aHJlZURTTWV0aG9kTm90aWZpY2F0aW9uVVJMIjoiaHR0cHM6Ly9hcC5nYXRld2F5Lm1hc3RlcmNhcmQuY29tL2NhbGxiYWNrSW50ZXJmYWNlL2dhdGV3YXkvMWNmYjdiZDAxZDUyY2RiYzk5NGZkODQ4Mzc3NTEzNjhkYjU0ODEzY2Y3ZmU3YjU5MWZjZWM0ZGEwY2VmMDBiOCIsInRocmVlRFNTZXJ2ZXJUcmFuc0lEIjoiMmNlNzY1ZDAtNDcyNS00MDY1LTk3ZDAtZjliZGIwNjJhMDYzIn0=\" /\u003e \u003c/form\u003e \u003cscript id=\"initiate-authentication-script\"\u003e var e=document.getElementById(\"initiate3dsSimpleRedirectForm\"); if (e) { e.submit(); if (e.parentNode !== null) { e.parentNode.removeChild(e); } } \u003c/script\u003e \u003c/div\u003e"
+          },
+          "version": "3DS2"
+        },
+        "merchant": "TESTMERCHANT",
+        "order": {
+          "authenticationStatus": "AUTHENTICATION_AVAILABLE",
+          "creationTime": "2026-12-04T12:50:36.051Z",
+          "currency": "BHD",
+          "id": "a0bb9784-1e19-425a-a090-c35178697132",
+          "lastUpdatedTime": "2026-12-04T12:50:36.008Z",
+          "merchantCategoryCode": "7392",
+          "status": "AUTHENTICATION_INITIATED",
+          "totalAuthorizedAmount": 0,
+          "totalCapturedAmount": 0,
+          "totalRefundedAmount": 0
+        },
+        "response": {
+          "gatewayCode": "AUTHENTICATION_IN_PROGRESS",
+          "gatewayRecommendation": "PROCEED"
+        },
+        "result": "SUCCESS",
+        "sourceOfFunds": {
+          "provided": {
+            "card": {
+              "brand": "MASTERCARD",
+              "expiry": {
+                "month": "1",
+                "year": "39"
+              },
+              "fundingMethod": "DEBIT",
+              "number": "512345xxxxxx2346",
+              "scheme": "MASTERCARD"
+            }
+          },
+          "type": "CARD"
+        },
+        "timeOfLastUpdate": "2026-12-04T12:50:36.008Z",
+        "timeOfRecord": "2026-12-04T12:50:36.051Z",
+        "transaction": {
+          "amount": 0,
+          "authenticationStatus": "AUTHENTICATION_AVAILABLE",
+          "currency": "BHD",
+          "id": "auth",
+          "type": "AUTHENTICATION"
+        },
+        "version": "100"
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "order/a0bb9784-1e19-425a-a090-c35178697132/transaction/auth",
+      "status": 201,
+      "body": {
+        "authentication": {
+          "3ds": {
+            "acsEci": "02",
+            "authenticationToken": "mHyn+7YFi1EUAREAAAAvNUe6Hv8=",
+            "transactionId": "9b3a36b4-68b9-48b8-b5f0-734c524db715"
+          },
+          "3ds2": {
+            "3dsServerTransactionId": "2ce765d0-4725-4065-97d0-f9bdb062a063",
+            "acsReference": "MPGS_ACS_SANDBOX",
+            "acsTransactionId": "08f0826c-1b64-4688-b5d3-a7ff81c1a84c",
+            "authenticationScheme": "MASTERCARD",
+            "directoryServerId": "A999999999",
+            "dsReference": "MC_DS_SANDBOX",
+            "dsTransactionId": "9b3a36b4-68b9-48b8-b5f0-734c524db715",
+            "methodCompleted": false,
+            "methodSupported": "SUPPORTED",
+            "protocolVersion": "2.2.0",
+            "requestorId": "MAS00001_INT_MPGS_APTESTMERCHANT",
+            "requestorName": "R B CONSULT",
+            "transactionStatus": "Y"
+          },
+          "amount": 1.000,
+          "payerInteraction": "NOT_REQUIRED",
+          "psd2": {
+            "trustedMerchantStatus": "ON_LIST"
+          },
+          "redirect": {
+            "domainName": "ap.gateway.mastercard.com",
+            "html": "\u003cdiv id=\"threedsFrictionLessRedirect\" xmlns=\"http://www.w3.org/1999/html\"\u003e \u003ciframe id=\"challengeFrame\" name=\"challengeFrame\"\u003e \u003c/iframe\u003e \u003cform id=\"threedsFrictionLessRedirectForm\" method=\"POST\" action=\"https://return.fidraq.test/back\" target=\"challengeFrame\"\u003e \u003cinput type=\"hidden\" name=\"order.id\" value=\"a0bb9784-1e19-425a-a090-c35178697132\" /\u003e \u003cinput type=\"hidden\" name=\"transaction.id\" value=\"auth\" /\u003e \u003cinput type=\"hidden\" name=\"response.gatewayRecommendation\" value=\"PROCEED\" /\u003e \u003cinput type=\"hidden\" name=\"encryptedData.ciphertext\" value=\"X7OmFdyIHo0wA5gn1VNTSeaY6M0/a+EZ+RPyQpFdnmHS17WuzJ53/ZqJEnMtwtdxqiBFyF8CDU8bh5FSvM72AIMVhBVByGa1LmuU9veMX0z+ee50QKXU+HcJIczL9OOaPmJnCM/yI/WvrcDparzX/g7fUdUZ8cPRxvAj1JSuxgWbnSainyIBD44c7ju7XuGZ73VyVYBcVbV2YWMhu8zJACGQ3VW0NfW3Rgrr9Oblm3kL+zbfBl7PYNlSrCXpp8fQX+tNF+xsR/3RDIm8jgxNbT7iTWt5AFkKoeK70VAR8dRUhsYwMrcZR32ZmQQnBRLevoB0QVkLCzS1PBP8s9Xe6XIAND+dOBFm/tAxbjdhcp0J9vLKceTqbGSZ6uuWCxZa8o49aGuFkNt6yPCYvKtF52YidolTUnafhHl/vXGPX6qQ5xRfRMSX0Eyd0LSKx3kfxVrZpJPQt0FhM0vFOA++ML2RZSkyfmjnnUAnQmmyeVBD1JrbZFcHxZoLNcHPtQ3Mak6JOZ1qg0aYMBy0hSrr1b3gDvi0QVzeWhTeL2Q+iLTytLelLx2gulnawOJHYkiOFJXggTWqVZL/xGDrOhnvObIHYN0yNifBXLNPw84tt0OWEQV1kHPHLLINHmQ=\" /\u003e \u003cinput type=\"hidden\" name=\"encryptedData.nonce\" value=\"u5WOSCiKnr+ACW+1\" /\u003e \u003cinput type=\"hidden\" name=\"encryptedData.tag\" value=\"1CxEolMnOBQ6EqSsYMN3fQ==\" /\u003e \u003cinput type=\"hidden\" name=\"result\" value=\"SUCCESS\" /\u003e \u003c/form\u003e \u003cscript id=\"authenticate-payer-script\"\u003e var e=document.getElementById(\"threedsFrictionLessRedirectForm\"); if (e) { e.submit(); if (e.parentNode !== null) { e.parentNode.removeChild(e); } } \u003c/script\u003e \u003c/div\u003e"
+          },
+          "time": "2026-12-04T12:50:36.615Z",
+          "version": "3DS2"
+        },
+        "device": {
+          "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+          "ipAddress": "8.8.8.8"
+        },
+        "encryptedData": {
+          "ciphertext": "X7OmFdyIHo0wA5gn1VNTSeaY6M0/a+EZ+RPyQpFdnmHS17WuzJ53/ZqJEnMtwtdxqiBFyF8CDU8bh5FSvM72AIMVhBVByGa1LmuU9veMX0z+ee50QKXU+HcJIczL9OOaPmJnCM/yI/WvrcDparzX/g7fUdUZ8cPRxvAj1JSuxgWbnSainyIBD44c7ju7XuGZ73VyVYBcVbV2YWMhu8zJACGQ3VW0NfW3Rgrr9Oblm3kL+zbfBl7PYNlSrCXpp8fQX+tNF+xsR/3RDIm8jgxNbT7iTWt5AFkKoeK70VAR8dRUhsYwMrcZR32ZmQQnBRLevoB0QVkLCzS1PBP8s9Xe6XIAND+dOBFm/tAxbjdhcp0J9vLKceTqbGSZ6uuWCxZa8o49aGuFkNt6yPCYvKtF52YidolTUnafhHl/vXGPX6qQ5xRfRMSX0Eyd0LSKx3kfxVrZpJPQt0FhM0vFOA++ML2RZSkyfmjnnUAnQmmyeVBD1JrbZFcHxZoLNcHPtQ3Mak6JOZ1qg0aYMBy0hSrr1b3gDvi0QVzeWhTeL2Q+iLTytLelLx2gulnawOJHYkiOFJXggTWqVZL/xGDrOhnvObIHYN0yNifBXLNPw84tt0OWEQV1kHPHLLINHmQ=",
+          "nonce": "u5WOSCiKnr+ACW+1",
+          "tag": "1CxEolMnOBQ6EqSsYMN3fQ=="
+        },
+        "merchant": "TESTMERCHANT",
+        "order": {
+          "amount": 1.000,
+          "authenticationStatus": "AUTHENTICATION_SUCCESSFUL",
+          "creationTime": "2026-12-04T12:50:36.051Z",
+          "currency": "BHD",
+          "id": "a0bb9784-1e19-425a-a090-c35178697132",
+          "lastUpdatedTime": "2026-12-04T12:50:36.606Z",
+          "merchantCategoryCode": "7392",
+          "status": "AUTHENTICATED",
+          "totalAuthorizedAmount": 0,
+          "totalCapturedAmount": 0,
+          "totalRefundedAmount": 0,
+          "valueTransfer": {
+            "accountType": "NOT_A_TRANSFER"
+          }
+        },
+        "response": {
+          "gatewayCode": "APPROVED",
+          "gatewayRecommendation": "PROCEED"
+        },
+        "result": "SUCCESS",
+        "sourceOfFunds": {
+          "provided": {
+            "card": {
+              "brand": "MASTERCARD",
+              "expiry": {
+                "month": "1",
+                "year": "39"
+              },
+              "fundingMethod": "DEBIT",
+              "number": "512345xxxxxx2346",
+              "scheme": "MASTERCARD"
+            }
+          },
+          "type": "CARD"
+        },
+        "timeOfLastUpdate": "2026-12-04T12:50:36.606Z",
+        "timeOfRecord": "2026-12-04T12:50:36.051Z",
+        "transaction": {
+          "acquirer": {
+            "merchantId": "00000000"
+          },
+          "amount": 1.000,
+          "authenticationStatus": "AUTHENTICATION_SUCCESSFUL",
+          "currency": "BHD",
+          "id": "auth",
+          "type": "AUTHENTICATION"
+        },
+        "version": "100"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "order/a0bb9784-1e19-425a-a090-c35178697132/transaction/capture",
+      "status": 400,
+      "body": {
+        "error": {
+          "cause": "INVALID_REQUEST",
+          "explanation": "Unable to find order a0bb9784-1e19-425a-a090-c35178697132 and transaction capture for merchant TESTMERCHANT"
+        },
+        "result": "ERROR"
+      }
+    }
+  ]
+}

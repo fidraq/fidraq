@@ -4,115 +4,80 @@ import (
 	"context"
 	"errors"
 
-	"connectrpc.com/connect"
-	"github.com/fidraq/fidraq/khazina/internal/app/auth"
-	fidraqcontext "github.com/fidraq/fidraq/khazina/internal/pkg/context"
-	authpbv1 "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/auth/v1"
-	"github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/auth/v1/authpbv1connect"
+	"connectrpc.com/connect/v2"
 	"github.com/rs/zerolog/log"
+
+	"github.com/fidraq/fidraq/khazina/internal/identity"
+	fidraqcontext "github.com/fidraq/fidraq/khazina/internal/pkg/context"
+	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
+	"github.com/fidraq/fidraq/khazina/internal/transport/apierr"
+	authpbv1 "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/auth/v1"
+	"github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/auth/v1/authv1connect"
 )
 
-var errInternal = errors.New("internal server error")
-
 type service struct {
-	auth auth.AuthService
+	auth identity.AuthService
 }
 
-func New(auth auth.AuthService) authpbv1connect.AuthServiceHandler {
-	return &service{
-		auth: auth,
-	}
+func New(auth identity.AuthService) authv1connect.AuthServiceHandler {
+	return &service{auth: auth}
 }
 
-func (s *service) InitiateAuth(ctx context.Context, r *connect.Request[authpbv1.InitiateAuthRequest]) (*connect.Response[authpbv1.InitiateAuthResponse], error) {
-	_, err := s.auth.InitiateAuth(ctx, auth.InitiateAuthRequest{
-		Email: r.Msg.Email,
-	})
-	if err != nil {
+func (s *service) InitiateAuth(ctx context.Context, r *authpbv1.InitiateAuthRequest) (*authpbv1.InitiateAuthResponse, error) {
+	if _, err := s.auth.InitiateAuth(ctx, identity.InitiateAuthRequest{Email: r.Email}); err != nil {
 		log.Ctx(ctx).Error().Err(err).Msg("failed to call InitiateAuth")
-		return nil, connect.NewError(connect.CodeInternal, errInternal)
+		return nil, apierr.New(ctx, connect.CodeInternal, reason.Internal)
 	}
-
-	return &connect.Response[authpbv1.InitiateAuthResponse]{
-		Msg: &authpbv1.InitiateAuthResponse{},
-	}, nil
+	return &authpbv1.InitiateAuthResponse{}, nil
 }
 
-func (s *service) CompleteAuth(ctx context.Context, r *connect.Request[authpbv1.CompleteAuthRequest]) (*connect.Response[authpbv1.CompleteAuthResponse], error) {
-	resp, err := s.auth.CompleteAuth(ctx, auth.CompleteAuthRequest{
-		Token: r.Msg.Token,
-	})
+func (s *service) CompleteAuth(ctx context.Context, r *authpbv1.CompleteAuthRequest) (*authpbv1.CompleteAuthResponse, error) {
+	resp, err := s.auth.CompleteAuth(ctx, identity.CompleteAuthRequest{Token: r.Token})
 	if err != nil {
-		if errors.Is(err, auth.ErrAuthIntentTokenInvalid) {
+		if errors.Is(err, identity.ErrAuthIntentTokenInvalid) {
 			log.Ctx(ctx).Info().Msg("invalid auth token attempt")
-			return nil, connect.NewError(connect.CodeInvalidArgument, nil)
+			return nil, apierr.New(ctx, connect.CodeInvalidArgument, reason.SignInLinkInvalid)
 		}
-
 		log.Ctx(ctx).Error().Err(err).Msg("failed to call CompleteAuth")
-		return nil, connect.NewError(connect.CodeInternal, errInternal)
+		return nil, apierr.New(ctx, connect.CodeInternal, reason.Internal)
 	}
-
-	return &connect.Response[authpbv1.CompleteAuthResponse]{
-		Msg: &authpbv1.CompleteAuthResponse{
-			AccessToken:  resp.AccessToken,
-			RefreshToken: resp.RefreshToken,
-		},
-	}, nil
+	return &authpbv1.CompleteAuthResponse{AccessToken: resp.AccessToken, RefreshToken: resp.RefreshToken}, nil
 }
 
-func (s *service) RefreshToken(ctx context.Context, r *connect.Request[authpbv1.RefreshTokenRequest]) (*connect.Response[authpbv1.RefreshTokenResponse], error) {
-	resp, err := s.auth.RefreshToken(ctx, auth.RefreshTokenRequest{
-		Token: r.Msg.RefreshToken,
-	})
+func (s *service) RefreshToken(ctx context.Context, r *authpbv1.RefreshTokenRequest) (*authpbv1.RefreshTokenResponse, error) {
+	resp, err := s.auth.RefreshToken(ctx, identity.RefreshTokenRequest{Token: r.RefreshToken})
 	if err != nil {
-		if errors.Is(err, auth.ErrSessionExpired) {
+		switch {
+		case errors.Is(err, identity.ErrSessionExpired):
 			log.Ctx(ctx).Info().Msg("token is expired")
-			return nil, connect.NewError(connect.CodeUnauthenticated, nil)
-		}
-		if errors.Is(err, auth.ErrSessionRevoked) {
+			return nil, apierr.New(ctx, connect.CodeUnauthenticated, reason.LoginExpired)
+		case errors.Is(err, identity.ErrSessionRevoked):
 			log.Ctx(ctx).Info().Msg("token is revoked")
-			return nil, connect.NewError(connect.CodeUnauthenticated, nil)
-		}
-		if errors.Is(err, auth.ErrInvalidArgument) {
+			return nil, apierr.New(ctx, connect.CodeUnauthenticated, reason.SignedOut)
+		case errors.Is(err, identity.ErrInvalidArgument):
 			log.Ctx(ctx).Info().Msg("invalid argument")
-			return nil, connect.NewError(connect.CodeInvalidArgument, nil)
+			return nil, apierr.New(ctx, connect.CodeInvalidArgument, reason.RefreshTokenInvalid)
 		}
-
 		log.Ctx(ctx).Error().Err(err).Msg("failed to call RefreshToken")
-		return nil, connect.NewError(connect.CodeInternal, errInternal)
+		return nil, apierr.New(ctx, connect.CodeInternal, reason.Internal)
 	}
-
-	return &connect.Response[authpbv1.RefreshTokenResponse]{
-		Msg: &authpbv1.RefreshTokenResponse{
-			AccessToken:  resp.AccessToken,
-			RefreshToken: resp.RefreshToken,
-		},
-	}, nil
+	return &authpbv1.RefreshTokenResponse{AccessToken: resp.AccessToken, RefreshToken: resp.RefreshToken}, nil
 }
 
-func (s *service) Logout(ctx context.Context, r *connect.Request[authpbv1.LogoutRequest]) (*connect.Response[authpbv1.LogoutResponse], error) {
+func (s *service) Logout(ctx context.Context, _ *authpbv1.LogoutRequest) (*authpbv1.LogoutResponse, error) {
 	sessionID, err := fidraqcontext.SessionID(ctx)
 	if err != nil {
 		log.Ctx(ctx).Error().Err(err).Msg("failed to get session id from context")
-		return nil, connect.NewError(connect.CodeUnauthenticated, nil)
+		return nil, apierr.New(ctx, connect.CodeUnauthenticated, reason.SignInAgain)
 	}
-
-	customerID, err := fidraqcontext.CustomerID(ctx)
+	userID, err := fidraqcontext.UserID(ctx)
 	if err != nil {
-		log.Ctx(ctx).Error().Err(err).Msg("failed to get customer id from context")
-		return nil, connect.NewError(connect.CodeUnauthenticated, nil)
+		log.Ctx(ctx).Error().Err(err).Msg("failed to get user id from context")
+		return nil, apierr.New(ctx, connect.CodeUnauthenticated, reason.SignInAgain)
 	}
-
-	_, err = s.auth.Logout(ctx, auth.LogoutRequest{
-		SessionID:  sessionID,
-		CustomerID: customerID,
-	})
-	if err != nil {
+	if _, err := s.auth.Logout(ctx, identity.LogoutRequest{SessionID: sessionID, UserID: userID}); err != nil {
 		log.Ctx(ctx).Error().Err(err).Msg("failed to call Logout")
-		return nil, connect.NewError(connect.CodeInternal, errInternal)
+		return nil, apierr.New(ctx, connect.CodeInternal, reason.Internal)
 	}
-
-	return &connect.Response[authpbv1.LogoutResponse]{
-		Msg: &authpbv1.LogoutResponse{},
-	}, nil
+	return &authpbv1.LogoutResponse{}, nil
 }

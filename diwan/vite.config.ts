@@ -6,7 +6,6 @@ import { paraglideVitePlugin } from '@inlang/paraglide-js'
 
 import path from 'path'
 
-// https://vite.dev/config/
 export default defineConfig({
   plugins: [
     paraglideVitePlugin({

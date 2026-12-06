@@ -13,7 +13,7 @@ type MagicLinkSearch = { token?: string }
 
 export const Route = createFileRoute('/_auth/magic-link')({
   validateSearch: (search: Record<string, unknown>): MagicLinkSearch => ({
-    token: search.token as string | undefined,
+    token: typeof search.token === 'string' ? search.token : undefined,
   }),
   component: RouteComponent,
 })
@@ -32,7 +32,7 @@ function RouteComponent() {
       {
         onSuccess: (data) => {
           login(data.accessToken, data.refreshToken)
-          navigate({
+          void navigate({
             to: '/$projectId',
             params: { projectId: SENTINEL_PROJECT_ID },
           })

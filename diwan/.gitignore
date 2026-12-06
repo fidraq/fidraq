@@ -22,3 +22,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Inlang writes its cache and metadata here; only the settings are source
+project.inlang/*
+!project.inlang/settings.json

@@ -3,23 +3,38 @@ package config
 import (
 	"encoding/base64"
 	"errors"
+	"fmt"
+	"net/netip"
+	"net/url"
 	"reflect"
+	"strings"
 
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/viper"
 )
 
-// Config is read from environment variables only.
 type Config struct {
-	DatabaseURL        string `mapstructure:"DATABASE_URL"`
-	Port               int    `mapstructure:"PORT"`
-	EncryptionKey      string `mapstructure:"ENCRYPTION_KEY"`
-	VerifyDomainSecret string `mapstructure:"VERIFY_DOMAIN_SECRET"`
-	Emailer            string `mapstructure:"EMAILER"`
-	ResendAPIKey       string `mapstructure:"RESEND_API_KEY"`
-	DashboardURL       string `mapstructure:"DASHBOARD_URL"`
-	JWTPrivateKey      string `mapstructure:"JWT_PRIVATE_KEY"`
+	DatabaseURL    string `mapstructure:"DATABASE_URL"`
+	Port           int    `mapstructure:"PORT"`
+	EncryptionKey  string `mapstructure:"ENCRYPTION_KEY"`
+	Emailer        string `mapstructure:"EMAILER"`
+	ResendAPIKey   string `mapstructure:"RESEND_API_KEY"`
+	SMTPAddr       string `mapstructure:"SMTP_ADDR"`
+	SMTPUsername   string `mapstructure:"SMTP_USERNAME"`
+	SMTPPassword   string `mapstructure:"SMTP_PASSWORD"`
+	DashboardURL   string `mapstructure:"DASHBOARD_URL"`
+	JWTPrivateKey  string `mapstructure:"JWT_PRIVATE_KEY"`
+	TrustedProxies string `mapstructure:"TRUSTED_PROXIES"`
+	CheckoutURL    string `mapstructure:"CHECKOUT_URL"`
+	APIURL         string `mapstructure:"API_URL"`
+	CheckoutLimit  int    `mapstructure:"CHECKOUT_CALLS_PER_MINUTE"`
+	LinkOpenLimit  int    `mapstructure:"LINK_OPENS_PER_MINUTE"`
 }
+
+const (
+	defaultCheckoutLimit = 30
+	defaultLinkOpenLimit = 10
+)
 
 func LoadConfig() (*Config, error) {
 	t := reflect.TypeOf(Config{})
@@ -33,6 +48,8 @@ func LoadConfig() (*Config, error) {
 	}
 
 	viper.AutomaticEnv()
+	viper.SetDefault("CHECKOUT_CALLS_PER_MINUTE", defaultCheckoutLimit)
+	viper.SetDefault("LINK_OPENS_PER_MINUTE", defaultLinkOpenLimit)
 
 	var cfg Config
 	if err := viper.Unmarshal(&cfg); err != nil {
@@ -53,6 +70,18 @@ func (c *Config) Validate() error {
 	if c.DashboardURL == "" {
 		return errors.New("DASHBOARD_URL is required")
 	}
+	if _, err := hostOf("CHECKOUT_URL", c.CheckoutURL); err != nil {
+		return err
+	}
+	if _, err := hostOf("API_URL", c.APIURL); err != nil {
+		return err
+	}
+	if c.CheckoutLimit < 1 {
+		return errors.New("CHECKOUT_CALLS_PER_MINUTE must be at least 1")
+	}
+	if c.LinkOpenLimit < 1 {
+		return errors.New("LINK_OPENS_PER_MINUTE must be at least 1")
+	}
 	if c.Port == 0 {
 		return errors.New("PORT is required")
 	}
@@ -66,10 +95,55 @@ func (c *Config) Validate() error {
 	if len(key) != 32 {
 		return errors.New("ENCRYPTION_KEY must be 32 bytes (256-bit)")
 	}
-	if c.VerifyDomainSecret == "" {
-		return errors.New("VERIFY_DOMAIN_SECRET is required")
+	if _, err := c.ParseTrustedProxies(); err != nil {
+		return err
 	}
 	return nil
+}
+
+func (c *Config) Hosts() (api, checkout string, err error) {
+	if api, err = hostOf("API_URL", c.APIURL); err != nil {
+		return "", "", err
+	}
+	if checkout, err = hostOf("CHECKOUT_URL", c.CheckoutURL); err != nil {
+		return "", "", err
+	}
+	return api, checkout, nil
+}
+
+func hostOf(name, raw string) (string, error) {
+	if raw == "" {
+		return "", fmt.Errorf("%s is required", name)
+	}
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return "", fmt.Errorf("%s must be an http or https URL with a host, like https://api.example.com", name)
+	}
+	return strings.ToLower(u.Host), nil
+}
+
+func (c *Config) ParseTrustedProxies() ([]netip.Prefix, error) {
+	var prefixes []netip.Prefix
+	for _, entry := range strings.Split(c.TrustedProxies, ",") {
+		entry = strings.TrimSpace(entry)
+		if entry == "" {
+			continue
+		}
+		if !strings.Contains(entry, "/") {
+			addr, err := netip.ParseAddr(entry)
+			if err != nil {
+				return nil, fmt.Errorf("TRUSTED_PROXIES: %q is not an IP or CIDR", entry)
+			}
+			prefixes = append(prefixes, netip.PrefixFrom(addr, addr.BitLen()))
+			continue
+		}
+		prefix, err := netip.ParsePrefix(entry)
+		if err != nil {
+			return nil, fmt.Errorf("TRUSTED_PROXIES: %q is not an IP or CIDR", entry)
+		}
+		prefixes = append(prefixes, prefix.Masked())
+	}
+	return prefixes, nil
 }
 
 func (c *Config) GetEncryptionKey() ([]byte, error) {

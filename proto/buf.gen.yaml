@@ -1,19 +1,24 @@
 version: v2
 clean: true
+managed:
+  enabled: true
+  disable:
+    - module: buf.build/googleapis/googleapis
+    - module: buf.build/bufbuild/protovalidate
+  override:
+    - file_option: go_package_prefix
+      value: github.com/fidraq/fidraq/khazina/internal/transport/proto
 plugins:
-  - remote: buf.build/protocolbuffers/go:v1.36.11
+  - local: protoc-gen-go
     out: ../khazina/internal/transport/proto
-    opt: paths=source_relative
-  - remote: buf.build/connectrpc/gosimple
+    opt: module=github.com/fidraq/fidraq/khazina/internal/transport/proto
+  - local: protoc-gen-connect-go
     out: ../khazina/internal/transport/proto
-    opt: paths=source_relative
-  - remote: buf.build/bufbuild/es:v2.12.0
+    opt: module=github.com/fidraq/fidraq/khazina/internal/transport/proto
+  - local: ../diwan/node_modules/.bin/protoc-gen-es
     out: ../diwan/src/gen
     opt: target=js+dts
     include_imports: true
-  - remote: buf.build/connectrpc/es:v1.6.1
-    out: ../diwan/src/gen
-    opt: target=ts
-  - remote: buf.build/connectrpc/query-es:v2.2.0
+  - local: ../diwan/node_modules/.bin/protoc-gen-connect-query
     out: ../diwan/src/gen
     opt: target=ts

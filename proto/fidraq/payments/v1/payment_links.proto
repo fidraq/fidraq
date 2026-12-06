@@ -1,0 +1,118 @@
+syntax = "proto3";
+
+package fidraq.payments.v1;
+
+import "buf/validate/validate.proto";
+import "fidraq/payments/v1/types.proto";
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+import "google/protobuf/field_mask.proto";
+import "google/protobuf/timestamp.proto";
+
+// Creates and manages reusable payment links.
+service PaymentLinkService {
+  // Creates a link.
+  rpc CreatePaymentLink(CreatePaymentLinkRequest) returns (PaymentLink) {
+    option (google.api.http) = {
+      post: "/v1/paymentLinks"
+      body: "*"
+    };
+  }
+
+  // Gets one link.
+  rpc GetPaymentLink(GetPaymentLinkRequest) returns (PaymentLink) {
+    option (google.api.http) = {get: "/v1/paymentLinks/{payment_link_id}"};
+  }
+
+  // Lists an account's links in one environment, newest first.
+  rpc ListPaymentLinks(ListPaymentLinksRequest) returns (ListPaymentLinksResponse) {
+    option (google.api.http) = {get: "/v1/paymentLinks"};
+  }
+
+  // Changes whether a link is active and when it expires.
+  rpc UpdatePaymentLink(UpdatePaymentLinkRequest) returns (PaymentLink) {
+    option (google.api.http) = {
+      patch: "/v1/paymentLinks/{payment_link_id}"
+      body: "payment_link"
+    };
+  }
+}
+
+// The request for CreatePaymentLink.
+message CreatePaymentLinkRequest {
+  // The account that collects the money.
+  string account_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.uuid = true
+  ];
+  // The environment to create the link in.
+  Environment environment = 2 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).enum = {
+      defined_only: true
+      not_in: [0]
+    }
+  ];
+  // The amount as a plain decimal, like 12.500.
+  string amount = 3 [(google.api.field_behavior) = REQUIRED];
+  // The ISO 4217 currency, like BHD.
+  string currency_code = 4 [(google.api.field_behavior) = REQUIRED];
+  // What the customer is paying for, shown on the checkout page.
+  string description = 5 [(google.api.field_behavior) = REQUIRED];
+  // When the link stops opening checkout sessions. Unset means never.
+  google.protobuf.Timestamp expire_time = 6 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// The request for GetPaymentLink.
+message GetPaymentLinkRequest {
+  // The link's id, starting with plink_.
+  string payment_link_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.pattern = "^plink_[0-9A-Za-z]{22}$"
+  ];
+}
+
+// The request for ListPaymentLinks.
+message ListPaymentLinksRequest {
+  // The account whose links to list.
+  string account_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.uuid = true
+  ];
+  // The environment to list.
+  Environment environment = 2 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).enum = {
+      defined_only: true
+      not_in: [0]
+    }
+  ];
+  // The most links to return, 1 to 100. Unset returns 25.
+  int32 page_size = 3 [(google.api.field_behavior) = OPTIONAL];
+  // The next_page_token of the previous page.
+  string page_token = 4 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// The response for ListPaymentLinks.
+message ListPaymentLinksResponse {
+  // One page of links.
+  repeated PaymentLink payment_links = 1;
+  // Pass as page_token for the next page. Empty on the last page.
+  string next_page_token = 2;
+}
+
+// The request for UpdatePaymentLink.
+message UpdatePaymentLinkRequest {
+  // The link's id, starting with plink_.
+  string payment_link_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.pattern = "^plink_[0-9A-Za-z]{22}$"
+  ];
+  // The new values, in the fields named by update_mask.
+  PaymentLink payment_link = 2 [(google.api.field_behavior) = REQUIRED];
+  // The fields to change: active, expire_time, or both. Naming expire_time
+  // while leaving it unset clears it. Unset means every field payment_link
+  // sets to a non-default value, so turning a link off (active false) needs
+  // active named here.
+  google.protobuf.FieldMask update_mask = 3 [(google.api.field_behavior) = OPTIONAL];
+}

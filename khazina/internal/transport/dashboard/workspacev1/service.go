@@ -2,51 +2,43 @@ package workspacev1
 
 import (
 	"context"
-	"errors"
 
-	"connectrpc.com/connect"
-	"github.com/fidraq/fidraq/khazina/internal/app/membership"
-	fidraqcontext "github.com/fidraq/fidraq/khazina/internal/pkg/context"
-	workspacepbv1 "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/workspace/v1"
-	"github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/workspace/v1/workspacepbv1connect"
+	"connectrpc.com/connect/v2"
 	"github.com/rs/zerolog/log"
+
+	"github.com/fidraq/fidraq/khazina/internal/identity"
+	fidraqcontext "github.com/fidraq/fidraq/khazina/internal/pkg/context"
+	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
+	"github.com/fidraq/fidraq/khazina/internal/transport/apierr"
+	workspacepbv1 "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/workspace/v1"
+	"github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/workspace/v1/workspacev1connect"
 )
 
-var errInternal = errors.New("internal server error")
-
 type service struct {
-	membership membership.MembershipService
+	organizations identity.OrganizationService
 }
 
-func New(membership membership.MembershipService) workspacepbv1connect.WorkspaceServiceHandler {
-	return &service{
-		membership: membership,
-	}
+func New(organizations identity.OrganizationService) workspacev1connect.WorkspaceServiceHandler {
+	return &service{organizations: organizations}
 }
 
-func (s *service) GetWorkspace(ctx context.Context, r *connect.Request[workspacepbv1.GetWorkspaceRequest]) (*connect.Response[workspacepbv1.GetWorkspaceResponse], error) {
-	customerID, err := fidraqcontext.CustomerID(ctx)
+func (s *service) GetWorkspace(ctx context.Context, _ *workspacepbv1.GetWorkspaceRequest) (*workspacepbv1.Workspace, error) {
+	userID, err := fidraqcontext.UserID(ctx)
 	if err != nil {
-		log.Ctx(ctx).Error().Err(err).Msg("failed to get customer id from context")
-		return nil, connect.NewError(connect.CodeUnauthenticated, nil)
+		log.Ctx(ctx).Error().Err(err).Msg("failed to get user id from context")
+		return nil, apierr.New(ctx, connect.CodeUnauthenticated, reason.SignInAgain)
 	}
 
-	resp, err := s.membership.GetForCustomer(ctx, membership.GetForCustomerRequest{
-		CustomerID: customerID,
-	})
+	resp, err := s.organizations.ListForUser(ctx, identity.ListOrganizationsForUserRequest{UserID: userID})
 	if err != nil {
-		log.Ctx(ctx).Error().Err(err).Msg("failed to call membership.GetForCustomer")
-		return nil, connect.NewError(connect.CodeInternal, errInternal)
+		log.Ctx(ctx).Error().Err(err).Msg("failed to list organizations")
+		return nil, apierr.New(ctx, connect.CodeInternal, reason.Internal)
 	}
 
 	organizations := make([]*workspacepbv1.Organization, len(resp.Organizations))
-	for idx, orgWithProjs := range resp.Organizations {
-		organizations[idx] = mapMembershipOrgWithProjsToProto(orgWithProjs)
+	for i, organization := range resp.Organizations {
+		organizations[i] = mapOrganization(organization)
 	}
 
-	return &connect.Response[workspacepbv1.GetWorkspaceResponse]{
-		Msg: &workspacepbv1.GetWorkspaceResponse{
-			Organizations: organizations,
-		},
-	}, nil
+	return &workspacepbv1.Workspace{Organizations: organizations}, nil
 }

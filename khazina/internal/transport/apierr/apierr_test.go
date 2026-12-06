@@ -1,0 +1,155 @@
+package apierr
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"testing"
+
+	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connectproto"
+	"github.com/rs/zerolog"
+	"github.com/stretchr/testify/require"
+	"golang.org/x/text/language"
+	"google.golang.org/genproto/googleapis/rpc/errdetails"
+
+	"github.com/fidraq/fidraq/khazina/internal/i18n"
+	"github.com/fidraq/fidraq/khazina/internal/payments"
+	"github.com/fidraq/fidraq/khazina/internal/payments/store"
+	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
+)
+
+type sent struct {
+	code      connect.Code
+	message   string
+	info      *errdetails.ErrorInfo
+	localized *errdetails.LocalizedMessage
+}
+
+func decode(t *testing.T, err *connect.Error) sent {
+	t.Helper()
+	out := sent{code: err.Code(), message: err.Message()}
+	for _, d := range err.Details() {
+		detail, derr := connectproto.UnmarshalErrorDetail(d)
+		require.NoError(t, derr)
+		switch v := detail.(type) {
+		case *errdetails.ErrorInfo:
+			out.info = v
+		case *errdetails.LocalizedMessage:
+			out.localized = v
+		}
+	}
+	require.NotNil(t, out.info, "every error carries an ErrorInfo")
+	require.NotNil(t, out.localized, "every error carries a LocalizedMessage")
+	require.Equal(t, Domain, out.info.GetDomain())
+	return out
+}
+
+func arabic() context.Context {
+	return i18n.WithLanguage(context.Background(), language.Arabic)
+}
+
+func TestAServiceErrorKeepsItsReasonAndSpeaksTheCallersLanguage(t *testing.T) {
+	cause := errors.New("money: amount has too many decimals: 1.2345 BHD")
+	err := fmt.Errorf("create intent: %w", &payments.Error{Kind: payments.ErrInvalid, Reason: reason.AmountTooPrecise, Params: reason.Params{"currency": "BHD"}, Cause: cause})
+
+	got := From(arabic(), err)
+	out := decode(t, got)
+
+	require.Equal(t, connect.CodeInvalidArgument, out.code)
+	require.Equal(t, "AMOUNT_TOO_PRECISE", out.info.GetReason())
+	require.Equal(t, map[string]string{"currency": "BHD"}, out.info.GetMetadata())
+	require.Equal(t, "The amount has more decimals than BHD allows.", out.message)
+	require.Equal(t, "ar", out.localized.GetLocale())
+	require.Equal(t, "في المبلغ منازل عشرية أكثر مما تسمح به BHD.", out.localized.GetMessage())
+	require.ErrorIs(t, got, cause, "the cause stays on the error for logs")
+	require.NotContains(t, out.message, "1.2345", "the cause never reaches the caller")
+}
+
+func TestEveryKindMapsToItsCode(t *testing.T) {
+	for name, tc := range map[string]struct {
+		err    error
+		code   connect.Code
+		reason reason.Reason
+	}{
+		"invalid":         {&payments.Error{Kind: payments.ErrInvalid, Reason: reason.AmountNotPositive}, connect.CodeInvalidArgument, reason.AmountNotPositive},
+		"conflict":        {&payments.Error{Kind: payments.ErrConflict, Reason: reason.SessionCanceled}, connect.CodeFailedPrecondition, reason.SessionCanceled},
+		"rate limited":    {&payments.Error{Kind: payments.ErrRateLimited, Reason: reason.AttemptsExhausted, Params: reason.Params{"count": "10"}}, connect.CodeResourceExhausted, reason.AttemptsExhausted},
+		"gateway":         {&payments.Error{Kind: payments.ErrGateway, Reason: reason.GatewayUnavailable, Cause: errors.New("dial tcp 10.1.2.3:443")}, connect.CodeUnavailable, reason.GatewayUnavailable},
+		"not found":       {fmt.Errorf("get account: %w", payments.ErrNotFound), connect.CodeNotFound, reason.NotFound},
+		"mismatch":        {payments.ErrIdempotencyMismatch, connect.CodeAlreadyExists, reason.RequestIDReused},
+		"unauthenticated": {payments.ErrUnauthenticated, connect.CodeUnauthenticated, reason.Unauthenticated},
+		"bare invalid":    {fmt.Errorf("%w: secret detail", payments.ErrInvalid), connect.CodeInvalidArgument, reason.InvalidRequest},
+		"capturing":       {&payments.ActiveAttemptError{Attempt: store.PaymentAttempt{Status: store.PaymentAttemptStatusCapturing}}, connect.CodeFailedPrecondition, reason.PaymentProcessing},
+		"open attempt":    {&payments.ActiveAttemptError{Attempt: store.PaymentAttempt{Status: store.PaymentAttemptStatusRequiresAction}}, connect.CodeFailedPrecondition, reason.AttemptInProgress},
+		"unknown":         {errors.New("pq: relation does not exist"), connect.CodeInternal, reason.Internal},
+	} {
+		out := decode(t, From(context.Background(), tc.err))
+		require.Equal(t, tc.code, out.code, name)
+		require.Equal(t, string(tc.reason), out.info.GetReason(), name)
+		require.NotContains(t, out.message, "secret", name)
+		require.NotContains(t, out.message, "10.1.2.3", name)
+		require.NotContains(t, out.message, "relation", name)
+	}
+}
+
+func TestAnUnexpectedErrorAlerts(t *testing.T) {
+	var logs bytes.Buffer
+	ctx := zerolog.New(&logs).WithContext(context.Background())
+
+	require.Equal(t, connect.CodeInternal, From(ctx, errors.New("boom")).Code())
+
+	require.Contains(t, logs.String(), `"alert":"internal_error"`)
+	require.Contains(t, logs.String(), "boom")
+}
+
+func TestAnErrorMissingItsParametersAlertsAndStillSaysSomethingTrue(t *testing.T) {
+	var logs bytes.Buffer
+	ctx := zerolog.New(&logs).WithContext(arabic())
+
+	out := decode(t, From(ctx, &payments.Error{Kind: payments.ErrInvalid, Reason: reason.CurrencyNotAccepted}))
+
+	require.Equal(t, connect.CodeInvalidArgument, out.code)
+	require.Equal(t, string(reason.InvalidRequest), out.info.GetReason())
+	require.Equal(t, "الطلب غير صالح.", out.localized.GetMessage())
+	require.Contains(t, logs.String(), `"alert":"untranslatable_error"`)
+	require.Contains(t, logs.String(), "CURRENCY_NOT_ACCEPTED")
+}
+
+func TestACallerHangingUpIsNotOurBug(t *testing.T) {
+	var logs bytes.Buffer
+	ctx := zerolog.New(&logs).WithContext(context.Background())
+
+	require.Equal(t, connect.CodeCanceled, From(ctx, fmt.Errorf("list: %w", context.Canceled)).Code())
+	require.Equal(t, connect.CodeDeadlineExceeded, From(ctx, fmt.Errorf("list: %w", context.DeadlineExceeded)).Code())
+	gatewayTimeout := &payments.Error{Kind: payments.ErrGateway, Reason: reason.GatewayUnavailable, Cause: context.DeadlineExceeded}
+	require.Equal(t, connect.CodeUnavailable, From(ctx, gatewayTimeout).Code(), "a gateway timeout is still the gateway")
+	require.NotContains(t, logs.String(), "internal_error")
+}
+
+func TestWithoutALanguageTheCallerGetsEnglish(t *testing.T) {
+	out := decode(t, New(context.Background(), connect.CodeUnauthenticated, reason.SignInAgain))
+
+	require.Equal(t, "en", out.localized.GetLocale())
+	require.Equal(t, "Sign in again.", out.localized.GetMessage())
+	require.Equal(t, "Sign in again.", out.message)
+}
+
+func TestAStoredReasonWithoutAMessageShowsTheCode(t *testing.T) {
+	require.Equal(t, "NO_SUCH_REASON", Localize(context.Background(), reason.Reason("NO_SUCH_REASON"), nil))
+	require.Equal(t, "انتهت صلاحية جلسة الدفع هذه.", Localize(arabic(), reason.SessionExpired, nil))
+}
+
+func violations(t *testing.T, err *connect.Error) []*errdetails.BadRequest_FieldViolation {
+	t.Helper()
+	for _, d := range err.Details() {
+		detail, derr := connectproto.UnmarshalErrorDetail(d)
+		require.NoError(t, derr)
+		if v, ok := detail.(*errdetails.BadRequest); ok {
+			return v.GetFieldViolations()
+		}
+	}
+	t.Fatal("no BadRequest detail")
+	return nil
+}

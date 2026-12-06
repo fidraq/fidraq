@@ -1,0 +1,67 @@
+{
+  "attempt_id": "0002cf5f-ce33-474c-9c18-4f12a8f16ff4",
+  "answers": [
+    {
+      "method": "POST",
+      "path": "paymentOptionsInquiry",
+      "status": 201,
+      "body": {
+        "merchant": "TESTMERCHANT",
+        "paymentTypes": {
+          "card": {
+            "3DSecureSchemes": [
+              {
+                "3DSecureScheme": "J_SECURE",
+                "supportedScheme": "J_SECURE"
+              },
+              {
+                "3DSecureScheme": "SECURE_CODE",
+                "supportedScheme": "SECURE_CODE"
+              },
+              {
+                "3DSecureScheme": "VERIFIED_BY_VISA",
+                "supportedScheme": "VERIFIED_BY_VISA"
+              }
+            ],
+            "capabilities": [
+              {
+                "capability": "ADDRESS_VERIFICATION"
+              }
+            ],
+            "cardTypes": [
+              {
+                "cardType": "JCB",
+                "schemeTokenTypes": "CRYPTOGRAM_3DSECURE,DYNAMIC_CSC_AND_EXPIRY"
+              },
+              {
+                "cardType": "MASTERCARD",
+                "schemeTokenTypes": "CRYPTOGRAM_3DSECURE,DYNAMIC_CSC_AND_EXPIRY"
+              },
+              {
+                "cardType": "VISA",
+                "schemeTokenTypes": "CRYPTOGRAM_3DSECURE,DYNAMIC_CSC_AND_EXPIRY"
+              }
+            ],
+            "currencies": [
+              {
+                "currency": "BHD"
+              }
+            ],
+            "interactionConstraints": "CARD_SECURITY_CODE_ENTRY",
+            "transactionSources": [
+              {
+                "transactionSource": "INTERNET"
+              }
+            ]
+          }
+        },
+        "result": "SUCCESS",
+        "supportedPaymentOperations": [
+          {
+            "supportedPaymentOperation": "PURCHASE"
+          }
+        ]
+      }
+    }
+  ]
+}

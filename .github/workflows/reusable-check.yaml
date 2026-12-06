@@ -1,0 +1,21 @@
+name: Reusable Check
+
+on:
+  workflow_call:
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: jdx/mise-action@90f833d396d0cc3674b631d2d225e306476c303a # v5.2.10
+        with:
+          minimum_release_age: 14d
+
+      - name: Check
+        run: mise run check
+
+      - name: Stop test Postgres
+        if: always()
+        run: docker compose down testdb

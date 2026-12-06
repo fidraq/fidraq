@@ -1,0 +1,64 @@
+package server
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+func (a *api) split() http.Handler {
+	deps := *a.deps
+	deps.apiHost, deps.checkoutHost = "api.fidraq.test", "checkout.fidraq.test"
+	return BuildRouter(&deps)
+}
+
+func status(t *testing.T, h http.Handler, method, host, path string) int {
+	t.Helper()
+	body := ""
+	if method == http.MethodPost {
+		body = "{}"
+	}
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	req.Host = host
+	if method == http.MethodPost {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec.Code
+}
+
+func TestEachHostServesOnlyItsOwnSide(t *testing.T) {
+	a := newAPI(t, 100)
+	h := a.split()
+	const (
+		script    = "/assets/v1/fidraq.js"
+		checkout  = "/fidraq.checkout.v1.CheckoutService/GetCheckout"
+		payments  = "/fidraq.payments.v1.PaymentIntentService/ListPaymentIntents"
+		dashboard = "/fidraq.dashboard.workspace.v1.WorkspaceService/GetWorkspace"
+	)
+
+	require.Equal(t, http.StatusOK, status(t, h, http.MethodGet, "checkout.fidraq.test", script))
+	require.Equal(t, http.StatusUnauthorized, status(t, h, http.MethodPost, "checkout.fidraq.test", checkout))
+	require.Equal(t, http.StatusNotFound, status(t, h, http.MethodPost, "checkout.fidraq.test", payments))
+	require.Equal(t, http.StatusNotFound, status(t, h, http.MethodPost, "checkout.fidraq.test", dashboard))
+
+	require.Equal(t, http.StatusUnauthorized, status(t, h, http.MethodPost, "api.fidraq.test", payments))
+	require.Equal(t, http.StatusUnauthorized, status(t, h, http.MethodPost, "API.Fidraq.test", dashboard))
+	require.Equal(t, http.StatusNotFound, status(t, h, http.MethodGet, "api.fidraq.test", script))
+	require.Equal(t, http.StatusNotFound, status(t, h, http.MethodPost, "api.fidraq.test", checkout))
+
+	require.Equal(t, http.StatusNotFound, status(t, h, http.MethodGet, "elsewhere.test", script))
+	require.Equal(t, http.StatusNotFound, status(t, h, http.MethodPost, "elsewhere.test", payments))
+	require.Equal(t, http.StatusOK, status(t, h, http.MethodGet, "10.0.0.7:8080", "/health"))
+}
+
+func TestOneHostServesBothSides(t *testing.T) {
+	a := newAPI(t, 100)
+	h := BuildRouter(a.deps)
+	require.Equal(t, http.StatusOK, status(t, h, http.MethodGet, "localhost:8080", "/assets/v1/fidraq.js"))
+	require.Equal(t, http.StatusUnauthorized, status(t, h, http.MethodPost, "localhost:8080", "/fidraq.payments.v1.PaymentIntentService/ListPaymentIntents"))
+}

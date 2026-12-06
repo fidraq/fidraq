@@ -1,0 +1,21 @@
+package pages
+
+templ LinkPage(v Link) {
+	@payLayout(v.Copy, v.Assets, v.Summary, false) {
+		if v.Available {
+			<form class="pay" method="post" action={ templ.SafeURL(v.Action) }>
+				<h2 class="section-title">{ v.Copy.T("details_heading") }</h2>
+				<p class="intro">{ v.Copy.T("link_intro") }</p>
+				if v.Error != "" {
+					<p class="banner" role="alert">{ v.Error }</p>
+				}
+				@field(v.Copy, "name", "name", "text", "name", Field{Value: v.Form.Name}, true, templ.Attributes{"maxlength": "200"})
+				@field(v.Copy, "phone", "phone", "tel", "tel", Field{Value: v.Form.Phone}, true, templ.Attributes{"maxlength": "20"})
+				@field(v.Copy, "email", "email", "email", "email", Field{Value: v.Form.Email}, false, templ.Attributes{"maxlength": "254"})
+				<button class="button" type="submit">{ v.Copy.T("link_continue") }</button>
+			</form>
+		} else {
+			@message(v.Copy.T("link_unavailable_title"), v.Copy.F("link_unavailable_body", map[string]string{"merchant": v.Summary.Merchant}))
+		}
+	}
+}

@@ -1,0 +1,95 @@
+package pages
+
+templ screen(name Screen, visible bool) {
+	<section class="screen" data-screen={ string(name) } hidden?={ !visible } aria-live="polite">
+		{ children... }
+	</section>
+}
+
+templ status(c Copy, titleKey, bodyKey string, spinner bool) {
+	<div class="status">
+		if spinner {
+			<div class="spinner" aria-hidden="true"></div>
+		}
+		<h1 class="status-title" data-title>{ c.T(titleKey) }</h1>
+		if bodyKey != "" {
+			<p class="status-body" data-body>{ c.T(bodyKey) }</p>
+		}
+	</div>
+}
+
+templ message(title, body string) {
+	<div class="status">
+		<h1 class="status-title">{ title }</h1>
+		if body != "" {
+			<p class="status-body">{ body }</p>
+		}
+	</div>
+}
+
+templ field(c Copy, name, key, kind, autocomplete string, f Field, required bool, limits templ.Attributes) {
+	<label class="field">
+		<span class="label">{ c.T(key) }</span>
+		<span class="cell">
+			if f.Locked {
+				<input class="input" type={ kind } name={ name } value={ f.Value } readonly data-locked dir={ direction(kind) }/>
+			} else {
+				<input class="input" type={ kind } name={ name } value={ f.Value } autocomplete={ autocomplete } dir={ direction(kind) } required?={ required } { limits... }/>
+				if !required {
+					<span class="pill">{ c.T("optional") }</span>
+				}
+			}
+		</span>
+	</label>
+}
+
+templ hostedInput(c Copy, id, key, placeholder string) {
+	<span class="slot">
+		<input class="input" type="text" id={ id } title={ c.T(key) } aria-label={ c.T(key) } placeholder={ placeholder } readonly/>
+	</span>
+}
+
+templ fieldError(c Copy, field, key string) {
+	<p class="field-error" data-error-for={ field } role="alert" hidden>{ c.T(key) }</p>
+}
+
+templ brandMarks(brands []Brand) {
+	if len(brands) > 0 {
+		<span class="brands" data-brands>
+			for _, b := range brands {
+				<span class="brand" data-brand={ b.ID }>
+					@b.Icon
+				</span>
+			}
+		</span>
+	}
+}
+
+templ cvcMark() {
+	<svg class="cvc-mark" viewBox="0 0 30 20" width="30" height="20" aria-hidden="true">
+		<rect x="0.5" y="0.5" width="29" height="19" rx="3" fill="none" stroke="currentColor" opacity=".4"></rect>
+		<rect x="0.5" y="4" width="29" height="3.5" fill="currentColor" opacity=".4"></rect>
+		<rect x="16" y="10.5" width="10" height="5" rx="1" fill="none" stroke="currentColor"></rect>
+	</svg>
+}
+
+templ errorMark() {
+	<svg class="error-mark" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+		<circle cx="8" cy="8" r="7" fill="none" stroke="currentColor" stroke-width="1.5"></circle>
+		<path d="M8 4.5v4.25" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path>
+		<circle cx="8" cy="11.25" r="0.9" fill="currentColor"></circle>
+	</svg>
+}
+
+templ checkMark() {
+	<svg class="button-check" viewBox="0 0 22 22" width="22" height="22" aria-hidden="true">
+		<path d="M5 11.5l4 4 8-9" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"></path>
+	</svg>
+}
+
+templ lockMark() {
+	<svg class="lock-mark" viewBox="0 0 12 14" width="12" height="14" aria-hidden="true">
+		<rect x="1" y="6" width="10" height="7.5" rx="1.5" fill="currentColor"></rect>
+		<path d="M3.5 6V4a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.5"></path>
+	</svg>
+}
