@@ -5,6 +5,8 @@ import (
 	"net/url"
 	"strings"
 
+	"go.opentelemetry.io/otel/metric"
+
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/fidraq/fidraq/khazina/internal/payments/store"
@@ -22,6 +24,11 @@ type Payments struct {
 	Gateways *Gateways
 	Domains  *Domains
 	Jobs     *Jobs
+	watching metric.Registration
+}
+
+func (p *Payments) Close() error {
+	return p.watching.Unregister()
 }
 
 type Option func(*core)
@@ -43,6 +50,10 @@ func New(db *pgxpool.Pool, accounts Accounts, jobs JobQueue, adapters *Adapters,
 	for _, option := range options {
 		option(c)
 	}
+	watching, err := c.watchUnresolved(meter)
+	if err != nil {
+		return nil, err
+	}
 	gateways := &Gateways{c: c, adapters: adapters}
 	return &Payments{
 		Intents:  &Intents{c: c},
@@ -51,6 +62,7 @@ func New(db *pgxpool.Pool, accounts Accounts, jobs JobQueue, adapters *Adapters,
 		Gateways: gateways,
 		Domains:  &Domains{c: c},
 		Jobs:     &Jobs{c: c, gateways: gateways},
+		watching: watching,
 	}, nil
 }
 

@@ -986,6 +986,38 @@ Payments gets an insert-only River client, which it uses to queue jobs; the serv
 
 A job queued per row is unique by its arguments while it is waiting, running or retrying, so a sweep that runs again before the last one finished queues nothing twice, and a job that finished or used up its tries is queued again by the next sweep if its row is still due. Sweeps page through every due row (by time, then id), so rows that cannot move yet never hide newer ones. Every job only acts through the same core functions and locked unit of work as the services, and checks the row again under its locks, so a job that runs late, twice, or after a customer already acted changes nothing. A row gone before its job ran (a deleted gateway) ends the job quietly. Gateway calls run on `payments_gateway`, with few workers, so a backlog never floods the bank.
 
+### 6.12 Observability
+
+khazina speaks [OpenTelemetry](https://opentelemetry.io) for everything, so each operator picks their own tools and nothing is bundled. With no settings it writes JSON logs to stderr and serves Prometheus metrics on the admin port, and nothing else runs. Every other choice is a standard `OTEL_*` setting.
+
+| Signal | Always | Optional |
+|---|---|---|
+| Logs | JSON on stderr; with tracing on, lines logged for a request or job carry its `trace_id` and `span_id` | pushed over OTLP with `OTEL_LOGS_EXPORTER=otlp` |
+| Metrics | Prometheus `/metrics` on the admin port | pushed over OTLP when an OTLP endpoint is set |
+| Traces | none | exported over OTLP when an OTLP endpoint is set, or `OTEL_TRACES_EXPORTER` |
+| Profiles | pprof on the admin port, taken on demand | none |
+
+Logs stay on stderr even when they are pushed, because the process's own output is what survives a crash or a slow log backend: an agent (Grafana Alloy, Promtail, the cluster's collector) ships it to Loki and retries, and khazina never waits on it. Pushed logs can miss the last lines before a crash; stderr never does. Pushing logs is opt-in by name, not turned on by setting an endpoint, so an operator who runs an agent and sets the endpoint for traces does not get every line twice.
+
+**Admin port.** `ADMIN_ADDR` serves `/metrics`, `/livez`, `/readyz` and `/debug/pprof/`. Profiles and metrics show internals, so it listens on `127.0.0.1:9464` by default (9464 is the port OpenTelemetry uses for Prometheus scraping). The container image sets `:9464` so Prometheus and the kubelet can reach it inside the cluster; never publish it to the internet. `/livez` answers while the process runs. `/readyz` answers once the server is listening and fails as soon as shutdown begins. Neither checks Postgres: every pod shares the same database, so pulling or restarting pods during a database outage or a full pool turns a slowdown into a full outage and fixes nothing; the database shows on the metrics instead. A load balancer only notices `/readyz` at its next probe, so the Helm chart adds a `preStop` pause that keeps the server answering until it has. The public port keeps a plain `/health` for load balancers and tunnels.
+
+**Traces.** Spans are created at the edges, so business code never mentions tracing: one per HTTP request (named after its route), one per RPC, one per SQL query (named after its sqlc query, such as `LockPaymentIntent`, with the SQL text and never its parameters), one per bank call, and one per River job, linked back to the request that queued it. Every change to a payment tags its span with the `pi_` id and environment, and bank calls add the `att_` and `gw_` ids, so a payment's whole story can be found by its id. Bank call spans record only the bank's origin, never the path, which holds the merchant id. A `traceparent` header from the internet never becomes our trace: with tracing off nothing reads it, and with tracing on public requests start their own trace and only link to the caller's. Our trace headers are never sent to the bank.
+
+**Business metrics** are counted in one place: the unit of work (6.3), after its transaction commits, from the status change itself, the same moment that later writes events (8.5). A change that rolled back is never counted. They carry no account or payment ids, which would overwhelm any metrics store; those belong in traces and logs. With tracing on, exemplars attach a trace id to samples, so a spike on a chart opens the trace behind it (Prometheus needs exemplar storage turned on to keep them).
+
+| Metric | What it answers |
+|---|---|
+| `fidraq.payments.attempts` by `outcome`, `environment`, `payment_method` | are payments going through |
+| `fidraq.payments.failures` by `code` | why they fail |
+| `fidraq.payments.capture.duration` | how long the bank takes to confirm a capture |
+| `fidraq.payments.captures.unresolved` | money waiting on the bank for over an hour, read from Postgres at each scrape with a one-second limit so a slow database never stalls `/metrics` |
+| `fidraq.payments.authentications` by `method`, `result` | how 3-D Secure ends, including customers who abandon the challenge |
+| `fidraq.alerts` by `kind` | what needed a person |
+
+HTTP, RPC, database, pool, River and Go runtime metrics come from the instrumentation libraries under OpenTelemetry's standard names. Metrics are not a ledger: they live in memory and a crash can lose the last seconds, so anything shown to a merchant or used to count money (volume, success rates on the dashboard, a monthly SLA report) is read from Postgres, and later from the events table.
+
+**Dashboards.** `deploy/grafana/` holds two Grafana dashboards to import into your own Grafana: payments (success rate, money waiting, failure reasons, capture time, 3-D Secure, alerts) and system (requests, slow API calls, bank calls, the database pool, jobs, memory). Each panel answers one question. Fidraq never installs Grafana. In development, `mise run dev:observe` starts Grafana's all-in-one image (Grafana, Loki, Tempo and Prometheus) on `localhost:3300`, loads both dashboards, and runs khazina pushing all three signals to it.
+
 ## 7. Alternatives considered
 
 **Event-driven core.** Attempts would advance by publishing and consuming events. Decoupled and auditable, but capture needs strong consistency at that moment (row locks, the one-capture index, write-ahead), and an event bus makes those eventually consistent, adding ordering and duplicate problems exactly where a mistake charges twice. Chosen instead: a synchronous state machine for money and a transactional outbox for everything that reacts to money (webhooks, billing, Zoho). Revisit if the core is split across services.

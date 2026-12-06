@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"net"
 	"net/netip"
 	"net/url"
 	"reflect"
@@ -16,6 +17,7 @@ import (
 type Config struct {
 	DatabaseURL    string `mapstructure:"DATABASE_URL"`
 	Port           int    `mapstructure:"PORT"`
+	AdminAddr      string `mapstructure:"ADMIN_ADDR"`
 	EncryptionKey  string `mapstructure:"ENCRYPTION_KEY"`
 	Emailer        string `mapstructure:"EMAILER"`
 	ResendAPIKey   string `mapstructure:"RESEND_API_KEY"`
@@ -35,6 +37,7 @@ type Config struct {
 const (
 	defaultCheckoutLimit = 30
 	defaultLinkOpenLimit = 10
+	defaultAdminAddr     = "127.0.0.1:9464"
 )
 
 func LoadConfig() (*Config, error) {
@@ -51,6 +54,7 @@ func LoadConfig() (*Config, error) {
 	viper.AutomaticEnv()
 	viper.SetDefault("CHECKOUT_CALLS_PER_MINUTE", defaultCheckoutLimit)
 	viper.SetDefault("LINK_OPENS_PER_MINUTE", defaultLinkOpenLimit)
+	viper.SetDefault("ADMIN_ADDR", defaultAdminAddr)
 
 	var cfg Config
 	if err := viper.Unmarshal(&cfg); err != nil {
@@ -90,6 +94,9 @@ func (c *Config) Validate() error {
 	}
 	if c.Port == 0 {
 		return errors.New("PORT is required")
+	}
+	if _, port, err := net.SplitHostPort(c.AdminAddr); err != nil || port == "" {
+		return fmt.Errorf("ADMIN_ADDR must be an address like :9464 or 127.0.0.1:9464, not %q", c.AdminAddr)
 	}
 	if c.EncryptionKey == "" {
 		return errors.New("ENCRYPTION_KEY is required")

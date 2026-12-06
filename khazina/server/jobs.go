@@ -12,8 +12,10 @@ import (
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 	"github.com/riverqueue/river/rivertype"
+	"github.com/riverqueue/rivercontrib/otelriver"
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/fidraq/fidraq/khazina/internal/alerts"
 	"github.com/fidraq/fidraq/khazina/internal/database"
@@ -28,7 +30,7 @@ const (
 )
 
 func newInserter(pool *pgxpool.Pool) (*river.Client[pgx.Tx], error) {
-	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{Schema: database.RiverSchema, Logger: riverLogger()})
+	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{Schema: database.RiverSchema, Logger: riverLogger(), Middleware: []rivertype.Middleware{jobTracing()}})
 	if err != nil {
 		return nil, fmt.Errorf("set up the job queue: %w", err)
 	}
@@ -55,12 +57,16 @@ func newRunner(pool *pgxpool.Pool, pay *payments.Payments, alertWebhook string, 
 		PeriodicJobs:         pay.Jobs.Periodic(),
 		SoftStopTimeout:      jobSoftStop,
 		RescueStuckJobsAfter: jobRescueAfter,
-		Middleware:           []rivertype.Middleware{&jobContext{sender: sender}},
+		Middleware:           []rivertype.Middleware{jobTracing(), &jobContext{sender: sender}},
 	})
 	if err != nil {
 		return nil, fmt.Errorf("set up the job runner: %w", err)
 	}
 	return client, nil
+}
+
+func jobTracing() *otelriver.Middleware {
+	return otelriver.NewMiddleware(&otelriver.MiddlewareConfig{EnableSemanticMetrics: true, EnableTracePropagation: true, EnableWorkSpanJobKindSuffix: true})
 }
 
 func riverLogger() *slog.Logger {
@@ -73,7 +79,11 @@ type jobContext struct {
 }
 
 func (m *jobContext) Work(ctx context.Context, job *rivertype.JobRow, doInner func(context.Context) error) error {
-	logger := log.Logger.With().Str("job_kind", job.Kind).Int64("job_id", job.ID).Int("job_attempt", job.Attempt).Logger()
+	fields := log.Logger.With().Str("job_kind", job.Kind).Int64("job_id", job.ID).Int("job_attempt", job.Attempt)
+	if sc := trace.SpanContextFromContext(ctx); sc.IsValid() {
+		fields = fields.Str("trace_id", sc.TraceID().String()).Str("span_id", sc.SpanID().String())
+	}
+	logger := fields.Logger()
 	ctx = logger.WithContext(ctx)
 	if m.sender != nil {
 		ctx = alerts.WithSender(ctx, m.sender)

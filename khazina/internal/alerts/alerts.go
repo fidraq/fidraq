@@ -4,6 +4,10 @@ import (
 	"context"
 	"time"
 
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
+
 	"github.com/rs/zerolog/log"
 )
 
@@ -56,7 +60,17 @@ func WithSender(ctx context.Context, s Sender) context.Context {
 	return context.WithValue(ctx, senderKey{}, s)
 }
 
+var raised = func() metric.Int64Counter {
+	c, err := otel.Meter("github.com/fidraq/fidraq/khazina/internal/alerts").Int64Counter("fidraq.alerts",
+		metric.WithDescription("Alerts raised, by kind, before deduplication"), metric.WithUnit("{alert}"))
+	if err != nil {
+		otel.Handle(err)
+	}
+	return c
+}()
+
 func Raise(ctx context.Context, a Alert) {
+	raised.Add(ctx, 1, metric.WithAttributes(attribute.String("kind", string(a.Kind))))
 	a.Fields = withContextFields(ctx, a.Fields)
 	ev := log.Ctx(ctx).Error().Str("alert", string(a.Kind))
 	for k, v := range a.Fields {

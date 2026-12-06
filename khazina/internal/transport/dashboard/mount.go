@@ -20,11 +20,11 @@ type Handlers struct {
 	AuthInterceptor connect.ServerInterceptor
 }
 
-func Mount(r chi.Router, h Handlers) {
+func Mount(r chi.Router, traced connect.ServerInterceptor, h Handlers) {
 	r.Group(func(r chi.Router) {
 		r.Use(cors.AllowAll().Handler)
 
-		server := connect.NewServer(h.AuthInterceptor, apierr.Validation())
+		server := connect.NewServer(traced, h.AuthInterceptor, apierr.Validation())
 		authv1connect.RegisterAuthServiceHandler(server, h.Auth)
 		workspacev1connect.RegisterWorkspaceServiceHandler(server, h.Workspace)
 		gatewayv1connect.RegisterGatewayServiceHandler(server, h.Gateway)

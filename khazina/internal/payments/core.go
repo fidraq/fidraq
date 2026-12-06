@@ -6,6 +6,11 @@ import (
 	"fmt"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
+
+	"github.com/fidraq/fidraq/khazina/internal/pkg/publicid"
+
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -37,6 +42,7 @@ type locked struct {
 	tx       pgx.Tx
 	jobs     JobQueue
 	raised   []alerts.Alert
+	changed  []statusChange
 	now      time.Time
 	intent   store.PaymentIntent
 	session  *store.CheckoutSession
@@ -77,6 +83,10 @@ func (c *core) inIntent(ctx context.Context, intentID uuid.UUID, fn func(l *lock
 	if err != nil {
 		return fmt.Errorf("lock intent: %w", err)
 	}
+	trace.SpanFromContext(ctx).SetAttributes(
+		attribute.String("fidraq.intent_id", publicid.Encode(publicid.Intent, intent.ID)),
+		attribute.String("fidraq.environment", string(intent.Environment)),
+	)
 	l := &locked{q: q, tx: tx, jobs: c.jobs, now: now, intent: intent}
 
 	session, err := q.LockCheckoutSessionByPaymentIntent(ctx, intentID)
@@ -98,6 +108,7 @@ func (c *core) inIntent(ctx context.Context, intentID uuid.UUID, fn func(l *lock
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit: %w", err)
 	}
+	recordChanges(ctx, l.changed, l.now)
 	for _, a := range l.raised {
 		alerts.Raise(ctx, a)
 	}
@@ -197,6 +208,7 @@ func (l *locked) write(ctx context.Context, c attemptChange) (store.PaymentAttem
 	if err := l.scheduleChecks(ctx, from, a); err != nil {
 		return store.PaymentAttempt{}, err
 	}
+	l.changed = append(l.changed, statusChange{from: from, to: a})
 	return a, l.follow(ctx)
 }
 

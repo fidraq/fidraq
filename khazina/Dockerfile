@@ -14,6 +14,7 @@ RUN apk --update add ca-certificates
 
 
 FROM scratch
+ENV ADMIN_ADDR=:9464
 COPY --from=builder /main /main
 COPY --from=certs /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 CMD [ "/main" ]

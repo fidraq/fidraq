@@ -28,10 +28,10 @@ type Services struct {
 	Domains  payments.PaymentMethodDomainService
 }
 
-func Mount(r chi.Router, s Services, v *jwt.Verifier) {
+func Mount(r chi.Router, traced connect.ServerInterceptor, s Services, v *jwt.Verifier) {
 	r.Group(func(r chi.Router) {
 		r.Use(cors.AllowAll().Handler)
-		server := connect.NewServer(userInterceptor(v), apierr.Validation())
+		server := connect.NewServer(traced, userInterceptor(v), apierr.Validation())
 		paymentsv1connect.RegisterPaymentIntentServiceHandler(server, &intents{s.Intents})
 		paymentsv1connect.RegisterCheckoutSessionServiceHandler(server, &sessions{s.Sessions})
 		paymentsv1connect.RegisterPaymentLinkServiceHandler(server, &links{s.Links})

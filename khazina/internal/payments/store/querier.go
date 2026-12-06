@@ -14,6 +14,7 @@ import (
 type Querier interface {
 	ActivateGateway(ctx context.Context, id uuid.UUID) (Gateway, error)
 	CountPaymentAttempts(ctx context.Context, paymentIntentID uuid.UUID) (int64, error)
+	CountUnresolvedCaptures(ctx context.Context, capturedBefore time.Time) ([]CountUnresolvedCapturesRow, error)
 	CreateCheckoutSession(ctx context.Context, arg CreateCheckoutSessionParams) (CheckoutSession, error)
 	CreateGateway(ctx context.Context, arg CreateGatewayParams) (Gateway, error)
 	CreatePaymentIntent(ctx context.Context, arg CreatePaymentIntentParams) (PaymentIntent, error)

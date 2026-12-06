@@ -8,6 +8,9 @@ import (
 	"strconv"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
@@ -482,7 +485,14 @@ func attemptFields(a store.PaymentAttempt) map[string]string {
 }
 
 func tagged(ctx context.Context, a store.PaymentAttempt) context.Context {
-	ctx = alerts.WithFields(ctx, attemptFields(a))
+	fields := attemptFields(a)
+	trace.SpanFromContext(ctx).SetAttributes(
+		attribute.String("fidraq.attempt_id", fields["attempt_id"]),
+		attribute.String("fidraq.intent_id", fields["intent_id"]),
+		attribute.String("fidraq.gateway_id", fields["gateway_id"]),
+		attribute.String("fidraq.environment", fields["environment"]),
+	)
+	ctx = alerts.WithFields(ctx, fields)
 	return gateway.WithTags(ctx, gateway.Tags{
 		AccountID:   a.AccountID,
 		Environment: gateway.Environment(a.Environment),

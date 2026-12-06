@@ -57,6 +57,7 @@ func newSandboxWorld(t *testing.T) *sandboxWorld {
 	}
 	w.payments, err = New(db.Pool, identity.NewAccounts(db.Pool), testutil.Jobs(t, db.Pool), adapters, Config{CheckoutURL: "https://checkout.fidraq.test", ClientSecretKey: testSecretKey})
 	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, w.payments.Close()) })
 	w.ctx = WithCaller(w.ctx, User{UserID: user.ID})
 	w.gateway, err = w.payments.Gateways.Create(w.ctx, CreateGatewayRequest{
 		AccountID: account.ID, Environment: store.EnvironmentTest, Type: store.GatewayTypeMpgs,

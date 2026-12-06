@@ -92,3 +92,8 @@ WHERE status = 'created' AND created_at < sqlc.arg(created_before)::timestamptz
   AND (created_at, id) > (sqlc.arg(after_at)::timestamptz, sqlc.arg(after_id)::uuid)
 ORDER BY created_at, id
 LIMIT sqlc.arg(page_size);
+
+-- name: CountUnresolvedCaptures :many
+SELECT environment, COUNT(*) AS captures FROM payment_attempts
+WHERE status = 'capturing' AND capturing_at < sqlc.arg(captured_before)::timestamptz
+GROUP BY environment;

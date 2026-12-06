@@ -8,6 +8,11 @@ import (
 	"net/netip"
 	"time"
 
+	"github.com/rs/zerolog/log"
+
+	"connectrpc.com/connect/v2"
+	"connectrpc.com/otelconnect"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/resend/resend-go/v3"
@@ -40,9 +45,13 @@ type dependencies struct {
 	checkoutHost   string
 	jobs           *river.Client[pgx.Tx]
 	alerts         alerts.Sender
+	rpcTracing     connect.ServerInterceptor
 }
 
 func (d *dependencies) Cleanup() {
+	if err := d.payments.Close(); err != nil {
+		log.Error().Err(err).Msg("stop watching unresolved captures")
+	}
 	d.dbPool.Close()
 }
 
@@ -113,6 +122,10 @@ func InitDependencies(ctx context.Context, cfg *config.Config) (*dependencies, e
 		return nil, fmt.Errorf("set up the checkout pages: %w", err)
 	}
 
+	rpcTracing, err := otelconnect.NewServerInterceptor()
+	if err != nil {
+		return nil, fmt.Errorf("set up RPC tracing: %w", err)
+	}
 	runner, err := newRunner(dbPool, pay, cfg.AlertWebhook, sender)
 	if err != nil {
 		return nil, err
@@ -135,6 +148,7 @@ func InitDependencies(ctx context.Context, cfg *config.Config) (*dependencies, e
 		checkoutHost:   checkoutHost,
 		jobs:           runner,
 		alerts:         sender,
+		rpcTracing:     rpcTracing,
 	}, nil
 }
 

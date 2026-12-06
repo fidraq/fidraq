@@ -4,8 +4,11 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/rs/zerolog/log"
+	semconv "go.opentelemetry.io/otel/semconv/v1.43.0"
+	"go.opentelemetry.io/otel/trace"
 )
 
 func ZeroLogger(next http.Handler) http.Handler {
@@ -16,7 +19,12 @@ func ZeroLogger(next http.Handler) http.Handler {
 
 		reqID := middleware.GetReqID(r.Context())
 
-		logger := log.With().
+		fields := log.With()
+		span := trace.SpanFromContext(r.Context())
+		if sc := span.SpanContext(); sc.IsValid() {
+			fields = fields.Str("trace_id", sc.TraceID().String()).Str("span_id", sc.SpanID().String())
+		}
+		logger := fields.
 			Str("req_id", reqID).
 			Str("method", r.Method).
 			Str("path", r.URL.Path).
@@ -27,6 +35,13 @@ func ZeroLogger(next http.Handler) http.Handler {
 		ctx := logger.WithContext(r.Context())
 
 		next.ServeHTTP(ww, r.WithContext(ctx))
+
+		if rc := chi.RouteContext(r.Context()); rc != nil {
+			if route := rc.RoutePattern(); route != "" {
+				span.SetName(r.Method + " " + route)
+				span.SetAttributes(semconv.HTTPRoute(route))
+			}
+		}
 
 		status := ww.Status()
 		event := logger.Info()

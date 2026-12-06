@@ -97,6 +97,7 @@ func (w *connectWorld) newAdapters() *Adapters {
 func (w *connectWorld) service(adapters *Adapters) *Gateways {
 	p, err := New(w.db.Pool, identity.NewAccounts(w.db.Pool), testutil.Jobs(w.t, w.db.Pool), adapters, Config{CheckoutURL: "https://checkout.fidraq.test", ClientSecretKey: testSecretKey})
 	require.NoError(w.t, err)
+	w.t.Cleanup(func() { require.NoError(w.t, p.Close()) })
 	return p.Gateways
 }
 

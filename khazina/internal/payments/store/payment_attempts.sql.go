@@ -24,6 +24,37 @@ func (q *Queries) CountPaymentAttempts(ctx context.Context, paymentIntentID uuid
 	return count, err
 }
 
+const countUnresolvedCaptures = `-- name: CountUnresolvedCaptures :many
+SELECT environment, COUNT(*) AS captures FROM payment_attempts
+WHERE status = 'capturing' AND capturing_at < $1::timestamptz
+GROUP BY environment
+`
+
+type CountUnresolvedCapturesRow struct {
+	Environment Environment
+	Captures    int64
+}
+
+func (q *Queries) CountUnresolvedCaptures(ctx context.Context, capturedBefore time.Time) ([]CountUnresolvedCapturesRow, error) {
+	rows, err := q.db.Query(ctx, countUnresolvedCaptures, capturedBefore)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CountUnresolvedCapturesRow
+	for rows.Next() {
+		var i CountUnresolvedCapturesRow
+		if err := rows.Scan(&i.Environment, &i.Captures); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getActivePaymentAttempt = `-- name: GetActivePaymentAttempt :one
 SELECT id, account_id, environment, payment_intent_id, gateway_id, payment_method_type, status, cancellation_reason, gateway_data, next_action, payment_method_details, authentication_method, authentication_status, eci, liability_shift, failure_code, gateway_failure_code, payer_ip, payer_user_agent, idempotency_key, request_hash, customer_email, customer_name, customer_phone, expires_at, version, capture_sent_at, started_at, capturing_at, created_at, updated_at FROM payment_attempts
 WHERE payment_intent_id = $1

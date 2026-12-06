@@ -26,6 +26,14 @@ services:
       - "1025:1025"
       - "8025:8025"
 
+  # Grafana with Loki, Tempo and Prometheus in one box, for `mise run dev:observe`. Grafana: http://localhost:3300
+  observe:
+    image: grafana/otel-lgtm:0.41.1
+    ports:
+      - "127.0.0.1:3300:3000"
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"
+
   # Throwaway database for `mise run test`, wiped on every restart.
   testdb:
     image: postgres:18

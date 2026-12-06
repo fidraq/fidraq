@@ -9,6 +9,11 @@ import (
 	"strconv"
 	"time"
 
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+	"go.opentelemetry.io/otel/propagation"
+	semconv "go.opentelemetry.io/otel/semconv/v1.43.0"
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/google/uuid"
 
 	mpgsclient "github.com/fidraq/fidraq/khazina/internal/clients/mpgs"
@@ -61,7 +66,7 @@ func NewAdapters(cfg AdaptersConfig) (*Adapters, error) {
 	return &Adapters{
 		keys:       map[byte][]byte{currentKeyVersion: cfg.EncryptionKey},
 		requestLog: cfg.RequestLog,
-		transport:  http.DefaultTransport,
+		transport:  otelhttp.NewTransport(originOnly{next: http.DefaultTransport}, otelhttp.WithPropagators(propagation.NewCompositeTextMapPropagator())),
 		kinds: map[store.GatewayType]gatewayKind{
 			store.GatewayTypeMpgs: {
 				origins: func(cfg gatewayConfig) []string {
@@ -192,4 +197,11 @@ func (a *Adapters) open(gatewayID uuid.UUID, secret []byte) (string, error) {
 		return "", err
 	}
 	return string(plain), nil
+}
+
+type originOnly struct{ next http.RoundTripper }
+
+func (o originOnly) RoundTrip(req *http.Request) (*http.Response, error) {
+	trace.SpanFromContext(req.Context()).SetAttributes(semconv.URLFull(req.URL.Scheme + "://" + req.URL.Host))
+	return o.next.RoundTrip(req)
 }

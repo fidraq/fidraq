@@ -52,6 +52,7 @@ func TestTheRunnerWorksPaymentJobsScheduledJobsAndDeliversAlerts(t *testing.T) {
 	require.NoError(t, err)
 	pay, err := payments.New(db.Pool, identity.NewAccounts(db.Pool), inserter, adapters, payments.Config{CheckoutURL: "https://checkout.fidraq.test", ClientSecretKey: bytes.Repeat([]byte{7}, 32)})
 	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, pay.Close()) })
 	runner, err := newRunner(db.Pool, pay, hook.URL, sender)
 	require.NoError(t, err)
 	completed, cancel := runner.Subscribe(river.EventKindJobCompleted, river.EventKindJobFailed)

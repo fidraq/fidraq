@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/otelconnect"
+
 	"golang.org/x/text/language"
 
 	"connectrpc.com/connect/v2"
@@ -136,6 +138,7 @@ func build(t *testing.T, perMinute int, options ...payments.Option) *api {
 	require.NoError(t, err)
 	pay, err := payments.New(db.Pool, identity.NewAccounts(db.Pool), testutil.Jobs(t, db.Pool), adapters, payments.Config{CheckoutURL: "https://checkout.fidraq.test", ClientSecretKey: bytes.Repeat([]byte{7}, 32)}, options...)
 	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, pay.Close()) })
 	mail := &mailbox{}
 	id := identity.New(db.Pool, mail, email.NewTemplates("https://dashboard.fidraq.test"), issuer, verifier)
 
@@ -150,6 +153,8 @@ func build(t *testing.T, perMinute int, options ...payments.Option) *api {
 		},
 	})
 	require.NoError(t, err)
+	rpcTracing, err := otelconnect.NewServerInterceptor()
+	require.NoError(t, err)
 	deps := &dependencies{
 		dbPool:         db.Pool,
 		trustedProxies: []netip.Prefix{netip.MustParsePrefix("127.0.0.1/32"), netip.MustParsePrefix("::1/128")},
@@ -163,6 +168,7 @@ func build(t *testing.T, perMinute int, options ...payments.Option) *api {
 		jwtVerifier:    verifier,
 		checkoutLimits: limits,
 		checkoutPages:  checkoutPages,
+		rpcTracing:     rpcTracing,
 	}
 	srv := httptest.NewServer(BuildRouter(deps))
 	t.Cleanup(srv.Close)

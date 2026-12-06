@@ -47,12 +47,12 @@ func BuildRouter(deps *dependencies) *chi.Mux {
 }
 
 func mountAPI(r chi.Router, deps *dependencies) {
-	dashboard.Mount(r, deps.dashboard)
-	paymentsapi.Mount(r, paymentsapi.Services{Intents: deps.payments.Intents, Sessions: deps.payments.Sessions, Links: deps.payments.Links, Domains: deps.payments.Domains}, deps.jwtVerifier)
+	dashboard.Mount(r, deps.rpcTracing, deps.dashboard)
+	paymentsapi.Mount(r, deps.rpcTracing, paymentsapi.Services{Intents: deps.payments.Intents, Sessions: deps.payments.Sessions, Links: deps.payments.Links, Domains: deps.payments.Domains}, deps.jwtVerifier)
 }
 
 func mountCheckout(r chi.Router, deps *dependencies) {
-	checkout.Mount(r, deps.payments.Sessions, deps.payments.Intents, deps.checkoutLimits)
+	checkout.Mount(r, deps.rpcTracing, deps.payments.Sessions, deps.payments.Intents, deps.checkoutLimits)
 	deps.checkoutPages.Mount(r)
 }
 
