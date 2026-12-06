@@ -10,6 +10,7 @@ export interface TunnelResult {
 export async function startTunnel(edgePort: number): Promise<TunnelResult> {
   const log = path.resolve(__dirname, '..', 'logs', 'tunnel.log');
   fs.mkdirSync(path.dirname(log), { recursive: true });
+  fs.writeFileSync(log, '');
   const tunnel = await openTunnel(edgePort, { log });
   await reachesTheEdge(tunnel.url);
   console.log(`✅ Cloudflare tunnel is live at: ${tunnel.url}`);
