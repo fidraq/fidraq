@@ -4,7 +4,7 @@ Runs a real card payment against the MPGS test gateway. Khazina and Postgres are
 
 The tunnel address is public, so the edge also locks it. Each run makes a random key, and the edge answers `404` to any request that doesn't carry it, so someone who learns the address mid-run reaches nothing. The test browser adds the key only on requests to the tunnel, and the Node helpers add it to their calls. The key dies with the run.
 
-Tests run one at a time (`workers: 1`) because they share one database. Khazina's `CHECKOUT_URL` is the tunnel's address, so every checkout URL it builds goes through it, while the Node helpers call the edge directly on `127.0.0.1` and never depend on the tunnel. Setup waits until the public address answers with the edge's own `404`, so a run never starts before Cloudflare routes to us; `logs/tunnel.log` shows what cloudflared said.
+Tests run one at a time (`workers: 1`) because they share one database. Every browser reaches khazina as the same payer (`8.8.8.8`), while in production each customer has their own address, so the e2e khazina allows 600 checkout calls a minute instead of the default 30; otherwise a fast runner trips the per-IP limit and the tests fail on our own 429. The limiter itself is covered by the Go tests. Khazina's `CHECKOUT_URL` is the tunnel's address, so every checkout URL it builds goes through it, while the Node helpers call the edge directly on `127.0.0.1` and never depend on the tunnel. Setup waits until the public address answers with the edge's own `404`, so a run never starts before Cloudflare routes to us; `logs/tunnel.log` shows what cloudflared said.
 
 Put your MPGS test merchant credentials in `mise.local.toml` at the repo root
 (`mise run setup` creates it), then from the repo root:

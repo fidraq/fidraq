@@ -78,6 +78,7 @@ async function globalSetup() {
       DASHBOARD_URL: 'http://localhost:5173',
       CHECKOUT_URL: baseUrl,
       TRUSTED_PROXIES: '10.0.0.0/8,172.16.0.0/12,192.168.0.0/16',
+      CHECKOUT_CALLS_PER_MINUTE: '600',
     })
     .withExposedPorts(payPort)
     .withWaitStrategy(Wait.forHttp('/health', payPort))
