@@ -66,6 +66,7 @@ func (f fakeGateways) Adapter(context.Context, store.Gateway) (gateway.Adapter, 
 }
 
 type api struct {
+	deps     *dependencies
 	t        *testing.T
 	ctx      context.Context
 	q        *store.Queries
@@ -149,7 +150,7 @@ func build(t *testing.T, perMinute int, options ...payments.Option) *api {
 		},
 	})
 	require.NoError(t, err)
-	srv := httptest.NewServer(BuildRouter(&dependencies{
+	deps := &dependencies{
 		dbPool:         db.Pool,
 		trustedProxies: []netip.Prefix{netip.MustParsePrefix("127.0.0.1/32"), netip.MustParsePrefix("::1/128")},
 		dashboard: dashboard.Handlers{
@@ -162,14 +163,15 @@ func build(t *testing.T, perMinute int, options ...payments.Option) *api {
 		jwtVerifier:    verifier,
 		checkoutLimits: limits,
 		checkoutPages:  checkoutPages,
-	}))
+	}
+	srv := httptest.NewServer(BuildRouter(deps))
 	t.Cleanup(srv.Close)
 
 	tokens, err := issuer.IssueTokenPair(user.ID, uuid.New(), uuid.New())
 	require.NoError(t, err)
 	client := connect.NewClient(connecthttp.NewTransport(srv.Client(), srv.URL))
 	return &api{
-		t: t, ctx: context.Background(), q: q, db: db.Pool, seed: s, account: account, user: user,
+		deps: deps, t: t, ctx: context.Background(), q: q, db: db.Pool, seed: s, account: account, user: user,
 		login:    tokens.AccessToken,
 		refresh:  tokens.RefreshToken,
 		issuer:   issuer,

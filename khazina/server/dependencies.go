@@ -33,6 +33,8 @@ type dependencies struct {
 	jwtVerifier    *jwt.Verifier
 	checkoutLimits checkout.Limits
 	checkoutPages  *checkout.Pages
+	apiHost        string
+	checkoutHost   string
 }
 
 func (d *dependencies) Cleanup() {
@@ -41,6 +43,11 @@ func (d *dependencies) Cleanup() {
 
 func InitDependencies(ctx context.Context, cfg *config.Config) (*dependencies, error) {
 	trustedProxies, err := cfg.ParseTrustedProxies()
+	if err != nil {
+		return nil, err
+	}
+
+	apiHost, checkoutHost, err := cfg.Hosts()
 	if err != nil {
 		return nil, err
 	}
@@ -106,6 +113,8 @@ func InitDependencies(ctx context.Context, cfg *config.Config) (*dependencies, e
 		jwtVerifier:    jwtVerifier,
 		checkoutLimits: limits,
 		checkoutPages:  checkoutPages,
+		apiHost:        apiHost,
+		checkoutHost:   checkoutHost,
 	}, nil
 }
 

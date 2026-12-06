@@ -2,6 +2,7 @@ package server
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -29,10 +30,38 @@ func BuildRouter(deps *dependencies) *chi.Mux {
 		w.WriteHeader(http.StatusOK)
 	})
 
+	if deps.apiHost == deps.checkoutHost {
+		r.Group(func(r chi.Router) {
+			mountAPI(r, deps)
+			mountCheckout(r, deps)
+		})
+		return r
+	}
+
+	api, pages := chi.NewRouter(), chi.NewRouter()
+	mountAPI(api, deps)
+	mountCheckout(pages, deps)
+	r.Mount("/", byHost{deps.apiHost: api, deps.checkoutHost: pages})
+	return r
+}
+
+func mountAPI(r chi.Router, deps *dependencies) {
 	dashboard.Mount(r, deps.dashboard)
 	paymentsapi.Mount(r, paymentsapi.Services{Intents: deps.payments.Intents, Sessions: deps.payments.Sessions, Links: deps.payments.Links, Domains: deps.payments.Domains}, deps.jwtVerifier)
+}
+
+func mountCheckout(r chi.Router, deps *dependencies) {
 	checkout.Mount(r, deps.payments.Sessions, deps.payments.Intents, deps.checkoutLimits)
 	deps.checkoutPages.Mount(r)
+}
 
-	return r
+type byHost map[string]http.Handler
+
+func (h byHost) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	next, ok := h[strings.ToLower(r.Host)]
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	next.ServeHTTP(w, r)
 }

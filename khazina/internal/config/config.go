@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"net/url"
 	"reflect"
 	"strings"
 
@@ -25,6 +26,7 @@ type Config struct {
 	JWTPrivateKey  string `mapstructure:"JWT_PRIVATE_KEY"`
 	TrustedProxies string `mapstructure:"TRUSTED_PROXIES"`
 	CheckoutURL    string `mapstructure:"CHECKOUT_URL"`
+	APIURL         string `mapstructure:"API_URL"`
 	CheckoutLimit  int    `mapstructure:"CHECKOUT_CALLS_PER_MINUTE"`
 	LinkOpenLimit  int    `mapstructure:"LINK_OPENS_PER_MINUTE"`
 }
@@ -68,8 +70,11 @@ func (c *Config) Validate() error {
 	if c.DashboardURL == "" {
 		return errors.New("DASHBOARD_URL is required")
 	}
-	if c.CheckoutURL == "" {
-		return errors.New("CHECKOUT_URL is required")
+	if _, err := hostOf("CHECKOUT_URL", c.CheckoutURL); err != nil {
+		return err
+	}
+	if _, err := hostOf("API_URL", c.APIURL); err != nil {
+		return err
 	}
 	if c.CheckoutLimit < 1 {
 		return errors.New("CHECKOUT_CALLS_PER_MINUTE must be at least 1")
@@ -94,6 +99,27 @@ func (c *Config) Validate() error {
 		return err
 	}
 	return nil
+}
+
+func (c *Config) Hosts() (api, checkout string, err error) {
+	if api, err = hostOf("API_URL", c.APIURL); err != nil {
+		return "", "", err
+	}
+	if checkout, err = hostOf("CHECKOUT_URL", c.CheckoutURL); err != nil {
+		return "", "", err
+	}
+	return api, checkout, nil
+}
+
+func hostOf(name, raw string) (string, error) {
+	if raw == "" {
+		return "", fmt.Errorf("%s is required", name)
+	}
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return "", fmt.Errorf("%s must be an http or https URL with a host, like https://api.example.com", name)
+	}
+	return strings.ToLower(u.Host), nil
 }
 
 func (c *Config) ParseTrustedProxies() ([]netip.Prefix, error) {

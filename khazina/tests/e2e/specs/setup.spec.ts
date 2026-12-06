@@ -7,11 +7,23 @@ test('khazina serves on a database migrated by its own step', async ({ request }
   const health = await request.get('/health', { headers: tunnelHeaders() });
   expect(health.status()).toBe(200);
 
-  const login = await request.post('/fidraq.dashboard.auth.v1.AuthService/InitiateAuth', {
+  const login = await request.post(new URL('/fidraq.dashboard.auth.v1.AuthService/InitiateAuth', process.env.KHAZINA_TEST_API_URL).href, {
     headers: tunnelHeaders(),
     data: { email: 'e2e@example.com' },
   });
   expect(login.status()).toBe(200);
+});
+
+test('the checkout host serves the checkout and nothing of the API', async ({ request }) => {
+  const script = await request.get('/assets/v1/fidraq.js', { headers: tunnelHeaders() });
+  expect(script.status()).toBe(200);
+
+  for (const method of ['fidraq.dashboard.auth.v1.AuthService/InitiateAuth', 'fidraq.payments.v1.PaymentIntentService/ListPaymentIntents']) {
+    const res = await request.post(`/${method}`, { headers: tunnelHeaders(), data: {} });
+    expect(res.status(), method).toBe(404);
+  }
+  const files = await request.get(new URL('/assets/v1/fidraq.js', process.env.KHAZINA_TEST_API_URL).href, { headers: tunnelHeaders() });
+  expect(files.status(), 'the API host serves no checkout files').toBe(404);
 });
 
 test('the tests never hold the gateway credentials, so no trace or report can leak them', () => {

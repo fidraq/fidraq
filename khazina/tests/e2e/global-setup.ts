@@ -77,6 +77,7 @@ async function globalSetup() {
       EMAILER: 'stdout',
       DASHBOARD_URL: 'http://localhost:5173',
       CHECKOUT_URL: baseUrl,
+      API_URL: `http://127.0.0.1:${edgeAddress.port}`,
       TRUSTED_PROXIES: '10.0.0.0/8,172.16.0.0/12,192.168.0.0/16',
       CHECKOUT_CALLS_PER_MINUTE: '600',
     })
