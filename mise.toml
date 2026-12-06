@@ -75,32 +75,34 @@ echo "$f is up to date"
 # ---------------------------------------------------------------------------
 
 [tasks.dev]
-description = "Run Postgres, Mailpit, khazina and diwan with hot reload"
-depends = ["dev:khazina", "dev:diwan"]
+description = "Run Postgres, Mailpit, khazina and diwan with hot reload, and Grafana on :3300 showing khazina's traces, metrics and logs"
+depends = ["dev:khazina", "dev:diwan", "dev:grafana"]
 
-[tasks."dev:observe"]
-description = "Run everything like dev, sending traces and metrics to a local Grafana on :3300"
-env = { OTEL_EXPORTER_OTLP_ENDPOINT = "http://localhost:4318", OTEL_EXPORTER_OTLP_PROTOCOL = "http/protobuf", OTEL_METRIC_EXPORT_INTERVAL = "10000", OTEL_LOGS_EXPORTER = "otlp" }
-run = ["docker compose up -d observe", "bun khazina/dev/observe.ts", "echo 'Grafana: http://localhost:3300 (admin / admin). Explore → Tempo for traces, Prometheus for metrics, Loki for logs.'", "mise run dev"]
+[tasks."dev:grafana"]
+description = "Load the Fidraq dashboards into the dev Grafana on :3300"
+depends = ["dev:db"]
+run = "bun khazina/dev/observe.ts"
 
 [tasks."dev:db"]
-description = "Start the dev Postgres on :5432 and the Mailpit inbox on :8025"
-run = "docker compose up -d --wait db mail"
+description = "Start the dev Postgres on :5432, the Mailpit inbox on :8025 and Grafana with Loki, Tempo and Prometheus on :3300"
+run = "docker compose up -d --wait db mail observe"
 
 [tasks."dev:khazina"]
 description = "Run khazina on :8080, restarting on changes"
 depends = ["setup", "dev:db"]
 dir = "khazina"
+env = { OTEL_EXPORTER_OTLP_ENDPOINT = "http://localhost:4318", OTEL_EXPORTER_OTLP_PROTOCOL = "http/protobuf", OTEL_METRIC_EXPORT_INTERVAL = "10000", OTEL_LOGS_EXPORTER = "otlp" }
 run = "mise exec -- watchexec --restart --exts go,sql,templ,js,css,toml --ignore '*_templ.go' -- 'templ generate && go run . migrate && go run .'"
 
 [tasks."dev:public"]
 description = "Run everything with the checkout on a public Cloudflare address, so 3-D Secure works and phones can pay"
-depends = ["dev:khazina:public", "dev:diwan"]
+depends = ["dev:khazina:public", "dev:diwan", "dev:grafana"]
 
 [tasks."dev:khazina:public"]
 description = "Run khazina on :8080 behind a Cloudflare quick tunnel, restarting on changes"
 depends = ["setup", "dev:db"]
 dir = "khazina"
+env = { OTEL_EXPORTER_OTLP_ENDPOINT = "http://localhost:4318", OTEL_EXPORTER_OTLP_PROTOCOL = "http/protobuf", OTEL_METRIC_EXPORT_INTERVAL = "10000", OTEL_LOGS_EXPORTER = "otlp" }
 run = "mise exec -- bun dev/public.ts"
 
 [tasks."dev:sandbox"]

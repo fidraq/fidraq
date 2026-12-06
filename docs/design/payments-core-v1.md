@@ -1016,7 +1016,7 @@ Logs stay on stderr even when they are pushed, because the process's own output 
 
 HTTP, RPC, database, pool, River and Go runtime metrics come from the instrumentation libraries under OpenTelemetry's standard names. Metrics are not a ledger: they live in memory and a crash can lose the last seconds, so anything shown to a merchant or used to count money (volume, success rates on the dashboard, a monthly SLA report) is read from Postgres, and later from the events table.
 
-**Dashboards.** `deploy/grafana/` holds two Grafana dashboards to import into your own Grafana: payments (success rate, money waiting, failure reasons, capture time, 3-D Secure, alerts) and system (requests, slow API calls, bank calls, the database pool, jobs, memory). Each panel answers one question. Fidraq never installs Grafana. In development, `mise run dev:observe` starts Grafana's all-in-one image (Grafana, Loki, Tempo and Prometheus) on `localhost:3300`, loads both dashboards, and runs khazina pushing all three signals to it.
+**Dashboards.** `deploy/grafana/` holds two Grafana dashboards to import into your own Grafana: payments (success rate, money waiting, failure reasons, capture time, 3-D Secure, alerts) and system (requests, slow API calls, bank calls, the database pool, jobs, memory). Each panel answers one question. Fidraq never installs Grafana. In development, `mise run dev` and `mise run dev:public` always start Grafana's all-in-one image (Grafana, Loki, Tempo and Prometheus) on `localhost:3300`, load both dashboards, and run khazina pushing all three signals to it.
 
 ## 7. Alternatives considered
 

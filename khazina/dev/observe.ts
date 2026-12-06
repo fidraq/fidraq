@@ -23,3 +23,4 @@ for (const name of fs.readdirSync(dashboards).filter((f) => f.endsWith('.json'))
   if (!res.ok) throw new Error(`Grafana refused ${name}: ${res.status} ${await res.text()}`);
   console.log(`Loaded ${dashboard.title}: ${grafana}/d/${dashboard.uid}`);
 }
+console.log(`Grafana: ${grafana} (admin / admin). Explore has Tempo for traces, Prometheus for metrics and Loki for logs.`);
