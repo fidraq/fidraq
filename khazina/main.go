@@ -48,7 +48,9 @@ func serve() {
 	if err != nil {
 		log.Fatal().Err(err).Msg("failed to initialize dependencies")
 	}
-	defer deps.Cleanup()
-
-	server.RunServer(ctx, cfg, server.BuildRouter(deps))
+	err = server.RunServer(ctx, cfg, deps)
+	deps.Cleanup()
+	if err != nil {
+		log.Fatal().Err(err).Msg("the server failed")
+	}
 }

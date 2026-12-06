@@ -21,6 +21,7 @@ func BuildRouter(deps *dependencies) *chi.Mux {
 	r.Use(middleware.Recoverer)
 	r.Use(fidraqmiddleware.ZeroLogger)
 	r.Use(fidraqmiddleware.Language)
+	r.Use(withAlerts(deps.alerts))
 
 	r.Get("/health", func(w http.ResponseWriter, r *http.Request) {
 		if err := deps.dbPool.Ping(r.Context()); err != nil {

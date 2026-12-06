@@ -46,7 +46,7 @@ func newShop(t *testing.T) *shop {
 	s := seed.New(t, db.Pool)
 	account, user := s.AccountWithOwner()
 	fake := gatewaytest.New()
-	c := &core{db: db.Pool, queries: q, accounts: identity.NewAccounts(db.Pool), gateways: resolver{adapter: fake}, checkoutURL: "https://checkout.fidraq.test", secrets: testSecrets}
+	c := &core{db: db.Pool, queries: q, accounts: identity.NewAccounts(db.Pool), jobs: testutil.Jobs(t, db.Pool), gateways: resolver{adapter: fake}, checkoutURL: "https://checkout.fidraq.test", secrets: testSecrets}
 	sh := &shop{
 		t: t, ctx: context.Background(), db: db, q: q, seed: s, fake: fake,
 		intents: &Intents{c: c}, sessions: &Sessions{c: c}, links: &Links{c: c}, domains: &Domains{c: c},

@@ -8,11 +8,11 @@ import (
 	"buf.build/go/protovalidate"
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connectproto"
-	"github.com/rs/zerolog/log"
 	"golang.org/x/text/language"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/fidraq/fidraq/khazina/internal/alerts"
 	"github.com/fidraq/fidraq/khazina/internal/i18n"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
 )
@@ -77,7 +77,7 @@ func badRequest(ctx context.Context, invalid *protovalidate.ValidationError) *co
 		rule := v.Proto.GetRuleId()
 		why, known := ruleReason(rule)
 		if !known {
-			log.Ctx(ctx).Error().Str("alert", "untranslatable_error").Str("rule", rule).Msg("a validation rule has no reason")
+			alerts.Raise(ctx, alerts.Alert{Kind: alerts.UntranslatableError, Message: "a validation rule has no reason", Fields: map[string]string{"rule": rule}})
 			why = reason.FieldInvalid
 		}
 		params := reason.Params{"field": strings.TrimSpace(field)}

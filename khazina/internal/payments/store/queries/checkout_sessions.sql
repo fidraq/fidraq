@@ -45,7 +45,8 @@ WHERE id = sqlc.arg(id)
 RETURNING *;
 
 -- name: ListCheckoutSessionsToExpire :many
-SELECT id, payment_intent_id FROM checkout_sessions
+SELECT id, expires_at FROM checkout_sessions
 WHERE status = 'open' AND expires_at < sqlc.arg(now)::timestamptz
-ORDER BY expires_at
+  AND (expires_at, id) > (sqlc.arg(after_at)::timestamptz, sqlc.arg(after_id)::uuid)
+ORDER BY expires_at, id
 LIMIT sqlc.arg(page_size);

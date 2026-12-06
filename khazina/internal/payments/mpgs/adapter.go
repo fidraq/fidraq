@@ -10,9 +10,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/rs/zerolog"
-	"github.com/rs/zerolog/log"
-
+	"github.com/fidraq/fidraq/khazina/internal/alerts"
 	"github.com/fidraq/fidraq/khazina/internal/clients/mpgs"
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
 )
@@ -176,7 +174,7 @@ func (a *Adapter) Status(ctx context.Context, at gateway.Attempt) (gateway.Step,
 		return gateway.Step{}, fmt.Errorf("%w: %w", gateway.ErrTransactionNotFound, err)
 	}
 	if errors.As(err, &apiErr) {
-		alert(ctx, "gateway_unexpected", apiErr).Msg("mpgs refused to read a capture")
+		raise(ctx, alerts.GatewayUnexpected, "mpgs refused to read a capture", apiErr, nil)
 	}
 	if err != nil {
 		return gateway.Step{}, err
@@ -238,12 +236,16 @@ func payDevice(at gateway.Attempt) *mpgs.PayDevice {
 	return &mpgs.PayDevice{IPAddress: ip}
 }
 
-func alert(ctx context.Context, name string, apiErr *mpgs.APIError) *zerolog.Event {
-	ev := log.Ctx(ctx).Error().Str("alert", name)
-	if apiErr != nil {
-		ev = ev.Err(apiErr).Str("support_code", apiErr.SupportCode)
+func raise(ctx context.Context, kind alerts.Kind, message string, err error, fields map[string]string) {
+	a := alerts.Alert{Kind: kind, Message: message, Fields: fields, Err: err}
+	var apiErr *mpgs.APIError
+	if errors.As(err, &apiErr) && apiErr.SupportCode != "" {
+		a.Fields = map[string]string{"support_code": apiErr.SupportCode}
+		for k, v := range fields {
+			a.Fields[k] = v
+		}
 	}
-	return ev
+	alerts.Raise(ctx, a)
 }
 
 func cardBrand(cardType string) gateway.CardBrand {

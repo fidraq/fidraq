@@ -7,8 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/rs/zerolog/log"
-
+	"github.com/fidraq/fidraq/khazina/internal/alerts"
 	"github.com/fidraq/fidraq/khazina/internal/clients/mpgs"
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
 )
@@ -19,7 +18,7 @@ func shownCard(ctx context.Context, c *mpgs.Card) *gateway.PaymentMethodDetails 
 	}
 	card, err := cardDetails(c)
 	if err != nil {
-		log.Ctx(ctx).Error().Err(err).Str("alert", "gateway_unexpected").Msg("mpgs card details could not be read; the payment goes on without them")
+		raise(ctx, alerts.GatewayUnexpected, "mpgs card details could not be read; the payment goes on without them", err, nil)
 		return nil
 	}
 	return &gateway.PaymentMethodDetails{Card: card}

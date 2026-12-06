@@ -14,6 +14,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/rivertype"
+
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/rs/zerolog"
@@ -92,7 +95,7 @@ func (w *connectWorld) newAdapters() *Adapters {
 }
 
 func (w *connectWorld) service(adapters *Adapters) *Gateways {
-	p, err := New(w.db.Pool, identity.NewAccounts(w.db.Pool), adapters, Config{CheckoutURL: "https://checkout.fidraq.test", ClientSecretKey: testSecretKey})
+	p, err := New(w.db.Pool, identity.NewAccounts(w.db.Pool), testutil.Jobs(w.t, w.db.Pool), adapters, Config{CheckoutURL: "https://checkout.fidraq.test", ClientSecretKey: testSecretKey})
 	require.NoError(w.t, err)
 	return p.Gateways
 }
@@ -801,4 +804,43 @@ func TestTheCheckoutLoadsScriptsOnlyFromTheGatewaysOwnHost(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []string{"https://credimax.gateway.mastercard.com"}, origins)
 	require.Empty(t, w.builtPasswords()[1:], "naming the origins builds no adapter and calls nothing")
+}
+
+func TestTheDailyRefreshChecksEveryActiveGateway(t *testing.T) {
+	w := newConnectWorld(t)
+	active := w.connect("pass")
+	_, err := w.gateways.Activate(w.ctx, ActivateGatewayRequest{ID: active.ID})
+	require.NoError(t, err)
+	w.connectMerchant("pass", "TEST5678")
+	jobs := &Jobs{c: w.gateways.c, gateways: w.gateways}
+
+	require.NoError(t, (&refreshDue{c: jobs.c}).Work(w.ctx, &river.Job[RefreshDueArgs]{JobRow: &rivertype.JobRow{}}))
+	var queuedArgs []string
+	rows, err := w.db.Pool.Query(w.ctx, "SELECT args::text FROM river.river_job WHERE kind = 'payments.gateways_refresh'")
+	require.NoError(t, err)
+	for rows.Next() {
+		var a string
+		require.NoError(t, rows.Scan(&a))
+		queuedArgs = append(queuedArgs, a)
+	}
+	require.NoError(t, rows.Err())
+	require.Len(t, queuedArgs, 1)
+	require.JSONEq(t, `{"gateway_id":"`+active.ID.String()+`"}`, queuedArgs[0])
+
+	refresh := &refreshGateway{g: w.gateways}
+	jobCtx := zerolog.New(w.logs).WithContext(context.Background())
+	before := len(w.builtPasswords())
+	require.NoError(t, refresh.Work(jobCtx, &river.Job[RefreshGatewayArgs]{JobRow: &rivertype.JobRow{}, Args: RefreshGatewayArgs{GatewayID: active.ID}}))
+	require.Len(t, w.builtPasswords(), before+1)
+
+	w.refuse("pass", true)
+	w.logs.Reset()
+	require.NoError(t, refresh.Work(jobCtx, &river.Job[RefreshGatewayArgs]{JobRow: &rivertype.JobRow{}, Args: RefreshGatewayArgs{GatewayID: active.ID}}), "a failed check is recorded and alerted, not retried")
+	require.NotNil(t, w.row(active.ID).CheckError)
+	require.Contains(t, w.logs.String(), `"alert":"gateway_check_failed"`)
+
+	require.NoError(t, w.gateways.Delete(w.ctx, DeleteGatewayRequest{ID: active.ID}))
+	before = len(w.builtPasswords())
+	require.NoError(t, refresh.Work(jobCtx, &river.Job[RefreshGatewayArgs]{JobRow: &rivertype.JobRow{}, Args: RefreshGatewayArgs{GatewayID: active.ID}}))
+	require.Len(t, w.builtPasswords(), before, "a deleted gateway is not checked")
 }

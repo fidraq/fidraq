@@ -21,6 +21,7 @@ type Payments struct {
 	Links    *Links
 	Gateways *Gateways
 	Domains  *Domains
+	Jobs     *Jobs
 }
 
 type Option func(*core)
@@ -29,7 +30,7 @@ func WithResolver(r GatewayResolver) Option {
 	return func(c *core) { c.gateways = r }
 }
 
-func New(db *pgxpool.Pool, accounts Accounts, adapters *Adapters, cfg Config, options ...Option) (*Payments, error) {
+func New(db *pgxpool.Pool, accounts Accounts, jobs JobQueue, adapters *Adapters, cfg Config, options ...Option) (*Payments, error) {
 	checkoutURL, err := checkoutBase(cfg.CheckoutURL)
 	if err != nil {
 		return nil, err
@@ -38,16 +39,18 @@ func New(db *pgxpool.Pool, accounts Accounts, adapters *Adapters, cfg Config, op
 	if err != nil {
 		return nil, err
 	}
-	c := &core{db: db, queries: store.New(db), accounts: accounts, gateways: adapters, checkoutURL: checkoutURL, secrets: secrets}
+	c := &core{db: db, queries: store.New(db), accounts: accounts, jobs: jobs, gateways: adapters, checkoutURL: checkoutURL, secrets: secrets}
 	for _, option := range options {
 		option(c)
 	}
+	gateways := &Gateways{c: c, adapters: adapters}
 	return &Payments{
 		Intents:  &Intents{c: c},
 		Sessions: &Sessions{c: c},
 		Links:    &Links{c: c},
-		Gateways: &Gateways{c: c, adapters: adapters},
+		Gateways: gateways,
 		Domains:  &Domains{c: c},
+		Jobs:     &Jobs{c: c, gateways: gateways},
 	}, nil
 }
 

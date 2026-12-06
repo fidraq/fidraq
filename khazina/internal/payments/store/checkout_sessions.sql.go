@@ -270,24 +270,32 @@ func (q *Queries) ListCheckoutSessionsInScope(ctx context.Context, arg ListCheck
 }
 
 const listCheckoutSessionsToExpire = `-- name: ListCheckoutSessionsToExpire :many
-SELECT id, payment_intent_id FROM checkout_sessions
+SELECT id, expires_at FROM checkout_sessions
 WHERE status = 'open' AND expires_at < $1::timestamptz
-ORDER BY expires_at
-LIMIT $2
+  AND (expires_at, id) > ($2::timestamptz, $3::uuid)
+ORDER BY expires_at, id
+LIMIT $4
 `
 
 type ListCheckoutSessionsToExpireParams struct {
 	Now      time.Time
+	AfterAt  time.Time
+	AfterID  uuid.UUID
 	PageSize int32
 }
 
 type ListCheckoutSessionsToExpireRow struct {
-	ID              uuid.UUID
-	PaymentIntentID uuid.UUID
+	ID        uuid.UUID
+	ExpiresAt time.Time
 }
 
 func (q *Queries) ListCheckoutSessionsToExpire(ctx context.Context, arg ListCheckoutSessionsToExpireParams) ([]ListCheckoutSessionsToExpireRow, error) {
-	rows, err := q.db.Query(ctx, listCheckoutSessionsToExpire, arg.Now, arg.PageSize)
+	rows, err := q.db.Query(ctx, listCheckoutSessionsToExpire,
+		arg.Now,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.PageSize,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -295,7 +303,7 @@ func (q *Queries) ListCheckoutSessionsToExpire(ctx context.Context, arg ListChec
 	var items []ListCheckoutSessionsToExpireRow
 	for rows.Next() {
 		var i ListCheckoutSessionsToExpireRow
-		if err := rows.Scan(&i.ID, &i.PaymentIntentID); err != nil {
+		if err := rows.Scan(&i.ID, &i.ExpiresAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

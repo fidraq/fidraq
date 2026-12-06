@@ -4,8 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/rs/zerolog/log"
-
+	"github.com/fidraq/fidraq/khazina/internal/alerts"
 	"github.com/fidraq/fidraq/khazina/internal/clients/mpgs"
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/money"
@@ -43,7 +42,7 @@ func failureCode(gatewayCode string) gateway.FailureCode {
 func captureStep(ctx context.Context, at gateway.Attempt, r mpgs.TransactionResponse) (gateway.Step, error) {
 	captured, err := matches(at, r)
 	if err != nil {
-		log.Ctx(ctx).Error().Err(err).Str("alert", "gateway_mismatch").Msg("mpgs answer does not match the capture we asked about")
+		raise(ctx, alerts.GatewayMismatch, "mpgs answer does not match the capture we asked about", err, nil)
 		return gateway.Step{Status: gateway.StatusCapturing}, nil
 	}
 	step := gateway.Step{PaymentMethodDetails: shownCard(ctx, r.SourceOfFunds.Provided.Card)}
@@ -86,12 +85,12 @@ func matches(at gateway.Attempt, r mpgs.TransactionResponse) (money.MinorAmount,
 
 func rejectedCapture(ctx context.Context, apiErr *mpgs.APIError) (gateway.Step, error) {
 	if apiErr.InvalidRequest() {
-		alert(ctx, "gateway_rejected", apiErr).Msg("mpgs rejected our capture request without processing it")
+		raise(ctx, alerts.GatewayRejected, "mpgs rejected our capture request without processing it", apiErr, nil)
 		return gateway.Step{
 			Status:  gateway.StatusFailed,
 			Failure: &gateway.Failure{Code: gateway.FailureProcessingError, GatewayCode: apiErr.Cause},
 		}, nil
 	}
-	alert(ctx, "gateway_unexpected", apiErr).Msg("mpgs answered a capture with an error, left for reconcile")
+	raise(ctx, alerts.GatewayUnexpected, "mpgs answered a capture with an error, left for reconcile", apiErr, nil)
 	return gateway.Step{}, apiErr
 }

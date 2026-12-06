@@ -27,6 +27,7 @@ type Config struct {
 	TrustedProxies string `mapstructure:"TRUSTED_PROXIES"`
 	CheckoutURL    string `mapstructure:"CHECKOUT_URL"`
 	APIURL         string `mapstructure:"API_URL"`
+	AlertWebhook   string `mapstructure:"ALERT_WEBHOOK_URL"`
 	CheckoutLimit  int    `mapstructure:"CHECKOUT_CALLS_PER_MINUTE"`
 	LinkOpenLimit  int    `mapstructure:"LINK_OPENS_PER_MINUTE"`
 }
@@ -75,6 +76,11 @@ func (c *Config) Validate() error {
 	}
 	if _, err := hostOf("API_URL", c.APIURL); err != nil {
 		return err
+	}
+	if c.AlertWebhook != "" {
+		if _, err := hostOf("ALERT_WEBHOOK_URL", c.AlertWebhook); err != nil {
+			return err
+		}
 	}
 	if c.CheckoutLimit < 1 {
 		return errors.New("CHECKOUT_CALLS_PER_MINUTE must be at least 1")

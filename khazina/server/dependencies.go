@@ -8,9 +8,12 @@ import (
 	"net/netip"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/resend/resend-go/v3"
+	"github.com/riverqueue/river"
 
+	"github.com/fidraq/fidraq/khazina/internal/alerts"
 	"github.com/fidraq/fidraq/khazina/internal/clients/email"
 	"github.com/fidraq/fidraq/khazina/internal/config"
 	"github.com/fidraq/fidraq/khazina/internal/database"
@@ -35,6 +38,8 @@ type dependencies struct {
 	checkoutPages  *checkout.Pages
 	apiHost        string
 	checkoutHost   string
+	jobs           *river.Client[pgx.Tx]
+	alerts         alerts.Sender
 }
 
 func (d *dependencies) Cleanup() {
@@ -82,7 +87,15 @@ func InitDependencies(ctx context.Context, cfg *config.Config) (*dependencies, e
 	if err != nil {
 		return nil, fmt.Errorf("set up the gateway adapters: %w", err)
 	}
-	pay, err := payments.New(dbPool, id.Accounts, adapters, payments.Config{CheckoutURL: cfg.CheckoutURL, ClientSecretKey: clientSecretKey})
+	inserter, err := newInserter(dbPool)
+	if err != nil {
+		return nil, err
+	}
+	var sender alerts.Sender
+	if cfg.AlertWebhook != "" {
+		sender = alerts.NewSender(inserter)
+	}
+	pay, err := payments.New(dbPool, id.Accounts, inserter, adapters, payments.Config{CheckoutURL: cfg.CheckoutURL, ClientSecretKey: clientSecretKey})
 	if err != nil {
 		return nil, fmt.Errorf("set up payments: %w", err)
 	}
@@ -100,6 +113,11 @@ func InitDependencies(ctx context.Context, cfg *config.Config) (*dependencies, e
 		return nil, fmt.Errorf("set up the checkout pages: %w", err)
 	}
 
+	runner, err := newRunner(dbPool, pay, cfg.AlertWebhook, sender)
+	if err != nil {
+		return nil, err
+	}
+
 	return &dependencies{
 		dbPool:         dbPool,
 		trustedProxies: trustedProxies,
@@ -115,6 +133,8 @@ func InitDependencies(ctx context.Context, cfg *config.Config) (*dependencies, e
 		checkoutPages:  checkoutPages,
 		apiHost:        apiHost,
 		checkoutHost:   checkoutHost,
+		jobs:           runner,
+		alerts:         sender,
 	}, nil
 }
 

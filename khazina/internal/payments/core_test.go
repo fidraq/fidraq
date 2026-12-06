@@ -21,6 +21,7 @@ import (
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway/gatewaytest"
 	"github.com/fidraq/fidraq/khazina/internal/payments/store"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/ptr"
+	"github.com/fidraq/fidraq/khazina/internal/pkg/publicid"
 	"github.com/fidraq/fidraq/khazina/internal/testutil"
 	"github.com/fidraq/fidraq/khazina/internal/testutil/seed"
 )
@@ -70,7 +71,7 @@ func newWorld(t *testing.T) *world {
 		q:       q,
 		seed:    s,
 		fake:    fake,
-		core:    &core{db: db.Pool, queries: q, accounts: identity.NewAccounts(db.Pool), gateways: resolver{adapter: fake}, checkoutURL: "https://checkout.fidraq.test", secrets: testSecrets},
+		core:    &core{db: db.Pool, queries: q, accounts: identity.NewAccounts(db.Pool), jobs: testutil.Jobs(t, db.Pool), gateways: resolver{adapter: fake}, checkoutURL: "https://checkout.fidraq.test", secrets: testSecrets},
 		account: account,
 		gateway: s.Gateway(account.ID, store.EnvironmentTest),
 	}
@@ -1003,7 +1004,7 @@ func TestPaidBeforeCaptureIsLeftForReconcile(t *testing.T) {
 	require.NotNil(t, a.CapturingAt)
 	require.Zero(t, w.fake.Captures(a.ID), "a payment the gateway already made is never captured again")
 	require.Contains(t, logs.String(), `"alert":"paid_before_capture"`)
-	require.Contains(t, logs.String(), intent.ID.String())
+	require.Contains(t, logs.String(), publicid.Encode(publicid.Intent, intent.ID))
 	require.Nil(t, a.CaptureSentAt)
 
 	w.exec("UPDATE payment_attempts SET capturing_at = $2 WHERE id = $1", a.ID, w.now().Add(-11*time.Minute))
@@ -1029,7 +1030,7 @@ func TestChargeAfterFailureAlerts(t *testing.T) {
 
 	require.Equal(t, failed, a.Status)
 	require.Contains(t, logs.String(), `"alert":"capture_after_end"`)
-	require.Contains(t, logs.String(), a.ID.String())
+	require.Contains(t, logs.String(), publicid.Encode(publicid.Attempt, a.ID))
 }
 
 func TestReconcileFindsADecline(t *testing.T) {
@@ -1050,7 +1051,7 @@ func TestReconcileWhenTheGatewayIsDown(t *testing.T) {
 	w := newWorld(t)
 	intent, _ := w.checkout()
 	a := w.pay(intent.ID, gatewaytest.TimeoutAfterCharging)
-	down := &core{db: w.db.Pool, queries: w.q, accounts: identity.NewAccounts(w.db.Pool), gateways: resolver{adapter: statusDown{w.fake}}, secrets: testSecrets}
+	down := &core{db: w.db.Pool, queries: w.q, accounts: identity.NewAccounts(w.db.Pool), jobs: testutil.Jobs(t, w.db.Pool), gateways: resolver{adapter: statusDown{w.fake}}, secrets: testSecrets}
 
 	_, err := down.reconcile(w.ctx, a.ID)
 
@@ -1155,7 +1156,7 @@ func TestBrokenGatewaySetupFailsTheStartLoudly(t *testing.T) {
 	intent, _ := w.checkout()
 	a, err := w.insert(intent.ID)
 	require.NoError(t, err)
-	broken := &core{db: w.db.Pool, queries: w.q, accounts: identity.NewAccounts(w.db.Pool), gateways: brokenResolver{}, secrets: testSecrets}
+	broken := &core{db: w.db.Pool, queries: w.q, accounts: identity.NewAccounts(w.db.Pool), jobs: testutil.Jobs(t, w.db.Pool), gateways: brokenResolver{}, secrets: testSecrets}
 
 	after, err := broken.start(w.ctx, a.ID, gateway.StartInput{})
 

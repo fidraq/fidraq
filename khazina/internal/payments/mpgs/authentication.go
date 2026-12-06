@@ -4,8 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/rs/zerolog/log"
-
+	"github.com/fidraq/fidraq/khazina/internal/alerts"
 	"github.com/fidraq/fidraq/khazina/internal/clients/mpgs"
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/money"
@@ -21,7 +20,7 @@ func authenticationStatus(r mpgs.TransactionResponse) string {
 
 func authenticationStep(ctx context.Context, at gateway.Attempt, r mpgs.TransactionResponse, d data, amountSent bool) (gateway.Step, error) {
 	if err := ours(at, r, amountSent); err != nil {
-		log.Ctx(ctx).Error().Err(err).Str("alert", "gateway_mismatch").Msg("mpgs answer does not match the authentication we asked about")
+		raise(ctx, alerts.GatewayMismatch, "mpgs answer does not match the authentication we asked about", err, nil)
 		return gateway.Step{}, fmt.Errorf("mpgs authentication answer is not ours: %w", err)
 	}
 	if ch := r.Authentication.Redirect.CustomizedHTML.ThreeDS2; ch.AcsURL != "" && ch.CReq != "" {
@@ -37,7 +36,7 @@ func authenticationStep(ctx context.Context, at gateway.Attempt, r mpgs.Transact
 	switch status {
 	case "AUTHENTICATION_PENDING":
 		if d.Challenge == nil {
-			log.Ctx(ctx).Error().Str("alert", "gateway_unexpected").Msg("mpgs says authentication is pending but gave no challenge")
+			raise(ctx, alerts.GatewayUnexpected, "mpgs says authentication is pending but gave no challenge", nil, nil)
 			return failedStep(step, gateway.FailureProcessingError, status), nil
 		}
 		step.Status = gateway.StatusRequiresAction
@@ -69,11 +68,11 @@ func byRecommendation(ctx context.Context, step gateway.Step, r mpgs.Transaction
 	case "DO_NOT_PROCEED", "DO_NOT_PROCEED_ABANDON_ORDER":
 		return failedStep(step, gateway.FailureCardDeclined, r.Response.GatewayCode)
 	}
-	log.Ctx(ctx).Error().Str("alert", "gateway_unexpected").
-		Str("result", r.Result).
-		Str("authentication_status", authenticationStatus(r)).
-		Str("recommendation", r.Response.GatewayRecommendation).
-		Msg("mpgs authentication answer this adapter does not know")
+	raise(ctx, alerts.GatewayUnexpected, "mpgs authentication answer this adapter does not know", nil, map[string]string{
+		"result":                r.Result,
+		"authentication_status": authenticationStatus(r),
+		"recommendation":        r.Response.GatewayRecommendation,
+	})
 	return failedStep(step, gateway.FailureProcessingError, r.Response.GatewayCode)
 }
 

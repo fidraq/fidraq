@@ -2,7 +2,9 @@ package database
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -14,6 +16,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/riverqueue/river/riverdriver/riverpgxv5"
+	"github.com/riverqueue/river/rivermigrate"
 
 	identitystore "github.com/fidraq/fidraq/khazina/internal/identity/store"
 	paymentsstore "github.com/fidraq/fidraq/khazina/internal/payments/store"
@@ -43,6 +47,9 @@ func NewPool(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
 		return nil, fmt.Errorf("read the database address: %w", err)
 	}
 	cfg.ConnConfig.RuntimeParams["search_path"] = searchPath()
+	if !strings.Contains(dsn, "pool_max_conns") {
+		cfg.MaxConns = defaultMaxConns
+	}
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("open the database: %w", err)
@@ -50,13 +57,78 @@ func NewPool(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
 	return pool, nil
 }
 
+const (
+	RiverSchema     = "river"
+	defaultMaxConns = 30
+)
+
 func Migrate(ctx context.Context, dsn string) error {
 	for _, a := range areas {
 		if err := migrateArea(ctx, dsn, a); err != nil {
 			return fmt.Errorf("migrate %s: %w", a.schema, err)
 		}
 	}
+	if err := migrateRiver(ctx, dsn); err != nil {
+		return fmt.Errorf("migrate %s: %w", RiverSchema, err)
+	}
 	return setDefaultSearchPath(ctx, dsn)
+}
+
+func migrateRiver(ctx context.Context, dsn string) error {
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		return fmt.Errorf("open the database: %w", err)
+	}
+	defer pool.Close()
+	if _, err := pool.Exec(ctx, "CREATE SCHEMA IF NOT EXISTS "+pgx.Identifier{RiverSchema}.Sanitize()); err != nil {
+		return fmt.Errorf("create the schema: %w", err)
+	}
+	migrator, err := riverMigrator(pool)
+	if err != nil {
+		return err
+	}
+	if _, err := migrator.Migrate(ctx, rivermigrate.DirectionUp, nil); err != nil {
+		return err
+	}
+	return nil
+}
+
+func riverMigrator(pool *pgxpool.Pool) (*rivermigrate.Migrator[pgx.Tx], error) {
+	migrator, err := rivermigrate.New(riverpgxv5.New(pool), &rivermigrate.Config{Schema: RiverSchema})
+	if err != nil {
+		return nil, fmt.Errorf("prepare the river migrator: %w", err)
+	}
+	return migrator, nil
+}
+
+func Fingerprint() (string, error) {
+	h := sha256.New()
+	for _, a := range areas {
+		err := fs.WalkDir(a.migrations, ".", func(path string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() {
+				return err
+			}
+			body, err := fs.ReadFile(a.migrations, path)
+			if err != nil {
+				return err
+			}
+			h.Write([]byte(a.schema + "/" + path))
+			h.Write(body)
+			return nil
+		})
+		if err != nil {
+			return "", fmt.Errorf("read the %s migrations: %w", a.schema, err)
+		}
+	}
+	migrator, err := riverMigrator(nil)
+	if err != nil {
+		return "", err
+	}
+	for _, m := range migrator.AllVersions() {
+		_, _ = fmt.Fprintf(h, "%s/%d", RiverSchema, m.Version)
+		h.Write([]byte(m.SQLUp))
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
 func setDefaultSearchPath(ctx context.Context, dsn string) (err error) {

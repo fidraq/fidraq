@@ -11,9 +11,11 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/fidraq/fidraq/khazina/internal/alerts"
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
 	"github.com/fidraq/fidraq/khazina/internal/payments/store"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/ptr"
+	"github.com/fidraq/fidraq/khazina/internal/pkg/publicid"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
 )
 
@@ -269,11 +271,11 @@ func (c *core) afterAuthentication(ctx context.Context, cl call, step gateway.St
 		}
 		switch {
 		case paidEarly && isOpen(current.Status):
-			logger.Error().Err(err).Str("alert", "paid_before_capture").Msg("gateway reported a payment before capture, left for reconcile")
+			l.raise(alerts.Alert{Kind: alerts.PaidBeforeCapture, Message: "the gateway reported a payment before capture, left for reconcile", Fields: attemptFields(current), Err: err})
 			a, err = l.write(ctx, p)
 			return err
 		case paidEarly && isEnded(current.Status):
-			logger.Error().Err(err).Str("alert", "capture_after_end").Str("status", string(current.Status)).Msg("the gateway reported a payment for an attempt we had already ended")
+			l.raise(alerts.Alert{Kind: alerts.CaptureAfterEnd, Message: "the gateway reported a payment for an attempt we had already ended", Fields: attemptFields(current), Err: err})
 			return nil
 		case !isOpen(current.Status) || current.Version != asked.Version:
 			logger.Info().Str("status", string(current.Status)).Msg("stale gateway answer ignored")
@@ -366,8 +368,12 @@ func (c *core) settle(ctx context.Context, attemptID uuid.UUID, step gateway.Ste
 		logger := attemptLog(ctx, current)
 		p, err := stepUpdate(current, step, l.now)
 		if current.Status != capturing {
-			if err == nil && p.next.Status == succeeded && isEnded(current.Status) {
-				logger.Error().Str("alert", "capture_after_end").Str("status", string(current.Status)).Msg("the gateway charged an attempt we had already ended")
+			if err != nil {
+				logger.Warn().Err(err).Msg("unreadable answer for an attempt no longer capturing, ignored")
+				return nil
+			}
+			if p.next.Status == succeeded && isEnded(current.Status) {
+				l.raise(alerts.Alert{Kind: alerts.CaptureAfterEnd, Message: "the gateway charged an attempt we had already ended", Fields: attemptFields(current)})
 			}
 			return nil
 		}
@@ -396,8 +402,10 @@ func (c *core) settleWithFailure(ctx context.Context, attemptID uuid.UUID, cause
 			return nil
 		}
 		attemptLog(ctx, current).Warn().Err(cause).Msg("capture never reached the gateway")
+		change := processingError(current)
+		change.next.CaptureSentAt = nil
 		var err error
-		a, err = l.write(ctx, processingError(current))
+		a, err = l.write(ctx, change)
 		return err
 	})
 	return a, err
@@ -462,7 +470,19 @@ func (c *core) prepareCall(ctx context.Context, a store.PaymentAttempt) (call, e
 	}, nil
 }
 
+func attemptFields(a store.PaymentAttempt) map[string]string {
+	return map[string]string{
+		"attempt_id":  publicid.Encode(publicid.Attempt, a.ID),
+		"intent_id":   publicid.Encode(publicid.Intent, a.PaymentIntentID),
+		"gateway_id":  publicid.Encode(publicid.Gateway, a.GatewayID),
+		"account_id":  a.AccountID.String(),
+		"environment": string(a.Environment),
+		"status":      string(a.Status),
+	}
+}
+
 func tagged(ctx context.Context, a store.PaymentAttempt) context.Context {
+	ctx = alerts.WithFields(ctx, attemptFields(a))
 	return gateway.WithTags(ctx, gateway.Tags{
 		AccountID:   a.AccountID,
 		Environment: gateway.Environment(a.Environment),

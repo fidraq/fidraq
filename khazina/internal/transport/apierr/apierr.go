@@ -10,6 +10,7 @@ import (
 	"golang.org/x/text/language"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 
+	"github.com/fidraq/fidraq/khazina/internal/alerts"
 	"github.com/fidraq/fidraq/khazina/internal/i18n"
 	"github.com/fidraq/fidraq/khazina/internal/payments"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
@@ -81,7 +82,7 @@ func classify(ctx context.Context, err error) (connect.Code, reason.Reason, reas
 		log.Ctx(ctx).Warn().Err(err).Msg("a call ran out of time")
 		return connect.CodeDeadlineExceeded, reason.DeadlineExceeded, nil
 	}
-	log.Ctx(ctx).Error().Err(err).Str("alert", "internal_error").Msg("a call failed with an unexpected error")
+	alerts.Raise(ctx, alerts.Alert{Kind: alerts.InternalError, Message: "a call failed with an unexpected error", Err: err})
 	return connect.CodeInternal, reason.Internal, nil
 }
 
@@ -103,7 +104,7 @@ func New(ctx context.Context, code connect.Code, why reason.Reason, params ...re
 	}
 	developer, err := i18n.Default.Message(language.English, why, merged)
 	if err != nil {
-		log.Ctx(ctx).Error().Err(err).Str("alert", "untranslatable_error").Str("reason", string(why)).Msg("an error has no message for its parameters")
+		alerts.Raise(ctx, alerts.Alert{Kind: alerts.UntranslatableError, Message: "an error has no message for its parameters", Fields: map[string]string{"reason": string(why)}, Err: err})
 		why, merged = fallback(code), reason.Params{}
 		developer, _ = i18n.Default.Message(language.English, why, merged)
 	}
@@ -144,7 +145,7 @@ func localized(ctx context.Context, why reason.Reason, params reason.Params) (la
 	if text, err := i18n.Default.Message(language.English, why, params); err == nil {
 		return language.English, text
 	}
-	log.Ctx(ctx).Error().Str("alert", "untranslatable_error").Str("reason", string(why)).Msg("a stored reason has no message")
+	alerts.Raise(ctx, alerts.Alert{Kind: alerts.UntranslatableError, Message: "a stored reason has no message", Fields: map[string]string{"reason": string(why)}})
 	return language.English, string(why)
 }
 

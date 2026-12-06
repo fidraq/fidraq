@@ -13,10 +13,12 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/rs/zerolog/log"
 
+	"github.com/fidraq/fidraq/khazina/internal/alerts"
 	"github.com/fidraq/fidraq/khazina/internal/identity"
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
 	"github.com/fidraq/fidraq/khazina/internal/payments/store"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/ptr"
+	"github.com/fidraq/fidraq/khazina/internal/pkg/publicid"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
 )
 
@@ -281,6 +283,10 @@ func (g *Gateways) RefreshCapabilities(ctx context.Context, r RefreshCapabilitie
 	if err != nil {
 		return nil, err
 	}
+	return g.refresh(ctx, row)
+}
+
+func (g *Gateways) refresh(ctx context.Context, row store.Gateway) (*Gateway, error) {
 	creds, err := g.adapters.credentials(row)
 	if err != nil {
 		return nil, g.recordFailure(ctx, row, reason.GatewayPasswordUnreadable, err)
@@ -371,7 +377,12 @@ func (g *Gateways) recordFailure(ctx context.Context, row store.Gateway, why rea
 		return fmt.Errorf("save failed gateway check: %w", err)
 	}
 	if failed.IsActive {
-		log.Ctx(ctx).Error().Err(cause).Str("alert", "gateway_check_failed").Str("gateway_id", row.ID.String()).Msg("the active gateway failed its check; payments through it will fail until the password is fixed")
+		alerts.Raise(ctx, alerts.Alert{
+			Kind:    alerts.GatewayCheckFailed,
+			Message: "the active gateway failed its check; payments through it will fail until the password is fixed",
+			Fields:  map[string]string{"gateway_id": publicid.Encode(publicid.Gateway, row.ID), "account_id": row.AccountID.String(), "environment": string(row.Environment)},
+			Err:     cause,
+		})
 	}
 	return refused(failed, why, cause)
 }

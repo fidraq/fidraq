@@ -3,12 +3,9 @@ package testutil
 import (
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/binary"
-	"encoding/hex"
 	"errors"
 	"fmt"
-	"io/fs"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -22,8 +19,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/fidraq/fidraq/khazina/internal/database"
-	identitystore "github.com/fidraq/fidraq/khazina/internal/identity/store"
-	paymentsstore "github.com/fidraq/fidraq/khazina/internal/payments/store"
 )
 
 const baseDSN = "postgres://test_user:test_password@localhost:5433/test_khazina?sslmode=disable"
@@ -88,7 +83,7 @@ func SetupIsolatedDB(t *testing.T) TestDB {
 }
 
 func prepare(ctx context.Context) (process, error) {
-	sum, err := migrationsHash()
+	sum, err := database.Fingerprint()
 	if err != nil {
 		return process{}, err
 	}
@@ -230,28 +225,6 @@ func randomKey() (int32, error) {
 		return 0, fmt.Errorf("pick a lock key: %w", err)
 	}
 	return int32(binary.BigEndian.Uint32(b[:])), nil
-}
-
-func migrationsHash() (string, error) {
-	h := sha256.New()
-	for _, migrations := range []fs.FS{identitystore.Migrations, paymentsstore.Migrations} {
-		err := fs.WalkDir(migrations, ".", func(path string, d fs.DirEntry, err error) error {
-			if err != nil || d.IsDir() {
-				return err
-			}
-			body, err := fs.ReadFile(migrations, path)
-			if err != nil {
-				return err
-			}
-			h.Write([]byte(path))
-			h.Write(body)
-			return nil
-		})
-		if err != nil {
-			return "", fmt.Errorf("read the migrations: %w", err)
-		}
-	}
-	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
 func replaceDatabase(dsn, name string) (string, error) {

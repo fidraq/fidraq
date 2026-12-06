@@ -245,24 +245,32 @@ func (q *Queries) InsertPaymentAttempt(ctx context.Context, arg InsertPaymentAtt
 }
 
 const listExpiredPaymentAttempts = `-- name: ListExpiredPaymentAttempts :many
-SELECT id, payment_intent_id FROM payment_attempts
+SELECT id, expires_at FROM payment_attempts
 WHERE status IN ('created', 'requires_action', 'processing') AND expires_at < $1::timestamptz
-ORDER BY expires_at
-LIMIT $2
+  AND (expires_at, id) > ($2::timestamptz, $3::uuid)
+ORDER BY expires_at, id
+LIMIT $4
 `
 
 type ListExpiredPaymentAttemptsParams struct {
 	Now      time.Time
+	AfterAt  time.Time
+	AfterID  uuid.UUID
 	PageSize int32
 }
 
 type ListExpiredPaymentAttemptsRow struct {
-	ID              uuid.UUID
-	PaymentIntentID uuid.UUID
+	ID        uuid.UUID
+	ExpiresAt time.Time
 }
 
 func (q *Queries) ListExpiredPaymentAttempts(ctx context.Context, arg ListExpiredPaymentAttemptsParams) ([]ListExpiredPaymentAttemptsRow, error) {
-	rows, err := q.db.Query(ctx, listExpiredPaymentAttempts, arg.Now, arg.PageSize)
+	rows, err := q.db.Query(ctx, listExpiredPaymentAttempts,
+		arg.Now,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.PageSize,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -270,7 +278,7 @@ func (q *Queries) ListExpiredPaymentAttempts(ctx context.Context, arg ListExpire
 	var items []ListExpiredPaymentAttemptsRow
 	for rows.Next() {
 		var i ListExpiredPaymentAttemptsRow
-		if err := rows.Scan(&i.ID, &i.PaymentIntentID); err != nil {
+		if err := rows.Scan(&i.ID, &i.ExpiresAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -470,24 +478,32 @@ func (q *Queries) ListPaymentAttemptsPage(ctx context.Context, arg ListPaymentAt
 }
 
 const listPaymentAttemptsToReconcile = `-- name: ListPaymentAttemptsToReconcile :many
-SELECT id, payment_intent_id FROM payment_attempts
+SELECT id, capturing_at FROM payment_attempts
 WHERE status = 'capturing' AND capturing_at < $1::timestamptz
-ORDER BY capturing_at
-LIMIT $2
+  AND (capturing_at, id) > ($2::timestamptz, $3::uuid)
+ORDER BY capturing_at, id
+LIMIT $4
 `
 
 type ListPaymentAttemptsToReconcileParams struct {
 	CapturedBefore time.Time
+	AfterAt        time.Time
+	AfterID        uuid.UUID
 	PageSize       int32
 }
 
 type ListPaymentAttemptsToReconcileRow struct {
-	ID              uuid.UUID
-	PaymentIntentID uuid.UUID
+	ID          uuid.UUID
+	CapturingAt *time.Time
 }
 
 func (q *Queries) ListPaymentAttemptsToReconcile(ctx context.Context, arg ListPaymentAttemptsToReconcileParams) ([]ListPaymentAttemptsToReconcileRow, error) {
-	rows, err := q.db.Query(ctx, listPaymentAttemptsToReconcile, arg.CapturedBefore, arg.PageSize)
+	rows, err := q.db.Query(ctx, listPaymentAttemptsToReconcile,
+		arg.CapturedBefore,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.PageSize,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -495,7 +511,7 @@ func (q *Queries) ListPaymentAttemptsToReconcile(ctx context.Context, arg ListPa
 	var items []ListPaymentAttemptsToReconcileRow
 	for rows.Next() {
 		var i ListPaymentAttemptsToReconcileRow
-		if err := rows.Scan(&i.ID, &i.PaymentIntentID); err != nil {
+		if err := rows.Scan(&i.ID, &i.CapturingAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -507,24 +523,32 @@ func (q *Queries) ListPaymentAttemptsToReconcile(ctx context.Context, arg ListPa
 }
 
 const listStuckPaymentAttempts = `-- name: ListStuckPaymentAttempts :many
-SELECT id, payment_intent_id FROM payment_attempts
-WHERE status = 'created' AND created_at < $1
-ORDER BY created_at
-LIMIT $2
+SELECT id, created_at FROM payment_attempts
+WHERE status = 'created' AND created_at < $1::timestamptz
+  AND (created_at, id) > ($2::timestamptz, $3::uuid)
+ORDER BY created_at, id
+LIMIT $4
 `
 
 type ListStuckPaymentAttemptsParams struct {
 	CreatedBefore time.Time
+	AfterAt       time.Time
+	AfterID       uuid.UUID
 	PageSize      int32
 }
 
 type ListStuckPaymentAttemptsRow struct {
-	ID              uuid.UUID
-	PaymentIntentID uuid.UUID
+	ID        uuid.UUID
+	CreatedAt time.Time
 }
 
 func (q *Queries) ListStuckPaymentAttempts(ctx context.Context, arg ListStuckPaymentAttemptsParams) ([]ListStuckPaymentAttemptsRow, error) {
-	rows, err := q.db.Query(ctx, listStuckPaymentAttempts, arg.CreatedBefore, arg.PageSize)
+	rows, err := q.db.Query(ctx, listStuckPaymentAttempts,
+		arg.CreatedBefore,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.PageSize,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -532,7 +556,7 @@ func (q *Queries) ListStuckPaymentAttempts(ctx context.Context, arg ListStuckPay
 	var items []ListStuckPaymentAttemptsRow
 	for rows.Next() {
 		var i ListStuckPaymentAttemptsRow
-		if err := rows.Scan(&i.ID, &i.PaymentIntentID); err != nil {
+		if err := rows.Scan(&i.ID, &i.CreatedAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

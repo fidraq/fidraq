@@ -251,6 +251,13 @@ hits="$hits$(git ls-files --cached --others --exclude-standard 'khazina/internal
 [ -z "$hits" ] || { echo "$hits"; echo "comments are not allowed in hand-written code" >&2; exit 1; }
 '''
 
+[tasks."lint:alerts"]
+description = "Fail on alerts written as log fields; raise them with alerts.Raise so they are typed and reach the alert webhook"
+run = '''
+hits=$(git grep -nE '"alert"' -- 'khazina/*.go' ':!khazina/internal/alerts/*' ':!*_templ.go' ':!*_test.go' || true)
+[ -z "$hits" ] || { echo "$hits"; echo "raise alerts with alerts.Raise, not as a log field" >&2; exit 1; }
+'''
+
 [tasks."lint:vulns"]
 description = "Fail on known vulnerabilities: govulncheck on khazina, bun audit on diwan and the e2e tests"
 depends = ["install:diwan", "install:e2e"]
@@ -276,7 +283,7 @@ run = "go mod tidy -diff"
 
 [tasks.lint]
 description = "Lint everything"
-depends = ["lint:khazina", "lint:checkout", "lint:diwan", "lint:proto", "lint:comments", "lint:vulns", "lint:versions", "lint:tidy"]
+depends = ["lint:khazina", "lint:checkout", "lint:diwan", "lint:proto", "lint:comments", "lint:alerts", "lint:vulns", "lint:versions", "lint:tidy"]
 
 [tasks."check:gen"]
 description = "Fail if mise run gen changes any file, so committed generated code is never stale"

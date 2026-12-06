@@ -73,19 +73,22 @@ WHERE id = sqlc.arg(id)
 RETURNING *;
 
 -- name: ListPaymentAttemptsToReconcile :many
-SELECT id, payment_intent_id FROM payment_attempts
+SELECT id, capturing_at FROM payment_attempts
 WHERE status = 'capturing' AND capturing_at < sqlc.arg(captured_before)::timestamptz
-ORDER BY capturing_at
+  AND (capturing_at, id) > (sqlc.arg(after_at)::timestamptz, sqlc.arg(after_id)::uuid)
+ORDER BY capturing_at, id
 LIMIT sqlc.arg(page_size);
 
 -- name: ListExpiredPaymentAttempts :many
-SELECT id, payment_intent_id FROM payment_attempts
+SELECT id, expires_at FROM payment_attempts
 WHERE status IN ('created', 'requires_action', 'processing') AND expires_at < sqlc.arg(now)::timestamptz
-ORDER BY expires_at
+  AND (expires_at, id) > (sqlc.arg(after_at)::timestamptz, sqlc.arg(after_id)::uuid)
+ORDER BY expires_at, id
 LIMIT sqlc.arg(page_size);
 
 -- name: ListStuckPaymentAttempts :many
-SELECT id, payment_intent_id FROM payment_attempts
-WHERE status = 'created' AND created_at < sqlc.arg(created_before)
-ORDER BY created_at
+SELECT id, created_at FROM payment_attempts
+WHERE status = 'created' AND created_at < sqlc.arg(created_before)::timestamptz
+  AND (created_at, id) > (sqlc.arg(after_at)::timestamptz, sqlc.arg(after_id)::uuid)
+ORDER BY created_at, id
 LIMIT sqlc.arg(page_size);

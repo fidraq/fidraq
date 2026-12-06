@@ -134,7 +134,7 @@ func build(t *testing.T, perMinute int, options ...payments.Option) *api {
 	require.NoError(t, err)
 	adapters, err := payments.NewAdapters(payments.AdaptersConfig{EncryptionKey: secret, RequestLog: payments.NewRequestLog(q)})
 	require.NoError(t, err)
-	pay, err := payments.New(db.Pool, identity.NewAccounts(db.Pool), adapters, payments.Config{CheckoutURL: "https://checkout.fidraq.test", ClientSecretKey: bytes.Repeat([]byte{7}, 32)}, options...)
+	pay, err := payments.New(db.Pool, identity.NewAccounts(db.Pool), testutil.Jobs(t, db.Pool), adapters, payments.Config{CheckoutURL: "https://checkout.fidraq.test", ClientSecretKey: bytes.Repeat([]byte{7}, 32)}, options...)
 	require.NoError(t, err)
 	mail := &mailbox{}
 	id := identity.New(db.Pool, mail, email.NewTemplates("https://dashboard.fidraq.test"), issuer, verifier)

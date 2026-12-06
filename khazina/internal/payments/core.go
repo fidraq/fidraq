@@ -12,6 +12,7 @@ import (
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 
+	"github.com/fidraq/fidraq/khazina/internal/alerts"
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
 	"github.com/fidraq/fidraq/khazina/internal/payments/store"
 )
@@ -25,6 +26,7 @@ type core struct {
 	db          *pgxpool.Pool
 	queries     *store.Queries
 	accounts    Accounts
+	jobs        JobQueue
 	gateways    GatewayResolver
 	checkoutURL string
 	secrets     clientSecrets
@@ -32,6 +34,9 @@ type core struct {
 
 type locked struct {
 	q        *store.Queries
+	tx       pgx.Tx
+	jobs     JobQueue
+	raised   []alerts.Alert
 	now      time.Time
 	intent   store.PaymentIntent
 	session  *store.CheckoutSession
@@ -72,7 +77,7 @@ func (c *core) inIntent(ctx context.Context, intentID uuid.UUID, fn func(l *lock
 	if err != nil {
 		return fmt.Errorf("lock intent: %w", err)
 	}
-	l := &locked{q: q, now: now, intent: intent}
+	l := &locked{q: q, tx: tx, jobs: c.jobs, now: now, intent: intent}
 
 	session, err := q.LockCheckoutSessionByPaymentIntent(ctx, intentID)
 	switch {
@@ -93,7 +98,14 @@ func (c *core) inIntent(ctx context.Context, intentID uuid.UUID, fn func(l *lock
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit: %w", err)
 	}
+	for _, a := range l.raised {
+		alerts.Raise(ctx, a)
+	}
 	return nil
+}
+
+func (l *locked) raise(a alerts.Alert) {
+	l.raised = append(l.raised, a)
 }
 
 func (c *core) inAttempt(ctx context.Context, attemptID uuid.UUID, fn func(l *locked, a store.PaymentAttempt) error) error {
@@ -182,7 +194,29 @@ func (l *locked) write(ctx context.Context, c attemptChange) (store.PaymentAttem
 			l.attempts[i] = a
 		}
 	}
+	if err := l.scheduleChecks(ctx, from, a); err != nil {
+		return store.PaymentAttempt{}, err
+	}
 	return a, l.follow(ctx)
+}
+
+func (l *locked) scheduleChecks(ctx context.Context, from, to store.PaymentAttempt) error {
+	switch {
+	case to.Status == capturing && from.Status != capturing:
+		return l.queue(ctx, WatchCaptureArgs{AttemptID: to.ID}, l.now.Add(unresolvedAfter))
+	case from.Status == capturing && to.Status == failed && to.CaptureSentAt != nil:
+		return l.queue(ctx, RecheckCaptureArgs{AttemptID: to.ID}, l.now.Add(firstRecheck))
+	}
+	return nil
+}
+
+func (l *locked) queue(ctx context.Context, args jobArgs, at time.Time) error {
+	opts := args.InsertOpts()
+	opts.ScheduledAt = at
+	if _, err := l.jobs.InsertTx(ctx, l.tx, args, &opts); err != nil {
+		return fmt.Errorf("schedule %s: %w", args.Kind(), err)
+	}
+	return nil
 }
 
 func (l *locked) follow(ctx context.Context) error {
