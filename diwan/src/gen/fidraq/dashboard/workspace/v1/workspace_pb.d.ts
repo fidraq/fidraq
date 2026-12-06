@@ -36,6 +36,13 @@ export declare type Workspace = Message<"fidraq.dashboard.workspace.v1.Workspace
    * @generated from field: repeated fidraq.dashboard.workspace.v1.Organization organizations = 1;
    */
   organizations: Organization[];
+
+  /**
+   * The signed-in user.
+   *
+   * @generated from field: fidraq.dashboard.workspace.v1.User user = 2;
+   */
+  user?: User | undefined;
 };
 
 /**
@@ -45,13 +52,40 @@ export declare type Workspace = Message<"fidraq.dashboard.workspace.v1.Workspace
 export declare const WorkspaceSchema: GenMessage<Workspace>;
 
 /**
+ * The signed-in user.
+ *
+ * @generated from message fidraq.dashboard.workspace.v1.User
+ */
+export declare type User = Message<"fidraq.dashboard.workspace.v1.User"> & {
+  /**
+   * The user's name.
+   *
+   * @generated from field: string display_name = 1;
+   */
+  displayName: string;
+
+  /**
+   * The email the user signs in with.
+   *
+   * @generated from field: string email = 2;
+   */
+  email: string;
+};
+
+/**
+ * Describes the message fidraq.dashboard.workspace.v1.User.
+ * Use `create(UserSchema)` to create a new message.
+ */
+export declare const UserSchema: GenMessage<User>;
+
+/**
  * A company using Fidraq.
  *
  * @generated from message fidraq.dashboard.workspace.v1.Organization
  */
 export declare type Organization = Message<"fidraq.dashboard.workspace.v1.Organization"> & {
   /**
-   * The organization's id.
+   * The organization's id, starting with org_.
    *
    * @generated from field: string id = 1;
    */
@@ -72,11 +106,11 @@ export declare type Organization = Message<"fidraq.dashboard.workspace.v1.Organi
   role: Organization_Role;
 
   /**
-   * The organization's projects.
+   * The organization's accounts.
    *
-   * @generated from field: repeated fidraq.dashboard.workspace.v1.Project projects = 4;
+   * @generated from field: repeated fidraq.dashboard.workspace.v1.Account accounts = 4;
    */
-  projects: Project[];
+  accounts: Account[];
 };
 
 /**
@@ -129,18 +163,19 @@ export declare const Organization_RoleSchema: GenEnum<Organization_Role>;
  * One account of an organization. Each account has a test and a live
  * environment, chosen per request.
  *
- * @generated from message fidraq.dashboard.workspace.v1.Project
+ * @generated from message fidraq.dashboard.workspace.v1.Account
  */
-export declare type Project = Message<"fidraq.dashboard.workspace.v1.Project"> & {
+export declare type Account = Message<"fidraq.dashboard.workspace.v1.Account"> & {
   /**
-   * The account's id, sent as account_id to the payments and gateway APIs.
+   * The account's id, starting with acct_, sent as account_id to the
+   * payments and gateway APIs.
    *
    * @generated from field: string id = 1;
    */
   id: string;
 
   /**
-   * The project's name.
+   * The account's name.
    *
    * @generated from field: string display_name = 2;
    */
@@ -148,10 +183,10 @@ export declare type Project = Message<"fidraq.dashboard.workspace.v1.Project"> &
 };
 
 /**
- * Describes the message fidraq.dashboard.workspace.v1.Project.
- * Use `create(ProjectSchema)` to create a new message.
+ * Describes the message fidraq.dashboard.workspace.v1.Account.
+ * Use `create(AccountSchema)` to create a new message.
  */
-export declare const ProjectSchema: GenMessage<Project>;
+export declare const AccountSchema: GenMessage<Account>;
 
 /**
  * What the signed-in user can reach.
@@ -160,7 +195,7 @@ export declare const ProjectSchema: GenMessage<Project>;
  */
 export declare const WorkspaceService: GenService<{
   /**
-   * Gets the user's organizations and their projects.
+   * Gets the user's organizations and their accounts.
    *
    * @generated from rpc fidraq.dashboard.workspace.v1.WorkspaceService.GetWorkspace
    */

@@ -40,5 +40,8 @@ func (s *service) GetWorkspace(ctx context.Context, _ *workspacepbv1.GetWorkspac
 		organizations[i] = mapOrganization(organization)
 	}
 
-	return &workspacepbv1.Workspace{Organizations: organizations}, nil
+	return &workspacepbv1.Workspace{
+		Organizations: organizations,
+		User:          &workspacepbv1.User{DisplayName: resp.User.Name, Email: resp.User.Email},
+	}, nil
 }

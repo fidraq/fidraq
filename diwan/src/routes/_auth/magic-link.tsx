@@ -1,99 +1,58 @@
-import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { useMutation } from '@connectrpc/connect-query'
-import { completeAuth } from '../../gen/fidraq/dashboard/auth/v1/auth-AuthService_connectquery'
-import { useSessionStore } from '../../core/session/store'
-import { SENTINEL_PROJECT_ID } from '../../core/workspace/constants'
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
+import { useMutation } from "@connectrpc/connect-query"
+import { CircleNotch } from "@phosphor-icons/react"
+import { completeAuth } from "@/gen/fidraq/dashboard/auth/v1/auth-AuthService_connectquery"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
-import { Alert, AlertDescription } from "@/components/ui/alert"
-import { Loader2 } from "lucide-react"
+import { useSessionStore } from "@/core/session/store"
+import { problemOf } from "@/core/errors"
 import { m } from "@/paraglide/messages"
 
-type MagicLinkSearch = { token?: string }
-
-export const Route = createFileRoute('/_auth/magic-link')({
-  validateSearch: (search: Record<string, unknown>): MagicLinkSearch => ({
-    token: typeof search.token === 'string' ? search.token : undefined,
+export const Route = createFileRoute("/_auth/magic-link")({
+  validateSearch: (search: Record<string, unknown>): { token?: string } => ({
+    token: typeof search.token === "string" ? search.token : undefined,
   }),
-  component: RouteComponent,
+  component: MagicLink,
 })
 
-function RouteComponent() {
+function MagicLink() {
   const { token } = Route.useSearch()
-  const login = useSessionStore((state) => state.actions.login)
+  const login = useSessionStore((s) => s.actions.login)
   const navigate = useNavigate()
-  const completeAuthMut = useMutation(completeAuth)
+  const complete = useMutation(completeAuth)
 
-  const handleLoginClick = () => {
-    if (!token) return
-
-    completeAuthMut.mutate(
-      { token },
-      {
-        onSuccess: (data) => {
-          login(data.accessToken, data.refreshToken)
-          void navigate({
-            to: '/$projectId',
-            params: { projectId: SENTINEL_PROJECT_ID },
-          })
-        },
-      }
-    )
-  }
-
-  if (!token) {
+  if (!token || complete.isError) {
     return (
-      <div className="text-center space-y-4">
-        <h2 className="text-2xl font-bold">{m.auth_magic_link_invalid_title()}</h2>
-        <p className="text-sm text-muted-foreground">{m.auth_magic_link_invalid_subtitle()}</p>
+      <div className="space-y-4 text-center">
+        <h1 className="text-2xl font-semibold tracking-tight">{m.magic_link_failed_title()}</h1>
+        <p className="text-sm text-muted-foreground">{complete.isError ? problemOf(complete.error).message : m.magic_link_missing()}</p>
         <Button asChild variant="outline" className="w-full">
-          <Link to="/auth">{m.auth_magic_link_return_button()}</Link>
+          <Link to="/sign-in">{m.magic_link_new()}</Link>
         </Button>
       </div>
     )
   }
 
+  const signIn = () =>
+    complete.mutate(
+      { token },
+      {
+        onSuccess: (data) => {
+          login(data.accessToken, data.refreshToken)
+          void navigate({ to: "/" })
+        },
+      },
+    )
+
   return (
-    <Card className="border-none shadow-none bg-transparent">
-      <CardHeader className="text-center">
-        <CardTitle className="text-2xl font-bold">
-          {completeAuthMut.isError ? m.auth_magic_link_failed_title() : m.auth_magic_link_title()}
-        </CardTitle>
-        {!completeAuthMut.isError && (
-          <CardDescription>
-            {m.auth_magic_link_subtitle()}
-          </CardDescription>
-        )}
-      </CardHeader>
-      <CardContent>
-        {completeAuthMut.isError && (
-          <Alert variant="destructive">
-            <AlertDescription>
-              {completeAuthMut.error?.message || m.common_error()}
-            </AlertDescription>
-          </Alert>
-        )}
-      </CardContent>
-      <CardFooter>
-        {completeAuthMut.isError ? (
-          <Button asChild className="w-full">
-            <Link to="/auth">{m.auth_magic_link_failed_button()}</Link>
-          </Button>
-        ) : (
-          <Button
-            onClick={handleLoginClick}
-            className="w-full h-11 text-base font-semibold"
-            disabled={completeAuthMut.isPending || completeAuthMut.isSuccess}
-          >
-            {completeAuthMut.isPending ? (
-              <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin rtl:ml-2 rtl:mr-0" />
-                {m.auth_magic_link_authenticating()}
-              </>
-            ) : m.auth_magic_link_button()}
-          </Button>
-        )}
-      </CardFooter>
-    </Card>
+    <div className="space-y-6 text-center">
+      <div className="space-y-2">
+        <h1 className="text-2xl font-semibold tracking-tight">{m.magic_link_title()}</h1>
+        <p className="text-sm text-muted-foreground">{m.magic_link_body()}</p>
+      </div>
+      <Button className="w-full" onClick={signIn} disabled={complete.isPending}>
+        {complete.isPending && <CircleNotch className="size-4 animate-spin" />}
+        {m.magic_link_continue()}
+      </Button>
+    </div>
   )
 }

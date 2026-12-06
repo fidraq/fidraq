@@ -11,6 +11,24 @@ import (
 	"github.com/google/uuid"
 )
 
+const getUser = `-- name: GetUser :one
+SELECT id, name, email, created_at, updated_at, deleted_at FROM users WHERE id = $1
+`
+
+func (q *Queries) GetUser(ctx context.Context, id uuid.UUID) (User, error) {
+	row := q.db.QueryRow(ctx, getUser, id)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Email,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+	)
+	return i, err
+}
+
 const upsertUserByEmail = `-- name: UpsertUserByEmail :one
 INSERT INTO users (name, email)
 VALUES ($1, $2)

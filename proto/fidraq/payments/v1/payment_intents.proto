@@ -54,7 +54,7 @@ message ListPaymentIntentsRequest {
   // The account whose intents to list.
   string account_id = 1 [
     (google.api.field_behavior) = REQUIRED,
-    (buf.validate.field).string.uuid = true
+    (buf.validate.field).string.pattern = "^acct_[0-9A-Za-z]{22}$"
   ];
   // The environment to list.
   Environment environment = 2 [

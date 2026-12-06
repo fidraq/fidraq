@@ -508,10 +508,10 @@ const file_fidraq_payments_v1_payment_intents_proto_rawDesc = "" +
 	"\n" +
 	"(fidraq/payments/v1/payment_intents.proto\x12\x12fidraq.payments.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1efidraq/payments/v1/types.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\"f\n" +
 	"\x17GetPaymentIntentRequest\x12K\n" +
-	"\x11payment_intent_id\x18\x01 \x01(\tB\x1f\xe2A\x01\x02\xbaH\x18r\x162\x14^pi_[0-9A-Za-z]{22}$R\x0fpaymentIntentId\"\xd7\x02\n" +
-	"\x19ListPaymentIntentsRequest\x12+\n" +
+	"\x11payment_intent_id\x18\x01 \x01(\tB\x1f\xe2A\x01\x02\xbaH\x18r\x162\x14^pi_[0-9A-Za-z]{22}$R\x0fpaymentIntentId\"\xec\x02\n" +
+	"\x19ListPaymentIntentsRequest\x12@\n" +
 	"\n" +
-	"account_id\x18\x01 \x01(\tB\f\xe2A\x01\x02\xbaH\x05r\x03\xb0\x01\x01R\taccountId\x12Q\n" +
+	"account_id\x18\x01 \x01(\tB!\xe2A\x01\x02\xbaH\x1ar\x182\x16^acct_[0-9A-Za-z]{22}$R\taccountId\x12Q\n" +
 	"\venvironment\x18\x02 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\x0e\xe2A\x01\x02\xbaH\a\x82\x01\x04\x10\x01 \x00R\venvironment\x12K\n" +
 	"\x05state\x18\x03 \x01(\x0e2'.fidraq.payments.v1.PaymentIntent.StateB\f\xe2A\x01\x01\xbaH\x05\x82\x01\x02\x10\x01R\x05state\x12%\n" +
 	"\vexternal_id\x18\x04 \x01(\tB\x04\xe2A\x01\x01R\n" +

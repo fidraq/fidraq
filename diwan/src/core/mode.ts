@@ -1,0 +1,30 @@
+import { useParams } from "@tanstack/react-router"
+import { Environment as PaymentsEnvironment } from "@/gen/fidraq/payments/v1/types_pb"
+import { Environment as GatewayEnvironment } from "@/gen/fidraq/dashboard/gateway/v1/gateway_pb"
+
+export type Mode = "live" | "test"
+
+export const testSegment = "test"
+
+export function modeOf(segment: string | undefined): Mode | undefined {
+  if (segment === undefined) return "live"
+  if (segment === testSegment) return "test"
+  return undefined
+}
+
+export function segmentOf(mode: Mode): string | undefined {
+  return mode === "test" ? testSegment : undefined
+}
+
+export function useMode(): Mode {
+  const { mode } = useParams({ strict: false })
+  return modeOf(mode) ?? "live"
+}
+
+export function paymentsEnvironment(mode: Mode): PaymentsEnvironment {
+  return mode === "test" ? PaymentsEnvironment.TEST : PaymentsEnvironment.LIVE
+}
+
+export function gatewayEnvironment(mode: Mode): GatewayEnvironment {
+  return mode === "test" ? GatewayEnvironment.TEST : GatewayEnvironment.LIVE
+}

@@ -3,23 +3,24 @@ package workspacev1
 import (
 	"github.com/fidraq/fidraq/khazina/internal/identity"
 	"github.com/fidraq/fidraq/khazina/internal/identity/store"
+	"github.com/fidraq/fidraq/khazina/internal/pkg/publicid"
 	workspacepbv1 "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/workspace/v1"
 )
 
 func mapOrganization(organization identity.Organization) *workspacepbv1.Organization {
-	projects := make([]*workspacepbv1.Project, len(organization.Accounts))
+	accounts := make([]*workspacepbv1.Account, len(organization.Accounts))
 	for i, account := range organization.Accounts {
-		projects[i] = &workspacepbv1.Project{
-			Id:          account.ID.String(),
+		accounts[i] = &workspacepbv1.Account{
+			Id:          publicid.Encode(publicid.Account, account.ID),
 			DisplayName: account.Name,
 		}
 	}
 
 	return &workspacepbv1.Organization{
-		Id:          organization.ID.String(),
+		Id:          publicid.Encode(publicid.Org, organization.ID),
 		DisplayName: organization.Name,
 		Role:        mapRole(organization.Role),
-		Projects:    projects,
+		Accounts:    accounts,
 	}
 }
 

@@ -330,18 +330,18 @@ var File_fidraq_payments_v1_payment_method_domains_proto protoreflect.FileDescri
 
 const file_fidraq_payments_v1_payment_method_domains_proto_rawDesc = "" +
 	"\n" +
-	"/fidraq/payments/v1/payment_method_domains.proto\x12\x12fidraq.payments.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1efidraq/payments/v1/types.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a google/protobuf/field_mask.proto\"\x8b\x02\n" +
-	" CreatePaymentMethodDomainRequest\x12+\n" +
+	"/fidraq/payments/v1/payment_method_domains.proto\x12\x12fidraq.payments.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1efidraq/payments/v1/types.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a google/protobuf/field_mask.proto\"\xa0\x02\n" +
+	" CreatePaymentMethodDomainRequest\x12@\n" +
 	"\n" +
-	"account_id\x18\x01 \x01(\tB\f\xe2A\x01\x02\xbaH\x05r\x03\xb0\x01\x01R\taccountId\x12Q\n" +
+	"account_id\x18\x01 \x01(\tB!\xe2A\x01\x02\xbaH\x1ar\x182\x16^acct_[0-9A-Za-z]{22}$R\taccountId\x12Q\n" +
 	"\venvironment\x18\x02 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\x0e\xe2A\x01\x02\xbaH\a\x82\x01\x04\x10\x01 \x00R\venvironment\x12g\n" +
 	"\x15payment_method_domain\x18\x03 \x01(\v2'.fidraq.payments.v1.PaymentMethodDomainB\n" +
 	"\xe2A\x01\x02\xbaH\x03\xc8\x01\x01R\x13paymentMethodDomain\"z\n" +
 	"\x1dGetPaymentMethodDomainRequest\x12Y\n" +
-	"\x18payment_method_domain_id\x18\x01 \x01(\tB \xe2A\x01\x02\xbaH\x19r\x172\x15^pmd_[0-9A-Za-z]{22}$R\x15paymentMethodDomainId\"\xe9\x01\n" +
-	"\x1fListPaymentMethodDomainsRequest\x12+\n" +
+	"\x18payment_method_domain_id\x18\x01 \x01(\tB \xe2A\x01\x02\xbaH\x19r\x172\x15^pmd_[0-9A-Za-z]{22}$R\x15paymentMethodDomainId\"\xfe\x01\n" +
+	"\x1fListPaymentMethodDomainsRequest\x12@\n" +
 	"\n" +
-	"account_id\x18\x01 \x01(\tB\f\xe2A\x01\x02\xbaH\x05r\x03\xb0\x01\x01R\taccountId\x12Q\n" +
+	"account_id\x18\x01 \x01(\tB!\xe2A\x01\x02\xbaH\x1ar\x182\x16^acct_[0-9A-Za-z]{22}$R\taccountId\x12Q\n" +
 	"\venvironment\x18\x02 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\x0e\xe2A\x01\x02\xbaH\a\x82\x01\x04\x10\x01 \x00R\venvironment\x12!\n" +
 	"\tpage_size\x18\x03 \x01(\x05B\x04\xe2A\x01\x01R\bpageSize\x12#\n" +
 	"\n" +

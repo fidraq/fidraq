@@ -19,6 +19,8 @@ const (
 	Gateway  Prefix = "gw_"
 	Request  Prefix = "greq_"
 	Domain   Prefix = "pmd_"
+	Account  Prefix = "acct_"
+	Org      Prefix = "org_"
 	encoded         = 22
 	alphabet        = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 )

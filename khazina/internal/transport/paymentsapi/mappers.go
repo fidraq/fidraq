@@ -76,7 +76,7 @@ var (
 )
 
 func accountOf(ctx context.Context, raw string) (uuid.UUID, error) {
-	id, err := uuid.Parse(raw)
+	id, err := publicid.Decode(publicid.Account, raw)
 	if err != nil {
 		return uuid.Nil, apierr.New(ctx, connect.CodeInvalidArgument, reason.FieldInvalid, reason.Params{"field": "account_id"})
 	}
@@ -110,7 +110,7 @@ func toIntent(p payments.PaymentIntent) (*paymentspbv1.PaymentIntent, error) {
 	}
 	return &paymentspbv1.PaymentIntent{
 		Id:                 publicid.Encode(publicid.Intent, p.ID),
-		AccountId:          p.AccountID.String(),
+		AccountId:          publicid.Encode(publicid.Account, p.AccountID),
 		Environment:        env,
 		Amount:             amount,
 		CurrencyCode:       string(p.Currency),
@@ -147,7 +147,7 @@ func toSession(s payments.CheckoutSession) (*paymentspbv1.CheckoutSession, error
 		UiMode:        mode,
 		ReturnUrl:     s.ReturnURL,
 		Id:            publicid.Encode(publicid.Session, s.ID),
-		AccountId:     s.AccountID.String(),
+		AccountId:     publicid.Encode(publicid.Account, s.AccountID),
 		Environment:   env,
 		PaymentIntent: intent,
 		State:         state,
@@ -179,7 +179,7 @@ func toLink(l payments.PaymentLink) (*paymentspbv1.PaymentLink, error) {
 	}
 	return &paymentspbv1.PaymentLink{
 		Id:           publicid.Encode(publicid.Link, l.ID),
-		AccountId:    l.AccountID.String(),
+		AccountId:    publicid.Encode(publicid.Account, l.AccountID),
 		Environment:  env,
 		Amount:       amount,
 		CurrencyCode: string(l.Currency),
@@ -285,7 +285,7 @@ func toDomain(d payments.PaymentMethodDomain) (*paymentspbv1.PaymentMethodDomain
 	}
 	return &paymentspbv1.PaymentMethodDomain{
 		Id:          publicid.Encode(publicid.Domain, d.ID),
-		AccountId:   d.AccountID.String(),
+		AccountId:   publicid.Encode(publicid.Account, d.AccountID),
 		Environment: env,
 		DomainName:  d.DomainName,
 		Enabled:     &d.Enabled,

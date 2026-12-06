@@ -1,21 +1,24 @@
-import { createRootRoute, Outlet } from '@tanstack/react-router'
+import { lazy, Suspense } from "react"
+import { createRootRouteWithContext, Outlet } from "@tanstack/react-router"
+import type { QueryClient } from "@tanstack/react-query"
 import { LanguageProvider } from "@/components/LanguageProvider"
 import { TooltipProvider } from "@/components/ui/tooltip"
-import { ReactQueryDevtools } from '@tanstack/react-query-devtools'
-import { TanStackRouterDevtools } from '@tanstack/react-router-devtools'
 
+const Devtools = import.meta.env.DEV ? lazy(() => import("@/components/app/Devtools")) : () => null
 
-export const Route = createRootRoute({
-  component: () => (
+export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
+  component: Root,
+})
+
+function Root() {
+  return (
     <LanguageProvider>
       <TooltipProvider>
-        <div className="min-h-screen font-sans antialiased">
-          <Outlet />
-
-          <TanStackRouterDevtools />
-          <ReactQueryDevtools />
-        </div>
+        <Outlet />
+        <Suspense>
+          <Devtools />
+        </Suspense>
       </TooltipProvider>
     </LanguageProvider>
-  ),
-})
+  )
+}

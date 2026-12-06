@@ -1,32 +1,33 @@
-import './index.css';
-import { StrictMode } from 'react'
-import ReactDOM from 'react-dom/client'
-import { RouterProvider, createRouter } from '@tanstack/react-router'
-import { TransportProvider } from '@connectrpc/connect-query';
-import { QueryClientProvider } from '@tanstack/react-query';
-
-import { routeTree } from './routeTree.gen'
-import { queryClient, transport } from './core/api/api-client';
-import { m } from './paraglide/messages'
+import "./index.css"
+import { StrictMode } from "react"
+import ReactDOM from "react-dom/client"
+import { RouterProvider, createRouter } from "@tanstack/react-router"
+import { TransportProvider } from "@connectrpc/connect-query"
+import { QueryClientProvider } from "@tanstack/react-query"
+import { routeTree } from "./routeTree.gen"
+import { queryClient, transport } from "./core/api/api-client"
+import { PageError, PageNotFound, PagePending } from "./components/app/states"
 
 const router = createRouter({
-  routeTree, defaultPendingComponent: () => (
-    <div className="flex h-screen items-center justify-center">
-      <p>{m.common_loading_fidraq()}</p>
-    </div>
-  ),
+  routeTree,
+  context: { queryClient },
+  defaultPreload: "intent",
+  defaultPreloadStaleTime: 0,
+  scrollRestoration: true,
+  defaultErrorComponent: PageError,
+  defaultNotFoundComponent: PageNotFound,
+  defaultPendingComponent: PagePending,
 })
 
-declare module '@tanstack/react-router' {
+declare module "@tanstack/react-router" {
   interface Register {
     router: typeof router
   }
 }
 
-const rootElement = document.getElementById('root')!
-if (!rootElement.innerHTML) {
-  const root = ReactDOM.createRoot(rootElement)
-  root.render(
+const rootElement = document.getElementById("root")
+if (rootElement && !rootElement.innerHTML) {
+  ReactDOM.createRoot(rootElement).render(
     <StrictMode>
       <TransportProvider transport={transport}>
         <QueryClientProvider client={queryClient}>

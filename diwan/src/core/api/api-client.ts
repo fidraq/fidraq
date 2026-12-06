@@ -2,6 +2,7 @@ import { createConnectTransport, type ConnectTransportOptions } from "@connectrp
 import { QueryClient } from "@tanstack/react-query";
 import { authInterceptor } from "./auth-interceptor";
 import { languageInterceptor } from "./language-interceptor";
+import { isTemporary } from "../errors";
 import { createClient } from "@connectrpc/connect";
 import { AuthService } from "../../gen/fidraq/dashboard/auth/v1/auth_pb";
 
@@ -33,7 +34,7 @@ export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       refetchOnWindowFocus: false,
-      retry: 1,
+      retry: (failures, err) => failures < 2 && isTemporary(err),
       staleTime: 1000 * 5 * 60
     },
   },

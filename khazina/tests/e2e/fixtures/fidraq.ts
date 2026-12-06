@@ -67,8 +67,8 @@ export type Merchant = { token: string; accountId: string };
 
 export async function sandboxMerchant(): Promise<Merchant> {
   const token = await signIn(sandboxMerchantEmail);
-  const workspace = await call<{ organizations: { projects: { id: string }[] }[] }>('fidraq.dashboard.workspace.v1.WorkspaceService/GetWorkspace', {}, token);
-  return { token, accountId: workspace.organizations[0].projects[0].id };
+  const workspace = await call<{ organizations: { accounts: { id: string }[] }[] }>('fidraq.dashboard.workspace.v1.WorkspaceService/GetWorkspace', {}, token);
+  return { token, accountId: workspace.organizations[0].accounts[0].id };
 }
 
 export type Session = { id: string; url: string; clientSecret: string };

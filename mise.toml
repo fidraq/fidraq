@@ -209,7 +209,10 @@ run = "templ generate"
 description = "Generate Go + TS from protos (buf, with the plugins pinned here and in diwan)"
 depends = ["install:diwan"]
 dir = "proto"
-run = "buf generate"
+run = [
+  "buf generate",
+  "buf generate \"buf.build/googleapis/googleapis:$(awk '/name: buf.build\\/googleapis\\/googleapis/{f=1} f&&/commit:/{print $2; exit}' buf.lock)\" --path google/rpc/error_details.proto --template buf.gen.errors.yaml",
+]
 
 [tasks.gen]
 description = "Run all code generation"

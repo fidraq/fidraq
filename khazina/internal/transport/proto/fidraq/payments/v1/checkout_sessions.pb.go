@@ -388,10 +388,10 @@ var File_fidraq_payments_v1_checkout_sessions_proto protoreflect.FileDescriptor
 
 const file_fidraq_payments_v1_checkout_sessions_proto_rawDesc = "" +
 	"\n" +
-	"*fidraq/payments/v1/checkout_sessions.proto\x12\x12fidraq.payments.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1efidraq/payments/v1/types.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1egoogle/protobuf/duration.proto\"\x99\x04\n" +
-	"\x1cCreateCheckoutSessionRequest\x12+\n" +
+	"*fidraq/payments/v1/checkout_sessions.proto\x12\x12fidraq.payments.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1efidraq/payments/v1/types.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1egoogle/protobuf/duration.proto\"\xae\x04\n" +
+	"\x1cCreateCheckoutSessionRequest\x12@\n" +
 	"\n" +
-	"account_id\x18\x01 \x01(\tB\f\xe2A\x01\x02\xbaH\x05r\x03\xb0\x01\x01R\taccountId\x12Q\n" +
+	"account_id\x18\x01 \x01(\tB!\xe2A\x01\x02\xbaH\x1ar\x182\x16^acct_[0-9A-Za-z]{22}$R\taccountId\x12Q\n" +
 	"\venvironment\x18\x02 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\x0e\xe2A\x01\x02\xbaH\a\x82\x01\x04\x10\x01 \x00R\venvironment\x12A\n" +
 	"\aui_mode\x18\x03 \x01(\x0e2\x1a.fidraq.payments.v1.UiModeB\f\xe2A\x01\x01\xbaH\x05\x82\x01\x02\x10\x01R\x06uiMode\x12\x1c\n" +
 	"\x06amount\x18\x04 \x01(\tB\x04\xe2A\x01\x02R\x06amount\x12)\n" +
@@ -407,10 +407,10 @@ const file_fidraq_payments_v1_checkout_sessions_proto_rawDesc = "" +
 	"\x19GetCheckoutSessionRequest\x12O\n" +
 	"\x13checkout_session_id\x18\x01 \x01(\tB\x1f\xe2A\x01\x02\xbaH\x18r\x162\x14^cs_[0-9A-Za-z]{22}$R\x11checkoutSessionId\"o\n" +
 	"\x1cCancelCheckoutSessionRequest\x12O\n" +
-	"\x13checkout_session_id\x18\x01 \x01(\tB\x1f\xe2A\x01\x02\xbaH\x18r\x162\x14^cs_[0-9A-Za-z]{22}$R\x11checkoutSessionId\"\xca\x02\n" +
-	"\x1bListCheckoutSessionsRequest\x12+\n" +
+	"\x13checkout_session_id\x18\x01 \x01(\tB\x1f\xe2A\x01\x02\xbaH\x18r\x162\x14^cs_[0-9A-Za-z]{22}$R\x11checkoutSessionId\"\xdf\x02\n" +
+	"\x1bListCheckoutSessionsRequest\x12@\n" +
 	"\n" +
-	"account_id\x18\x01 \x01(\tB\f\xe2A\x01\x02\xbaH\x05r\x03\xb0\x01\x01R\taccountId\x12Q\n" +
+	"account_id\x18\x01 \x01(\tB!\xe2A\x01\x02\xbaH\x1ar\x182\x16^acct_[0-9A-Za-z]{22}$R\taccountId\x12Q\n" +
 	"\venvironment\x18\x02 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\x0e\xe2A\x01\x02\xbaH\a\x82\x01\x04\x10\x01 \x00R\venvironment\x12O\n" +
 	"\x0fpayment_link_id\x18\x03 \x01(\tB\"\xe2A\x01\x01\xbaH\x1br\x192\x17^plink_[0-9A-Za-z]{22}$H\x00R\rpaymentLinkId\x88\x01\x01\x12!\n" +
 	"\tpage_size\x18\x04 \x01(\x05B\x04\xe2A\x01\x01R\bpageSize\x12#\n" +

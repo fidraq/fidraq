@@ -20,7 +20,7 @@ import (
 func (a *api) addDomain(name string, env paymentspbv1.Environment) *paymentspbv1.PaymentMethodDomain {
 	a.t.Helper()
 	d, err := a.domains.CreatePaymentMethodDomain(a.asMerchant(), &paymentspbv1.CreatePaymentMethodDomainRequest{
-		AccountId:           a.account.ID.String(),
+		AccountId:           a.accountID(),
 		Environment:         env,
 		PaymentMethodDomain: &paymentspbv1.PaymentMethodDomain{DomainName: name},
 	})
@@ -164,7 +164,7 @@ func TestTheSessionsModeDecidesItsReturnURL(t *testing.T) {
 	a := newAPI(t, 30)
 	create := func(mode paymentspbv1.UiMode, returnURL string) error {
 		_, err := a.sessions.CreateCheckoutSession(a.asMerchant(), &paymentspbv1.CreateCheckoutSessionRequest{
-			AccountId: a.account.ID.String(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST,
+			AccountId: a.accountID(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST,
 			UiMode: mode, Amount: "1", CurrencyCode: "BHD", ReturnUrl: returnURL,
 		})
 		return err
@@ -194,7 +194,7 @@ func TestPaymentMethodDomainsThroughTheAPI(t *testing.T) {
 	a := newAPI(t, 30)
 	create := func(name string, env paymentspbv1.Environment) (*paymentspbv1.PaymentMethodDomain, error) {
 		return a.domains.CreatePaymentMethodDomain(a.asMerchant(), &paymentspbv1.CreatePaymentMethodDomainRequest{
-			AccountId: a.account.ID.String(), Environment: env,
+			AccountId: a.accountID(), Environment: env,
 			PaymentMethodDomain: &paymentspbv1.PaymentMethodDomain{DomainName: name},
 		})
 	}
@@ -227,7 +227,7 @@ func TestPaymentMethodDomainsThroughTheAPI(t *testing.T) {
 	}())
 	require.Equal(t, "DOMAIN_LOCALHOST_TEST_ONLY", local.reason)
 
-	list, err := a.domains.ListPaymentMethodDomains(a.asMerchant(), &paymentspbv1.ListPaymentMethodDomainsRequest{AccountId: a.account.ID.String(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST})
+	list, err := a.domains.ListPaymentMethodDomains(a.asMerchant(), &paymentspbv1.ListPaymentMethodDomainsRequest{AccountId: a.accountID(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST})
 	require.NoError(t, err)
 	require.Len(t, list.PaymentMethodDomains, 2)
 

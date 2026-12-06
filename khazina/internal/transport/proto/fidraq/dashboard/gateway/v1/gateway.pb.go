@@ -1091,20 +1091,20 @@ const file_fidraq_dashboard_gateway_v1_gateway_proto_rawDesc = "" +
 	"\x04host\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x04host\x12%\n" +
 	"\vmerchant_id\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\n" +
 	"merchantId\x12!\n" +
-	"\bpassword\x18\x03 \x01(\tB\x05\xe2A\x02\x02\x04R\bpassword\"\xa2\x02\n" +
-	"\x14CreateGatewayRequest\x12+\n" +
+	"\bpassword\x18\x03 \x01(\tB\x05\xe2A\x02\x02\x04R\bpassword\"\xb7\x02\n" +
+	"\x14CreateGatewayRequest\x12@\n" +
 	"\n" +
-	"account_id\x18\x01 \x01(\tB\f\xe2A\x01\x02\xbaH\x05r\x03\xb0\x01\x01R\taccountId\x12Z\n" +
+	"account_id\x18\x01 \x01(\tB!\xe2A\x01\x02\xbaH\x1ar\x182\x16^acct_[0-9A-Za-z]{22}$R\taccountId\x12Z\n" +
 	"\venvironment\x18\x02 \x01(\x0e2(.fidraq.dashboard.gateway.v1.EnvironmentB\x0e\xe2A\x01\x02\xbaH\a\x82\x01\x04\x10\x01 \x00R\venvironment\x12'\n" +
 	"\fdisplay_name\x18\x03 \x01(\tB\x04\xe2A\x01\x02R\vdisplayName\x12B\n" +
 	"\x04mpgs\x18\x04 \x01(\v2,.fidraq.dashboard.gateway.v1.MpgsCredentialsH\x00R\x04mpgsB\x14\n" +
 	"\vcredentials\x12\x05\xbaH\x02\b\x01\"S\n" +
 	"\x11GetGatewayRequest\x12>\n" +
 	"\n" +
-	"gateway_id\x18\x01 \x01(\tB\x1f\xe2A\x01\x02\xbaH\x18r\x162\x14^gw_[0-9A-Za-z]{22}$R\tgatewayId\"\xe6\x01\n" +
-	"\x13ListGatewaysRequest\x12+\n" +
+	"gateway_id\x18\x01 \x01(\tB\x1f\xe2A\x01\x02\xbaH\x18r\x162\x14^gw_[0-9A-Za-z]{22}$R\tgatewayId\"\xfb\x01\n" +
+	"\x13ListGatewaysRequest\x12@\n" +
 	"\n" +
-	"account_id\x18\x01 \x01(\tB\f\xe2A\x01\x02\xbaH\x05r\x03\xb0\x01\x01R\taccountId\x12Z\n" +
+	"account_id\x18\x01 \x01(\tB!\xe2A\x01\x02\xbaH\x1ar\x182\x16^acct_[0-9A-Za-z]{22}$R\taccountId\x12Z\n" +
 	"\venvironment\x18\x02 \x01(\x0e2(.fidraq.dashboard.gateway.v1.EnvironmentB\x0e\xe2A\x01\x02\xbaH\a\x82\x01\x04\x10\x01 \x00R\venvironment\x12!\n" +
 	"\tpage_size\x18\x03 \x01(\x05B\x04\xe2A\x01\x01R\bpageSize\x12#\n" +
 	"\n" +

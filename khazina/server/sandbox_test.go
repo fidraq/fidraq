@@ -21,7 +21,7 @@ func TestSandboxAPaymentThroughTheAPI(t *testing.T) {
 	a := build(t, 30)
 
 	connected, err := a.gateways.CreateGateway(a.asMerchant(), &gatewaypbv1.CreateGatewayRequest{
-		AccountId:   a.account.ID.String(),
+		AccountId:   a.accountID(),
 		Environment: gatewaypbv1.Environment_ENVIRONMENT_TEST,
 		DisplayName: "Credimax sandbox",
 		Credentials: &gatewaypbv1.CreateGatewayRequest_Mpgs{Mpgs: &gatewaypbv1.MpgsCredentials{Host: cfg.Host, MerchantId: cfg.MerchantID, Password: cfg.Password}},
@@ -33,7 +33,7 @@ func TestSandboxAPaymentThroughTheAPI(t *testing.T) {
 	require.NoError(t, err)
 
 	created, err := a.sessions.CreateCheckoutSession(a.asMerchant(), &paymentspbv1.CreateCheckoutSessionRequest{
-		AccountId:    a.account.ID.String(),
+		AccountId:    a.accountID(),
 		Environment:  paymentspbv1.Environment_ENVIRONMENT_TEST,
 		Amount:       "1.250",
 		CurrencyCode: "BHD",

@@ -7,7 +7,7 @@ import "google/api/field_behavior.proto";
 
 // What the signed-in user can reach.
 service WorkspaceService {
-  // Gets the user's organizations and their projects.
+  // Gets the user's organizations and their accounts.
   rpc GetWorkspace(GetWorkspaceRequest) returns (Workspace) {
     option (google.api.http) = {get: "/dashboard/v1/workspace"};
   }
@@ -20,6 +20,16 @@ message GetWorkspaceRequest {}
 message Workspace {
   // The user's organizations.
   repeated Organization organizations = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The signed-in user.
+  User user = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// The signed-in user.
+message User {
+  // The user's name.
+  string display_name = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The email the user signs in with.
+  string email = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 // A company using Fidraq.
@@ -36,21 +46,22 @@ message Organization {
     ROLE_MEMBER = 3;
   }
 
-  // The organization's id.
+  // The organization's id, starting with org_.
   string id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
   // The organization's name.
   string display_name = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
   // What the user may do in it.
   Role role = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // The organization's projects.
-  repeated Project projects = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The organization's accounts.
+  repeated Account accounts = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 // One account of an organization. Each account has a test and a live
 // environment, chosen per request.
-message Project {
-  // The account's id, sent as account_id to the payments and gateway APIs.
+message Account {
+  // The account's id, starting with acct_, sent as account_id to the
+  // payments and gateway APIs.
   string id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // The project's name.
+  // The account's name.
   string display_name = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }

@@ -45,8 +45,8 @@ async function signIn(): Promise<Merchant> {
     const token = await mailFor(started);
     if (token) {
       const { accessToken } = await call<{ accessToken: string }>('fidraq.dashboard.auth.v1.AuthService/CompleteAuth', { token });
-      const workspace = await call<{ organizations: { projects: { id: string }[] }[] }>('fidraq.dashboard.workspace.v1.WorkspaceService/GetWorkspace', {}, accessToken);
-      return { token: accessToken, accountId: workspace.organizations[0].projects[0].id };
+      const workspace = await call<{ organizations: { accounts: { id: string }[] }[] }>('fidraq.dashboard.workspace.v1.WorkspaceService/GetWorkspace', {}, accessToken);
+      return { token: accessToken, accountId: workspace.organizations[0].accounts[0].id };
     }
     await new Promise((resolve) => setTimeout(resolve, 200));
   }

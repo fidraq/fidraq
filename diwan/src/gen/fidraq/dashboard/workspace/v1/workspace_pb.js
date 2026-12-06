@@ -10,7 +10,7 @@ import { file_google_api_field_behavior } from "../../../../google/api/field_beh
  * Describes the file fidraq/dashboard/workspace/v1/workspace.proto.
  */
 export const file_fidraq_dashboard_workspace_v1_workspace = /*@__PURE__*/
-  fileDesc("Ci1maWRyYXEvZGFzaGJvYXJkL3dvcmtzcGFjZS92MS93b3Jrc3BhY2UucHJvdG8SHWZpZHJhcS5kYXNoYm9hcmQud29ya3NwYWNlLnYxIhUKE0dldFdvcmtzcGFjZVJlcXVlc3QiVQoJV29ya3NwYWNlEkgKDW9yZ2FuaXphdGlvbnMYASADKAsyKy5maWRyYXEuZGFzaGJvYXJkLndvcmtzcGFjZS52MS5Pcmdhbml6YXRpb25CBOJBAQMikQIKDE9yZ2FuaXphdGlvbhIQCgJpZBgBIAEoCUIE4kEBAxIaCgxkaXNwbGF5X25hbWUYAiABKAlCBOJBAQMSRAoEcm9sZRgDIAEoDjIwLmZpZHJhcS5kYXNoYm9hcmQud29ya3NwYWNlLnYxLk9yZ2FuaXphdGlvbi5Sb2xlQgTiQQEDEj4KCHByb2plY3RzGAQgAygLMiYuZmlkcmFxLmRhc2hib2FyZC53b3Jrc3BhY2UudjEuUHJvamVjdEIE4kEBAyJNCgRSb2xlEhQKEFJPTEVfVU5TUEVDSUZJRUQQABIOCgpST0xFX09XTkVSEAESDgoKUk9MRV9BRE1JThACEg8KC1JPTEVfTUVNQkVSEAMiNwoHUHJvamVjdBIQCgJpZBgBIAEoCUIE4kEBAxIaCgxkaXNwbGF5X25hbWUYAiABKAlCBOJBAQMyogEKEFdvcmtzcGFjZVNlcnZpY2USjQEKDEdldFdvcmtzcGFjZRIyLmZpZHJhcS5kYXNoYm9hcmQud29ya3NwYWNlLnYxLkdldFdvcmtzcGFjZVJlcXVlc3QaKC5maWRyYXEuZGFzaGJvYXJkLndvcmtzcGFjZS52MS5Xb3Jrc3BhY2UiH4LT5JMCGRIXL2Rhc2hib2FyZC92MS93b3Jrc3BhY2VCrwIKIWNvbS5maWRyYXEuZGFzaGJvYXJkLndvcmtzcGFjZS52MUIOV29ya3NwYWNlUHJvdG9QAVpjZ2l0aHViLmNvbS9maWRyYXEvZmlkcmFxL2toYXppbmEvaW50ZXJuYWwvdHJhbnNwb3J0L3Byb3RvL2ZpZHJhcS9kYXNoYm9hcmQvd29ya3NwYWNlL3YxO3dvcmtzcGFjZXYxogIDRkRXqgIdRmlkcmFxLkRhc2hib2FyZC5Xb3Jrc3BhY2UuVjHKAh1GaWRyYXFcRGFzaGJvYXJkXFdvcmtzcGFjZVxWMeICKUZpZHJhcVxEYXNoYm9hcmRcV29ya3NwYWNlXFYxXEdQQk1ldGFkYXRh6gIgRmlkcmFxOjpEYXNoYm9hcmQ6OldvcmtzcGFjZTo6VjFiBnByb3RvMw", [file_google_api_annotations, file_google_api_field_behavior]);
+  fileDesc("Ci1maWRyYXEvZGFzaGJvYXJkL3dvcmtzcGFjZS92MS93b3Jrc3BhY2UucHJvdG8SHWZpZHJhcS5kYXNoYm9hcmQud29ya3NwYWNlLnYxIhUKE0dldFdvcmtzcGFjZVJlcXVlc3QijgEKCVdvcmtzcGFjZRJICg1vcmdhbml6YXRpb25zGAEgAygLMisuZmlkcmFxLmRhc2hib2FyZC53b3Jrc3BhY2UudjEuT3JnYW5pemF0aW9uQgTiQQEDEjcKBHVzZXIYAiABKAsyIy5maWRyYXEuZGFzaGJvYXJkLndvcmtzcGFjZS52MS5Vc2VyQgTiQQEDIjcKBFVzZXISGgoMZGlzcGxheV9uYW1lGAEgASgJQgTiQQEDEhMKBWVtYWlsGAIgASgJQgTiQQEDIpECCgxPcmdhbml6YXRpb24SEAoCaWQYASABKAlCBOJBAQMSGgoMZGlzcGxheV9uYW1lGAIgASgJQgTiQQEDEkQKBHJvbGUYAyABKA4yMC5maWRyYXEuZGFzaGJvYXJkLndvcmtzcGFjZS52MS5Pcmdhbml6YXRpb24uUm9sZUIE4kEBAxI+CghhY2NvdW50cxgEIAMoCzImLmZpZHJhcS5kYXNoYm9hcmQud29ya3NwYWNlLnYxLkFjY291bnRCBOJBAQMiTQoEUm9sZRIUChBST0xFX1VOU1BFQ0lGSUVEEAASDgoKUk9MRV9PV05FUhABEg4KClJPTEVfQURNSU4QAhIPCgtST0xFX01FTUJFUhADIjcKB0FjY291bnQSEAoCaWQYASABKAlCBOJBAQMSGgoMZGlzcGxheV9uYW1lGAIgASgJQgTiQQEDMqIBChBXb3Jrc3BhY2VTZXJ2aWNlEo0BCgxHZXRXb3Jrc3BhY2USMi5maWRyYXEuZGFzaGJvYXJkLndvcmtzcGFjZS52MS5HZXRXb3Jrc3BhY2VSZXF1ZXN0GiguZmlkcmFxLmRhc2hib2FyZC53b3Jrc3BhY2UudjEuV29ya3NwYWNlIh+C0+STAhkSFy9kYXNoYm9hcmQvdjEvd29ya3NwYWNlQq8CCiFjb20uZmlkcmFxLmRhc2hib2FyZC53b3Jrc3BhY2UudjFCDldvcmtzcGFjZVByb3RvUAFaY2dpdGh1Yi5jb20vZmlkcmFxL2ZpZHJhcS9raGF6aW5hL2ludGVybmFsL3RyYW5zcG9ydC9wcm90by9maWRyYXEvZGFzaGJvYXJkL3dvcmtzcGFjZS92MTt3b3Jrc3BhY2V2MaICA0ZEV6oCHUZpZHJhcS5EYXNoYm9hcmQuV29ya3NwYWNlLlYxygIdRmlkcmFxXERhc2hib2FyZFxXb3Jrc3BhY2VcVjHiAilGaWRyYXFcRGFzaGJvYXJkXFdvcmtzcGFjZVxWMVxHUEJNZXRhZGF0YeoCIEZpZHJhcTo6RGFzaGJvYXJkOjpXb3Jrc3BhY2U6OlYxYgZwcm90bzM", [file_google_api_annotations, file_google_api_field_behavior]);
 
 /**
  * Describes the message fidraq.dashboard.workspace.v1.GetWorkspaceRequest.
@@ -27,17 +27,24 @@ export const WorkspaceSchema = /*@__PURE__*/
   messageDesc(file_fidraq_dashboard_workspace_v1_workspace, 1);
 
 /**
+ * Describes the message fidraq.dashboard.workspace.v1.User.
+ * Use `create(UserSchema)` to create a new message.
+ */
+export const UserSchema = /*@__PURE__*/
+  messageDesc(file_fidraq_dashboard_workspace_v1_workspace, 2);
+
+/**
  * Describes the message fidraq.dashboard.workspace.v1.Organization.
  * Use `create(OrganizationSchema)` to create a new message.
  */
 export const OrganizationSchema = /*@__PURE__*/
-  messageDesc(file_fidraq_dashboard_workspace_v1_workspace, 2);
+  messageDesc(file_fidraq_dashboard_workspace_v1_workspace, 3);
 
 /**
  * Describes the enum fidraq.dashboard.workspace.v1.Organization.Role.
  */
 export const Organization_RoleSchema = /*@__PURE__*/
-  enumDesc(file_fidraq_dashboard_workspace_v1_workspace, 2, 0);
+  enumDesc(file_fidraq_dashboard_workspace_v1_workspace, 3, 0);
 
 /**
  * What the user may do in the organization.
@@ -48,11 +55,11 @@ export const Organization_Role = /*@__PURE__*/
   tsEnum(Organization_RoleSchema);
 
 /**
- * Describes the message fidraq.dashboard.workspace.v1.Project.
- * Use `create(ProjectSchema)` to create a new message.
+ * Describes the message fidraq.dashboard.workspace.v1.Account.
+ * Use `create(AccountSchema)` to create a new message.
  */
-export const ProjectSchema = /*@__PURE__*/
-  messageDesc(file_fidraq_dashboard_workspace_v1_workspace, 3);
+export const AccountSchema = /*@__PURE__*/
+  messageDesc(file_fidraq_dashboard_workspace_v1_workspace, 4);
 
 /**
  * What the signed-in user can reach.

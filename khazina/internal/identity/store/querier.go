@@ -20,6 +20,7 @@ type Querier interface {
 	CreateUserSession(ctx context.Context, arg CreateUserSessionParams) (UserSession, error)
 	DeleteUserSession(ctx context.Context, arg DeleteUserSessionParams) error
 	GetAccount(ctx context.Context, id uuid.UUID) (Account, error)
+	GetUser(ctx context.Context, id uuid.UUID) (User, error)
 	ListAccountRolesForUser(ctx context.Context, userID uuid.UUID) ([]ListAccountRolesForUserRow, error)
 	ListOrganizationsWithAccountsForUser(ctx context.Context, userID uuid.UUID) ([]ListOrganizationsWithAccountsForUserRow, error)
 	LockUserSession(ctx context.Context, arg LockUserSessionParams) (UserSession, error)

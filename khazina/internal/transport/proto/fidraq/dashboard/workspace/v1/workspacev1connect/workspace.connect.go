@@ -42,7 +42,7 @@ var (
 // WorkspaceServiceClient is a client for the fidraq.dashboard.workspace.v1.WorkspaceService
 // service.
 type WorkspaceServiceClient interface {
-	// Gets the user's organizations and their projects.
+	// Gets the user's organizations and their accounts.
 	GetWorkspace(context.Context, *v1.GetWorkspaceRequest) (*v1.Workspace, error)
 }
 
@@ -56,7 +56,7 @@ func NewWorkspaceServiceClient(client *connect.Client) WorkspaceServiceClient {
 // WorkspaceServiceHandler is an implementation of the
 // fidraq.dashboard.workspace.v1.WorkspaceService service.
 type WorkspaceServiceHandler interface {
-	// Gets the user's organizations and their projects.
+	// Gets the user's organizations and their accounts.
 	GetWorkspace(context.Context, *v1.GetWorkspaceRequest) (*v1.Workspace, error)
 }
 

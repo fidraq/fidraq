@@ -10,128 +10,178 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AppRouteImport } from './routes/_app'
 import { Route as AuthRouteImport } from './routes/_auth'
-import { Route as DashboardRouteImport } from './routes/_dashboard'
-import { Route as AuthAuthRouteImport } from './routes/_auth/auth'
+import { Route as AppAccountIdRouteImport } from './routes/_app/$accountId'
 import { Route as AuthMagicLinkRouteImport } from './routes/_auth/magic-link'
-import { Route as DashboardProjectIdRouteImport } from './routes/_dashboard/$projectId'
-import { Route as DashboardProjectIdGatewaysRouteImport } from './routes/_dashboard/$projectId/gateways'
-import { Route as DashboardProjectIdInvoicesRouteImport } from './routes/_dashboard/$projectId/invoices'
-import { Route as DashboardProjectIdSettingsRouteImport } from './routes/_dashboard/$projectId/settings'
+import { Route as AuthSignInRouteImport } from './routes/_auth/sign-in'
+import { Route as AppAccountIdChar123ModeChar125RouteImport } from './routes/_app/$accountId/{-$mode}'
+import { Route as AppAccountIdChar123ModeChar125IndexRouteImport } from './routes/_app/$accountId/{-$mode}/index'
+import { Route as AppAccountIdChar123ModeChar125LinksIndexRouteImport } from './routes/_app/$accountId/{-$mode}/links/index'
+import { Route as AppAccountIdChar123ModeChar125PaymentsIndexRouteImport } from './routes/_app/$accountId/{-$mode}/payments/index'
+import { Route as AppAccountIdChar123ModeChar125PaymentsPaymentIdRouteImport } from './routes/_app/$accountId/{-$mode}/payments/$paymentId'
+import { Route as AppAccountIdChar123ModeChar125SettingsDomainsRouteImport } from './routes/_app/$accountId/{-$mode}/settings/domains'
+import { Route as AppAccountIdChar123ModeChar125SettingsGatewaysRouteImport } from './routes/_app/$accountId/{-$mode}/settings/gateways'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AppRoute = AppRouteImport.update({
+  id: '/_app',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthRoute = AuthRouteImport.update({
   id: '/_auth',
   getParentRoute: () => rootRouteImport,
 } as any)
-const DashboardRoute = DashboardRouteImport.update({
-  id: '/_dashboard',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AuthAuthRoute = AuthAuthRouteImport.update({
-  id: '/auth',
-  path: '/auth',
-  getParentRoute: () => AuthRoute,
+const AppAccountIdRoute = AppAccountIdRouteImport.update({
+  id: '/$accountId',
+  path: '/$accountId',
+  getParentRoute: () => AppRoute,
 } as any)
 const AuthMagicLinkRoute = AuthMagicLinkRouteImport.update({
   id: '/magic-link',
   path: '/magic-link',
   getParentRoute: () => AuthRoute,
 } as any)
-const DashboardProjectIdRoute = DashboardProjectIdRouteImport.update({
-  id: '/$projectId',
-  path: '/$projectId',
-  getParentRoute: () => DashboardRoute,
+const AuthSignInRoute = AuthSignInRouteImport.update({
+  id: '/sign-in',
+  path: '/sign-in',
+  getParentRoute: () => AuthRoute,
 } as any)
-const DashboardProjectIdGatewaysRoute =
-  DashboardProjectIdGatewaysRouteImport.update({
-    id: '/gateways',
-    path: '/gateways',
-    getParentRoute: () => DashboardProjectIdRoute,
+const AppAccountIdChar123ModeChar125Route =
+  AppAccountIdChar123ModeChar125RouteImport.update({
+    id: '/{-$mode}',
+    path: '/{-$mode}',
+    getParentRoute: () => AppAccountIdRoute,
   } as any)
-const DashboardProjectIdInvoicesRoute =
-  DashboardProjectIdInvoicesRouteImport.update({
-    id: '/invoices',
-    path: '/invoices',
-    getParentRoute: () => DashboardProjectIdRoute,
+const AppAccountIdChar123ModeChar125IndexRoute =
+  AppAccountIdChar123ModeChar125IndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => AppAccountIdChar123ModeChar125Route,
   } as any)
-const DashboardProjectIdSettingsRoute =
-  DashboardProjectIdSettingsRouteImport.update({
-    id: '/settings',
-    path: '/settings',
-    getParentRoute: () => DashboardProjectIdRoute,
+const AppAccountIdChar123ModeChar125LinksIndexRoute =
+  AppAccountIdChar123ModeChar125LinksIndexRouteImport.update({
+    id: '/links/',
+    path: '/links/',
+    getParentRoute: () => AppAccountIdChar123ModeChar125Route,
+  } as any)
+const AppAccountIdChar123ModeChar125PaymentsIndexRoute =
+  AppAccountIdChar123ModeChar125PaymentsIndexRouteImport.update({
+    id: '/payments/',
+    path: '/payments/',
+    getParentRoute: () => AppAccountIdChar123ModeChar125Route,
+  } as any)
+const AppAccountIdChar123ModeChar125PaymentsPaymentIdRoute =
+  AppAccountIdChar123ModeChar125PaymentsPaymentIdRouteImport.update({
+    id: '/payments/$paymentId',
+    path: '/payments/$paymentId',
+    getParentRoute: () => AppAccountIdChar123ModeChar125Route,
+  } as any)
+const AppAccountIdChar123ModeChar125SettingsDomainsRoute =
+  AppAccountIdChar123ModeChar125SettingsDomainsRouteImport.update({
+    id: '/settings/domains',
+    path: '/settings/domains',
+    getParentRoute: () => AppAccountIdChar123ModeChar125Route,
+  } as any)
+const AppAccountIdChar123ModeChar125SettingsGatewaysRoute =
+  AppAccountIdChar123ModeChar125SettingsGatewaysRouteImport.update({
+    id: '/settings/gateways',
+    path: '/settings/gateways',
+    getParentRoute: () => AppAccountIdChar123ModeChar125Route,
   } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/auth': typeof AuthAuthRoute
+  '/$accountId': typeof AppAccountIdRouteWithChildren
   '/magic-link': typeof AuthMagicLinkRoute
-  '/$projectId': typeof DashboardProjectIdRouteWithChildren
-  '/$projectId/gateways': typeof DashboardProjectIdGatewaysRoute
-  '/$projectId/invoices': typeof DashboardProjectIdInvoicesRoute
-  '/$projectId/settings': typeof DashboardProjectIdSettingsRoute
+  '/sign-in': typeof AuthSignInRoute
+  '/$accountId/{-$mode}': typeof AppAccountIdChar123ModeChar125RouteWithChildren
+  '/$accountId/{-$mode}/': typeof AppAccountIdChar123ModeChar125IndexRoute
+  '/$accountId/{-$mode}/payments/$paymentId': typeof AppAccountIdChar123ModeChar125PaymentsPaymentIdRoute
+  '/$accountId/{-$mode}/settings/domains': typeof AppAccountIdChar123ModeChar125SettingsDomainsRoute
+  '/$accountId/{-$mode}/settings/gateways': typeof AppAccountIdChar123ModeChar125SettingsGatewaysRoute
+  '/$accountId/{-$mode}/links/': typeof AppAccountIdChar123ModeChar125LinksIndexRoute
+  '/$accountId/{-$mode}/payments/': typeof AppAccountIdChar123ModeChar125PaymentsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/auth': typeof AuthAuthRoute
+  '/$accountId': typeof AppAccountIdRouteWithChildren
   '/magic-link': typeof AuthMagicLinkRoute
-  '/$projectId': typeof DashboardProjectIdRouteWithChildren
-  '/$projectId/gateways': typeof DashboardProjectIdGatewaysRoute
-  '/$projectId/invoices': typeof DashboardProjectIdInvoicesRoute
-  '/$projectId/settings': typeof DashboardProjectIdSettingsRoute
+  '/sign-in': typeof AuthSignInRoute
+  '/$accountId/{-$mode}': typeof AppAccountIdChar123ModeChar125IndexRoute
+  '/$accountId/{-$mode}/payments/$paymentId': typeof AppAccountIdChar123ModeChar125PaymentsPaymentIdRoute
+  '/$accountId/{-$mode}/settings/domains': typeof AppAccountIdChar123ModeChar125SettingsDomainsRoute
+  '/$accountId/{-$mode}/settings/gateways': typeof AppAccountIdChar123ModeChar125SettingsGatewaysRoute
+  '/$accountId/{-$mode}/links': typeof AppAccountIdChar123ModeChar125LinksIndexRoute
+  '/$accountId/{-$mode}/payments': typeof AppAccountIdChar123ModeChar125PaymentsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/_app': typeof AppRouteWithChildren
   '/_auth': typeof AuthRouteWithChildren
-  '/_dashboard': typeof DashboardRouteWithChildren
-  '/_auth/auth': typeof AuthAuthRoute
+  '/_app/$accountId': typeof AppAccountIdRouteWithChildren
   '/_auth/magic-link': typeof AuthMagicLinkRoute
-  '/_dashboard/$projectId': typeof DashboardProjectIdRouteWithChildren
-  '/_dashboard/$projectId/gateways': typeof DashboardProjectIdGatewaysRoute
-  '/_dashboard/$projectId/invoices': typeof DashboardProjectIdInvoicesRoute
-  '/_dashboard/$projectId/settings': typeof DashboardProjectIdSettingsRoute
+  '/_auth/sign-in': typeof AuthSignInRoute
+  '/_app/$accountId/{-$mode}': typeof AppAccountIdChar123ModeChar125RouteWithChildren
+  '/_app/$accountId/{-$mode}/': typeof AppAccountIdChar123ModeChar125IndexRoute
+  '/_app/$accountId/{-$mode}/payments/$paymentId': typeof AppAccountIdChar123ModeChar125PaymentsPaymentIdRoute
+  '/_app/$accountId/{-$mode}/settings/domains': typeof AppAccountIdChar123ModeChar125SettingsDomainsRoute
+  '/_app/$accountId/{-$mode}/settings/gateways': typeof AppAccountIdChar123ModeChar125SettingsGatewaysRoute
+  '/_app/$accountId/{-$mode}/links/': typeof AppAccountIdChar123ModeChar125LinksIndexRoute
+  '/_app/$accountId/{-$mode}/payments/': typeof AppAccountIdChar123ModeChar125PaymentsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
-    | '/auth'
+    | '/$accountId'
     | '/magic-link'
-    | '/$projectId'
-    | '/$projectId/gateways'
-    | '/$projectId/invoices'
-    | '/$projectId/settings'
+    | '/sign-in'
+    | '/$accountId/{-$mode}'
+    | '/$accountId/{-$mode}/'
+    | '/$accountId/{-$mode}/payments/$paymentId'
+    | '/$accountId/{-$mode}/settings/domains'
+    | '/$accountId/{-$mode}/settings/gateways'
+    | '/$accountId/{-$mode}/links/'
+    | '/$accountId/{-$mode}/payments/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
-    | '/auth'
+    | '/$accountId'
     | '/magic-link'
-    | '/$projectId'
-    | '/$projectId/gateways'
-    | '/$projectId/invoices'
-    | '/$projectId/settings'
+    | '/sign-in'
+    | '/$accountId/{-$mode}'
+    | '/$accountId/{-$mode}/payments/$paymentId'
+    | '/$accountId/{-$mode}/settings/domains'
+    | '/$accountId/{-$mode}/settings/gateways'
+    | '/$accountId/{-$mode}/links'
+    | '/$accountId/{-$mode}/payments'
   id:
     | '__root__'
     | '/'
+    | '/_app'
     | '/_auth'
-    | '/_dashboard'
-    | '/_auth/auth'
+    | '/_app/$accountId'
     | '/_auth/magic-link'
-    | '/_dashboard/$projectId'
-    | '/_dashboard/$projectId/gateways'
-    | '/_dashboard/$projectId/invoices'
-    | '/_dashboard/$projectId/settings'
+    | '/_auth/sign-in'
+    | '/_app/$accountId/{-$mode}'
+    | '/_app/$accountId/{-$mode}/'
+    | '/_app/$accountId/{-$mode}/payments/$paymentId'
+    | '/_app/$accountId/{-$mode}/settings/domains'
+    | '/_app/$accountId/{-$mode}/settings/gateways'
+    | '/_app/$accountId/{-$mode}/links/'
+    | '/_app/$accountId/{-$mode}/payments/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AppRoute: typeof AppRouteWithChildren
   AuthRoute: typeof AuthRouteWithChildren
-  DashboardRoute: typeof DashboardRouteWithChildren
 }
 
 declare module '@tanstack/react-router' {
@@ -143,6 +193,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_app': {
+      id: '/_app'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof AppRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_auth': {
       id: '/_auth'
       path: ''
@@ -150,19 +207,12 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_dashboard': {
-      id: '/_dashboard'
-      path: ''
-      fullPath: '/'
-      preLoaderRoute: typeof DashboardRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/_auth/auth': {
-      id: '/_auth/auth'
-      path: '/auth'
-      fullPath: '/auth'
-      preLoaderRoute: typeof AuthAuthRouteImport
-      parentRoute: typeof AuthRoute
+    '/_app/$accountId': {
+      id: '/_app/$accountId'
+      path: '/$accountId'
+      fullPath: '/$accountId'
+      preLoaderRoute: typeof AppAccountIdRouteImport
+      parentRoute: typeof AppRoute
     }
     '/_auth/magic-link': {
       id: '/_auth/magic-link'
@@ -171,80 +221,134 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthMagicLinkRouteImport
       parentRoute: typeof AuthRoute
     }
-    '/_dashboard/$projectId': {
-      id: '/_dashboard/$projectId'
-      path: '/$projectId'
-      fullPath: '/$projectId'
-      preLoaderRoute: typeof DashboardProjectIdRouteImport
-      parentRoute: typeof DashboardRoute
+    '/_auth/sign-in': {
+      id: '/_auth/sign-in'
+      path: '/sign-in'
+      fullPath: '/sign-in'
+      preLoaderRoute: typeof AuthSignInRouteImport
+      parentRoute: typeof AuthRoute
     }
-    '/_dashboard/$projectId/gateways': {
-      id: '/_dashboard/$projectId/gateways'
-      path: '/gateways'
-      fullPath: '/$projectId/gateways'
-      preLoaderRoute: typeof DashboardProjectIdGatewaysRouteImport
-      parentRoute: typeof DashboardProjectIdRoute
+    '/_app/$accountId/{-$mode}': {
+      id: '/_app/$accountId/{-$mode}'
+      path: '/{-$mode}'
+      fullPath: '/$accountId/{-$mode}'
+      preLoaderRoute: typeof AppAccountIdChar123ModeChar125RouteImport
+      parentRoute: typeof AppAccountIdRoute
     }
-    '/_dashboard/$projectId/invoices': {
-      id: '/_dashboard/$projectId/invoices'
-      path: '/invoices'
-      fullPath: '/$projectId/invoices'
-      preLoaderRoute: typeof DashboardProjectIdInvoicesRouteImport
-      parentRoute: typeof DashboardProjectIdRoute
+    '/_app/$accountId/{-$mode}/': {
+      id: '/_app/$accountId/{-$mode}/'
+      path: '/'
+      fullPath: '/$accountId/{-$mode}/'
+      preLoaderRoute: typeof AppAccountIdChar123ModeChar125IndexRouteImport
+      parentRoute: typeof AppAccountIdChar123ModeChar125Route
     }
-    '/_dashboard/$projectId/settings': {
-      id: '/_dashboard/$projectId/settings'
-      path: '/settings'
-      fullPath: '/$projectId/settings'
-      preLoaderRoute: typeof DashboardProjectIdSettingsRouteImport
-      parentRoute: typeof DashboardProjectIdRoute
+    '/_app/$accountId/{-$mode}/links/': {
+      id: '/_app/$accountId/{-$mode}/links/'
+      path: '/links'
+      fullPath: '/$accountId/{-$mode}/links/'
+      preLoaderRoute: typeof AppAccountIdChar123ModeChar125LinksIndexRouteImport
+      parentRoute: typeof AppAccountIdChar123ModeChar125Route
+    }
+    '/_app/$accountId/{-$mode}/payments/': {
+      id: '/_app/$accountId/{-$mode}/payments/'
+      path: '/payments'
+      fullPath: '/$accountId/{-$mode}/payments/'
+      preLoaderRoute: typeof AppAccountIdChar123ModeChar125PaymentsIndexRouteImport
+      parentRoute: typeof AppAccountIdChar123ModeChar125Route
+    }
+    '/_app/$accountId/{-$mode}/payments/$paymentId': {
+      id: '/_app/$accountId/{-$mode}/payments/$paymentId'
+      path: '/payments/$paymentId'
+      fullPath: '/$accountId/{-$mode}/payments/$paymentId'
+      preLoaderRoute: typeof AppAccountIdChar123ModeChar125PaymentsPaymentIdRouteImport
+      parentRoute: typeof AppAccountIdChar123ModeChar125Route
+    }
+    '/_app/$accountId/{-$mode}/settings/domains': {
+      id: '/_app/$accountId/{-$mode}/settings/domains'
+      path: '/settings/domains'
+      fullPath: '/$accountId/{-$mode}/settings/domains'
+      preLoaderRoute: typeof AppAccountIdChar123ModeChar125SettingsDomainsRouteImport
+      parentRoute: typeof AppAccountIdChar123ModeChar125Route
+    }
+    '/_app/$accountId/{-$mode}/settings/gateways': {
+      id: '/_app/$accountId/{-$mode}/settings/gateways'
+      path: '/settings/gateways'
+      fullPath: '/$accountId/{-$mode}/settings/gateways'
+      preLoaderRoute: typeof AppAccountIdChar123ModeChar125SettingsGatewaysRouteImport
+      parentRoute: typeof AppAccountIdChar123ModeChar125Route
     }
   }
 }
 
+interface AppAccountIdChar123ModeChar125RouteChildren {
+  AppAccountIdChar123ModeChar125IndexRoute: typeof AppAccountIdChar123ModeChar125IndexRoute
+  AppAccountIdChar123ModeChar125PaymentsPaymentIdRoute: typeof AppAccountIdChar123ModeChar125PaymentsPaymentIdRoute
+  AppAccountIdChar123ModeChar125SettingsDomainsRoute: typeof AppAccountIdChar123ModeChar125SettingsDomainsRoute
+  AppAccountIdChar123ModeChar125SettingsGatewaysRoute: typeof AppAccountIdChar123ModeChar125SettingsGatewaysRoute
+  AppAccountIdChar123ModeChar125LinksIndexRoute: typeof AppAccountIdChar123ModeChar125LinksIndexRoute
+  AppAccountIdChar123ModeChar125PaymentsIndexRoute: typeof AppAccountIdChar123ModeChar125PaymentsIndexRoute
+}
+
+const AppAccountIdChar123ModeChar125RouteChildren: AppAccountIdChar123ModeChar125RouteChildren =
+  {
+    AppAccountIdChar123ModeChar125IndexRoute:
+      AppAccountIdChar123ModeChar125IndexRoute,
+    AppAccountIdChar123ModeChar125PaymentsPaymentIdRoute:
+      AppAccountIdChar123ModeChar125PaymentsPaymentIdRoute,
+    AppAccountIdChar123ModeChar125SettingsDomainsRoute:
+      AppAccountIdChar123ModeChar125SettingsDomainsRoute,
+    AppAccountIdChar123ModeChar125SettingsGatewaysRoute:
+      AppAccountIdChar123ModeChar125SettingsGatewaysRoute,
+    AppAccountIdChar123ModeChar125LinksIndexRoute:
+      AppAccountIdChar123ModeChar125LinksIndexRoute,
+    AppAccountIdChar123ModeChar125PaymentsIndexRoute:
+      AppAccountIdChar123ModeChar125PaymentsIndexRoute,
+  }
+
+const AppAccountIdChar123ModeChar125RouteWithChildren =
+  AppAccountIdChar123ModeChar125Route._addFileChildren(
+    AppAccountIdChar123ModeChar125RouteChildren,
+  )
+
+interface AppAccountIdRouteChildren {
+  AppAccountIdChar123ModeChar125Route: typeof AppAccountIdChar123ModeChar125RouteWithChildren
+}
+
+const AppAccountIdRouteChildren: AppAccountIdRouteChildren = {
+  AppAccountIdChar123ModeChar125Route:
+    AppAccountIdChar123ModeChar125RouteWithChildren,
+}
+
+const AppAccountIdRouteWithChildren = AppAccountIdRoute._addFileChildren(
+  AppAccountIdRouteChildren,
+)
+
+interface AppRouteChildren {
+  AppAccountIdRoute: typeof AppAccountIdRouteWithChildren
+}
+
+const AppRouteChildren: AppRouteChildren = {
+  AppAccountIdRoute: AppAccountIdRouteWithChildren,
+}
+
+const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
+
 interface AuthRouteChildren {
-  AuthAuthRoute: typeof AuthAuthRoute
   AuthMagicLinkRoute: typeof AuthMagicLinkRoute
+  AuthSignInRoute: typeof AuthSignInRoute
 }
 
 const AuthRouteChildren: AuthRouteChildren = {
-  AuthAuthRoute: AuthAuthRoute,
   AuthMagicLinkRoute: AuthMagicLinkRoute,
+  AuthSignInRoute: AuthSignInRoute,
 }
 
 const AuthRouteWithChildren = AuthRoute._addFileChildren(AuthRouteChildren)
 
-interface DashboardProjectIdRouteChildren {
-  DashboardProjectIdGatewaysRoute: typeof DashboardProjectIdGatewaysRoute
-  DashboardProjectIdInvoicesRoute: typeof DashboardProjectIdInvoicesRoute
-  DashboardProjectIdSettingsRoute: typeof DashboardProjectIdSettingsRoute
-}
-
-const DashboardProjectIdRouteChildren: DashboardProjectIdRouteChildren = {
-  DashboardProjectIdGatewaysRoute: DashboardProjectIdGatewaysRoute,
-  DashboardProjectIdInvoicesRoute: DashboardProjectIdInvoicesRoute,
-  DashboardProjectIdSettingsRoute: DashboardProjectIdSettingsRoute,
-}
-
-const DashboardProjectIdRouteWithChildren =
-  DashboardProjectIdRoute._addFileChildren(DashboardProjectIdRouteChildren)
-
-interface DashboardRouteChildren {
-  DashboardProjectIdRoute: typeof DashboardProjectIdRouteWithChildren
-}
-
-const DashboardRouteChildren: DashboardRouteChildren = {
-  DashboardProjectIdRoute: DashboardProjectIdRouteWithChildren,
-}
-
-const DashboardRouteWithChildren = DashboardRoute._addFileChildren(
-  DashboardRouteChildren,
-)
-
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AppRoute: AppRouteWithChildren,
   AuthRoute: AuthRouteWithChildren,
-  DashboardRoute: DashboardRouteWithChildren,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -5,7 +5,7 @@
 import { WorkspaceService } from "./workspace_pb";
 
 /**
- * Gets the user's organizations and their projects.
+ * Gets the user's organizations and their accounts.
  *
  * @generated from rpc fidraq.dashboard.workspace.v1.WorkspaceService.GetWorkspace
  */

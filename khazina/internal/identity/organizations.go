@@ -14,7 +14,13 @@ type (
 		UserID uuid.UUID
 	}
 	ListOrganizationsForUserResponse struct {
+		User          User
 		Organizations []Organization
+	}
+
+	User struct {
+		Name  string
+		Email string
 	}
 )
 
@@ -35,6 +41,10 @@ type Organizations struct {
 }
 
 func (o *Organizations) ListForUser(ctx context.Context, r ListOrganizationsForUserRequest) (*ListOrganizationsForUserResponse, error) {
+	user, err := o.queries.GetUser(ctx, r.UserID)
+	if err != nil {
+		return nil, fmt.Errorf("get user: %w", err)
+	}
 	rows, err := o.queries.ListOrganizationsWithAccountsForUser(ctx, r.UserID)
 	if err != nil {
 		return nil, fmt.Errorf("list organizations: %w", err)
@@ -59,5 +69,5 @@ func (o *Organizations) ListForUser(ctx context.Context, r ListOrganizationsForU
 		}
 	}
 
-	return &ListOrganizationsForUserResponse{Organizations: organizations}, nil
+	return &ListOrganizationsForUserResponse{User: User{Name: user.Name, Email: user.Email}, Organizations: organizations}, nil
 }

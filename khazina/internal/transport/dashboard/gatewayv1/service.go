@@ -40,7 +40,7 @@ func New(gateways payments.GatewayService) gatewayv1connect.GatewayServiceHandle
 }
 
 func (s *service) CreateGateway(ctx context.Context, r *gatewaypbv1.CreateGatewayRequest) (*gatewaypbv1.Gateway, error) {
-	accountID, err := uuid.Parse(r.AccountId)
+	accountID, err := publicid.Decode(publicid.Account, r.AccountId)
 	if err != nil {
 		return nil, apierr.New(ctx, connect.CodeInvalidArgument, reason.FieldInvalid, reason.Params{"field": "account_id"})
 	}
@@ -73,7 +73,7 @@ func (s *service) GetGateway(ctx context.Context, r *gatewaypbv1.GetGatewayReque
 }
 
 func (s *service) ListGateways(ctx context.Context, r *gatewaypbv1.ListGatewaysRequest) (*gatewaypbv1.ListGatewaysResponse, error) {
-	accountID, err := uuid.Parse(r.AccountId)
+	accountID, err := publicid.Decode(publicid.Account, r.AccountId)
 	if err != nil {
 		return nil, apierr.New(ctx, connect.CodeInvalidArgument, reason.FieldInvalid, reason.Params{"field": "account_id"})
 	}
@@ -200,7 +200,7 @@ func toGateway(ctx context.Context, g *payments.Gateway) (*gatewaypbv1.Gateway, 
 	}
 	return &gatewaypbv1.Gateway{
 		Id:                    publicid.Encode(publicid.Gateway, g.ID),
-		AccountId:             g.AccountID.String(),
+		AccountId:             publicid.Encode(publicid.Account, g.AccountID),
 		Environment:           env,
 		Type:                  kind,
 		DisplayName:           g.Name,
