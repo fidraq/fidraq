@@ -36,10 +36,8 @@ test('a stranger who knows the tunnel address reaches nothing', async () => {
   const denials = () => fs.readFileSync(edgeLog, 'utf8').split('\n').filter((l) => l.includes(' deny POST /fidraq.dashboard.auth.v1.AuthService/InitiateAuth')).length;
   const before = denials();
   const base = process.env.KHAZINA_TEST_BASE_URL!;
-  const { 'bypass-tunnel-reminder': reminder } = tunnelHeaders();
-
   for (const key of [undefined, 'not-the-key']) {
-    const headers: Record<string, string> = { 'bypass-tunnel-reminder': reminder };
+    const headers: Record<string, string> = {};
     if (key) headers['x-fidraq-e2e-key'] = key;
     expect((await fetch(`${base}/health`, { headers })).status).toBe(404);
     const login = await fetch(`${base}/fidraq.dashboard.auth.v1.AuthService/InitiateAuth`, {

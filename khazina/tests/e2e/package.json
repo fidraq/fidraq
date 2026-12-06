@@ -10,9 +10,7 @@
   "devDependencies": {
     "@playwright/test": "1.65.1",
     "@testcontainers/postgresql": "12.2.2",
-    "@types/localtunnel": "2.0.4",
     "@types/node": "26.6.6",
-    "localtunnel": "2.0.2",
     "testcontainers": "12.2.2"
   },
   "overrides": {

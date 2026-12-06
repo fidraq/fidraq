@@ -11,7 +11,7 @@ const keyHeader = 'x-fidraq-e2e-key';
 export function tunnelHeaders(): Record<string, string> {
   const key = process.env.KHAZINA_TEST_EDGE_KEY;
   if (!key) throw new Error('the edge key is missing; global setup sets it before any test runs');
-  return { 'bypass-tunnel-reminder': 'fidraq-e2e', [keyHeader]: key };
+  return { [keyHeader]: key };
 }
 
 function holdsKey(sent: string | string[] | undefined, key: Buffer): boolean {
@@ -55,12 +55,21 @@ export async function startEdge(key: string): Promise<{ server: http.Server; poi
       },
       (answer) => {
         note(`out  ${label} ${answer.statusCode} ${Date.now() - started}ms`);
+        if (res.destroyed) {
+          note(`gone ${label} the client left before the answer`);
+          answer.resume();
+          return;
+        }
         res.writeHead(answer.statusCode ?? 502, answer.headers);
         pipeline(answer, res, (err) => err && note(`fail ${label} answer: ${err.message}`));
       },
     );
+    res.on('close', () => {
+      if (!res.writableFinished) upstream.destroy();
+    });
     upstream.on('error', (err) => {
       note(`fail ${label} upstream: ${err.message}`);
+      if (res.destroyed) return;
       if (!res.headersSent) res.writeHead(502);
       res.end();
     });

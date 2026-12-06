@@ -22,6 +22,7 @@ hurl = "8.1.0"
 "go:github.com/googleapis/api-linter/v2/cmd/api-linter" = "2.4.1"
 "go:google.golang.org/protobuf/cmd/protoc-gen-go" = "1.36.12" # must match google.golang.org/protobuf in khazina/go.mod
 "go:connectrpc.com/connect/v2/cmd/protoc-gen-connect-go" = "2.0.2" # must match connectrpc.com/connect/v2 in khazina/go.mod
+cloudflared = "2026.11.1"
 
 # Dev defaults only. Production sets the same variables in its own environment.
 [env]
@@ -57,7 +58,6 @@ ensure() {
 ensure ENCRYPTION_KEY "openssl rand -base64 32"
 ensure JWT_PRIVATE_KEY "openssl genrsa 2048 2>/dev/null | base64 | tr -d '\n'"
 ensure RESEND_API_KEY "true" 'Only needed with EMAILER = "resend"'
-ensure TUNNEL_SUBDOMAIN "echo fidraq-$(openssl rand -hex 6)" "Your own address for mise run dev:public: https://<this>.loca.lt"
 ensure KHAZINA_TEST_MPGS_BASE_URL "echo https://credimax.gateway.mastercard.com" "MPGS test merchant, used by the e2e tests"
 ensure KHAZINA_TEST_MPGS_MERCHANT_ID "true"
 ensure KHAZINA_TEST_MPGS_API_PASSWORD "true"
@@ -88,28 +88,14 @@ dir = "khazina"
 run = "mise exec -- watchexec --restart --exts go,sql,templ,js,css,toml --ignore '*_templ.go' -- 'templ generate && go run . migrate && go run .'"
 
 [tasks."dev:public"]
-description = "Run everything with the checkout on a public loca.lt address, so MPGS sees real payers and phones can pay"
-depends = ["dev:tunnel", "dev:khazina:public", "dev:diwan"]
-
-[tasks."dev:tunnel"]
-description = "Open https://$TUNNEL_SUBDOMAIN.loca.lt to khazina on :8080"
-depends = ["setup", "install:e2e"]
-dir = "khazina/tests/e2e"
-run = '''
-echo "Checkout on https://$TUNNEL_SUBDOMAIN.loca.lt"
-echo "loca.lt asks visitors once for a password: it is this machine's public IP, shown by curl -s https://loca.lt/mytunnelpassword"
-exec bun x lt --port "$PORT" --subdomain "$TUNNEL_SUBDOMAIN"
-'''
+description = "Run everything with the checkout on a public Cloudflare address, so 3-D Secure works and phones can pay"
+depends = ["dev:khazina:public", "dev:diwan"]
 
 [tasks."dev:khazina:public"]
-description = "Run khazina on :8080 behind the loca.lt tunnel, restarting on changes"
+description = "Run khazina on :8080 behind a Cloudflare quick tunnel, restarting on changes"
 depends = ["setup", "dev:db"]
 dir = "khazina"
-run = '''
-export CHECKOUT_URL="https://$TUNNEL_SUBDOMAIN.loca.lt"
-export TRUSTED_PROXIES="127.0.0.1/32,::1/128"
-exec mise exec -- watchexec --restart --exts go,sql,templ,js,css,toml --ignore '*_templ.go' -- 'templ generate && go run . migrate && go run .'
-'''
+run = "mise exec -- bun dev/public.ts"
 
 [tasks."dev:sandbox"]
 description = "Sign in as dev@fidraq.test, connect the MPGS test merchant, add localhost as a domain and print a checkout to pay"

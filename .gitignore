@@ -1,3 +1,6 @@
 mise.local.toml
 *.pem
 .env
+
+# The public checkout address dev:public shares while it runs
+khazina/dev/.checkout-url

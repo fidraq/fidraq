@@ -1,3 +1,6 @@
+import fs from 'fs';
+import path from 'path';
+
 const api = process.env.VITE_API_URL ?? 'http://localhost:8080';
 const mailpit = process.env.MAILPIT_URL ?? 'http://localhost:8025';
 const email = process.env.DEV_EMAIL ?? 'dev@fidraq.test';
@@ -100,7 +103,9 @@ async function session(m: Merchant, mode: Mode, description: string, amount: str
   }, m.token);
 }
 
-const publicCheckout = (process.env.CHECKOUT_URL ?? api).startsWith('https://');
+const sharedCheckout = path.resolve(import.meta.dir, '.checkout-url');
+const checkoutBase = fs.existsSync(sharedCheckout) ? fs.readFileSync(sharedCheckout, 'utf8').trim() : (process.env.CHECKOUT_URL ?? api);
+const publicCheckout = checkoutBase.startsWith('https://');
 const challengeLine = publicCheckout
   ? '  5123 4500 0000 0008  01/39  asks for 3-D Secure, then pays'
   : '  5123 4500 0000 0008  01/39  asks for 3-D Secure, which only finishes on a public https checkout: run mise run dev:public';
@@ -140,7 +145,7 @@ async function serveShop() {
       return work(merchant);
     }
   };
-  const sdk = new URL('/v1/fidraq.js', process.env.CHECKOUT_URL ?? api).href;
+  const sdk = new URL('/v1/fidraq.js', checkoutBase).href;
 
   Bun.serve({
     port: shopPort,

@@ -1,33 +1,27 @@
 import fs from 'fs';
 import path from 'path';
-import localtunnel from 'localtunnel';
+import { openTunnel } from '../../../dev/tunnel';
 
 export interface TunnelResult {
   process: { kill: () => void };
   publicUrl: string;
 }
 
-export async function startTunnel(localPort: number): Promise<TunnelResult> {
-  console.log(`🚇 Starting Localtunnel for port ${localPort}...`);
+export async function startTunnel(edgePort: number): Promise<TunnelResult> {
   const log = path.resolve(__dirname, '..', 'logs', 'tunnel.log');
   fs.mkdirSync(path.dirname(log), { recursive: true });
-  fs.writeFileSync(log, '');
-  const note = (line: string) => fs.appendFileSync(log, `${new Date().toISOString()} ${line}\n`);
+  const tunnel = await openTunnel(edgePort, { log });
+  await reachesTheEdge(tunnel.url);
+  console.log(`✅ Cloudflare tunnel is live at: ${tunnel.url}`);
+  return { process: { kill: tunnel.close }, publicUrl: tunnel.url };
+}
 
-  try {
-    const tunnel = await localtunnel({ port: localPort });
-    tunnel.on('error', (err: Error) => {
-      note(`error ${err.message}`);
-      console.log(`🚇 Localtunnel error: ${err.message}`);
-    });
-    tunnel.on('close', () => note('closed'));
-    console.log(`✅ Localtunnel is live at: ${tunnel.url}`);
-
-    return {
-      process: { kill: () => tunnel.close() },
-      publicUrl: tunnel.url,
-    };
-  } catch (err) {
-    throw new Error(`Failed to start localtunnel: ${err instanceof Error ? err.message : 'Unknown error'}`);
+async function reachesTheEdge(publicUrl: string) {
+  const deadline = Date.now() + 60000;
+  for (;;) {
+    const status = await fetch(`${publicUrl}/health`, { signal: AbortSignal.timeout(5000) }).then((r) => r.status, () => 0);
+    if (status === 404) return;
+    if (Date.now() > deadline) throw new Error(`the tunnel does not reach the edge proxy (last answer ${status || 'none'})`);
+    await new Promise((resolve) => setTimeout(resolve, 1000));
   }
 }
