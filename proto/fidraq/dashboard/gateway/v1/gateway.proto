@@ -288,7 +288,7 @@ enum Environment {
   // Never valid in a request.
   ENVIRONMENT_UNSPECIFIED = 0;
   // The gateway's test system.
-  ENVIRONMENT_SANDBOX = 1;
+  ENVIRONMENT_TEST = 1;
   // Real payments.
-  ENVIRONMENT_PRODUCTION = 2;
+  ENVIRONMENT_LIVE = 2;
 }

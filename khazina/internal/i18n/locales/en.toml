@@ -1,6 +1,6 @@
 [values.environment]
-sandbox = "sandbox"
-production = "production"
+test = "test mode"
+live = "live mode"
 
 [values.method]
 card = "card"
@@ -87,7 +87,7 @@ ALREADY_EXISTS = "That already exists."
 PERMISSION_DENIED = "You can't do that here."
 DOMAIN_NAME_INVALID = "{domain} is not a domain name. Send just the host, like shop.example.com, without https:// or a path."
 DOMAIN_ALREADY_ADDED = "{domain} is already added to this account in this environment."
-DOMAIN_LOCALHOST_SANDBOX_ONLY = "localhost can be added only in the sandbox."
+DOMAIN_LOCALHOST_TEST_ONLY = "localhost can be added only in test mode."
 ORIGIN_NOT_ALLOWED = "Browsers reach the checkout API only through fidraq.js. Mount the payment element with fidraq.js, or call the API from your server without an Origin header."
 LOGIN_REQUIRED = "Send a valid dashboard login as the bearer token."
 SIGN_IN_AGAIN = "Sign in again."

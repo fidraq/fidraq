@@ -54,7 +54,7 @@ async function signIn(): Promise<Merchant> {
 }
 
 async function connectGateway(m: Merchant) {
-  const { gateways = [] } = await call<{ gateways?: { id: string; active?: boolean }[] }>('fidraq.dashboard.gateway.v1.GatewayService/ListGateways', { accountId: m.accountId, environment: 'ENVIRONMENT_SANDBOX' }, m.token);
+  const { gateways = [] } = await call<{ gateways?: { id: string; active?: boolean }[] }>('fidraq.dashboard.gateway.v1.GatewayService/ListGateways', { accountId: m.accountId, environment: 'ENVIRONMENT_TEST' }, m.token);
   if (gateways.some((g) => g.active)) {
     console.log('✓ the sandbox account already has an active MPGS gateway');
     return;
@@ -67,7 +67,7 @@ async function connectGateway(m: Merchant) {
   }
   const gateway = gateways[0] ?? (await call<{ id: string }>('fidraq.dashboard.gateway.v1.GatewayService/CreateGateway', {
     accountId: m.accountId,
-    environment: 'ENVIRONMENT_SANDBOX',
+    environment: 'ENVIRONMENT_TEST',
     displayName: 'MPGS sandbox',
     mpgs: { host: baseUrl.replace(/^https:\/\//, '').replace(/\/$/, ''), merchantId, password },
   }, m.token));
@@ -79,7 +79,7 @@ async function addLocalhost(m: Merchant) {
   try {
     await call('fidraq.payments.v1.PaymentMethodDomainService/CreatePaymentMethodDomain', {
       accountId: m.accountId,
-      environment: 'ENVIRONMENT_SANDBOX',
+      environment: 'ENVIRONMENT_TEST',
       paymentMethodDomain: { domainName: 'localhost' },
     }, m.token);
     console.log('✓ added localhost as a payment method domain, so the dev shop can embed the checkout');
@@ -94,7 +94,7 @@ type Mode = 'UI_MODE_HOSTED_PAGE' | 'UI_MODE_EMBEDDED_PAGE' | 'UI_MODE_ELEMENTS'
 async function session(m: Merchant, mode: Mode, description: string, amount: string) {
   return call<{ id: string; url?: string; clientSecret?: string }>('fidraq.payments.v1.CheckoutSessionService/CreateCheckoutSession', {
     accountId: m.accountId,
-    environment: 'ENVIRONMENT_SANDBOX',
+    environment: 'ENVIRONMENT_TEST',
     uiMode: mode,
     amount,
     currencyCode: 'BHD',

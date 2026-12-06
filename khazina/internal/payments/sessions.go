@@ -156,7 +156,7 @@ func (s *Sessions) View(ctx context.Context, r ViewCheckoutSessionRequest) (*Che
 		Description:  session.Intent.Description,
 		MerchantName: account.Name,
 		Customer:     session.Customer,
-		Sandbox:      session.Environment == store.EnvironmentSandbox,
+		TestMode:     session.Environment == store.EnvironmentTest,
 		Methods:      []gateway.MethodType{},
 		CardBrands:   []gateway.CardBrand{},
 	}

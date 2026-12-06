@@ -78,7 +78,7 @@ type LinkPage struct {
 	Amount       money.MinorAmount
 	Currency     money.Currency
 	Description  string
-	Sandbox      bool
+	TestMode     bool
 	Available    bool
 }
 
@@ -147,7 +147,7 @@ type CheckoutView struct {
 	MerchantName  string
 	Customer      CustomerDetails
 	Entered       CustomerDetails
-	Sandbox       bool
+	TestMode      bool
 	Methods       []gateway.MethodType
 	CardBrands    []gateway.CardBrand
 	ClientOrigins []string

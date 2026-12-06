@@ -47,8 +47,8 @@ func newWorld(t *testing.T) world {
 		now:     now,
 		seed:    s,
 		account: account,
-		gateway: s.Gateway(account.ID, store.EnvironmentSandbox),
-		intent:  s.PaymentIntent(account.ID, store.EnvironmentSandbox),
+		gateway: s.Gateway(account.ID, store.EnvironmentTest),
+		intent:  s.PaymentIntent(account.ID, store.EnvironmentTest),
 	}
 }
 
@@ -74,17 +74,17 @@ func TestSecondActiveAttemptRefused(t *testing.T) {
 func TestGatewayFromAnotherAccountRefused(t *testing.T) {
 	w := newWorld(t)
 	other := w.seed.Account()
-	otherGateway := w.seed.Gateway(other.ID, store.EnvironmentSandbox)
+	otherGateway := w.seed.Gateway(other.ID, store.EnvironmentTest)
 
 	_, err := w.q.InsertPaymentAttempt(w.ctx, w.seed.AttemptParams(w.intent, otherGateway.ID))
 	requireRefused(t, err, "payment_attempts_gateway_same_account")
 }
 
-func TestProductionGatewayForSandboxIntentRefused(t *testing.T) {
+func TestLiveGatewayForTestIntentRefused(t *testing.T) {
 	w := newWorld(t)
-	production := w.seed.Gateway(w.account.ID, store.EnvironmentProduction)
+	live := w.seed.Gateway(w.account.ID, store.EnvironmentLive)
 
-	_, err := w.q.InsertPaymentAttempt(w.ctx, w.seed.AttemptParams(w.intent, production.ID))
+	_, err := w.q.InsertPaymentAttempt(w.ctx, w.seed.AttemptParams(w.intent, live.ID))
 	requireRefused(t, err, "payment_attempts_gateway_same_account")
 }
 
@@ -94,7 +94,7 @@ func TestRepeatedIdempotencyKeyRefused(t *testing.T) {
 	_, err := w.q.InsertPaymentAttempt(w.ctx, first)
 	require.NoError(t, err)
 
-	otherIntent := w.seed.PaymentIntent(w.account.ID, store.EnvironmentSandbox)
+	otherIntent := w.seed.PaymentIntent(w.account.ID, store.EnvironmentTest)
 	second := w.seed.AttemptParams(otherIntent, w.gateway.ID)
 	second.IdempotencyKey = first.IdempotencyKey
 	_, err = w.q.InsertPaymentAttempt(w.ctx, second)
@@ -119,7 +119,7 @@ func TestCapturingWithoutCapturingAtRefused(t *testing.T) {
 
 func TestUnverifiedGatewayActivationRefused(t *testing.T) {
 	w := newWorld(t)
-	gateway := w.seed.UnverifiedGateway(w.account.ID, store.EnvironmentProduction)
+	gateway := w.seed.UnverifiedGateway(w.account.ID, store.EnvironmentLive)
 
 	_, err := w.q.ActivateGateway(w.ctx, gateway.ID)
 	require.ErrorIs(t, err, pgx.ErrNoRows)
@@ -186,14 +186,14 @@ func TestOnlyFramedSessionsHaveAReturnURL(t *testing.T) {
 	requireRefused(t, err, "checkout_sessions_return_url")
 }
 
-func TestPaymentMethodDomainsAreLowercaseAndLocalhostStaysInTheSandbox(t *testing.T) {
+func TestPaymentMethodDomainsAreLowercaseAndLocalhostStaysInTestMode(t *testing.T) {
 	w := newWorld(t)
 	add := func(env store.Environment, name string) error {
 		_, err := w.q.CreatePaymentMethodDomain(w.ctx, store.CreatePaymentMethodDomainParams{AccountID: w.account.ID, Environment: env, DomainName: name, Enabled: true})
 		return err
 	}
 
-	requireRefused(t, add(store.EnvironmentSandbox, "Shop.example"), "payment_method_domains_lowercase")
-	requireRefused(t, add(store.EnvironmentProduction, "localhost"), "payment_method_domains_localhost")
-	require.NoError(t, add(store.EnvironmentSandbox, "localhost"))
+	requireRefused(t, add(store.EnvironmentTest, "Shop.example"), "payment_method_domains_lowercase")
+	requireRefused(t, add(store.EnvironmentLive, "localhost"), "payment_method_domains_localhost")
+	require.NoError(t, add(store.EnvironmentTest, "localhost"))
 }

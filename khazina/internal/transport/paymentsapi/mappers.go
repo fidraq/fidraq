@@ -19,8 +19,8 @@ import (
 
 var (
 	environments = map[store.Environment]paymentspbv1.Environment{
-		store.EnvironmentSandbox:    paymentspbv1.Environment_ENVIRONMENT_SANDBOX,
-		store.EnvironmentProduction: paymentspbv1.Environment_ENVIRONMENT_PRODUCTION,
+		store.EnvironmentTest: paymentspbv1.Environment_ENVIRONMENT_TEST,
+		store.EnvironmentLive: paymentspbv1.Environment_ENVIRONMENT_LIVE,
 	}
 	intentStates = map[store.PaymentIntentStatus]paymentspbv1.PaymentIntent_State{
 		store.PaymentIntentStatusRequiresPaymentMethod: paymentspbv1.PaymentIntent_STATE_REQUIRES_PAYMENT_METHOD,

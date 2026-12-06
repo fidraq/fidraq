@@ -46,7 +46,7 @@ message Organization {
   repeated Project projects = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
-// One account of an organization. Each account has a sandbox and a production
+// One account of an organization. Each account has a test and a live
 // environment, chosen per request.
 message Project {
   // The account's id, sent as account_id to the payments and gateway APIs.

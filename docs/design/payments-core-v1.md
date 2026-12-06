@@ -42,7 +42,7 @@ Non-goals for v1 (the core is designed so they are additive later):
 
 | Term | Meaning |
 |---|---|
-| Account | One merchant business. Has a sandbox and a production environment. |
+| Account | One merchant business. Has a test and a live environment (`test`, `live`); test never moves real money. |
 | Gateway | The merchant's account at a provider (e.g. their MPGS merchant id and credentials). One row in `gateways`. |
 | Gateway adapter | Our code for a type of gateway (`mpgs`). `gateways.type` says which adapter handles a gateway. Two banks' MPGS accounts are two gateways and one adapter. |
 | Payment intent | What is owed: amount, currency, description, the caller's `external_id`. Paid at most once. |
@@ -61,7 +61,7 @@ payment_links ──▶ checkout_sessions ──▶ payment_intents
 gateway_requests (log) ──▶ gateways, and when there is one, payment_intents and payment_attempts
 ```
 
-Every table carries `account_id` and `environment`, and every foreign key between them includes both, so the database itself makes it impossible to mix accounts or to mix sandbox with production.
+Every table carries `account_id` and `environment`, and every foreign key between them includes both, so the database itself makes it impossible to mix accounts or to mix test with live.
 
 Enums (Postgres `ENUM`) are used for statuses and fixed types, because these lists only grow and sqlc generates Go types from them: `environment`, `organization_role`, `gateway_type`, `payment_intent_status`, `payment_intent_cancellation_reason`, `checkout_session_status`, `payment_method_type`, `payment_attempt_status`, `payment_attempt_cancellation_reason`, `authentication_method`, `authentication_status`. Open lists stay `VARCHAR`: `currency` (owned by the Go money package), failure codes.
 
@@ -400,7 +400,7 @@ const result = await checkout.confirm({ customer: { name } })
 
 **3-D Secure** opens as a modal over the merchant's page: an overlay drawn by fidraq.js with an iframe from our origin (`/c/cs_.../challenge`) that posts the bank's form or opens its URL. The bank returns to `/c/cs_.../attempts/att_.../return` inside that frame, which tells fidraq.js, which tells the element. Escape or × cancels the attempt. Opened as a whole page (a bank that breaks out of the frame), the return page goes to `return_url`, or back to `/c/cs_...` for hosted sessions.
 
-**Who can frame what.** Merchants register the sites that may show their checkout as payment method domains (`pmd_...`), per account and environment, through `PaymentMethodDomainService` (create, get, list, turn on and off). Names are stored the way browsers compare them: IDNA ASCII, lower case, no scheme, path, port, wildcard or IP; `localhost` only in the sandbox. Fidraq does not check ownership in v0.1: a domain only lets that account's own sessions be framed there, so adding someone else's site gains nothing. The same resource will carry Apple Pay and Google Pay registration later (10). The pages enforce domains with `Content-Security-Policy: frame-ancestors`:
+**Who can frame what.** Merchants register the sites that may show their checkout as payment method domains (`pmd_...`), per account and environment, through `PaymentMethodDomainService` (create, get, list, turn on and off). Names are stored the way browsers compare them: IDNA ASCII, lower case, no scheme, path, port, wildcard or IP; `localhost` only in test mode. Fidraq does not check ownership in v0.1: a domain only lets that account's own sessions be framed there, so adding someone else's site gains nothing. The same resource will carry Apple Pay and Google Pay registration later (10). The pages enforce domains with `Content-Security-Policy: frame-ancestors`:
 
 | Page | `frame-ancestors` |
 |---|---|
@@ -1051,7 +1051,7 @@ None of this is in v1. Each item is additive: new enum values, new tables or new
 - **Events and webhooks.** An outbox table written by `transition` in the same transaction, delivered by River workers.
 - **Refunds and voids** as one `refunds` table; the intent stays `succeeded`. The merchant only asks for a refund, and the adapter picks how: a void before the payment settles (cheaper, and the charge disappears from the customer's statement), otherwise a refund. Stripe works the same way: "Refunds issued shortly after the original charge appear in the form of a reversal instead of a refund" ([Refunds](https://docs.stripe.com/refunds)). MPGS: "Typically voids will only be successful when processed not long after the original transaction" ([Void](https://credimax.gateway.mastercard.com/api/documentation/apiDocumentation/rest-json/version/100/operation/Transaction%3a%20%20Void.html)). Same safety as capture: deterministic transaction ids, the state written before the call, reconcile for unknown outcomes, and never a refund after a void whose outcome is unknown.
 - **Emails.** A receipt for the customer and a "you were paid" notification for the merchant, sent by River jobs from the outbox events above.
-- **A test gateway.** The fake adapter from the tests (section 9) offered as a gateway type in the sandbox environment, so a self-hoster can try a full payment without any bank credentials. It adds a `gateway_type` value.
+- **A test gateway.** The fake adapter from the tests (section 9) offered as a gateway type in the test environment, so a self-hoster can try a full payment without any bank credentials. It adds a `gateway_type` value.
 - **Idempotent creates.** `request_id` on creating sessions, links and intents, backed by an `idempotency_keys` table (6.4), with API keys.
 - **API niceties.** `metadata` on intents, sessions and links; `success_url` on hosted sessions; a "customer chooses the amount" link.
 - **Billing** as its own context: plans, subscriptions, invoices and dunning, calling payments under the rules in 6.5. Invoices in Saudi Arabia must be ZATCA-compliant, so issuing them stays with Zoho or a properly integrated billing module.

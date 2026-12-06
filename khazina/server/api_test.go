@@ -113,7 +113,7 @@ func newAPI(t *testing.T, perMinute int) *api {
 	fake := gatewaytest.New()
 	a := build(t, perMinute, payments.WithResolver(fakeGateways{fake}))
 	a.fake = fake
-	a.gateway = a.seed.Gateway(a.account.ID, store.EnvironmentSandbox)
+	a.gateway = a.seed.Gateway(a.account.ID, store.EnvironmentTest)
 	return a
 }
 
@@ -254,7 +254,7 @@ func (a *api) sessionIn(mode paymentspbv1.UiMode, returnURL string) *paymentspbv
 	a.t.Helper()
 	res, err := a.sessions.CreateCheckoutSession(a.asMerchant(), &paymentspbv1.CreateCheckoutSessionRequest{
 		AccountId:    a.account.ID.String(),
-		Environment:  paymentspbv1.Environment_ENVIRONMENT_SANDBOX,
+		Environment:  paymentspbv1.Environment_ENVIRONMENT_TEST,
 		UiMode:       mode,
 		Amount:       "12.500",
 		CurrencyCode: "BHD",
@@ -367,7 +367,7 @@ func TestEachAPIAcceptsOnlyItsOwnCredential(t *testing.T) {
 	require.Equal(t, connect.CodeUnauthenticated, code(t, err))
 	_, err = a.intents.GetPaymentIntent(sessionOnPayments, &paymentspbv1.GetPaymentIntentRequest{PaymentIntentId: cs.PaymentIntent.Id})
 	require.Equal(t, connect.CodeUnauthenticated, code(t, err))
-	_, err = a.gateways.ListGateways(sessionOnPayments, &gatewaypbv1.ListGatewaysRequest{AccountId: a.account.ID.String(), Environment: gatewaypbv1.Environment_ENVIRONMENT_SANDBOX})
+	_, err = a.gateways.ListGateways(sessionOnPayments, &gatewaypbv1.ListGatewaysRequest{AccountId: a.account.ID.String(), Environment: gatewaypbv1.Environment_ENVIRONMENT_TEST})
 	require.Equal(t, connect.CodeUnauthenticated, code(t, err))
 
 	_, stranger := a.seed.AccountWithOwner()
@@ -390,7 +390,7 @@ func TestEachAPIAcceptsOnlyItsOwnCredential(t *testing.T) {
 	require.Equal(t, connect.CodeNotFound, code(t, err))
 	_, err = a.gateways.GetGateway(asStranger, &gatewaypbv1.GetGatewayRequest{GatewayId: publicid.Encode(publicid.Gateway, a.gateway.ID)})
 	require.Equal(t, connect.CodeNotFound, code(t, err))
-	listed, err := a.intents.ListPaymentIntents(asStranger, &paymentspbv1.ListPaymentIntentsRequest{AccountId: a.account.ID.String(), Environment: paymentspbv1.Environment_ENVIRONMENT_SANDBOX})
+	listed, err := a.intents.ListPaymentIntents(asStranger, &paymentspbv1.ListPaymentIntentsRequest{AccountId: a.account.ID.String(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST})
 	require.NoError(t, err)
 	require.Empty(t, listed.PaymentIntents, "another account's list is empty, never an error that confirms the account exists")
 }
@@ -407,7 +407,7 @@ func TestErrorsSayWhatWentWrongWithoutLeakingInternals(t *testing.T) {
 	cs := a.session()
 
 	_, err := a.sessions.CreateCheckoutSession(a.asMerchant(), &paymentspbv1.CreateCheckoutSessionRequest{
-		AccountId: a.account.ID.String(), Environment: paymentspbv1.Environment_ENVIRONMENT_SANDBOX, Amount: "1e9", CurrencyCode: "BHD",
+		AccountId: a.account.ID.String(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST, Amount: "1e9", CurrencyCode: "BHD",
 	})
 	got := explain(t, err)
 	require.Equal(t, connect.CodeInvalidArgument, got.code)
@@ -416,7 +416,7 @@ func TestErrorsSayWhatWentWrongWithoutLeakingInternals(t *testing.T) {
 	require.Equal(t, "en", got.locale)
 
 	_, err = a.sessions.CreateCheckoutSession(a.asArabicMerchant(), &paymentspbv1.CreateCheckoutSessionRequest{
-		AccountId: a.account.ID.String(), Environment: paymentspbv1.Environment_ENVIRONMENT_SANDBOX, Amount: "1.2345", CurrencyCode: "BHD",
+		AccountId: a.account.ID.String(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST, Amount: "1.2345", CurrencyCode: "BHD",
 	})
 	got = explain(t, err)
 	require.Equal(t, "AMOUNT_TOO_PRECISE", got.reason)
@@ -431,7 +431,7 @@ func TestErrorsSayWhatWentWrongWithoutLeakingInternals(t *testing.T) {
 	require.Equal(t, "CARD_TOKEN_REFUSED", got.reason)
 	require.Equal(t, "رُفض رمز نموذج البطاقة. أدخل بيانات البطاقة مرة أخرى.", got.localized, "the gateway's own words stay in the logs")
 
-	_, err = a.sessions.CreateCheckoutSession(a.asArabicMerchant(), &paymentspbv1.CreateCheckoutSessionRequest{AccountId: "nope", Environment: paymentspbv1.Environment_ENVIRONMENT_SANDBOX})
+	_, err = a.sessions.CreateCheckoutSession(a.asArabicMerchant(), &paymentspbv1.CreateCheckoutSessionRequest{AccountId: "nope", Environment: paymentspbv1.Environment_ENVIRONMENT_TEST})
 	got = explain(t, err)
 	require.Equal(t, connect.CodeInvalidArgument, got.code)
 	require.Equal(t, "FIELD_PATTERN", got.reason)
@@ -562,7 +562,7 @@ func TestListsPageWithTokens(t *testing.T) {
 	token := ""
 	for {
 		res, err := a.intents.ListPaymentIntents(a.asMerchant(), &paymentspbv1.ListPaymentIntentsRequest{
-			AccountId: a.account.ID.String(), Environment: paymentspbv1.Environment_ENVIRONMENT_SANDBOX, PageSize: 2, PageToken: token,
+			AccountId: a.account.ID.String(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST, PageSize: 2, PageToken: token,
 		})
 		require.NoError(t, err)
 		for _, p := range res.PaymentIntents {
@@ -579,19 +579,19 @@ func TestListsPageWithTokens(t *testing.T) {
 	require.True(t, slices.IsSortedFunc(order, func(x, y time.Time) int { return y.Compare(x) }), "newest first across pages")
 
 	all, err := a.intents.ListPaymentIntents(a.asMerchant(), &paymentspbv1.ListPaymentIntentsRequest{
-		AccountId: a.account.ID.String(), Environment: paymentspbv1.Environment_ENVIRONMENT_SANDBOX,
+		AccountId: a.account.ID.String(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST,
 	})
 	require.NoError(t, err)
 	require.Len(t, all.PaymentIntents, 3, "no page size means the default of 25")
 	for _, size := range []int32{-1, 101} {
 		_, err := a.intents.ListPaymentIntents(a.asMerchant(), &paymentspbv1.ListPaymentIntentsRequest{
-			AccountId: a.account.ID.String(), Environment: paymentspbv1.Environment_ENVIRONMENT_SANDBOX, PageSize: size,
+			AccountId: a.account.ID.String(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST, PageSize: size,
 		})
 		require.Equal(t, "PAGE_SIZE_OUT_OF_RANGE", explain(t, err).reason, "page size %d", size)
 	}
 
 	_, err = a.intents.ListPaymentIntents(a.asMerchant(), &paymentspbv1.ListPaymentIntentsRequest{
-		AccountId: a.account.ID.String(), Environment: paymentspbv1.Environment_ENVIRONMENT_SANDBOX, PageToken: "not-a-token",
+		AccountId: a.account.ID.String(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST, PageToken: "not-a-token",
 	})
 	require.Equal(t, connect.CodeInvalidArgument, code(t, err))
 }
@@ -599,7 +599,7 @@ func TestListsPageWithTokens(t *testing.T) {
 func TestLinksAndGatewaysThroughTheAPI(t *testing.T) {
 	a := newAPI(t, 30)
 	created, err := a.links.CreatePaymentLink(a.asMerchant(), &paymentspbv1.CreatePaymentLinkRequest{
-		AccountId: a.account.ID.String(), Environment: paymentspbv1.Environment_ENVIRONMENT_SANDBOX, Amount: "5", CurrencyCode: "BHD", Description: "Gym month",
+		AccountId: a.account.ID.String(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST, Amount: "5", CurrencyCode: "BHD", Description: "Gym month",
 	})
 	require.NoError(t, err)
 	link := created
@@ -614,7 +614,7 @@ func TestLinksAndGatewaysThroughTheAPI(t *testing.T) {
 	_, err = a.links.UpdatePaymentLink(a.asMerchant(), &paymentspbv1.UpdatePaymentLinkRequest{PaymentLinkId: link.Id, PaymentLink: &paymentspbv1.PaymentLink{}})
 	require.Equal(t, "NOTHING_TO_UPDATE", explain(t, err).reason, "without a mask only set fields change, and none is set")
 
-	listed, err := a.gateways.ListGateways(a.asMerchant(), &gatewaypbv1.ListGatewaysRequest{AccountId: a.account.ID.String(), Environment: gatewaypbv1.Environment_ENVIRONMENT_SANDBOX})
+	listed, err := a.gateways.ListGateways(a.asMerchant(), &gatewaypbv1.ListGatewaysRequest{AccountId: a.account.ID.String(), Environment: gatewaypbv1.Environment_ENVIRONMENT_TEST})
 	require.NoError(t, err)
 	require.Len(t, listed.Gateways, 1)
 	g := listed.Gateways[0]
@@ -636,12 +636,12 @@ func TestLinksAndGatewaysThroughTheAPI(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, off.Active)
 	_, err = a.sessions.CreateCheckoutSession(a.asMerchant(), &paymentspbv1.CreateCheckoutSessionRequest{
-		AccountId: a.account.ID.String(), Environment: paymentspbv1.Environment_ENVIRONMENT_SANDBOX, Amount: "1", CurrencyCode: "BHD",
+		AccountId: a.account.ID.String(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST, Amount: "1", CurrencyCode: "BHD",
 	})
 	require.Equal(t, connect.CodeFailedPrecondition, code(t, err))
 
 	_, err = a.gateways.CreateGateway(a.asMerchant(), &gatewaypbv1.CreateGatewayRequest{
-		AccountId: a.account.ID.String(), Environment: gatewaypbv1.Environment_ENVIRONMENT_SANDBOX, DisplayName: "Elsewhere",
+		AccountId: a.account.ID.String(), Environment: gatewaypbv1.Environment_ENVIRONMENT_TEST, DisplayName: "Elsewhere",
 		Credentials: &gatewaypbv1.CreateGatewayRequest_Mpgs{Mpgs: &gatewaypbv1.MpgsCredentials{Host: "evil.example.com", MerchantId: "TEST1", Password: "p"}},
 	})
 	var cerr *connect.Error
@@ -671,7 +671,7 @@ func TestOnlyTheCheckoutAPIRefusesOtherWebsites(t *testing.T) {
 func TestUpdateMasksAndPagesThroughTheAPI(t *testing.T) {
 	a := newAPI(t, 30)
 	created, err := a.links.CreatePaymentLink(a.asMerchant(), &paymentspbv1.CreatePaymentLinkRequest{
-		AccountId: a.account.ID.String(), Environment: paymentspbv1.Environment_ENVIRONMENT_SANDBOX, Amount: "5", CurrencyCode: "BHD", Description: "Gym month",
+		AccountId: a.account.ID.String(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST, Amount: "5", CurrencyCode: "BHD", Description: "Gym month",
 		ExpireTime: timestamppb.New(time.Now().Add(48 * time.Hour)),
 	})
 	require.NoError(t, err)
@@ -737,8 +737,8 @@ func TestTheSignInEmailIsInTheCallersLanguage(t *testing.T) {
 func TestGatewaysPageWithinTheirAccount(t *testing.T) {
 	a := newAPI(t, 30)
 	other, _ := a.seed.AccountWithOwner()
-	a.seed.Gateway(other.ID, store.EnvironmentSandbox)
-	second := a.seed.UnverifiedGateway(a.account.ID, store.EnvironmentSandbox)
+	a.seed.Gateway(other.ID, store.EnvironmentTest)
+	second := a.seed.UnverifiedGateway(a.account.ID, store.EnvironmentTest)
 	mine := map[string]bool{
 		publicid.Encode(publicid.Gateway, a.gateway.ID): true,
 		publicid.Encode(publicid.Gateway, second.ID):    true,
@@ -748,7 +748,7 @@ func TestGatewaysPageWithinTheirAccount(t *testing.T) {
 	token := ""
 	for {
 		res, err := a.gateways.ListGateways(a.asMerchant(), &gatewaypbv1.ListGatewaysRequest{
-			AccountId: a.account.ID.String(), Environment: gatewaypbv1.Environment_ENVIRONMENT_SANDBOX, PageSize: 1, PageToken: token,
+			AccountId: a.account.ID.String(), Environment: gatewaypbv1.Environment_ENVIRONMENT_TEST, PageSize: 1, PageToken: token,
 		})
 		require.NoError(t, err)
 		require.LessOrEqual(t, len(res.Gateways), 1)
@@ -763,7 +763,7 @@ func TestGatewaysPageWithinTheirAccount(t *testing.T) {
 	require.Equal(t, mine, seen, "every page holds only this account's gateways")
 
 	theirs, err := a.gateways.ListGateways(a.asMerchant(), &gatewaypbv1.ListGatewaysRequest{
-		AccountId: other.ID.String(), Environment: gatewaypbv1.Environment_ENVIRONMENT_SANDBOX,
+		AccountId: other.ID.String(), Environment: gatewaypbv1.Environment_ENVIRONMENT_TEST,
 	})
 	require.NoError(t, err)
 	require.Empty(t, theirs.Gateways, "another account's gateways are not listed")
@@ -773,7 +773,7 @@ func TestASessionsTTLIsCheckedThroughTheAPI(t *testing.T) {
 	a := newAPI(t, 30)
 	create := func(ttl *durationpb.Duration) (*paymentspbv1.CheckoutSession, error) {
 		return a.sessions.CreateCheckoutSession(a.asMerchant(), &paymentspbv1.CreateCheckoutSessionRequest{
-			AccountId: a.account.ID.String(), Environment: paymentspbv1.Environment_ENVIRONMENT_SANDBOX, Amount: "1", CurrencyCode: "BHD", Ttl: ttl,
+			AccountId: a.account.ID.String(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST, Amount: "1", CurrencyCode: "BHD", Ttl: ttl,
 		})
 	}
 
@@ -806,7 +806,7 @@ func TestListsShowAnOverdueSessionAsExpired(t *testing.T) {
 	require.NoError(t, err)
 
 	sessions, err := a.sessions.ListCheckoutSessions(a.asMerchant(), &paymentspbv1.ListCheckoutSessionsRequest{
-		AccountId: a.account.ID.String(), Environment: paymentspbv1.Environment_ENVIRONMENT_SANDBOX,
+		AccountId: a.account.ID.String(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST,
 	})
 	require.NoError(t, err)
 	require.Len(t, sessions.CheckoutSessions, 1)
@@ -814,7 +814,7 @@ func TestListsShowAnOverdueSessionAsExpired(t *testing.T) {
 	require.Equal(t, paymentspbv1.PaymentIntent_STATE_CANCELED, sessions.CheckoutSessions[0].PaymentIntent.State)
 
 	open, err := a.intents.ListPaymentIntents(a.asMerchant(), &paymentspbv1.ListPaymentIntentsRequest{
-		AccountId: a.account.ID.String(), Environment: paymentspbv1.Environment_ENVIRONMENT_SANDBOX, State: paymentspbv1.PaymentIntent_STATE_REQUIRES_PAYMENT_METHOD,
+		AccountId: a.account.ID.String(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST, State: paymentspbv1.PaymentIntent_STATE_REQUIRES_PAYMENT_METHOD,
 	})
 	require.NoError(t, err)
 	require.Empty(t, open.PaymentIntents, "an intent whose session ran out is not listed as still payable")
@@ -823,7 +823,7 @@ func TestListsShowAnOverdueSessionAsExpired(t *testing.T) {
 func TestCreateAndGetAgreeOnThePayer(t *testing.T) {
 	a := newAPI(t, 30)
 	created, err := a.sessions.CreateCheckoutSession(a.asMerchant(), &paymentspbv1.CreateCheckoutSessionRequest{
-		AccountId: a.account.ID.String(), Environment: paymentspbv1.Environment_ENVIRONMENT_SANDBOX, Amount: "1", CurrencyCode: "BHD",
+		AccountId: a.account.ID.String(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST, Amount: "1", CurrencyCode: "BHD",
 		Customer: &paymentspbv1.CustomerDetails{Name: "Sara", Email: "sara@example.com"},
 	})
 	require.NoError(t, err)

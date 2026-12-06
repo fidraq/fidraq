@@ -126,7 +126,7 @@ export enum Organization_Role {
 export declare const Organization_RoleSchema: GenEnum<Organization_Role>;
 
 /**
- * One account of an organization. Each account has a sandbox and a production
+ * One account of an organization. Each account has a test and a live
  * environment, chosen per request.
  *
  * @generated from message fidraq.dashboard.workspace.v1.Project

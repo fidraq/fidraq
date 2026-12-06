@@ -120,7 +120,7 @@ func (l *Links) Show(ctx context.Context, r ShowPaymentLinkRequest) (*LinkPage, 
 		return nil, err
 	}
 	_, closed := openUntil(row, now)
-	return &LinkPage{ID: row.ID, MerchantName: account.Name, Amount: row.AmountMinor, Currency: row.Currency, Description: row.Description, Sandbox: row.Environment == store.EnvironmentSandbox, Available: closed == nil}, nil
+	return &LinkPage{ID: row.ID, MerchantName: account.Name, Amount: row.AmountMinor, Currency: row.Currency, Description: row.Description, TestMode: row.Environment == store.EnvironmentTest, Available: closed == nil}, nil
 }
 
 func (l *Links) List(ctx context.Context, r ListPaymentLinksRequest) (List[PaymentLink], error) {

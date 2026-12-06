@@ -23,7 +23,7 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// Where a resource lives. Sandbox resources never move real money, and the two
+// Where a resource lives. Test resources never move real money, and the two
 // environments never share gateways, intents or links.
 type Environment int32
 
@@ -31,22 +31,22 @@ const (
 	// Never valid in a request.
 	Environment_ENVIRONMENT_UNSPECIFIED Environment = 0
 	// Test payments against the gateway's test system.
-	Environment_ENVIRONMENT_SANDBOX Environment = 1
+	Environment_ENVIRONMENT_TEST Environment = 1
 	// Real payments.
-	Environment_ENVIRONMENT_PRODUCTION Environment = 2
+	Environment_ENVIRONMENT_LIVE Environment = 2
 )
 
 // Enum value maps for Environment.
 var (
 	Environment_name = map[int32]string{
 		0: "ENVIRONMENT_UNSPECIFIED",
-		1: "ENVIRONMENT_SANDBOX",
-		2: "ENVIRONMENT_PRODUCTION",
+		1: "ENVIRONMENT_TEST",
+		2: "ENVIRONMENT_LIVE",
 	}
 	Environment_value = map[string]int32{
 		"ENVIRONMENT_UNSPECIFIED": 0,
-		"ENVIRONMENT_SANDBOX":     1,
-		"ENVIRONMENT_PRODUCTION":  2,
+		"ENVIRONMENT_TEST":        1,
+		"ENVIRONMENT_LIVE":        2,
 	}
 )
 
@@ -2013,11 +2013,11 @@ const file_fidraq_payments_v1_types_proto_rawDesc = "" +
 	"\n" +
 	"start_time\x18\v \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\tstartTime\x12A\n" +
 	"\vfinish_time\x18\f \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\n" +
-	"finishTime*_\n" +
+	"finishTime*V\n" +
 	"\vEnvironment\x12\x1b\n" +
-	"\x17ENVIRONMENT_UNSPECIFIED\x10\x00\x12\x17\n" +
-	"\x13ENVIRONMENT_SANDBOX\x10\x01\x12\x1a\n" +
-	"\x16ENVIRONMENT_PRODUCTION\x10\x02*k\n" +
+	"\x17ENVIRONMENT_UNSPECIFIED\x10\x00\x12\x14\n" +
+	"\x10ENVIRONMENT_TEST\x10\x01\x12\x14\n" +
+	"\x10ENVIRONMENT_LIVE\x10\x02*k\n" +
 	"\x06UiMode\x12\x17\n" +
 	"\x13UI_MODE_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13UI_MODE_HOSTED_PAGE\x10\x01\x12\x19\n" +

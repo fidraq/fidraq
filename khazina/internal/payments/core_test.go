@@ -70,12 +70,12 @@ func newWorld(t *testing.T) *world {
 		fake:    fake,
 		core:    &core{db: db.Pool, queries: q, gateways: resolver{adapter: fake}, checkoutURL: "https://checkout.fidraq.test", secrets: testSecrets},
 		account: account,
-		gateway: s.Gateway(account.ID, store.EnvironmentSandbox),
+		gateway: s.Gateway(account.ID, store.EnvironmentTest),
 	}
 }
 
 func (w *world) checkout() (store.PaymentIntent, store.CheckoutSession) {
-	intent := w.seed.PaymentIntent(w.account.ID, store.EnvironmentSandbox)
+	intent := w.seed.PaymentIntent(w.account.ID, store.EnvironmentTest)
 	return intent, w.seed.Session(intent)
 }
 
@@ -152,7 +152,7 @@ func (w *world) now() time.Time {
 
 func TestTheGatewayIsAskedForTheIntentsAmount(t *testing.T) {
 	w := newWorld(t)
-	intent := w.seed.PaymentIntent(w.account.ID, store.EnvironmentSandbox)
+	intent := w.seed.PaymentIntent(w.account.ID, store.EnvironmentTest)
 	w.exec("UPDATE payment_intents SET amount_minor = 12345, external_id = 'order-77' WHERE id = $1", intent.ID)
 	w.seed.Session(intent)
 
@@ -566,7 +566,7 @@ func TestSessionIntentIsCanceledThroughItsSession(t *testing.T) {
 
 func TestStandaloneIntentIsCanceledDirectly(t *testing.T) {
 	w := newWorld(t)
-	intent := w.seed.PaymentIntent(w.account.ID, store.EnvironmentSandbox)
+	intent := w.seed.PaymentIntent(w.account.ID, store.EnvironmentTest)
 	a := w.started(intent.ID, gatewaytest.ChallengeThenApprove)
 
 	require.NoError(t, w.core.cancelIntent(w.ctx, intent.ID))
@@ -765,7 +765,7 @@ func TestOnlyTheMoveIntoCapturingCharges(t *testing.T) {
 
 func TestConcurrentAttemptsWithoutASession(t *testing.T) {
 	w := newWorld(t)
-	intent := w.seed.PaymentIntent(w.account.ID, store.EnvironmentSandbox)
+	intent := w.seed.PaymentIntent(w.account.ID, store.EnvironmentTest)
 	gate, err := w.db.Pool.Begin(w.ctx)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = gate.Rollback(w.ctx) })

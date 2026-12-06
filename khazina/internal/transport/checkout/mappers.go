@@ -79,7 +79,7 @@ func toCheckout(v *payments.CheckoutView) (*checkoutpbv1.Checkout, error) {
 		Entered:             toCustomer(v.Entered),
 		ReturnUrl:           v.ReturnURL,
 		CardBrands:          make([]string, 0, len(v.CardBrands)),
-		Sandbox:             v.Sandbox,
+		TestMode:            v.TestMode,
 	}
 	if out.UiMode, err = rpc.Mapped(uiModes, v.UIMode); err != nil {
 		return nil, err

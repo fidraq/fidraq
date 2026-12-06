@@ -540,16 +540,16 @@ export enum Environment {
   /**
    * The gateway's test system.
    *
-   * @generated from enum value: ENVIRONMENT_SANDBOX = 1;
+   * @generated from enum value: ENVIRONMENT_TEST = 1;
    */
-  SANDBOX = 1,
+  TEST = 1,
 
   /**
    * Real payments.
    *
-   * @generated from enum value: ENVIRONMENT_PRODUCTION = 2;
+   * @generated from enum value: ENVIRONMENT_LIVE = 2;
    */
-  PRODUCTION = 2,
+  LIVE = 2,
 }
 
 /**

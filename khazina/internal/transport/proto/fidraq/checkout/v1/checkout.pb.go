@@ -835,8 +835,8 @@ type Checkout struct {
 	Description string `protobuf:"bytes,9,opt,name=description,proto3" json:"description,omitempty"`
 	// The merchant's name as customers should see it.
 	MerchantDisplayName string `protobuf:"bytes,10,opt,name=merchant_display_name,json=merchantDisplayName,proto3" json:"merchant_display_name,omitempty"`
-	// Whether this is a sandbox checkout that never moves real money.
-	Sandbox bool `protobuf:"varint,11,opt,name=sandbox,proto3" json:"sandbox,omitempty"`
+	// Whether this checkout is in test mode, so it never moves real money.
+	TestMode bool `protobuf:"varint,11,opt,name=test_mode,json=testMode,proto3" json:"test_mode,omitempty"`
 	// Customer details the merchant fixed; the page shows them read-only.
 	Customer *CustomerDetails `protobuf:"bytes,12,opt,name=customer,proto3" json:"customer,omitempty"`
 	// Customer details the customer entered on an earlier attempt.
@@ -954,9 +954,9 @@ func (x *Checkout) GetMerchantDisplayName() string {
 	return ""
 }
 
-func (x *Checkout) GetSandbox() bool {
+func (x *Checkout) GetTestMode() bool {
 	if x != nil {
-		return x.Sandbox
+		return x.TestMode
 	}
 	return false
 }
@@ -1900,7 +1900,7 @@ const file_fidraq_checkout_v1_checkout_proto_rawDesc = "" +
 	"attempt_id\x18\x01 \x01(\tB \xe2A\x01\x02\xbaH\x19r\x172\x15^att_[0-9A-Za-z]{22}$R\tattemptId\"W\n" +
 	"\x14CancelAttemptRequest\x12?\n" +
 	"\n" +
-	"attempt_id\x18\x01 \x01(\tB \xe2A\x01\x02\xbaH\x19r\x172\x15^att_[0-9A-Za-z]{22}$R\tattemptId\"\xab\b\n" +
+	"attempt_id\x18\x01 \x01(\tB \xe2A\x01\x02\xbaH\x19r\x172\x15^att_[0-9A-Za-z]{22}$R\tattemptId\"\xae\b\n" +
 	"\bCheckout\x124\n" +
 	"\x13checkout_session_id\x18\x01 \x01(\tB\x04\xe2A\x01\x03R\x11checkoutSessionId\x129\n" +
 	"\aui_mode\x18\x02 \x01(\x0e2\x1a.fidraq.checkout.v1.UiModeB\x04\xe2A\x01\x03R\x06uiMode\x12>\n" +
@@ -1913,8 +1913,8 @@ const file_fidraq_checkout_v1_checkout_proto_rawDesc = "" +
 	"\rcurrency_code\x18\b \x01(\tB\x04\xe2A\x01\x03R\fcurrencyCode\x12&\n" +
 	"\vdescription\x18\t \x01(\tB\x04\xe2A\x01\x03R\vdescription\x128\n" +
 	"\x15merchant_display_name\x18\n" +
-	" \x01(\tB\x04\xe2A\x01\x03R\x13merchantDisplayName\x12\x1e\n" +
-	"\asandbox\x18\v \x01(\bB\x04\xe2A\x01\x03R\asandbox\x12E\n" +
+	" \x01(\tB\x04\xe2A\x01\x03R\x13merchantDisplayName\x12!\n" +
+	"\ttest_mode\x18\v \x01(\bB\x04\xe2A\x01\x03R\btestMode\x12E\n" +
 	"\bcustomer\x18\f \x01(\v2#.fidraq.checkout.v1.CustomerDetailsB\x04\xe2A\x01\x03R\bcustomer\x12C\n" +
 	"\aentered\x18\r \x01(\v2#.fidraq.checkout.v1.CustomerDetailsB\x04\xe2A\x01\x03R\aentered\x12A\n" +
 	"\amethods\x18\x0e \x03(\x0e2!.fidraq.checkout.v1.PaymentMethodB\x04\xe2A\x01\x03R\amethods\x12%\n" +

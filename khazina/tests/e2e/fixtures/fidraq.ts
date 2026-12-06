@@ -77,7 +77,7 @@ export type Mode = 'UI_MODE_HOSTED_PAGE' | 'UI_MODE_EMBEDDED_PAGE' | 'UI_MODE_EL
 export async function checkoutSession(m: Merchant, amount: string, description: string, mode: Mode = 'UI_MODE_HOSTED_PAGE', returnUrl = ''): Promise<Session> {
   return call('fidraq.payments.v1.CheckoutSessionService/CreateCheckoutSession', {
     accountId: m.accountId,
-    environment: 'ENVIRONMENT_SANDBOX',
+    environment: 'ENVIRONMENT_TEST',
     uiMode: mode,
     amount,
     currencyCode: 'BHD',
@@ -91,7 +91,7 @@ export async function paymentMethodDomain(m: Merchant, domainName: string) {
   try {
     await call('fidraq.payments.v1.PaymentMethodDomainService/CreatePaymentMethodDomain', {
       accountId: m.accountId,
-      environment: 'ENVIRONMENT_SANDBOX',
+      environment: 'ENVIRONMENT_TEST',
       paymentMethodDomain: { domainName },
     }, m.token);
   } catch (err) {
@@ -102,7 +102,7 @@ export async function paymentMethodDomain(m: Merchant, domainName: string) {
 export async function paymentLink(m: Merchant, amount: string, description: string): Promise<{ id: string; url: string }> {
   return call('fidraq.payments.v1.PaymentLinkService/CreatePaymentLink', {
     accountId: m.accountId,
-    environment: 'ENVIRONMENT_SANDBOX',
+    environment: 'ENVIRONMENT_TEST',
     amount,
     currencyCode: 'BHD',
     description,

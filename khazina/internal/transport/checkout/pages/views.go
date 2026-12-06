@@ -37,7 +37,7 @@ type Summary struct {
 	Merchant      string
 	Description   string
 	Amount        string
-	Sandbox       bool
+	TestMode      bool
 	OtherLanguage string
 }
 

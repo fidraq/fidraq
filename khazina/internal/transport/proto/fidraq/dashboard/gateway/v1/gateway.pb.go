@@ -33,22 +33,22 @@ const (
 	// Never valid in a request.
 	Environment_ENVIRONMENT_UNSPECIFIED Environment = 0
 	// The gateway's test system.
-	Environment_ENVIRONMENT_SANDBOX Environment = 1
+	Environment_ENVIRONMENT_TEST Environment = 1
 	// Real payments.
-	Environment_ENVIRONMENT_PRODUCTION Environment = 2
+	Environment_ENVIRONMENT_LIVE Environment = 2
 )
 
 // Enum value maps for Environment.
 var (
 	Environment_name = map[int32]string{
 		0: "ENVIRONMENT_UNSPECIFIED",
-		1: "ENVIRONMENT_SANDBOX",
-		2: "ENVIRONMENT_PRODUCTION",
+		1: "ENVIRONMENT_TEST",
+		2: "ENVIRONMENT_LIVE",
 	}
 	Environment_value = map[string]int32{
 		"ENVIRONMENT_UNSPECIFIED": 0,
-		"ENVIRONMENT_SANDBOX":     1,
-		"ENVIRONMENT_PRODUCTION":  2,
+		"ENVIRONMENT_TEST":        1,
+		"ENVIRONMENT_LIVE":        2,
 	}
 )
 
@@ -1133,11 +1133,11 @@ const file_fidraq_dashboard_gateway_v1_gateway_proto_rawDesc = "" +
 	"gateway_id\x18\x01 \x01(\tB\x1f\xe2A\x01\x02\xbaH\x18r\x162\x14^gw_[0-9A-Za-z]{22}$R\tgatewayId\"c\n" +
 	"!RefreshGatewayCapabilitiesRequest\x12>\n" +
 	"\n" +
-	"gateway_id\x18\x01 \x01(\tB\x1f\xe2A\x01\x02\xbaH\x18r\x162\x14^gw_[0-9A-Za-z]{22}$R\tgatewayId*_\n" +
+	"gateway_id\x18\x01 \x01(\tB\x1f\xe2A\x01\x02\xbaH\x18r\x162\x14^gw_[0-9A-Za-z]{22}$R\tgatewayId*V\n" +
 	"\vEnvironment\x12\x1b\n" +
-	"\x17ENVIRONMENT_UNSPECIFIED\x10\x00\x12\x17\n" +
-	"\x13ENVIRONMENT_SANDBOX\x10\x01\x12\x1a\n" +
-	"\x16ENVIRONMENT_PRODUCTION\x10\x022\xc1\v\n" +
+	"\x17ENVIRONMENT_UNSPECIFIED\x10\x00\x12\x14\n" +
+	"\x10ENVIRONMENT_TEST\x10\x01\x12\x14\n" +
+	"\x10ENVIRONMENT_LIVE\x10\x022\xc1\v\n" +
 	"\x0eGatewayService\x12\x8b\x01\n" +
 	"\rCreateGateway\x121.fidraq.dashboard.gateway.v1.CreateGatewayRequest\x1a$.fidraq.dashboard.gateway.v1.Gateway\"!\x82\xd3\xe4\x93\x02\x1b:\x01*\"\x16/dashboard/v1/gateways\x12\x8f\x01\n" +
 	"\n" +

@@ -189,7 +189,7 @@ func TestTheCheckoutSaysSoWhenItCannotTakeCards(t *testing.T) {
 func TestTheMerchantsDetailsAreLockedAndEverythingIsEscaped(t *testing.T) {
 	a := newAPI(t, 30)
 	cs, err := a.sessions.CreateCheckoutSession(a.asMerchant(), &paymentspbv1.CreateCheckoutSessionRequest{
-		AccountId: a.account.ID.String(), Environment: paymentspbv1.Environment_ENVIRONMENT_SANDBOX, Amount: "3", CurrencyCode: "BHD",
+		AccountId: a.account.ID.String(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST, Amount: "3", CurrencyCode: "BHD",
 		Description: "Tea & <b>cakes</b>",
 		Customer:    &paymentspbv1.CustomerDetails{Name: "Sara <script>alert(1)</script>"},
 		Ttl:         durationpb.New(time.Hour),
@@ -352,7 +352,7 @@ func TestTwoTabsGetTheActiveAttemptInTheErrorTheScriptReads(t *testing.T) {
 func (a *api) link(active bool) *paymentspbv1.PaymentLink {
 	a.t.Helper()
 	link, err := a.links.CreatePaymentLink(a.asMerchant(), &paymentspbv1.CreatePaymentLinkRequest{
-		AccountId: a.account.ID.String(), Environment: paymentspbv1.Environment_ENVIRONMENT_SANDBOX, Amount: "5", CurrencyCode: "BHD", Description: "Gym month",
+		AccountId: a.account.ID.String(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST, Amount: "5", CurrencyCode: "BHD", Description: "Gym month",
 	})
 	require.NoError(a.t, err)
 	if !active {
@@ -375,7 +375,7 @@ func TestALinkPageAsksWhoIsPayingAndCreatesNothing(t *testing.T) {
 	require.Contains(t, got.body, `<form class="pay" method="post" action="/l/`+link.Id+`">`)
 	require.Contains(t, got.body, `name="phone"`)
 	sessions, err := a.sessions.ListCheckoutSessions(a.asMerchant(), &paymentspbv1.ListCheckoutSessionsRequest{
-		AccountId: a.account.ID.String(), Environment: paymentspbv1.Environment_ENVIRONMENT_SANDBOX,
+		AccountId: a.account.ID.String(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST,
 	})
 	require.NoError(t, err)
 	require.Empty(t, sessions.CheckoutSessions, "a WhatsApp preview never creates a session")

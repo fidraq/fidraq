@@ -31,7 +31,7 @@ func TestEveryGatewayValueHasAnAPIValue(t *testing.T) {
 }
 
 func TestAFailedCheckSendsTheReasonAndTheSavedGateway(t *testing.T) {
-	g := &payments.Gateway{ID: uuid.New(), Environment: store.EnvironmentSandbox, Type: store.GatewayTypeMpgs, Host: "eu-gateway.mastercard.com"}
+	g := &payments.Gateway{ID: uuid.New(), Environment: store.EnvironmentTest, Type: store.GatewayTypeMpgs, Host: "eu-gateway.mastercard.com"}
 	for name, tc := range map[string]struct {
 		cause  error
 		reason reason.Reason

@@ -35,8 +35,8 @@ func newRecorderWorld(t *testing.T) *recorderWorld {
 	db := testutil.SetupIsolatedDB(t)
 	s := seed.New(t, db.Pool)
 	account := s.Account()
-	gw := s.Gateway(account.ID, store.EnvironmentSandbox)
-	intent := s.PaymentIntent(account.ID, store.EnvironmentSandbox)
+	gw := s.Gateway(account.ID, store.EnvironmentTest)
+	intent := s.PaymentIntent(account.ID, store.EnvironmentTest)
 	attempt := s.Attempt(intent, gw.ID)
 
 	w := &recorderWorld{
@@ -46,7 +46,7 @@ func newRecorderWorld(t *testing.T) *recorderWorld {
 		hits:   &atomic.Int32{},
 		tags: gateway.Tags{
 			AccountID:   account.ID,
-			Environment: gateway.EnvironmentSandbox,
+			Environment: gateway.EnvironmentTest,
 			GatewayID:   gw.ID,
 			IntentID:    &intent.ID,
 			AttemptID:   &attempt.ID,
@@ -126,7 +126,7 @@ func TestRecorderLogsTheCall(t *testing.T) {
 	require.EqualValues(t, http.StatusOK, *row.HTTPStatus)
 	require.Equal(t, w.tags.AccountID, row.AccountID)
 	require.Equal(t, w.tags.GatewayID, row.GatewayID)
-	require.Equal(t, store.EnvironmentSandbox, row.Environment)
+	require.Equal(t, store.EnvironmentTest, row.Environment)
 	require.Equal(t, *w.tags.IntentID, *row.PaymentIntentID)
 	require.Equal(t, *w.tags.AttemptID, *row.PaymentAttemptID)
 	require.Nil(t, row.Error)
@@ -397,9 +397,9 @@ func TestRecorderRefusesBadTags(t *testing.T) {
 	intentID := *w.tags.IntentID
 	cases := map[string]gateway.Tags{
 		"empty":                  {},
-		"no gateway":             {AccountID: w.tags.AccountID, Environment: gateway.EnvironmentSandbox},
+		"no gateway":             {AccountID: w.tags.AccountID, Environment: gateway.EnvironmentTest},
 		"unknown environment":    {AccountID: w.tags.AccountID, GatewayID: w.tags.GatewayID, Environment: "staging"},
-		"attempt without intent": {AccountID: w.tags.AccountID, GatewayID: w.tags.GatewayID, Environment: gateway.EnvironmentSandbox, AttemptID: &intentID},
+		"attempt without intent": {AccountID: w.tags.AccountID, GatewayID: w.tags.GatewayID, Environment: gateway.EnvironmentTest, AttemptID: &intentID},
 	}
 	for name, tags := range cases {
 		t.Run(name, func(t *testing.T) {

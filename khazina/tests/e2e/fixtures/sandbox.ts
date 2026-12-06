@@ -13,7 +13,7 @@ export async function connectSandboxGateway() {
   const merchant = await sandboxMerchant();
   const connected = await call<{ id: string }>('fidraq.dashboard.gateway.v1.GatewayService/CreateGateway', {
     accountId: merchant.accountId,
-    environment: 'ENVIRONMENT_SANDBOX',
+    environment: 'ENVIRONMENT_TEST',
     displayName: 'Credimax sandbox',
     mpgs: { host: baseUrl.replace(/^https:\/\//, '').replace(/\/$/, ''), merchantId, password },
   }, merchant.token);

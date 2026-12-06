@@ -68,7 +68,7 @@ func TestOnlyTheClientSecretOpensACheckout(t *testing.T) {
 
 func TestBrowsersReachTheCheckoutAPIOnlyFromFidraqsOwnPages(t *testing.T) {
 	a := newAPI(t, 30)
-	a.addDomain("shop.example", paymentspbv1.Environment_ENVIRONMENT_SANDBOX)
+	a.addDomain("shop.example", paymentspbv1.Environment_ENVIRONMENT_TEST)
 	cs := a.session()
 	from := func(origin string) error {
 		ctx := with(a.ctx, map[string]string{"Authorization": "Bearer " + cs.ClientSecret, "X-Forwarded-For": "212.26.0.1", "Origin": origin})
@@ -115,13 +115,13 @@ func TestOnlyRegisteredDomainsCanFrameTheCheckout(t *testing.T) {
 	require.Equal(t, "'none'", frameAncestors(a.visit(http.MethodGet, "/c/"+elements.Id+"/element", nil, nil)))
 	require.Equal(t, "'self'", frameAncestors(a.visit(http.MethodGet, "/c/"+embedded.Id+"/element", nil, nil)), "inside the embedded page only")
 
-	shop := a.addDomain("shop.example", paymentspbv1.Environment_ENVIRONMENT_SANDBOX)
-	a.addDomain("localhost", paymentspbv1.Environment_ENVIRONMENT_SANDBOX)
-	a.addDomain("live.example", paymentspbv1.Environment_ENVIRONMENT_PRODUCTION)
+	shop := a.addDomain("shop.example", paymentspbv1.Environment_ENVIRONMENT_TEST)
+	a.addDomain("localhost", paymentspbv1.Environment_ENVIRONMENT_TEST)
+	a.addDomain("live.example", paymentspbv1.Environment_ENVIRONMENT_LIVE)
 
 	embeddedPage := a.visit(http.MethodGet, "/e/"+embedded.Id, nil, nil)
 	require.Equal(t, http.StatusOK, embeddedPage.status, embeddedPage.body)
-	require.Equal(t, "http://localhost:* https://localhost:* https://shop.example", frameAncestors(embeddedPage), "production domains never count in the sandbox")
+	require.Equal(t, "http://localhost:* https://localhost:* https://shop.example", frameAncestors(embeddedPage), "live domains never count in test mode")
 	require.Empty(t, embeddedPage.header.Get("X-Frame-Options"), "X-Frame-Options cannot name sites; the policy decides")
 	require.Equal(t, "'self' http://localhost:* https://localhost:* https://shop.example", frameAncestors(a.visit(http.MethodGet, "/c/"+embedded.Id+"/element", nil, nil)))
 	require.Equal(t, "http://localhost:* https://localhost:* https://shop.example", frameAncestors(a.visit(http.MethodGet, "/c/"+elements.Id+"/element", nil, nil)))
@@ -146,7 +146,7 @@ func TestTheBanksReturnSendsAFramedCustomerBackToTheMerchant(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			a := newAPI(t, 30)
-			a.addDomain("shop.example", paymentspbv1.Environment_ENVIRONMENT_SANDBOX)
+			a.addDomain("shop.example", paymentspbv1.Environment_ENVIRONMENT_TEST)
 			cs := a.sessionIn(c.mode, "https://shop.example/thanks?session={CHECKOUT_SESSION_ID}")
 			a.fake.WillForToken("tok-3ds", gatewaytest.ChallengeThenApprove)
 			attempt, err := a.checkout.CreateAttempt(a.asCustomer(cs.ClientSecret), attemptRequest(cs.PaymentIntent.Id, "tok-3ds"))
@@ -164,7 +164,7 @@ func TestTheSessionsModeDecidesItsReturnURL(t *testing.T) {
 	a := newAPI(t, 30)
 	create := func(mode paymentspbv1.UiMode, returnURL string) error {
 		_, err := a.sessions.CreateCheckoutSession(a.asMerchant(), &paymentspbv1.CreateCheckoutSessionRequest{
-			AccountId: a.account.ID.String(), Environment: paymentspbv1.Environment_ENVIRONMENT_SANDBOX,
+			AccountId: a.account.ID.String(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST,
 			UiMode: mode, Amount: "1", CurrencyCode: "BHD", ReturnUrl: returnURL,
 		})
 		return err
@@ -199,35 +199,35 @@ func TestPaymentMethodDomainsThroughTheAPI(t *testing.T) {
 		})
 	}
 
-	added, err := create(" Shop.Example.COM. ", paymentspbv1.Environment_ENVIRONMENT_SANDBOX)
+	added, err := create(" Shop.Example.COM. ", paymentspbv1.Environment_ENVIRONMENT_TEST)
 	require.NoError(t, err)
 	require.True(t, strings.HasPrefix(added.Id, "pmd_"))
 	require.Equal(t, "shop.example.com", added.DomainName, "stored the way browsers compare it")
 	require.True(t, added.GetEnabled())
-	arabic, err := create("متجر.example", paymentspbv1.Environment_ENVIRONMENT_SANDBOX)
+	arabic, err := create("متجر.example", paymentspbv1.Environment_ENVIRONMENT_TEST)
 	require.NoError(t, err)
 	require.Equal(t, "xn--pgbep1f.example", arabic.DomainName, "an Arabic domain is kept in the form browsers send")
 
 	got := explain(t, func() error {
-		_, err := create("shop.example.com", paymentspbv1.Environment_ENVIRONMENT_SANDBOX)
+		_, err := create("shop.example.com", paymentspbv1.Environment_ENVIRONMENT_TEST)
 		return err
 	}())
 	require.Equal(t, connect.CodeAlreadyExists, got.code)
 	require.Equal(t, "DOMAIN_ALREADY_ADDED", got.reason)
-	_, err = create("shop.example.com", paymentspbv1.Environment_ENVIRONMENT_PRODUCTION)
+	_, err = create("shop.example.com", paymentspbv1.Environment_ENVIRONMENT_LIVE)
 	require.NoError(t, err, "each environment has its own domains")
 
 	for _, bad := range []string{"https://shop.example.com", "shop.example.com/pay", "*.example.com", "192.168.1.10", "[::1]", "shop", "user@shop.example", "shop..example", "-shop.example"} {
-		got := explain(t, func() error { _, err := create(bad, paymentspbv1.Environment_ENVIRONMENT_SANDBOX); return err }())
+		got := explain(t, func() error { _, err := create(bad, paymentspbv1.Environment_ENVIRONMENT_TEST); return err }())
 		require.Equal(t, connect.CodeInvalidArgument, got.code, bad)
 	}
 	local := explain(t, func() error {
-		_, err := create("localhost", paymentspbv1.Environment_ENVIRONMENT_PRODUCTION)
+		_, err := create("localhost", paymentspbv1.Environment_ENVIRONMENT_LIVE)
 		return err
 	}())
-	require.Equal(t, "DOMAIN_LOCALHOST_SANDBOX_ONLY", local.reason)
+	require.Equal(t, "DOMAIN_LOCALHOST_TEST_ONLY", local.reason)
 
-	list, err := a.domains.ListPaymentMethodDomains(a.asMerchant(), &paymentspbv1.ListPaymentMethodDomainsRequest{AccountId: a.account.ID.String(), Environment: paymentspbv1.Environment_ENVIRONMENT_SANDBOX})
+	list, err := a.domains.ListPaymentMethodDomains(a.asMerchant(), &paymentspbv1.ListPaymentMethodDomainsRequest{AccountId: a.account.ID.String(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST})
 	require.NoError(t, err)
 	require.Len(t, list.PaymentMethodDomains, 2)
 

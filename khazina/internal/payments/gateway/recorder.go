@@ -37,8 +37,8 @@ var (
 type Environment string
 
 const (
-	EnvironmentSandbox    Environment = "sandbox"
-	EnvironmentProduction Environment = "production"
+	EnvironmentTest Environment = "test"
+	EnvironmentLive Environment = "live"
 )
 
 type Tags struct {
@@ -53,7 +53,7 @@ func (t Tags) Validate() error {
 	if t.AccountID == uuid.Nil || t.GatewayID == uuid.Nil {
 		return errors.New("tags need an account and a gateway")
 	}
-	if t.Environment != EnvironmentSandbox && t.Environment != EnvironmentProduction {
+	if t.Environment != EnvironmentTest && t.Environment != EnvironmentLive {
 		return fmt.Errorf("tags have unknown environment %q", t.Environment)
 	}
 	if t.AttemptID != nil && t.IntentID == nil {

@@ -147,7 +147,7 @@ func (w *connectWorld) builtPasswords() []string {
 func (w *connectWorld) request(password string) CreateGatewayRequest {
 	return CreateGatewayRequest{
 		AccountID:   w.account.ID,
-		Environment: store.EnvironmentSandbox,
+		Environment: store.EnvironmentTest,
 		Type:        store.GatewayTypeMpgs,
 		Name:        "Credimax",
 		Credentials: Credentials{Host: " Credimax.Gateway.Mastercard.com ", MerchantID: " TEST1234 ", Password: password},
@@ -471,7 +471,7 @@ func TestConnectRefusesBadInput(t *testing.T) {
 		require.ErrorIs(t, err, ErrInvalid, name)
 	}
 	require.Empty(t, w.built)
-	list, err := w.gateways.List(w.ctx, ListGatewaysRequest{AccountID: w.account.ID, Environment: store.EnvironmentSandbox})
+	list, err := w.gateways.List(w.ctx, ListGatewaysRequest{AccountID: w.account.ID, Environment: store.EnvironmentTest})
 	require.NoError(t, err)
 	require.Empty(t, list.Items)
 }
@@ -519,7 +519,7 @@ func TestOnlyMembersSeeAGateway(t *testing.T) {
 	} {
 		require.ErrorIs(t, call(), ErrNotFound, name)
 	}
-	list, err := w.gateways.List(sctx, ListGatewaysRequest{AccountID: w.account.ID, Environment: store.EnvironmentSandbox})
+	list, err := w.gateways.List(sctx, ListGatewaysRequest{AccountID: w.account.ID, Environment: store.EnvironmentTest})
 	require.NoError(t, err)
 	require.Empty(t, list.Items)
 	require.Equal(t, "Credimax", w.row(gw.ID).Name)
@@ -534,7 +534,7 @@ func TestADeletedAccountHidesItsGateways(t *testing.T) {
 
 	_, err = w.gateways.Get(w.ctx, w.by(gw.ID))
 	require.ErrorIs(t, err, ErrNotFound)
-	list, err := w.gateways.List(w.ctx, ListGatewaysRequest{AccountID: w.account.ID, Environment: store.EnvironmentSandbox})
+	list, err := w.gateways.List(w.ctx, ListGatewaysRequest{AccountID: w.account.ID, Environment: store.EnvironmentTest})
 	require.NoError(t, err)
 	require.Empty(t, list.Items)
 }
@@ -543,9 +543,9 @@ func TestOneActiveGatewayPerEnvironment(t *testing.T) {
 	w := newConnectWorld(t)
 	first := w.connectMerchant("pass", "TEST1")
 	second := w.connectMerchant("pass", "TEST2")
-	production := w.request("pass")
-	production.Environment = store.EnvironmentProduction
-	live, err := w.gateways.Create(w.ctx, production)
+	liveRequest := w.request("pass")
+	liveRequest.Environment = store.EnvironmentLive
+	live, err := w.gateways.Create(w.ctx, liveRequest)
 	require.NoError(t, err)
 
 	active, err := w.gateways.Activate(w.ctx, ActivateGatewayRequest(w.by(first.ID)))
@@ -566,7 +566,7 @@ func TestOneActiveGatewayPerEnvironment(t *testing.T) {
 	_, err = w.gateways.Activate(w.ctx, ActivateGatewayRequest(w.by(second.ID)))
 	require.NoError(t, err)
 
-	list, err := w.gateways.List(w.ctx, ListGatewaysRequest{AccountID: w.account.ID, Environment: store.EnvironmentSandbox})
+	list, err := w.gateways.List(w.ctx, ListGatewaysRequest{AccountID: w.account.ID, Environment: store.EnvironmentTest})
 	require.NoError(t, err)
 	require.Len(t, list.Items, 2)
 }
@@ -703,9 +703,9 @@ func TestTheSameMerchantCannotBeConnectedTwice(t *testing.T) {
 	require.ErrorIs(t, err, ErrConflict)
 	requireReason(t, err, reason.GatewayAlreadyConnected)
 
-	production := w.request("right")
-	production.Environment = store.EnvironmentProduction
-	_, err = w.gateways.Create(w.ctx, production)
+	liveRequest := w.request("right")
+	liveRequest.Environment = store.EnvironmentLive
+	_, err = w.gateways.Create(w.ctx, liveRequest)
 	require.NoError(t, err)
 }
 
@@ -777,7 +777,7 @@ func TestTheCheckIsRecordedInTheRequestLog(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, rows, 1)
 	require.Equal(t, w.account.ID, rows[0].AccountID)
-	require.Equal(t, store.EnvironmentSandbox, rows[0].Environment)
+	require.Equal(t, store.EnvironmentTest, rows[0].Environment)
 	require.Nil(t, rows[0].PaymentIntentID)
 	require.Contains(t, rows[0].RequestHeaders, "Authorization: [redacted]")
 	require.NotContains(t, rows[0].RequestHeaders, "real-pass")

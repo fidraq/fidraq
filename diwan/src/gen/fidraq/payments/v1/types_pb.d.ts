@@ -1146,7 +1146,7 @@ export declare type GatewayRequest = Message<"fidraq.payments.v1.GatewayRequest"
 export declare const GatewayRequestSchema: GenMessage<GatewayRequest>;
 
 /**
- * Where a resource lives. Sandbox resources never move real money, and the two
+ * Where a resource lives. Test resources never move real money, and the two
  * environments never share gateways, intents or links.
  *
  * @generated from enum fidraq.payments.v1.Environment
@@ -1162,16 +1162,16 @@ export enum Environment {
   /**
    * Test payments against the gateway's test system.
    *
-   * @generated from enum value: ENVIRONMENT_SANDBOX = 1;
+   * @generated from enum value: ENVIRONMENT_TEST = 1;
    */
-  SANDBOX = 1,
+  TEST = 1,
 
   /**
    * Real payments.
    *
-   * @generated from enum value: ENVIRONMENT_PRODUCTION = 2;
+   * @generated from enum value: ENVIRONMENT_LIVE = 2;
    */
-  PRODUCTION = 2,
+  LIVE = 2,
 }
 
 /**

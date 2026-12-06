@@ -4,7 +4,7 @@ CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 -- TYPES
 -- ============================================================================
 
-CREATE TYPE environment AS ENUM ('sandbox', 'production');
+CREATE TYPE environment AS ENUM ('test', 'live');
 CREATE TYPE organization_role AS ENUM ('owner', 'admin', 'member');
 CREATE TYPE gateway_type AS ENUM ('mpgs');
 CREATE TYPE payment_intent_status AS ENUM (
@@ -225,7 +225,7 @@ CREATE TABLE payment_method_domains (
 
     UNIQUE (account_id, environment, domain_name),
     CONSTRAINT payment_method_domains_lowercase CHECK (domain_name = lower(domain_name)),
-    CONSTRAINT payment_method_domains_localhost CHECK (domain_name != 'localhost' OR environment = 'sandbox')
+    CONSTRAINT payment_method_domains_localhost CHECK (domain_name != 'localhost' OR environment = 'test')
 );
 
 CREATE TABLE checkout_sessions (

@@ -23,8 +23,8 @@ import (
 
 var (
 	environments = map[store.Environment]gatewaypbv1.Environment{
-		store.EnvironmentSandbox:    gatewaypbv1.Environment_ENVIRONMENT_SANDBOX,
-		store.EnvironmentProduction: gatewaypbv1.Environment_ENVIRONMENT_PRODUCTION,
+		store.EnvironmentTest: gatewaypbv1.Environment_ENVIRONMENT_TEST,
+		store.EnvironmentLive: gatewaypbv1.Environment_ENVIRONMENT_LIVE,
 	}
 	types = map[store.GatewayType]gatewaypbv1.Gateway_Type{
 		store.GatewayTypeMpgs: gatewaypbv1.Gateway_TYPE_MPGS,

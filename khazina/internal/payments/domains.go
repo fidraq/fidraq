@@ -171,8 +171,8 @@ func domainName(raw string, env store.Environment) (string, error) {
 	}
 	ascii = strings.ToLower(ascii)
 	if ascii == localhost {
-		if env != store.EnvironmentSandbox {
-			return "", invalid(reason.DomainLocalhostSandboxOnly)
+		if env != store.EnvironmentTest {
+			return "", invalid(reason.DomainLocalhostTestOnly)
 		}
 		return ascii, nil
 	}

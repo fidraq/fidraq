@@ -31,7 +31,7 @@ export interface CheckoutSession {
   currency: string;
   description: string;
   merchantName: string;
-  sandbox: boolean;
+  testMode: boolean;
   cardBrands: string[];
   customer: CustomerDetails;
   returnUrl: string;

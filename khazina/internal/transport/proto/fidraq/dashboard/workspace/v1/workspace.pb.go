@@ -235,7 +235,7 @@ func (x *Organization) GetProjects() []*Project {
 	return nil
 }
 
-// One account of an organization. Each account has a sandbox and a production
+// One account of an organization. Each account has a test and a live
 // environment, chosen per request.
 type Project struct {
 	state protoimpl.MessageState `protogen:"open.v1"`

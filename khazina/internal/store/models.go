@@ -267,8 +267,8 @@ func AllCheckoutUiModeValues() []CheckoutUiMode {
 type Environment string
 
 const (
-	EnvironmentSandbox    Environment = "sandbox"
-	EnvironmentProduction Environment = "production"
+	EnvironmentTest Environment = "test"
+	EnvironmentLive Environment = "live"
 )
 
 func (e *Environment) Scan(src interface{}) error {
@@ -308,8 +308,8 @@ func (ns NullEnvironment) Value() (driver.Value, error) {
 
 func (e Environment) Valid() bool {
 	switch e {
-	case EnvironmentSandbox,
-		EnvironmentProduction:
+	case EnvironmentTest,
+		EnvironmentLive:
 		return true
 	}
 	return false
@@ -317,8 +317,8 @@ func (e Environment) Valid() bool {
 
 func AllEnvironmentValues() []Environment {
 	return []Environment{
-		EnvironmentSandbox,
-		EnvironmentProduction,
+		EnvironmentTest,
+		EnvironmentLive,
 	}
 }
 

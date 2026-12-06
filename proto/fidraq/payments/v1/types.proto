@@ -348,15 +348,15 @@ message GatewayRequest {
   google.protobuf.Timestamp finish_time = 12 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
-// Where a resource lives. Sandbox resources never move real money, and the two
+// Where a resource lives. Test resources never move real money, and the two
 // environments never share gateways, intents or links.
 enum Environment {
   // Never valid in a request.
   ENVIRONMENT_UNSPECIFIED = 0;
   // Test payments against the gateway's test system.
-  ENVIRONMENT_SANDBOX = 1;
+  ENVIRONMENT_TEST = 1;
   // Real payments.
-  ENVIRONMENT_PRODUCTION = 2;
+  ENVIRONMENT_LIVE = 2;
 }
 
 // How the customer sees a checkout session.

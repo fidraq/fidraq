@@ -120,7 +120,7 @@ func (g *Gateways) Create(ctx context.Context, r CreateGatewayRequest) (*Gateway
 	if err != nil {
 		return nil, err
 	}
-	if r.Environment != store.EnvironmentSandbox && r.Environment != store.EnvironmentProduction {
+	if r.Environment != store.EnvironmentTest && r.Environment != store.EnvironmentLive {
 		return nil, invalid(reason.EnvironmentUnknown, reason.Params{"environment": string(r.Environment)})
 	}
 	creds := r.Credentials

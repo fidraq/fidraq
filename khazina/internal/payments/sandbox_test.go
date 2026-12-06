@@ -57,7 +57,7 @@ func newSandboxWorld(t *testing.T) *sandboxWorld {
 	require.NoError(t, err)
 	w.ctx = WithCaller(w.ctx, User{UserID: user.ID})
 	w.gateway, err = w.payments.Gateways.Create(w.ctx, CreateGatewayRequest{
-		AccountID: account.ID, Environment: store.EnvironmentSandbox, Type: store.GatewayTypeMpgs,
+		AccountID: account.ID, Environment: store.EnvironmentTest, Type: store.GatewayTypeMpgs,
 		Name: "Credimax sandbox", Credentials: Credentials{Host: cfg.Host, MerchantID: cfg.MerchantID, Password: cfg.Password},
 	})
 	require.NoError(t, err)
@@ -68,7 +68,7 @@ func newSandboxWorld(t *testing.T) *sandboxWorld {
 
 func (w *sandboxWorld) pay(card string, expiry mpgstest.Expiry) (store.PaymentIntent, store.PaymentAttempt) {
 	w.t.Helper()
-	intent := w.seed.PaymentIntent(w.account.ID, store.EnvironmentSandbox)
+	intent := w.seed.PaymentIntent(w.account.ID, store.EnvironmentTest)
 	w.seed.Session(intent)
 	a, err := w.core.insertAttempt(w.ctx, newAttempt{
 		IntentID:       intent.ID,
@@ -85,7 +85,7 @@ func (w *sandboxWorld) pay(card string, expiry mpgstest.Expiry) (store.PaymentIn
 	require.NoError(w.t, err)
 	adapter, err := w.adapters.Adapter(w.ctx, row)
 	require.NoError(w.t, err)
-	tags := gateway.WithTags(w.ctx, gateway.Tags{AccountID: w.account.ID, Environment: gateway.EnvironmentSandbox, GatewayID: w.gateway.ID, IntentID: &intent.ID})
+	tags := gateway.WithTags(w.ctx, gateway.Tags{AccountID: w.account.ID, Environment: gateway.EnvironmentTest, GatewayID: w.gateway.ID, IntentID: &intent.ID})
 	cfg, err := adapter.Prepare(tags, gateway.Intent{ID: intent.ID, AmountMinor: intent.AmountMinor, Currency: intent.Currency}, gateway.MethodCard)
 	require.NoError(w.t, err)
 	session := cfg.Card.(gateway.MPGSHostedSession).SessionID
@@ -112,7 +112,7 @@ func TestSandboxConnectingAWrongPasswordSaysSo(t *testing.T) {
 	cfg := mpgstest.Config(t)
 
 	_, err := w.payments.Gateways.Create(w.ctx, CreateGatewayRequest{
-		AccountID: w.account.ID, Environment: store.EnvironmentProduction, Type: store.GatewayTypeMpgs,
+		AccountID: w.account.ID, Environment: store.EnvironmentLive, Type: store.GatewayTypeMpgs,
 		Name: "Wrong", Credentials: Credentials{Host: cfg.Host, MerchantID: cfg.MerchantID, Password: "wrong"},
 	})
 

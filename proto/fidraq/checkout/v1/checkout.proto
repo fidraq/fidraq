@@ -191,8 +191,8 @@ message Checkout {
   string description = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
   // The merchant's name as customers should see it.
   string merchant_display_name = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Whether this is a sandbox checkout that never moves real money.
-  bool sandbox = 11 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Whether this checkout is in test mode, so it never moves real money.
+  bool test_mode = 11 [(google.api.field_behavior) = OUTPUT_ONLY];
   // Customer details the merchant fixed; the page shows them read-only.
   CustomerDetails customer = 12 [(google.api.field_behavior) = OUTPUT_ONLY];
   // Customer details the customer entered on an earlier attempt.

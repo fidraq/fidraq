@@ -55,7 +55,7 @@ func newShop(t *testing.T) *shop {
 
 func (s *shop) activeGateway(capabilities string) store.Gateway {
 	s.t.Helper()
-	g := s.seed.UnverifiedGateway(s.account.ID, store.EnvironmentSandbox)
+	g := s.seed.UnverifiedGateway(s.account.ID, store.EnvironmentTest)
 	_, err := s.q.SetGatewayCapabilities(s.ctx, store.SetGatewayCapabilitiesParams{ID: g.ID, CheckedSecret: g.Secret, Capabilities: []byte(capabilities)})
 	require.NoError(s.t, err)
 	g, err = s.q.ActivateGateway(s.ctx, g.ID)
@@ -75,7 +75,7 @@ func (s *shop) session(change ...func(*CreateCheckoutSessionRequest)) *CheckoutS
 	s.t.Helper()
 	r := CreateCheckoutSessionRequest{
 		AccountID:   s.account.ID,
-		Environment: store.EnvironmentSandbox,
+		Environment: store.EnvironmentTest,
 		Money:       Money{Amount: "1.250", Currency: "BHD"},
 		Description: "Order 1001",
 	}
@@ -385,13 +385,13 @@ func TestIdsReachOnlyWhatTheyOwn(t *testing.T) {
 			return err
 		},
 		"create session": func() error {
-			_, err := s.sessions.Create(them, CreateCheckoutSessionRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox, Money: Money{Amount: "1", Currency: "BHD"}})
+			_, err := s.sessions.Create(them, CreateCheckoutSessionRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest, Money: Money{Amount: "1", Currency: "BHD"}})
 			return err
 		},
 	} {
 		require.ErrorIs(t, call(), ErrNotFound, name)
 	}
-	list, err := s.intents.List(them, ListPaymentIntentsRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox})
+	list, err := s.intents.List(them, ListPaymentIntentsRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest})
 	require.NoError(t, err)
 	require.Empty(t, list.Items)
 
@@ -403,19 +403,19 @@ func TestEachCallerReachesOnlyItsOwnDoors(t *testing.T) {
 	s := newShop(t)
 	cs := s.session()
 	a := s.pay(cs, "tok-challenge", gatewaytest.ChallengeThenApprove)
-	link, err := s.links.Create(s.asUser(), CreatePaymentLinkRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox, Money: Money{Amount: "5", Currency: "BHD"}, Description: "Gym"})
+	link, err := s.links.Create(s.asUser(), CreatePaymentLinkRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest, Money: Money{Amount: "5", Currency: "BHD"}, Description: "Gym"})
 	require.NoError(t, err)
 	customer, visitor, user := s.asCustomer(cs), WithCaller(s.ctx, Visitor{}), s.asUser()
-	sandbox := store.EnvironmentSandbox
+	test := store.EnvironmentTest
 	open := OpenPaymentLinkRequest{ID: link.ID, Customer: CustomerDetails{Name: "Ali", Phone: "+97333000001"}}
 
 	for name, call := range map[string]func() error{
 		"customer creates a session": func() error {
-			_, err := s.sessions.Create(customer, CreateCheckoutSessionRequest{AccountID: s.account.ID, Environment: sandbox, Money: Money{Amount: "1", Currency: "BHD"}})
+			_, err := s.sessions.Create(customer, CreateCheckoutSessionRequest{AccountID: s.account.ID, Environment: test, Money: Money{Amount: "1", Currency: "BHD"}})
 			return err
 		},
 		"customer lists sessions": func() error {
-			_, err := s.sessions.List(customer, ListCheckoutSessionsRequest{AccountID: s.account.ID, Environment: sandbox})
+			_, err := s.sessions.List(customer, ListCheckoutSessionsRequest{AccountID: s.account.ID, Environment: test})
 			return err
 		},
 		"customer cancels the session": func() error {
@@ -428,7 +428,7 @@ func TestEachCallerReachesOnlyItsOwnDoors(t *testing.T) {
 			return err
 		},
 		"customer lists intents": func() error {
-			_, err := s.intents.List(customer, ListPaymentIntentsRequest{AccountID: s.account.ID, Environment: sandbox})
+			_, err := s.intents.List(customer, ListPaymentIntentsRequest{AccountID: s.account.ID, Environment: test})
 			return err
 		},
 		"customer lists attempts": func() error {
@@ -440,11 +440,11 @@ func TestEachCallerReachesOnlyItsOwnDoors(t *testing.T) {
 			return err
 		},
 		"customer creates a link": func() error {
-			_, err := s.links.Create(customer, CreatePaymentLinkRequest{AccountID: s.account.ID, Environment: sandbox, Money: Money{Amount: "5", Currency: "BHD"}, Description: "x"})
+			_, err := s.links.Create(customer, CreatePaymentLinkRequest{AccountID: s.account.ID, Environment: test, Money: Money{Amount: "5", Currency: "BHD"}, Description: "x"})
 			return err
 		},
 		"customer lists links": func() error {
-			_, err := s.links.List(customer, ListPaymentLinksRequest{AccountID: s.account.ID, Environment: sandbox})
+			_, err := s.links.List(customer, ListPaymentLinksRequest{AccountID: s.account.ID, Environment: test})
 			return err
 		},
 		"customer reads a link": func() error { _, err := s.links.Get(customer, GetPaymentLinkRequest{ID: link.ID}); return err },
@@ -486,9 +486,9 @@ func TestEachCallerReachesOnlyItsOwnDoors(t *testing.T) {
 	require.ErrorIs(t, err, ErrNotFound)
 	_, err = s.links.Update(them, UpdatePaymentLinkRequest{ID: link.ID, IsActive: ptr.To(false)})
 	require.ErrorIs(t, err, ErrNotFound)
-	_, err = s.links.Create(them, CreatePaymentLinkRequest{AccountID: s.account.ID, Environment: sandbox, Money: Money{Amount: "5", Currency: "BHD"}, Description: "x"})
+	_, err = s.links.Create(them, CreatePaymentLinkRequest{AccountID: s.account.ID, Environment: test, Money: Money{Amount: "5", Currency: "BHD"}, Description: "x"})
 	require.ErrorIs(t, err, ErrNotFound)
-	theirLinks, err := s.links.List(them, ListPaymentLinksRequest{AccountID: s.account.ID, Environment: sandbox})
+	theirLinks, err := s.links.List(them, ListPaymentLinksRequest{AccountID: s.account.ID, Environment: test})
 	require.NoError(t, err)
 	require.Empty(t, theirLinks.Items)
 }
@@ -499,14 +499,14 @@ func TestCheckoutNeedsAGatewayForTheCurrency(t *testing.T) {
 	_, err := s.q.DeactivateGateway(s.ctx, s.gateway.ID)
 	require.NoError(t, err)
 
-	_, err = s.sessions.Create(s.asUser(), CreateCheckoutSessionRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox, Money: Money{Amount: "1", Currency: "BHD"}})
+	_, err = s.sessions.Create(s.asUser(), CreateCheckoutSessionRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest, Money: Money{Amount: "1", Currency: "BHD"}})
 	require.ErrorIs(t, err, ErrConflict)
 	require.Empty(t, s.view(cs).Methods)
 	_, err = s.sessions.PrepareMethod(s.asCustomer(cs), PrepareMethodRequest{SessionID: cs.ID, Method: gateway.MethodCard})
 	require.ErrorIs(t, err, ErrConflict)
 
 	s.activeGateway(`{"card_brands":["mastercard"],"currencies":["SAR"]}`)
-	_, err = s.sessions.Create(s.asUser(), CreateCheckoutSessionRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox, Money: Money{Amount: "1", Currency: "BHD"}})
+	_, err = s.sessions.Create(s.asUser(), CreateCheckoutSessionRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest, Money: Money{Amount: "1", Currency: "BHD"}})
 	require.ErrorIs(t, err, ErrInvalid)
 }
 
@@ -532,19 +532,19 @@ func TestBadSessionRequestsAreRefused(t *testing.T) {
 		"bidi override":    func(r *CreateCheckoutSessionRequest) { r.Description = "Order \u202e1001" },
 		"line separator":   func(r *CreateCheckoutSessionRequest) { r.Customer.Name = "Sara\u2028Ali" },
 	} {
-		r := CreateCheckoutSessionRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox, Money: Money{Amount: "1.250", Currency: "BHD"}}
+		r := CreateCheckoutSessionRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest, Money: Money{Amount: "1.250", Currency: "BHD"}}
 		change(&r)
 		_, err := s.sessions.Create(s.asUser(), r)
 		require.ErrorIs(t, err, ErrInvalid, name)
 	}
-	sandbox := store.EnvironmentSandbox
+	test := store.EnvironmentTest
 	for name, call := range map[string]func() error{
 		"page too big": func() error {
-			_, err := s.intents.List(s.asUser(), ListPaymentIntentsRequest{AccountID: s.account.ID, Environment: sandbox, Page: Page{Size: maxPageSize + 1}})
+			_, err := s.intents.List(s.asUser(), ListPaymentIntentsRequest{AccountID: s.account.ID, Environment: test, Page: Page{Size: maxPageSize + 1}})
 			return err
 		},
 		"unknown status": func() error {
-			_, err := s.intents.List(s.asUser(), ListPaymentIntentsRequest{AccountID: s.account.ID, Environment: sandbox, Status: ptr.To(store.PaymentIntentStatus("paid"))})
+			_, err := s.intents.List(s.asUser(), ListPaymentIntentsRequest{AccountID: s.account.ID, Environment: test, Status: ptr.To(store.PaymentIntentStatus("paid"))})
 			return err
 		},
 		"intents in an unknown env": func() error {
@@ -649,27 +649,27 @@ func TestTheMerchantSeesPaymentsAndTheirRequests(t *testing.T) {
 	s.pay(paid, "tok-ok", gatewaytest.Approve)
 	s.session()
 
-	all, err := s.intents.List(s.asUser(), ListPaymentIntentsRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox})
+	all, err := s.intents.List(s.asUser(), ListPaymentIntentsRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest})
 	require.NoError(t, err)
 	require.Len(t, all.Items, 2)
 	require.Nil(t, all.Next)
-	byStatus, err := s.intents.List(s.asUser(), ListPaymentIntentsRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox, Status: ptr.To(store.PaymentIntentStatusSucceeded)})
+	byStatus, err := s.intents.List(s.asUser(), ListPaymentIntentsRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest, Status: ptr.To(store.PaymentIntentStatusSucceeded)})
 	require.NoError(t, err)
 	require.Len(t, byStatus.Items, 1)
-	byOrder, err := s.intents.List(s.asUser(), ListPaymentIntentsRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox, ExternalID: "order-7"})
+	byOrder, err := s.intents.List(s.asUser(), ListPaymentIntentsRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest, ExternalID: "order-7"})
 	require.NoError(t, err)
 	require.Equal(t, paid.Intent.ID, byOrder.Items[0].ID)
-	page, err := s.intents.List(s.asUser(), ListPaymentIntentsRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox, Page: Page{Size: 1}})
+	page, err := s.intents.List(s.asUser(), ListPaymentIntentsRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest, Page: Page{Size: 1}})
 	require.NoError(t, err)
 	require.Len(t, page.Items, 1)
 	require.Equal(t, &Cursor{At: page.Items[0].CreatedAt, ID: page.Items[0].ID}, page.Next)
-	next, err := s.intents.List(s.asUser(), ListPaymentIntentsRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox, Page: Page{Size: 1, Before: page.Next}})
+	next, err := s.intents.List(s.asUser(), ListPaymentIntentsRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest, Page: Page{Size: 1, Before: page.Next}})
 	require.NoError(t, err)
 	require.Len(t, next.Items, 1)
 	require.NotEqual(t, page.Items[0].ID, next.Items[0].ID)
 	require.Nil(t, next.Next)
 
-	sessions, err := s.sessions.List(s.asUser(), ListCheckoutSessionsRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox})
+	sessions, err := s.sessions.List(s.asUser(), ListCheckoutSessionsRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest})
 	require.NoError(t, err)
 	require.Len(t, sessions.Items, 2)
 	require.Equal(t, "https://checkout.fidraq.test/c/"+publicid.Encode(publicid.Session, paid.ID), paid.URL)
@@ -681,7 +681,7 @@ func TestThePaymentRequestLogIsPaged(t *testing.T) {
 	other := s.session()
 	log := func(intentID uuid.UUID, url string, at string) {
 		_, err := s.db.Pool.Exec(s.ctx, `INSERT INTO gateway_requests (account_id, environment, gateway_id, payment_intent_id, method, url, request_headers, started_at)
-			VALUES ($1, 'sandbox', $2, $3, 'PUT', $4, '', $5::timestamptz)`, s.account.ID, s.gateway.ID, intentID, url, at)
+			VALUES ($1, 'test', $2, $3, 'PUT', $4, '', $5::timestamptz)`, s.account.ID, s.gateway.ID, intentID, url, at)
 		require.NoError(t, err)
 	}
 	log(mine.Intent.ID, "/first", "2026-01-01T10:00:00Z")
@@ -721,7 +721,7 @@ func TestPagesNeverSkipRowsMadeAtTheSameMoment(t *testing.T) {
 	seen := map[uuid.UUID]bool{}
 	page := Page{Size: 1}
 	for {
-		got, err := s.intents.List(s.asUser(), ListPaymentIntentsRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox, Page: page})
+		got, err := s.intents.List(s.asUser(), ListPaymentIntentsRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest, Page: page})
 		require.NoError(t, err)
 		require.Len(t, got.Items, 1)
 		seen[got.Items[0].ID] = true
@@ -735,7 +735,7 @@ func TestPagesNeverSkipRowsMadeAtTheSameMoment(t *testing.T) {
 	sessions := 0
 	page = Page{Size: 1}
 	for {
-		got, err := s.sessions.List(s.asUser(), ListCheckoutSessionsRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox, Page: page})
+		got, err := s.sessions.List(s.asUser(), ListCheckoutSessionsRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest, Page: page})
 		require.NoError(t, err)
 		require.Len(t, got.Items, 1)
 		require.True(t, made[got.Items[0].Intent.ID])
@@ -749,14 +749,14 @@ func TestPagesNeverSkipRowsMadeAtTheSameMoment(t *testing.T) {
 
 	links := 0
 	for range 3 {
-		_, err := s.links.Create(s.asUser(), CreatePaymentLinkRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox, Money: Money{Amount: "5", Currency: "BHD"}, Description: "Gym"})
+		_, err := s.links.Create(s.asUser(), CreatePaymentLinkRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest, Money: Money{Amount: "5", Currency: "BHD"}, Description: "Gym"})
 		require.NoError(t, err)
 	}
 	_, err = s.db.Pool.Exec(s.ctx, "UPDATE payment_links SET created_at = '2026-01-01T10:00:00Z'")
 	require.NoError(t, err)
 	page = Page{Size: 2}
 	for {
-		got, err := s.links.List(s.asUser(), ListPaymentLinksRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox, Page: page})
+		got, err := s.links.List(s.asUser(), ListPaymentLinksRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest, Page: page})
 		require.NoError(t, err)
 		links += len(got.Items)
 		if got.Next == nil {
@@ -771,14 +771,14 @@ func TestPaymentLinks(t *testing.T) {
 	s := newShop(t)
 	inAnHour := time.Now().Add(time.Hour)
 	link, err := s.links.Create(s.asUser(), CreatePaymentLinkRequest{
-		AccountID: s.account.ID, Environment: store.EnvironmentSandbox, Money: Money{Amount: "5", Currency: "BHD"}, Description: "Gym month", ExpiresAt: &inAnHour,
+		AccountID: s.account.ID, Environment: store.EnvironmentTest, Money: Money{Amount: "5", Currency: "BHD"}, Description: "Gym month", ExpiresAt: &inAnHour,
 	})
 	require.NoError(t, err)
 	visitor := WithCaller(s.ctx, Visitor{})
 
 	shown, err := s.links.Show(visitor, ShowPaymentLinkRequest{ID: link.ID})
 	require.NoError(t, err)
-	require.Equal(t, LinkPage{ID: link.ID, MerchantName: "Test Account", Amount: 5000, Currency: money.CurrencyBHD, Description: "Gym month", Sandbox: true, Available: true}, *shown)
+	require.Equal(t, LinkPage{ID: link.ID, MerchantName: "Test Account", Amount: 5000, Currency: money.CurrencyBHD, Description: "Gym month", TestMode: true, Available: true}, *shown)
 	_, err = s.links.Get(visitor, GetPaymentLinkRequest{ID: link.ID})
 	require.ErrorIs(t, err, ErrNotFound)
 
@@ -795,7 +795,7 @@ func TestPaymentLinks(t *testing.T) {
 	require.NotEqual(t, opened.ID, again.ID)
 	require.Equal(t, succeeded, s.pay(opened, "tok-ok", gatewaytest.Approve).Status)
 
-	fromLink, err := s.sessions.List(s.asUser(), ListCheckoutSessionsRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox, LinkID: &link.ID})
+	fromLink, err := s.sessions.List(s.asUser(), ListCheckoutSessionsRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest, LinkID: &link.ID})
 	require.NoError(t, err)
 	require.Len(t, fromLink.Items, 2)
 
@@ -809,18 +809,18 @@ func TestPaymentLinks(t *testing.T) {
 	_, err = s.links.Show(s.asUser(), ShowPaymentLinkRequest{ID: link.ID})
 	require.ErrorIs(t, err, ErrNotFound)
 
-	_, err = s.links.List(visitor, ListPaymentLinksRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox})
+	_, err = s.links.List(visitor, ListPaymentLinksRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest})
 	require.ErrorIs(t, err, ErrNotFound)
 	_, err = s.links.Update(visitor, UpdatePaymentLinkRequest{ID: link.ID, IsActive: ptr.To(true)})
 	require.ErrorIs(t, err, ErrNotFound)
-	links, err := s.links.List(s.asUser(), ListPaymentLinksRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox})
+	links, err := s.links.List(s.asUser(), ListPaymentLinksRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest})
 	require.NoError(t, err)
 	require.Len(t, links.Items, 1)
 }
 
 func TestAnExpiredLinkOpensNothing(t *testing.T) {
 	s := newShop(t)
-	link, err := s.links.Create(s.asUser(), CreatePaymentLinkRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox, Money: Money{Amount: "5", Currency: "BHD"}, Description: "Gym"})
+	link, err := s.links.Create(s.asUser(), CreatePaymentLinkRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest, Money: Money{Amount: "5", Currency: "BHD"}, Description: "Gym"})
 	require.NoError(t, err)
 	_, err = s.db.Pool.Exec(s.ctx, "UPDATE payment_links SET expires_at = NOW() - interval '1 second' WHERE id = $1", link.ID)
 	require.NoError(t, err)
@@ -831,7 +831,7 @@ func TestAnExpiredLinkOpensNothing(t *testing.T) {
 	past := time.Now().Add(-time.Hour)
 	_, err = s.links.Update(s.asUser(), UpdatePaymentLinkRequest{ID: link.ID, ExpiresAt: &past})
 	require.ErrorIs(t, err, ErrInvalid)
-	_, err = s.links.Create(s.asUser(), CreatePaymentLinkRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox, Money: Money{Amount: "5", Currency: "BHD"}})
+	_, err = s.links.Create(s.asUser(), CreatePaymentLinkRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest, Money: Money{Amount: "5", Currency: "BHD"}})
 	require.ErrorIs(t, err, ErrInvalid)
 }
 
@@ -863,7 +863,7 @@ func TestADeletedAccountTakesNoMorePayments(t *testing.T) {
 	cs := s.session()
 	started := s.session()
 	a := s.pay(started, "tok-challenge", gatewaytest.ChallengeThenApprove)
-	link, err := s.links.Create(s.asUser(), CreatePaymentLinkRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox, Money: Money{Amount: "5", Currency: "BHD"}, Description: "Gym"})
+	link, err := s.links.Create(s.asUser(), CreatePaymentLinkRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest, Money: Money{Amount: "5", Currency: "BHD"}, Description: "Gym"})
 	require.NoError(t, err)
 	_, err = s.db.Pool.Exec(s.ctx, "UPDATE accounts SET deleted_at = NOW() WHERE id = $1", s.account.ID)
 	require.NoError(t, err)
@@ -900,7 +900,7 @@ func TestADeletedAccountTakesNoMorePayments(t *testing.T) {
 func TestADeletedAccountHidesItsPayments(t *testing.T) {
 	s := newShop(t)
 	cs := s.session()
-	link, err := s.links.Create(s.asUser(), CreatePaymentLinkRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox, Money: Money{Amount: "5", Currency: "BHD"}, Description: "Gym"})
+	link, err := s.links.Create(s.asUser(), CreatePaymentLinkRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest, Money: Money{Amount: "5", Currency: "BHD"}, Description: "Gym"})
 	require.NoError(t, err)
 	_, err = s.db.Pool.Exec(s.ctx, "UPDATE accounts SET deleted_at = NOW() WHERE id = $1", s.account.ID)
 	require.NoError(t, err)
@@ -913,15 +913,15 @@ func TestADeletedAccountHidesItsPayments(t *testing.T) {
 	require.ErrorIs(t, err, ErrNotFound)
 	for name, list := range map[string]func() (int, error){
 		"intents": func() (int, error) {
-			l, err := s.intents.List(s.asUser(), ListPaymentIntentsRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox})
+			l, err := s.intents.List(s.asUser(), ListPaymentIntentsRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest})
 			return len(l.Items), err
 		},
 		"sessions": func() (int, error) {
-			l, err := s.sessions.List(s.asUser(), ListCheckoutSessionsRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox})
+			l, err := s.sessions.List(s.asUser(), ListCheckoutSessionsRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest})
 			return len(l.Items), err
 		},
 		"links": func() (int, error) {
-			l, err := s.links.List(s.asUser(), ListPaymentLinksRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox})
+			l, err := s.links.List(s.asUser(), ListPaymentLinksRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest})
 			return len(l.Items), err
 		},
 	} {
@@ -989,7 +989,7 @@ func TestTakingOverWorksOnlyOnThisPayment(t *testing.T) {
 func TestALinkChangesOnlyWhatTheMerchantSent(t *testing.T) {
 	s := newShop(t)
 	inAnHour := time.Now().Add(time.Hour).Truncate(time.Microsecond)
-	link, err := s.links.Create(s.asUser(), CreatePaymentLinkRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox, Money: Money{Amount: "5", Currency: "BHD"}, Description: "Gym", ExpiresAt: &inAnHour})
+	link, err := s.links.Create(s.asUser(), CreatePaymentLinkRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest, Money: Money{Amount: "5", Currency: "BHD"}, Description: "Gym", ExpiresAt: &inAnHour})
 	require.NoError(t, err)
 	update := func(r UpdatePaymentLinkRequest) (*PaymentLink, error) {
 		r.ID = link.ID
@@ -1060,7 +1060,7 @@ func TestTheMerchantSeesWhoPaid(t *testing.T) {
 	_, err = s.intents.CreateAttempt(s.asCustomer(request), r)
 	require.NoError(t, err)
 
-	link, err := s.links.Create(s.asUser(), CreatePaymentLinkRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox, Money: Money{Amount: "5", Currency: "BHD"}, Description: "Gym"})
+	link, err := s.links.Create(s.asUser(), CreatePaymentLinkRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest, Money: Money{Amount: "5", Currency: "BHD"}, Description: "Gym"})
 	require.NoError(t, err)
 	fromLink, err := s.links.Open(WithCaller(s.ctx, Visitor{}), OpenPaymentLinkRequest{ID: link.ID, Customer: CustomerDetails{Name: "Ali", Phone: "+97333000001"}})
 	require.NoError(t, err)
@@ -1080,13 +1080,13 @@ func TestTheMerchantSeesWhoPaid(t *testing.T) {
 		fromLink.Intent.ID: {Name: "Ali", Phone: "+97333000001"},
 		unpaid.Intent.ID:   {Phone: "+97333000009"},
 	}
-	intents, err := s.intents.List(s.asUser(), ListPaymentIntentsRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox})
+	intents, err := s.intents.List(s.asUser(), ListPaymentIntentsRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest})
 	require.NoError(t, err)
 	require.Len(t, intents.Items, 3)
 	for _, i := range intents.Items {
 		require.Equal(t, want[i.ID], i.Payer, i.ID)
 	}
-	sessions, err := s.sessions.List(s.asUser(), ListCheckoutSessionsRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox})
+	sessions, err := s.sessions.List(s.asUser(), ListCheckoutSessionsRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest})
 	require.NoError(t, err)
 	require.Len(t, sessions.Items, 3)
 	for _, cs := range sessions.Items {
@@ -1146,7 +1146,7 @@ func TestADescriptionMayHaveLines(t *testing.T) {
 	s := newShop(t)
 	cs := s.session(func(r *CreateCheckoutSessionRequest) { r.Description = "Order 1001\r\n2 x coffee" })
 	require.Equal(t, "Order 1001\n2 x coffee", cs.Intent.Description)
-	_, err := s.sessions.Create(s.asUser(), CreateCheckoutSessionRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox, Money: Money{Amount: "1", Currency: "BHD"}, ExternalID: "order\n1"})
+	_, err := s.sessions.Create(s.asUser(), CreateCheckoutSessionRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest, Money: Money{Amount: "1", Currency: "BHD"}, ExternalID: "order\n1"})
 	require.ErrorIs(t, err, ErrInvalid)
 }
 
@@ -1189,7 +1189,7 @@ func TestTheInsertWaitsForAGatewayBeingSwitchedOff(t *testing.T) {
 
 func TestALinkSwitchedOffWhileOpeningOpensNothing(t *testing.T) {
 	s := newShop(t)
-	link, err := s.links.Create(s.asUser(), CreatePaymentLinkRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox, Money: Money{Amount: "5", Currency: "BHD"}, Description: "Gym"})
+	link, err := s.links.Create(s.asUser(), CreatePaymentLinkRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest, Money: Money{Amount: "5", Currency: "BHD"}, Description: "Gym"})
 	require.NoError(t, err)
 	tx, err := s.db.Pool.Begin(s.ctx)
 	require.NoError(t, err)
@@ -1206,7 +1206,7 @@ func TestALinkSwitchedOffWhileOpeningOpensNothing(t *testing.T) {
 	require.NoError(t, tx.Commit(s.ctx))
 
 	require.ErrorIs(t, <-done, ErrConflict)
-	sessions, err := s.sessions.List(s.asUser(), ListCheckoutSessionsRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox, LinkID: &link.ID})
+	sessions, err := s.sessions.List(s.asUser(), ListCheckoutSessionsRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest, LinkID: &link.ID})
 	require.NoError(t, err)
 	require.Empty(t, sessions.Items)
 }
@@ -1266,7 +1266,7 @@ func TestTheMerchantReadsASession(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, store.CheckoutSessionStatusExpired, got.Status)
 
-	link, err := s.links.Create(s.asUser(), CreatePaymentLinkRequest{AccountID: s.account.ID, Environment: store.EnvironmentSandbox, Money: Money{Amount: "5", Currency: "BHD"}, Description: "Gym"})
+	link, err := s.links.Create(s.asUser(), CreatePaymentLinkRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest, Money: Money{Amount: "5", Currency: "BHD"}, Description: "Gym"})
 	require.NoError(t, err)
 	require.Equal(t, "https://checkout.fidraq.test/l/"+publicid.Encode(publicid.Link, link.ID), link.URL)
 }

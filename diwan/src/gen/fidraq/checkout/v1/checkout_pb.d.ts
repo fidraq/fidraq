@@ -288,11 +288,11 @@ export declare type Checkout = Message<"fidraq.checkout.v1.Checkout"> & {
   merchantDisplayName: string;
 
   /**
-   * Whether this is a sandbox checkout that never moves real money.
+   * Whether this checkout is in test mode, so it never moves real money.
    *
-   * @generated from field: bool sandbox = 11;
+   * @generated from field: bool test_mode = 11;
    */
-  sandbox: boolean;
+  testMode: boolean;
 
   /**
    * Customer details the merchant fixed; the page shows them read-only.

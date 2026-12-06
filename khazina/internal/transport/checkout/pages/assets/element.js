@@ -651,7 +651,7 @@
       currency: checkout.currencyCode,
       description: checkout.description ?? "",
       merchantName: checkout.merchantDisplayName,
-      sandbox: Boolean(checkout.sandbox),
+      testMode: Boolean(checkout.testMode),
       cardBrands: checkout.cardBrands ?? [],
       customer: checkout.customer ?? {},
       returnUrl: checkout.returnUrl ?? "",

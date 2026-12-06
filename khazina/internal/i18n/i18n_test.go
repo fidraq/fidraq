@@ -108,9 +108,9 @@ func TestArabicPicksTheRightPluralForm(t *testing.T) {
 }
 
 func TestValuesAreTranslatedAndUnknownValuesShownAsGiven(t *testing.T) {
-	got, err := Default.Message(language.Arabic, reason.NoActiveGateway, reason.Params{"environment": "sandbox"})
+	got, err := Default.Message(language.Arabic, reason.NoActiveGateway, reason.Params{"environment": "test"})
 	require.NoError(t, err)
-	require.Equal(t, "لا توجد بوابة مفعّلة للحساب في بيئة الاختبار.", got)
+	require.Equal(t, "لا توجد بوابة مفعّلة للحساب في وضع الاختبار.", got)
 
 	got, err = Default.Message(language.Arabic, reason.EnvironmentUnknown, reason.Params{"environment": "staging"})
 	require.NoError(t, err)
