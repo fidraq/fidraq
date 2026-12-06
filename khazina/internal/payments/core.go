@@ -13,7 +13,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
-	"github.com/fidraq/fidraq/khazina/internal/store"
+	"github.com/fidraq/fidraq/khazina/internal/payments/store"
 )
 
 type GatewayResolver interface {
@@ -24,6 +24,7 @@ type GatewayResolver interface {
 type core struct {
 	db          *pgxpool.Pool
 	queries     *store.Queries
+	accounts    Accounts
 	gateways    GatewayResolver
 	checkoutURL string
 	secrets     clientSecrets

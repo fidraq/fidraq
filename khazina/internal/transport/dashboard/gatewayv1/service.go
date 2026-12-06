@@ -12,9 +12,9 @@ import (
 
 	"github.com/fidraq/fidraq/khazina/internal/payments"
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
+	"github.com/fidraq/fidraq/khazina/internal/payments/store"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/publicid"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
-	"github.com/fidraq/fidraq/khazina/internal/store"
 	"github.com/fidraq/fidraq/khazina/internal/transport/apierr"
 	gatewaypbv1 "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/gateway/v1"
 	"github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/gateway/v1/gatewayv1connect"

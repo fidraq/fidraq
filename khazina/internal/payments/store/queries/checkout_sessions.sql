@@ -11,20 +11,10 @@ RETURNING *;
 -- name: GetCheckoutSession :one
 SELECT * FROM checkout_sessions WHERE id = $1;
 
--- name: GetCheckoutSessionForUser :one
+-- name: GetCheckoutSessionInScope :one
 SELECT s.* FROM checkout_sessions s
 WHERE s.id = sqlc.arg(id)
-  AND s.account_id IN (
-    SELECT a.id FROM accounts a
-    JOIN organization_members m ON m.organization_id = a.organization_id
-    WHERE m.user_id = sqlc.arg(user_id)
-      AND a.deleted_at IS NULL
-  );
-
--- name: GetCheckoutSessionForCustomer :one
-SELECT s.* FROM checkout_sessions s
-JOIN accounts a ON a.id = s.account_id
-WHERE s.id = $1 AND a.deleted_at IS NULL;
+  AND s.account_id = ANY(sqlc.arg(account_ids)::uuid[]);
 
 -- name: GetCheckoutSessionByPaymentIntent :one
 SELECT * FROM checkout_sessions WHERE payment_intent_id = $1;
@@ -35,16 +25,11 @@ SELECT * FROM checkout_sessions WHERE payment_intent_id = ANY(sqlc.arg(ids)::uui
 -- name: LockCheckoutSessionByPaymentIntent :one
 SELECT * FROM checkout_sessions WHERE payment_intent_id = $1 FOR UPDATE;
 
--- name: ListCheckoutSessionsForUser :many
+-- name: ListCheckoutSessionsInScope :many
 SELECT s.* FROM checkout_sessions s
 WHERE s.account_id = sqlc.arg(account_id)
   AND s.environment = sqlc.arg(environment)
-  AND s.account_id IN (
-    SELECT a.id FROM accounts a
-    JOIN organization_members m ON m.organization_id = a.organization_id
-    WHERE m.user_id = sqlc.arg(user_id)
-      AND a.deleted_at IS NULL
-  )
+  AND s.account_id = ANY(sqlc.arg(account_ids)::uuid[])
   AND (sqlc.narg(payment_link_id)::uuid IS NULL OR s.payment_link_id = sqlc.narg(payment_link_id))
   AND (sqlc.narg(before_id)::uuid IS NULL OR (s.created_at, s.id) < (sqlc.narg(before_created_at)::timestamptz, sqlc.narg(before_id)))
 ORDER BY s.created_at DESC, s.id DESC

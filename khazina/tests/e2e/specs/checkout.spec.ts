@@ -35,7 +35,7 @@ test('a customer pays a checkout with a 3-D Secure card through the MPGS sandbox
   await expect(challengeWindow(page).locator('#acssubmit')).toBeVisible({ timeout: 60000 });
   await page.screenshot({ path: info.outputPath('challenge-en.png') });
   await passChallenge(page);
-  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(page.getByRole('dialog')).toBeHidden({ timeout: 60000 });
 
   await expectPaid(page);
   await page.screenshot({ path: info.outputPath('paid-en.png'), fullPage: true });

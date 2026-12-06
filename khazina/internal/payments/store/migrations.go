@@ -2,5 +2,7 @@ package store
 
 import "embed"
 
+const Schema = "payments"
+
 //go:embed migrations/*.sql
-var MigrationsFS embed.FS
+var Migrations embed.FS

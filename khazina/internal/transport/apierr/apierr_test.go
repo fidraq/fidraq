@@ -16,8 +16,8 @@ import (
 
 	"github.com/fidraq/fidraq/khazina/internal/i18n"
 	"github.com/fidraq/fidraq/khazina/internal/payments"
+	"github.com/fidraq/fidraq/khazina/internal/payments/store"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
-	"github.com/fidraq/fidraq/khazina/internal/store"
 )
 
 type sent struct {

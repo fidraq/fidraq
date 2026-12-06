@@ -16,10 +16,11 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/fidraq/fidraq/khazina/internal/identity"
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
+	"github.com/fidraq/fidraq/khazina/internal/payments/store"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/publicid"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
-	"github.com/fidraq/fidraq/khazina/internal/store"
 )
 
 const (
@@ -89,7 +90,7 @@ func (i *Intents) Get(ctx context.Context, r GetPaymentIntentRequest) (*PaymentI
 	if err != nil {
 		return nil, err
 	}
-	row, err := i.c.intentFor(ctx, user, r.ID)
+	row, err := i.c.intentFor(ctx, user, r.ID, identity.ViewPayments)
 	if err != nil {
 		return nil, err
 	}
@@ -128,10 +129,14 @@ func (i *Intents) List(ctx context.Context, r ListPaymentIntentsRequest) (List[P
 		return List[PaymentIntent]{}, err
 	}
 	beforeAt, beforeID := r.Page.before()
-	rows, err := i.c.queries.ListPaymentIntentsForUser(ctx, store.ListPaymentIntentsForUserParams{
+	scope, err := i.c.scope(ctx, user)
+	if err != nil {
+		return List[PaymentIntent]{}, err
+	}
+	rows, err := i.c.queries.ListPaymentIntentsInScope(ctx, store.ListPaymentIntentsInScopeParams{
 		AccountID:       r.AccountID,
 		Environment:     r.Environment,
-		UserID:          user.UserID,
+		AccountIDs:      scope.AccountIDs(identity.ViewPayments),
 		Status:          status,
 		ExternalID:      orNil(externalID),
 		BeforeCreatedAt: beforeAt,
@@ -163,7 +168,7 @@ func (i *Intents) Cancel(ctx context.Context, r CancelPaymentIntentRequest) (*Pa
 	if err != nil {
 		return nil, err
 	}
-	row, err := i.c.intentFor(ctx, user, r.ID)
+	row, err := i.c.intentFor(ctx, user, r.ID, identity.ManagePayments)
 	if err != nil {
 		return nil, err
 	}
@@ -178,7 +183,7 @@ func (i *Intents) CreateAttempt(ctx context.Context, r CreateAttemptRequest) (*C
 	if err != nil {
 		return nil, err
 	}
-	intent, err := i.c.intentFor(ctx, customer, r.IntentID)
+	row, intent, err := i.c.customerIntent(ctx, customer, r.IntentID)
 	if err != nil {
 		return nil, err
 	}
@@ -192,10 +197,6 @@ func (i *Intents) CreateAttempt(ctx context.Context, r CreateAttemptRequest) (*C
 	}
 	if earlier, err := i.c.byIdempotencyKey(ctx, intent, r.IdempotencyKey, hash); !errors.Is(err, ErrNotFound) {
 		return checkoutAttempt(earlier, err)
-	}
-	row, err := i.c.sessionFor(ctx, customer, customer.SessionID)
-	if err != nil {
-		return nil, err
 	}
 	session, err := i.c.current(ctx, row)
 	if err != nil {
@@ -387,7 +388,7 @@ func (i *Intents) GetAttempt(ctx context.Context, r GetAttemptRequest) (*Checkou
 	if err != nil {
 		return nil, err
 	}
-	row, err := i.c.attemptFor(ctx, customer, r.ID)
+	row, err := i.c.customerAttempt(ctx, customer, r.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -403,7 +404,7 @@ func (i *Intents) ContinueAttempt(ctx context.Context, r ContinueAttemptRequest)
 	if err != nil {
 		return nil, err
 	}
-	row, err := i.c.attemptFor(ctx, customer, r.ID)
+	row, err := i.c.customerAttempt(ctx, customer, r.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -419,7 +420,7 @@ func (i *Intents) CancelAttempt(ctx context.Context, r CancelAttemptRequest) (*C
 	if err != nil {
 		return nil, err
 	}
-	row, err := i.c.attemptFor(ctx, customer, r.ID)
+	row, err := i.c.customerAttempt(ctx, customer, r.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -435,7 +436,7 @@ func (i *Intents) ListAttempts(ctx context.Context, r ListAttemptsRequest) (List
 	if err != nil {
 		return List[Attempt]{}, err
 	}
-	intent, err := i.c.intentFor(ctx, user, r.IntentID)
+	intent, err := i.c.intentFor(ctx, user, r.IntentID, identity.ViewPayments)
 	if err != nil {
 		return List[Attempt]{}, err
 	}
@@ -469,7 +470,7 @@ func (i *Intents) ListGatewayRequests(ctx context.Context, r ListGatewayRequests
 	if err != nil {
 		return List[GatewayRequest]{}, err
 	}
-	intent, err := i.c.intentFor(ctx, user, r.IntentID)
+	intent, err := i.c.intentFor(ctx, user, r.IntentID, identity.ViewGatewayRequests)
 	if err != nil {
 		return List[GatewayRequest]{}, err
 	}

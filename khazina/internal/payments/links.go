@@ -7,8 +7,9 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/fidraq/fidraq/khazina/internal/identity"
+	"github.com/fidraq/fidraq/khazina/internal/payments/store"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
-	"github.com/fidraq/fidraq/khazina/internal/store"
 )
 
 type (
@@ -51,8 +52,8 @@ func (l *Links) Create(ctx context.Context, r CreatePaymentLinkRequest) (*Paymen
 	if err != nil {
 		return nil, err
 	}
-	if _, err := l.c.queries.GetAccountForUser(ctx, store.GetAccountForUserParams{ID: r.AccountID, UserID: user.UserID}); err != nil {
-		return nil, notFound(err, "get account")
+	if err := l.c.requireAccount(ctx, user, r.AccountID, identity.ManagePayments); err != nil {
+		return nil, err
 	}
 	if err := validEnvironment(r.Environment); err != nil {
 		return nil, err
@@ -94,7 +95,7 @@ func (l *Links) Get(ctx context.Context, r GetPaymentLinkRequest) (*PaymentLink,
 	if err != nil {
 		return nil, err
 	}
-	row, err := l.c.linkFor(ctx, user, r.ID)
+	row, err := l.c.linkFor(ctx, user, r.ID, identity.ViewPayments)
 	if err != nil {
 		return nil, err
 	}
@@ -103,17 +104,12 @@ func (l *Links) Get(ctx context.Context, r GetPaymentLinkRequest) (*PaymentLink,
 }
 
 func (l *Links) Show(ctx context.Context, r ShowPaymentLinkRequest) (*LinkPage, error) {
-	visitor, err := visitorFrom(ctx)
-	if err != nil {
+	if _, err := visitorFrom(ctx); err != nil {
 		return nil, err
 	}
-	row, err := l.c.linkFor(ctx, visitor, r.ID)
+	row, account, err := l.c.visitorLink(ctx, r.ID)
 	if err != nil {
 		return nil, err
-	}
-	account, err := l.c.queries.GetAccount(ctx, row.AccountID)
-	if err != nil {
-		return nil, notFound(err, "get account")
 	}
 	now, err := l.c.now(ctx)
 	if err != nil {
@@ -136,10 +132,14 @@ func (l *Links) List(ctx context.Context, r ListPaymentLinksRequest) (List[Payme
 		return List[PaymentLink]{}, err
 	}
 	beforeAt, beforeID := r.Page.before()
-	rows, err := l.c.queries.ListPaymentLinksForUser(ctx, store.ListPaymentLinksForUserParams{
+	scope, err := l.c.scope(ctx, user)
+	if err != nil {
+		return List[PaymentLink]{}, err
+	}
+	rows, err := l.c.queries.ListPaymentLinksInScope(ctx, store.ListPaymentLinksInScopeParams{
 		AccountID:       r.AccountID,
 		Environment:     r.Environment,
-		UserID:          user.UserID,
+		AccountIDs:      scope.AccountIDs(identity.ViewPayments),
 		BeforeCreatedAt: beforeAt,
 		BeforeID:        beforeID,
 		PageSize:        size + 1,
@@ -165,7 +165,7 @@ func (l *Links) Update(ctx context.Context, r UpdatePaymentLinkRequest) (*Paymen
 	case r.ExpiresAt != nil && r.ClearExpiry:
 		return nil, invalid(reason.ExpirySetAndCleared)
 	}
-	owned, err := l.c.linkFor(ctx, user, r.ID)
+	owned, err := l.c.linkFor(ctx, user, r.ID, identity.ManagePayments)
 	if err != nil {
 		return nil, err
 	}
@@ -202,11 +202,10 @@ func (l *Links) Update(ctx context.Context, r UpdatePaymentLinkRequest) (*Paymen
 }
 
 func (l *Links) Open(ctx context.Context, r OpenPaymentLinkRequest) (*CheckoutSession, error) {
-	visitor, err := visitorFrom(ctx)
-	if err != nil {
+	if _, err := visitorFrom(ctx); err != nil {
 		return nil, err
 	}
-	shown, err := l.c.linkFor(ctx, visitor, r.ID)
+	shown, _, err := l.c.visitorLink(ctx, r.ID)
 	if err != nil {
 		return nil, err
 	}

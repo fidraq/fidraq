@@ -63,6 +63,8 @@ gateway_requests (log) ──▶ gateways, and when there is one, payment_intent
 
 Every table carries `account_id` and `environment`, and every foreign key between them includes both, so the database itself makes it impossible to mix accounts or to mix test with live.
 
+**Schemas per area.** Each area owns a Postgres schema and nothing in `public`: `identity` holds organizations, accounts, users, sessions and members; `payments` holds everything above; River gets its own `river` schema in slice 7. Each area has its own migrations, its own queries and its own sqlc config (`internal/identity/store`, `internal/payments/store`), and its sqlc only sees its own migrations, so a payments query that names `organization_members` does not compile. The one link across the wall is a foreign key from payments to `identity.accounts(id)`, so an account cannot vanish under its payments. `khazina migrate` runs identity, then payments, each with `search_path` set to its own schema and its own `schema_migrations` table; the server's pool uses `search_path = identity, payments`. Tests clone a fresh database per test from a migrated template (`CREATE DATABASE ... TEMPLATE`), named by a hash of the migrations, so tests never share rows and never re-run migrations.
+
 Enums (Postgres `ENUM`) are used for statuses and fixed types, because these lists only grow and sqlc generates Go types from them: `environment`, `organization_role`, `gateway_type`, `payment_intent_status`, `payment_intent_cancellation_reason`, `checkout_session_status`, `payment_method_type`, `payment_attempt_status`, `payment_attempt_cancellation_reason`, `authentication_method`, `authentication_status`. Open lists stay `VARCHAR`: `currency` (owned by the Go money package), failure codes.
 
 ### Payment attempt statuses
@@ -138,7 +140,7 @@ Naming: columns of the `gateways` table are not prefixed (`gateways.type`, `gate
 - Idempotency keys (the API's `request_id`, 6.4) are unique per account and environment.
 - A gateway request with an attempt also has that attempt's intent (a check and a composite foreign key).
 
-Every check and foreign key has a name (`payment_attempts_capturing_at`, `gateways_active_is_verified`, ...). The tests in `internal/store/rules_test.go` try to break each rule and assert on the constraint's name, so a test cannot pass because some other rule refused the row.
+Every check and foreign key has a name (`payment_attempts_capturing_at`, `gateways_active_is_verified`, ...). The tests in `internal/payments/store/rules_test.go` try to break each rule and assert on the constraint's name, so a test cannot pass because some other rule refused the row.
 
 One rule is enforced in code, not by a constraint: an intent takes at most 10 attempts (5.11). They are counted under the intent's row lock when an attempt is inserted (6.3).
 
@@ -497,7 +499,7 @@ func canAccess(ctx context.Context, caller Caller, row Owned) error {
 }
 ```
 
-A row the caller may not touch is `ErrNotFound`, so nothing leaks. For a `User`, the membership check is part of the query that loads the row (`AND account_id IN (SELECT a.id FROM accounts a JOIN organization_members m ON m.organization_id = a.organization_id WHERE m.user_id = $2)`), so it costs no extra round trip, and a removed member loses access at once. The core (`transition`, `capture`, adapters) never sees a caller.
+A row the caller may not see is `ErrNotFound`, so nothing leaks. A row the caller may see but not change is `ErrForbidden` with `ROLE_NOT_ALLOWED`. For a `User`, payments asks identity for a `Scope`: the accounts the user belongs to and their role in each. Only identity builds one. Reads filter on the accounts the scope may view (`AND account_id = ANY($account_ids)`), and writes check the permission they need on the row's account, so a removed member loses access at once. Payments never reads identity's tables; for customers and visitors it asks identity whether the session's account still exists. The core (`transition`, `capture`, adapters) never sees a caller.
 
 ### 6.2 Gateway adapter
 
@@ -729,7 +731,7 @@ Inside payments the layers follow ports and adapters:
 
 Rules between contexts:
 
-1. A context calls another only through its public service interface, never its tables.
+1. A context calls another only through its public Go API, never its tables: each context owns a Postgres schema and a store package (4), and a lint rule stops payments from importing `identity/store`. Payments uses identity's `Accounts` (the scope and account lookups) through a small interface it declares itself.
 2. Dependencies point one way. Billing may call payments; payments never calls billing. Payments reports what happened through events (a transactional outbox, added with webhooks), and other contexts react to them.
 3. No cycles, enforced with a lint rule on imports.
 4. Calls between contexts never share a database transaction and always carry an idempotency key, as if the other context were remote.
@@ -758,6 +760,8 @@ internal/payments/
   adapters.go     Adapters: a stored gateway turned into an adapter (decrypted password, recorded HTTP client)
   interfaces.go   the service interfaces
   requestlog.go   the RequestLog the recorder writes to: the only code writing gateway_requests
+  access.go       who may load a row: the customer's session, a visitor's link, or a user's Scope from identity
+  store/          the payments schema: migrations, queries and the code sqlc generates from them
   gateway/        the contract adapters implement: Adapter, Step, Attempt, failure codes, the recorder
     gatewaytest/  the fake gateway, for tests only
   mpgs/           the MPGS adapter: maps MPGS answers to steps (6.7, 6.8)
@@ -780,7 +784,7 @@ type Payments struct {
     Jobs     *Jobs
 }
 
-func New(db *pgxpool.Pool, q *store.Queries, adapters *Adapters, cfg Config, options ...Option) (*Payments, error)
+func New(db *pgxpool.Pool, accounts Accounts, adapters *Adapters, cfg Config, options ...Option) (*Payments, error)
 ```
 
 `Config` holds `CheckoutURL`, from which sessions and links build their URLs (`/c/cs_...`, `/l/plink_...`). `WithResolver` is the one option: tests pass a resolver that hands every gateway the fake adapter, so the API tests run the whole server against it.
@@ -788,7 +792,7 @@ func New(db *pgxpool.Pool, q *store.Queries, adapters *Adapters, cfg Config, opt
 - Accept interfaces, return structs: `New` returns concrete types; every caller holds only the interface it needs (interface segregation). The checkout handler holds `PaymentIntentService` and `CheckoutSessionService`; River workers hold `PaymentJobs`.
 - `server/dependencies.go` is the composition root: everything is built there once and handed out. Dependency injection is manual, without a framework.
 - Every door goes through the same core, so transactions and `transition` exist in one place only.
-- Other contexts follow the same shape: `identity.New(...)` with `Auth` and `Organizations`; later `billing.New(...)` with `Invoices`, `Subscriptions` and `Jobs`.
+- Other contexts follow the same shape: `identity.New(...)` with `Auth`, `Organizations` and `Accounts`; later `billing.New(...)` with `Invoices`, `Subscriptions` and `Jobs`.
 
 Transport is split by who calls it, one folder per audience, with no business logic:
 
@@ -895,7 +899,17 @@ An alert in v0.1 is an error-level log line with a fixed `alert` field and the i
 
 Alerts fire for: an attempt `capturing` for over an hour, a payment that turns up after its attempt ended (6.7, `capture_after_end`), a gateway that reports a payment before capture (6.3, `paid_before_capture`), a gateway response that does not match its request (`gateway_mismatch`), a capture MPGS refused without processing (`gateway_rejected`), an unexpected `ERROR` or unreadable answer from MPGS (`gateway_unexpected`), an active gateway failing its check (6.10, `gateway_check_failed`), and internal errors. An MPGS `ERROR` with cause `SERVER_FAILED` carries a `supportCode` ("Please contact customer support quoting the support code"); the alert line includes it, so it can be handed to the bank without digging through the request log, where it is also kept.
 
-Roles exist in the schema but are not enforced in v0.1: every team member sees everything, including "Debug requests". When roles are enforced, raw requests become admin-only.
+Roles grant permissions, and payments asks for a permission, never a role, so the table below can change (or become custom roles, or restricted API keys) without touching payments. It lives in `internal/identity/permissions.go`:
+
+| Permission | Owner | Admin | Member |
+|---|---|---|---|
+| View payments, sessions, links, gateways, domains | yes | yes | yes |
+| Manage payments (sessions, links, canceling) | yes | yes | yes |
+| Manage gateways | yes | yes | no |
+| Manage payment method domains | yes | yes | no |
+| Read raw gateway requests ("Debug requests") | yes | yes | no |
+
+Owner and admin are the same today; they part when team management and billing arrive.
 
 A payment decline is not an error: `CreateAttempt` returns the attempt as `failed` with its failure code. Errors mean the request itself did not work.
 
@@ -979,7 +993,9 @@ Capabilities are checked again by a "refresh" button (and a daily job, slice 7),
 
 **One links table with `max_payments` for one-time and reusable links.** One table covered both, but the limit had to be checked as a capture starts, under a lock on the link, which put links inside `transition` and needed a race of its own. Chosen instead: a one-time request is a checkout session, which already pays at most once, and links are reusable with no limit.
 
-**Postgres schemas per bounded context.** Visible ownership and database-level permissions, but there is only one real context today and per-test schemas already use `search_path`. Revisit when billing arrives; moving tables is `ALTER TABLE ... SET SCHEMA`.
+**One schema, with the membership join inside payments' queries.** No extra lookup per request, but payments' SQL knew identity's tables, so nothing stopped a payments query from reading users or sessions, and splitting the areas later would have meant rewriting every query. Chosen instead: a schema per area (4) and a `Scope` from identity.
+
+**Relationship-based permissions (Zanzibar, as in SpiceDB or OpenFGA).** Fine-grained sharing ("this user may see this one link") across huge graphs, but it needs its own service and its own consistency model, and Fidraq's question is only "which role does this person have on this account". Chosen instead: roles mapped to permissions in one table in identity. Payments only asks for permissions, so moving to a relationship model later changes identity alone.
 
 ## 8. Risks and open questions
 
@@ -1055,5 +1071,4 @@ None of this is in v1. Each item is additive: new enum values, new tables or new
 - **Idempotent creates.** `request_id` on creating sessions, links and intents, backed by an `idempotency_keys` table (6.4), with API keys.
 - **API niceties.** `metadata` on intents, sessions and links; `success_url` on hosted sessions; a "customer chooses the amount" link.
 - **Billing** as its own context: plans, subscriptions, invoices and dunning, calling payments under the rules in 6.5. Invoices in Saudi Arabia must be ZATCA-compliant, so issuing them stays with Zoho or a properly integrated billing module.
-- **Postgres schemas per context**, once there are two real contexts, moved with `ALTER TABLE ... SET SCHEMA`.
 

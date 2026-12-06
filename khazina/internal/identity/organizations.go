@@ -6,7 +6,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/fidraq/fidraq/khazina/internal/store"
+	"github.com/fidraq/fidraq/khazina/internal/identity/store"
 )
 
 type (

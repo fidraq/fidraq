@@ -9,7 +9,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/fidraq/fidraq/khazina/internal/config"
-	"github.com/fidraq/fidraq/khazina/internal/store"
+	"github.com/fidraq/fidraq/khazina/internal/database"
 	"github.com/fidraq/fidraq/khazina/server"
 )
 
@@ -30,7 +30,7 @@ func migrate() {
 	if dsn == "" {
 		log.Fatal().Msg("DATABASE_URL is required")
 	}
-	if err := store.RunMigrations(dsn); err != nil {
+	if err := database.Migrate(context.Background(), dsn); err != nil {
 		log.Fatal().Err(err).Msg("migrations failed")
 	}
 	log.Info().Msg("migrations applied")

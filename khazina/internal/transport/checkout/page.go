@@ -17,9 +17,9 @@ import (
 
 	"github.com/fidraq/fidraq/khazina/internal/i18n"
 	"github.com/fidraq/fidraq/khazina/internal/payments"
+	"github.com/fidraq/fidraq/khazina/internal/payments/store"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/money"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/publicid"
-	"github.com/fidraq/fidraq/khazina/internal/store"
 	"github.com/fidraq/fidraq/khazina/internal/transport/apierr"
 	"github.com/fidraq/fidraq/khazina/internal/transport/checkout/pages"
 	"github.com/fidraq/fidraq/khazina/internal/transport/ratelimit"

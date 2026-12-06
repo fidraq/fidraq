@@ -15,10 +15,12 @@ import (
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/require"
 
+	"github.com/fidraq/fidraq/khazina/internal/identity"
+	identitystore "github.com/fidraq/fidraq/khazina/internal/identity/store"
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway/gatewaytest"
+	"github.com/fidraq/fidraq/khazina/internal/payments/store"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/ptr"
-	"github.com/fidraq/fidraq/khazina/internal/store"
 	"github.com/fidraq/fidraq/khazina/internal/testutil"
 	"github.com/fidraq/fidraq/khazina/internal/testutil/seed"
 )
@@ -51,7 +53,7 @@ type world struct {
 	seed    *seed.Seed
 	fake    *gatewaytest.Fake
 	core    *core
-	account store.Account
+	account identitystore.Account
 	gateway store.Gateway
 }
 
@@ -68,7 +70,7 @@ func newWorld(t *testing.T) *world {
 		q:       q,
 		seed:    s,
 		fake:    fake,
-		core:    &core{db: db.Pool, queries: q, gateways: resolver{adapter: fake}, checkoutURL: "https://checkout.fidraq.test", secrets: testSecrets},
+		core:    &core{db: db.Pool, queries: q, accounts: identity.NewAccounts(db.Pool), gateways: resolver{adapter: fake}, checkoutURL: "https://checkout.fidraq.test", secrets: testSecrets},
 		account: account,
 		gateway: s.Gateway(account.ID, store.EnvironmentTest),
 	}
@@ -1048,7 +1050,7 @@ func TestReconcileWhenTheGatewayIsDown(t *testing.T) {
 	w := newWorld(t)
 	intent, _ := w.checkout()
 	a := w.pay(intent.ID, gatewaytest.TimeoutAfterCharging)
-	down := &core{db: w.db.Pool, queries: w.q, gateways: resolver{adapter: statusDown{w.fake}}, secrets: testSecrets}
+	down := &core{db: w.db.Pool, queries: w.q, accounts: identity.NewAccounts(w.db.Pool), gateways: resolver{adapter: statusDown{w.fake}}, secrets: testSecrets}
 
 	_, err := down.reconcile(w.ctx, a.ID)
 
@@ -1153,7 +1155,7 @@ func TestBrokenGatewaySetupFailsTheStartLoudly(t *testing.T) {
 	intent, _ := w.checkout()
 	a, err := w.insert(intent.ID)
 	require.NoError(t, err)
-	broken := &core{db: w.db.Pool, queries: w.q, gateways: brokenResolver{}, secrets: testSecrets}
+	broken := &core{db: w.db.Pool, queries: w.q, accounts: identity.NewAccounts(w.db.Pool), gateways: brokenResolver{}, secrets: testSecrets}
 
 	after, err := broken.start(w.ctx, a.ID, gateway.StartInput{})
 

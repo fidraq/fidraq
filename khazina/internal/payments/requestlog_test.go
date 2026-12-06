@@ -16,7 +16,7 @@ import (
 
 	"github.com/fidraq/fidraq/khazina/internal/payments"
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
-	"github.com/fidraq/fidraq/khazina/internal/store"
+	"github.com/fidraq/fidraq/khazina/internal/payments/store"
 	"github.com/fidraq/fidraq/khazina/internal/testutil"
 	"github.com/fidraq/fidraq/khazina/internal/testutil/seed"
 )

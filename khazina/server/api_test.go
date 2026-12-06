@@ -31,12 +31,13 @@ import (
 
 	"github.com/fidraq/fidraq/khazina/internal/clients/email"
 	"github.com/fidraq/fidraq/khazina/internal/identity"
+	identitystore "github.com/fidraq/fidraq/khazina/internal/identity/store"
 	"github.com/fidraq/fidraq/khazina/internal/payments"
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway/gatewaytest"
+	"github.com/fidraq/fidraq/khazina/internal/payments/store"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/jwt"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/publicid"
-	"github.com/fidraq/fidraq/khazina/internal/store"
 	"github.com/fidraq/fidraq/khazina/internal/testutil"
 	"github.com/fidraq/fidraq/khazina/internal/testutil/seed"
 	"github.com/fidraq/fidraq/khazina/internal/transport/checkout"
@@ -71,8 +72,8 @@ type api struct {
 	db       store.DBTX
 	seed     *seed.Seed
 	fake     *gatewaytest.Fake
-	account  store.Account
-	user     store.User
+	account  identitystore.Account
+	user     identitystore.User
 	gateway  store.Gateway
 	login    string
 	refresh  string
@@ -132,10 +133,10 @@ func build(t *testing.T, perMinute int, options ...payments.Option) *api {
 	require.NoError(t, err)
 	adapters, err := payments.NewAdapters(payments.AdaptersConfig{EncryptionKey: secret, RequestLog: payments.NewRequestLog(q)})
 	require.NoError(t, err)
-	pay, err := payments.New(db.Pool, q, adapters, payments.Config{CheckoutURL: "https://checkout.fidraq.test", ClientSecretKey: bytes.Repeat([]byte{7}, 32)}, options...)
+	pay, err := payments.New(db.Pool, identity.NewAccounts(db.Pool), adapters, payments.Config{CheckoutURL: "https://checkout.fidraq.test", ClientSecretKey: bytes.Repeat([]byte{7}, 32)}, options...)
 	require.NoError(t, err)
 	mail := &mailbox{}
-	id := identity.New(db.Pool, store.NewTransactionQuerier(db.Pool), mail, email.NewTemplates("https://dashboard.fidraq.test"), issuer, verifier)
+	id := identity.New(db.Pool, mail, email.NewTemplates("https://dashboard.fidraq.test"), issuer, verifier)
 
 	limits := checkout.NewLimits(perMinute, time.Now)
 	checkoutPages, err := checkout.NewPages(checkout.PagesConfig{

@@ -10,7 +10,8 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/require"
 
-	"github.com/fidraq/fidraq/khazina/internal/store"
+	identitystore "github.com/fidraq/fidraq/khazina/internal/identity/store"
+	"github.com/fidraq/fidraq/khazina/internal/payments/store"
 	"github.com/fidraq/fidraq/khazina/internal/testutil"
 	"github.com/fidraq/fidraq/khazina/internal/testutil/seed"
 )
@@ -27,7 +28,7 @@ type world struct {
 	db      testutil.TestDB
 	q       *store.Queries
 	seed    *seed.Seed
-	account store.Account
+	account identitystore.Account
 	gateway store.Gateway
 	intent  store.PaymentIntent
 	now     time.Time

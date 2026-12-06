@@ -53,24 +53,41 @@ func (q *Queries) CreatePaymentLink(ctx context.Context, arg CreatePaymentLinkPa
 	return i, err
 }
 
-const getPaymentLinkForUser = `-- name: GetPaymentLinkForUser :one
+const getPaymentLink = `-- name: GetPaymentLink :one
+SELECT id, account_id, environment, amount_minor, currency, description, is_active, expires_at, created_at, updated_at FROM payment_links WHERE id = $1
+`
+
+func (q *Queries) GetPaymentLink(ctx context.Context, id uuid.UUID) (PaymentLink, error) {
+	row := q.db.QueryRow(ctx, getPaymentLink, id)
+	var i PaymentLink
+	err := row.Scan(
+		&i.ID,
+		&i.AccountID,
+		&i.Environment,
+		&i.AmountMinor,
+		&i.Currency,
+		&i.Description,
+		&i.IsActive,
+		&i.ExpiresAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getPaymentLinkInScope = `-- name: GetPaymentLinkInScope :one
 SELECT l.id, l.account_id, l.environment, l.amount_minor, l.currency, l.description, l.is_active, l.expires_at, l.created_at, l.updated_at FROM payment_links l
 WHERE l.id = $1
-  AND l.account_id IN (
-    SELECT a.id FROM accounts a
-    JOIN organization_members m ON m.organization_id = a.organization_id
-    WHERE m.user_id = $2
-      AND a.deleted_at IS NULL
-  )
+  AND l.account_id = ANY($2::uuid[])
 `
 
-type GetPaymentLinkForUserParams struct {
-	ID     uuid.UUID
-	UserID uuid.UUID
+type GetPaymentLinkInScopeParams struct {
+	ID         uuid.UUID
+	AccountIDs []uuid.UUID
 }
 
-func (q *Queries) GetPaymentLinkForUser(ctx context.Context, arg GetPaymentLinkForUserParams) (PaymentLink, error) {
-	row := q.db.QueryRow(ctx, getPaymentLinkForUser, arg.ID, arg.UserID)
+func (q *Queries) GetPaymentLinkInScope(ctx context.Context, arg GetPaymentLinkInScopeParams) (PaymentLink, error) {
+	row := q.db.QueryRow(ctx, getPaymentLinkInScope, arg.ID, arg.AccountIDs)
 	var i PaymentLink
 	err := row.Scan(
 		&i.ID,
@@ -87,59 +104,30 @@ func (q *Queries) GetPaymentLinkForUser(ctx context.Context, arg GetPaymentLinkF
 	return i, err
 }
 
-const getPaymentLinkForVisitor = `-- name: GetPaymentLinkForVisitor :one
-SELECT l.id, l.account_id, l.environment, l.amount_minor, l.currency, l.description, l.is_active, l.expires_at, l.created_at, l.updated_at FROM payment_links l
-JOIN accounts a ON a.id = l.account_id
-WHERE l.id = $1 AND a.deleted_at IS NULL
-`
-
-func (q *Queries) GetPaymentLinkForVisitor(ctx context.Context, id uuid.UUID) (PaymentLink, error) {
-	row := q.db.QueryRow(ctx, getPaymentLinkForVisitor, id)
-	var i PaymentLink
-	err := row.Scan(
-		&i.ID,
-		&i.AccountID,
-		&i.Environment,
-		&i.AmountMinor,
-		&i.Currency,
-		&i.Description,
-		&i.IsActive,
-		&i.ExpiresAt,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
-const listPaymentLinksForUser = `-- name: ListPaymentLinksForUser :many
+const listPaymentLinksInScope = `-- name: ListPaymentLinksInScope :many
 SELECT l.id, l.account_id, l.environment, l.amount_minor, l.currency, l.description, l.is_active, l.expires_at, l.created_at, l.updated_at FROM payment_links l
 WHERE l.account_id = $1
   AND l.environment = $2
-  AND l.account_id IN (
-    SELECT a.id FROM accounts a
-    JOIN organization_members m ON m.organization_id = a.organization_id
-    WHERE m.user_id = $3
-      AND a.deleted_at IS NULL
-  )
+  AND l.account_id = ANY($3::uuid[])
   AND ($4::uuid IS NULL OR (l.created_at, l.id) < ($5::timestamptz, $4))
 ORDER BY l.created_at DESC, l.id DESC
 LIMIT $6
 `
 
-type ListPaymentLinksForUserParams struct {
+type ListPaymentLinksInScopeParams struct {
 	AccountID       uuid.UUID
 	Environment     Environment
-	UserID          uuid.UUID
+	AccountIDs      []uuid.UUID
 	BeforeID        *uuid.UUID
 	BeforeCreatedAt *time.Time
 	PageSize        int32
 }
 
-func (q *Queries) ListPaymentLinksForUser(ctx context.Context, arg ListPaymentLinksForUserParams) ([]PaymentLink, error) {
-	rows, err := q.db.Query(ctx, listPaymentLinksForUser,
+func (q *Queries) ListPaymentLinksInScope(ctx context.Context, arg ListPaymentLinksInScopeParams) ([]PaymentLink, error) {
+	rows, err := q.db.Query(ctx, listPaymentLinksInScope,
 		arg.AccountID,
 		arg.Environment,
-		arg.UserID,
+		arg.AccountIDs,
 		arg.BeforeID,
 		arg.BeforeCreatedAt,
 		arg.PageSize,

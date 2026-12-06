@@ -2,7 +2,7 @@ package workspacev1
 
 import (
 	"github.com/fidraq/fidraq/khazina/internal/identity"
-	"github.com/fidraq/fidraq/khazina/internal/store"
+	"github.com/fidraq/fidraq/khazina/internal/identity/store"
 	workspacepbv1 "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/workspace/v1"
 )
 

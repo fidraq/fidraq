@@ -1,11 +1,8 @@
-CREATE EXTENSION IF NOT EXISTS "pgcrypto";
-
 -- ============================================================================
 -- TYPES
 -- ============================================================================
 
 CREATE TYPE environment AS ENUM ('test', 'live');
-CREATE TYPE organization_role AS ENUM ('owner', 'admin', 'member');
 CREATE TYPE gateway_type AS ENUM ('mpgs');
 CREATE TYPE payment_intent_status AS ENUM (
     'requires_payment_method',
@@ -33,83 +30,12 @@ CREATE TYPE authentication_method AS ENUM ('three_d_secure', 'device', 'none');
 CREATE TYPE authentication_status AS ENUM ('authenticated', 'attempted', 'failed', 'unavailable');
 
 -- ============================================================================
--- ORGANIZATIONS & ACCOUNTS
--- ============================================================================
-
-CREATE TABLE organizations (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-
-    name VARCHAR(100) NOT NULL,
-
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    deleted_at TIMESTAMPTZ
-);
-
-CREATE TABLE accounts (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    organization_id UUID NOT NULL REFERENCES organizations(id),
-
-    name VARCHAR(100) NOT NULL,
-
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    deleted_at TIMESTAMPTZ
-);
-
--- ============================================================================
--- DASHBOARD USERS & AUTH
--- ============================================================================
-
-CREATE TABLE users (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-
-    name VARCHAR(100) NOT NULL,
-    email VARCHAR(320) UNIQUE NOT NULL,
-
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    deleted_at TIMESTAMPTZ
-);
-
-CREATE TABLE user_sessions (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-
-    current_jti_hash BYTEA NOT NULL,
-    expires_at TIMESTAMPTZ NOT NULL,
-
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
-CREATE TABLE auth_intents (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-
-    email VARCHAR(320) UNIQUE NOT NULL,
-    token_hash BYTEA UNIQUE NOT NULL,
-    expires_at TIMESTAMPTZ NOT NULL,
-
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
-CREATE TABLE organization_members (
-    organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-
-    role organization_role NOT NULL,
-
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-
-    PRIMARY KEY (organization_id, user_id)
-);
-
--- ============================================================================
 -- GATEWAYS
 -- ============================================================================
 
 CREATE TABLE gateways (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    account_id UUID NOT NULL REFERENCES accounts(id),
+    account_id UUID NOT NULL REFERENCES identity.accounts(id),
     environment environment NOT NULL,
 
     type gateway_type NOT NULL,
@@ -150,7 +76,7 @@ CREATE UNIQUE INDEX idx_gateways_one_per_merchant ON gateways (account_id, envir
 
 CREATE TABLE payment_intents (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    account_id UUID NOT NULL REFERENCES accounts(id),
+    account_id UUID NOT NULL REFERENCES identity.accounts(id),
     environment environment NOT NULL,
 
     amount_minor BIGINT NOT NULL CHECK (amount_minor > 0),
@@ -189,7 +115,7 @@ CREATE INDEX idx_payment_intents_list_by_status ON payment_intents (account_id, 
 
 CREATE TABLE payment_links (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    account_id UUID NOT NULL REFERENCES accounts(id),
+    account_id UUID NOT NULL REFERENCES identity.accounts(id),
     environment environment NOT NULL,
 
     amount_minor BIGINT NOT NULL CHECK (amount_minor > 0),
@@ -215,7 +141,7 @@ CREATE INDEX idx_payment_links_list ON payment_links (account_id, environment, c
 -- fidraq.js. Host names are stored lowercase, in ASCII (punycode for IDNs).
 CREATE TABLE payment_method_domains (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    account_id UUID NOT NULL REFERENCES accounts(id),
+    account_id UUID NOT NULL REFERENCES identity.accounts(id),
     environment environment NOT NULL,
     domain_name VARCHAR(253) NOT NULL,
     enabled BOOLEAN NOT NULL DEFAULT TRUE,

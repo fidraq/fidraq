@@ -3,8 +3,8 @@ package payments
 import (
 	"slices"
 
+	"github.com/fidraq/fidraq/khazina/internal/payments/store"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
-	"github.com/fidraq/fidraq/khazina/internal/store"
 )
 
 const (

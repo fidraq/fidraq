@@ -246,7 +246,7 @@ files=$(git ls-files --cached --others --exclude-standard 'khazina/*.go' 'khazin
   | while IFS= read -r f; do [ -f "$f" ] && printf '%s\n' "$f"; done \
   | xargs grep -L 'Code generated .* DO NOT EDIT')
 hits=$(echo "$files" | xargs grep -nE '^[[:space:]]*(//|/\*|\{/\*)|[[:space:]]//[[:space:]]' | grep -vE '//(go:|nolint)' || true)
-hits="$hits$(git ls-files --cached --others --exclude-standard 'khazina/internal/store/queries/*.sql' | xargs grep -nE -- '--' | grep -vE ':[0-9]+:-- name: ' || true)"
+hits="$hits$(git ls-files --cached --others --exclude-standard 'khazina/internal/*/store/queries/*.sql' | xargs grep -nE -- '--' | grep -vE ':[0-9]+:-- name: ' || true)"
 [ -z "$hits" ] || { echo "$hits"; echo "comments are not allowed in hand-written code" >&2; exit 1; }
 '''
 
@@ -295,12 +295,16 @@ run = ["mise run check:gen", "mise run lint ::: test"]
 # ---------------------------------------------------------------------------
 
 [tasks."migrate:create"]
-description = "Create a new migration: mise run migrate:create <name>"
-usage = 'arg "<name>"'
-dir = "khazina/internal/store/migrations"
-run = "migrate create -ext sql -dir . -seq ${usage_name}"
+description = "Create a new migration in one area's schema: mise run migrate:create identity|payments <name>"
+usage = '''
+arg "<area>" { choices "identity" "payments" }
+arg "<name>"
+'''
+dir = "khazina/internal"
+run = 'migrate create -ext sql -dir "${usage_area}/store/migrations" -seq "${usage_name}"'
 
 [tasks."migrate:down"]
-description = "Roll back the last migration on the dev db"
-dir = "khazina/internal/store/migrations"
-run = 'migrate -path . -database "$DATABASE_URL" down 1'
+description = "Roll back the last migration of one area on the dev db: mise run migrate:down identity|payments"
+usage = 'arg "<area>" { choices "identity" "payments" }'
+dir = "khazina/internal"
+run = 'migrate -path "${usage_area}/store/migrations" -database "${DATABASE_URL}&search_path=${usage_area}" down 1'

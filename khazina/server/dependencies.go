@@ -13,10 +13,11 @@ import (
 
 	"github.com/fidraq/fidraq/khazina/internal/clients/email"
 	"github.com/fidraq/fidraq/khazina/internal/config"
+	"github.com/fidraq/fidraq/khazina/internal/database"
 	"github.com/fidraq/fidraq/khazina/internal/identity"
 	"github.com/fidraq/fidraq/khazina/internal/payments"
+	"github.com/fidraq/fidraq/khazina/internal/payments/store"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/jwt"
-	"github.com/fidraq/fidraq/khazina/internal/store"
 	"github.com/fidraq/fidraq/khazina/internal/transport/checkout"
 	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard"
 	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard/authv1"
@@ -44,17 +45,10 @@ func InitDependencies(ctx context.Context, cfg *config.Config) (*dependencies, e
 		return nil, err
 	}
 
-	poolConfig, err := pgxpool.ParseConfig(cfg.DatabaseURL)
+	dbPool, err := database.NewPool(ctx, cfg.DatabaseURL)
 	if err != nil {
-		return nil, fmt.Errorf("unable to parse db config: %w", err)
+		return nil, err
 	}
-
-	dbPool, err := pgxpool.NewWithConfig(ctx, poolConfig)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create connection pool: %w", err)
-	}
-
-	queries := store.NewTransactionQuerier(dbPool)
 
 	emailer, err := initEmailer(cfg)
 	if err != nil {
@@ -66,7 +60,7 @@ func InitDependencies(ctx context.Context, cfg *config.Config) (*dependencies, e
 		return nil, fmt.Errorf("failed to parse jwt private key: %w", err)
 	}
 
-	id := identity.New(dbPool, queries, emailer, email.NewTemplates(cfg.DashboardURL), jwtIssuer, jwtVerifier)
+	id := identity.New(dbPool, emailer, email.NewTemplates(cfg.DashboardURL), jwtIssuer, jwtVerifier)
 
 	encryptionKey, err := cfg.GetEncryptionKey()
 	if err != nil {
@@ -81,7 +75,7 @@ func InitDependencies(ctx context.Context, cfg *config.Config) (*dependencies, e
 	if err != nil {
 		return nil, fmt.Errorf("set up the gateway adapters: %w", err)
 	}
-	pay, err := payments.New(dbPool, paymentQueries, adapters, payments.Config{CheckoutURL: cfg.CheckoutURL, ClientSecretKey: clientSecretKey})
+	pay, err := payments.New(dbPool, id.Accounts, adapters, payments.Config{CheckoutURL: cfg.CheckoutURL, ClientSecretKey: clientSecretKey})
 	if err != nil {
 		return nil, fmt.Errorf("set up payments: %w", err)
 	}

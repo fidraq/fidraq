@@ -91,6 +91,7 @@ const (
 	DomainAlreadyAdded      Reason = "DOMAIN_ALREADY_ADDED"
 	DomainLocalhostTestOnly Reason = "DOMAIN_LOCALHOST_TEST_ONLY"
 	OriginNotAllowed        Reason = "ORIGIN_NOT_ALLOWED"
+	RoleNotAllowed          Reason = "ROLE_NOT_ALLOWED"
 	LoginRequired           Reason = "LOGIN_REQUIRED"
 	SignInAgain             Reason = "SIGN_IN_AGAIN"
 	SignInLinkInvalid       Reason = "SIGN_IN_LINK_INVALID"

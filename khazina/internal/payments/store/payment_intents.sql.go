@@ -81,24 +81,19 @@ func (q *Queries) GetPaymentIntent(ctx context.Context, id uuid.UUID) (PaymentIn
 	return i, err
 }
 
-const getPaymentIntentForUser = `-- name: GetPaymentIntentForUser :one
+const getPaymentIntentInScope = `-- name: GetPaymentIntentInScope :one
 SELECT pi.id, pi.account_id, pi.environment, pi.amount_minor, pi.currency, pi.status, pi.cancellation_reason, pi.description, pi.external_id, pi.succeeded_at, pi.canceled_at, pi.created_at, pi.updated_at FROM payment_intents pi
 WHERE pi.id = $1
-  AND pi.account_id IN (
-    SELECT a.id FROM accounts a
-    JOIN organization_members m ON m.organization_id = a.organization_id
-    WHERE m.user_id = $2
-      AND a.deleted_at IS NULL
-  )
+  AND pi.account_id = ANY($2::uuid[])
 `
 
-type GetPaymentIntentForUserParams struct {
-	ID     uuid.UUID
-	UserID uuid.UUID
+type GetPaymentIntentInScopeParams struct {
+	ID         uuid.UUID
+	AccountIDs []uuid.UUID
 }
 
-func (q *Queries) GetPaymentIntentForUser(ctx context.Context, arg GetPaymentIntentForUserParams) (PaymentIntent, error) {
-	row := q.db.QueryRow(ctx, getPaymentIntentForUser, arg.ID, arg.UserID)
+func (q *Queries) GetPaymentIntentInScope(ctx context.Context, arg GetPaymentIntentInScopeParams) (PaymentIntent, error) {
+	row := q.db.QueryRow(ctx, getPaymentIntentInScope, arg.ID, arg.AccountIDs)
 	var i PaymentIntent
 	err := row.Scan(
 		&i.ID,
@@ -156,16 +151,11 @@ func (q *Queries) ListPaymentIntentsByIDs(ctx context.Context, ids []uuid.UUID) 
 	return items, nil
 }
 
-const listPaymentIntentsForUser = `-- name: ListPaymentIntentsForUser :many
+const listPaymentIntentsInScope = `-- name: ListPaymentIntentsInScope :many
 SELECT pi.id, pi.account_id, pi.environment, pi.amount_minor, pi.currency, pi.status, pi.cancellation_reason, pi.description, pi.external_id, pi.succeeded_at, pi.canceled_at, pi.created_at, pi.updated_at FROM payment_intents pi
 WHERE pi.account_id = $1
   AND pi.environment = $2
-  AND pi.account_id IN (
-    SELECT a.id FROM accounts a
-    JOIN organization_members m ON m.organization_id = a.organization_id
-    WHERE m.user_id = $3
-      AND a.deleted_at IS NULL
-  )
+  AND pi.account_id = ANY($3::uuid[])
   AND ($4::payment_intent_status IS NULL OR pi.status = $4)
   AND ($5::text IS NULL OR pi.external_id = $5)
   AND ($6::uuid IS NULL OR (pi.created_at, pi.id) < ($7::timestamptz, $6))
@@ -173,10 +163,10 @@ ORDER BY pi.created_at DESC, pi.id DESC
 LIMIT $8
 `
 
-type ListPaymentIntentsForUserParams struct {
+type ListPaymentIntentsInScopeParams struct {
 	AccountID       uuid.UUID
 	Environment     Environment
-	UserID          uuid.UUID
+	AccountIDs      []uuid.UUID
 	Status          *PaymentIntentStatus
 	ExternalID      *string
 	BeforeID        *uuid.UUID
@@ -184,11 +174,11 @@ type ListPaymentIntentsForUserParams struct {
 	PageSize        int32
 }
 
-func (q *Queries) ListPaymentIntentsForUser(ctx context.Context, arg ListPaymentIntentsForUserParams) ([]PaymentIntent, error) {
-	rows, err := q.db.Query(ctx, listPaymentIntentsForUser,
+func (q *Queries) ListPaymentIntentsInScope(ctx context.Context, arg ListPaymentIntentsInScopeParams) ([]PaymentIntent, error) {
+	rows, err := q.db.Query(ctx, listPaymentIntentsInScope,
 		arg.AccountID,
 		arg.Environment,
-		arg.UserID,
+		arg.AccountIDs,
 		arg.Status,
 		arg.ExternalID,
 		arg.BeforeID,

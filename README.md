@@ -55,7 +55,7 @@ mise run test                   # Go tests (throwaway Postgres on :5433)
 mise run test:e2e               # Playwright e2e, needs MPGS test creds in mise.local.toml
 mise run gen                    # sqlc, templ, mockery, buf
 mise run lint
-mise run migrate:create <name>
+mise run migrate:create payments <name>   # or identity: each area has its own schema and migrations
 ```
 
 ## Deploying

@@ -54,29 +54,34 @@ func (q *Queries) GetAccount(ctx context.Context, id uuid.UUID) (Account, error)
 	return i, err
 }
 
-const getAccountForUser = `-- name: GetAccountForUser :one
-SELECT a.id, a.organization_id, a.name, a.created_at, a.updated_at, a.deleted_at FROM accounts a
+const listAccountRolesForUser = `-- name: ListAccountRolesForUser :many
+SELECT a.id AS account_id, m.role FROM accounts a
 JOIN organization_members m ON m.organization_id = a.organization_id
-WHERE a.id = $1
-  AND m.user_id = $2
+WHERE m.user_id = $1
   AND a.deleted_at IS NULL
 `
 
-type GetAccountForUserParams struct {
-	ID     uuid.UUID
-	UserID uuid.UUID
+type ListAccountRolesForUserRow struct {
+	AccountID uuid.UUID
+	Role      OrganizationRole
 }
 
-func (q *Queries) GetAccountForUser(ctx context.Context, arg GetAccountForUserParams) (Account, error) {
-	row := q.db.QueryRow(ctx, getAccountForUser, arg.ID, arg.UserID)
-	var i Account
-	err := row.Scan(
-		&i.ID,
-		&i.OrganizationID,
-		&i.Name,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.DeletedAt,
-	)
-	return i, err
+func (q *Queries) ListAccountRolesForUser(ctx context.Context, userID uuid.UUID) ([]ListAccountRolesForUserRow, error) {
+	rows, err := q.db.Query(ctx, listAccountRolesForUser, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAccountRolesForUserRow
+	for rows.Next() {
+		var i ListAccountRolesForUserRow
+		if err := rows.Scan(&i.AccountID, &i.Role); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

@@ -9,45 +9,47 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
-	"github.com/fidraq/fidraq/khazina/internal/store"
+	identitystore "github.com/fidraq/fidraq/khazina/internal/identity/store"
+	"github.com/fidraq/fidraq/khazina/internal/payments/store"
 )
 
 type Seed struct {
-	t *testing.T
-	q *store.Queries
+	t        *testing.T
+	q        *store.Queries
+	identity *identitystore.Queries
 }
 
 func New(t *testing.T, db store.DBTX) *Seed {
-	return &Seed{t: t, q: store.New(db)}
+	return &Seed{t: t, q: store.New(db), identity: identitystore.New(db)}
 }
 
-func (s *Seed) Account() store.Account {
+func (s *Seed) Account() identitystore.Account {
 	s.t.Helper()
 	account, _ := s.AccountWithOwner()
 	return account
 }
 
-func (s *Seed) AccountWithOwner() (store.Account, store.User) {
+func (s *Seed) AccountWithOwner() (identitystore.Account, identitystore.User) {
 	s.t.Helper()
 	ctx := context.Background()
 
-	user, err := s.q.UpsertUserByEmail(ctx, store.UpsertUserByEmailParams{
+	user, err := s.identity.UpsertUserByEmail(ctx, identitystore.UpsertUserByEmailParams{
 		Name:  "Test User",
 		Email: uuid.NewString() + "@example.com",
 	})
 	require.NoError(s.t, err)
 
-	organization, err := s.q.CreateOrganization(ctx, "Test Organization")
+	organization, err := s.identity.CreateOrganization(ctx, "Test Organization")
 	require.NoError(s.t, err)
 
-	err = s.q.AddOrganizationMember(ctx, store.AddOrganizationMemberParams{
+	err = s.identity.AddOrganizationMember(ctx, identitystore.AddOrganizationMemberParams{
 		OrganizationID: organization.ID,
 		UserID:         user.ID,
-		Role:           store.OrganizationRoleOwner,
+		Role:           identitystore.OrganizationRoleOwner,
 	})
 	require.NoError(s.t, err)
 
-	account, err := s.q.CreateAccount(ctx, store.CreateAccountParams{OrganizationID: organization.ID, Name: "Test Account"})
+	account, err := s.identity.CreateAccount(ctx, identitystore.CreateAccountParams{OrganizationID: organization.ID, Name: "Test Account"})
 	require.NoError(s.t, err)
 	return account, user
 }
@@ -180,4 +182,23 @@ func (s *Seed) Capturing(attempt store.PaymentAttempt) store.PaymentAttempt {
 	attempt, err := s.q.UpdatePaymentAttempt(context.Background(), s.CapturingParams(attempt))
 	require.NoError(s.t, err)
 	return attempt
+}
+
+func (s *Seed) Teammate(account identitystore.Account, role identitystore.OrganizationRole) identitystore.User {
+	s.t.Helper()
+	ctx := context.Background()
+
+	user, err := s.identity.UpsertUserByEmail(ctx, identitystore.UpsertUserByEmailParams{
+		Name:  "Teammate",
+		Email: uuid.NewString() + "@example.com",
+	})
+	require.NoError(s.t, err)
+
+	err = s.identity.AddOrganizationMember(ctx, identitystore.AddOrganizationMemberParams{
+		OrganizationID: account.OrganizationID,
+		UserID:         user.ID,
+		Role:           role,
+	})
+	require.NoError(s.t, err)
+	return user
 }

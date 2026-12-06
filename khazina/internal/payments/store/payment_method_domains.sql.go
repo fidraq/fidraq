@@ -46,24 +46,19 @@ func (q *Queries) CreatePaymentMethodDomain(ctx context.Context, arg CreatePayme
 	return i, err
 }
 
-const getPaymentMethodDomainForUser = `-- name: GetPaymentMethodDomainForUser :one
+const getPaymentMethodDomainInScope = `-- name: GetPaymentMethodDomainInScope :one
 SELECT d.id, d.account_id, d.environment, d.domain_name, d.enabled, d.created_at, d.updated_at FROM payment_method_domains d
 WHERE d.id = $1
-  AND d.account_id IN (
-    SELECT a.id FROM accounts a
-    JOIN organization_members m ON m.organization_id = a.organization_id
-    WHERE m.user_id = $2
-      AND a.deleted_at IS NULL
-  )
+  AND d.account_id = ANY($2::uuid[])
 `
 
-type GetPaymentMethodDomainForUserParams struct {
-	ID     uuid.UUID
-	UserID uuid.UUID
+type GetPaymentMethodDomainInScopeParams struct {
+	ID         uuid.UUID
+	AccountIDs []uuid.UUID
 }
 
-func (q *Queries) GetPaymentMethodDomainForUser(ctx context.Context, arg GetPaymentMethodDomainForUserParams) (PaymentMethodDomain, error) {
-	row := q.db.QueryRow(ctx, getPaymentMethodDomainForUser, arg.ID, arg.UserID)
+func (q *Queries) GetPaymentMethodDomainInScope(ctx context.Context, arg GetPaymentMethodDomainInScopeParams) (PaymentMethodDomain, error) {
+	row := q.db.QueryRow(ctx, getPaymentMethodDomainInScope, arg.ID, arg.AccountIDs)
 	var i PaymentMethodDomain
 	err := row.Scan(
 		&i.ID,
@@ -108,35 +103,30 @@ func (q *Queries) ListEnabledPaymentMethodDomains(ctx context.Context, arg ListE
 	return items, nil
 }
 
-const listPaymentMethodDomainsForUser = `-- name: ListPaymentMethodDomainsForUser :many
+const listPaymentMethodDomainsInScope = `-- name: ListPaymentMethodDomainsInScope :many
 SELECT d.id, d.account_id, d.environment, d.domain_name, d.enabled, d.created_at, d.updated_at FROM payment_method_domains d
 WHERE d.account_id = $1
   AND d.environment = $2
-  AND d.account_id IN (
-    SELECT a.id FROM accounts a
-    JOIN organization_members m ON m.organization_id = a.organization_id
-    WHERE m.user_id = $3
-      AND a.deleted_at IS NULL
-  )
+  AND d.account_id = ANY($3::uuid[])
   AND ($4::uuid IS NULL OR (d.created_at, d.id) < ($5::timestamptz, $4))
 ORDER BY d.created_at DESC, d.id DESC
 LIMIT $6
 `
 
-type ListPaymentMethodDomainsForUserParams struct {
+type ListPaymentMethodDomainsInScopeParams struct {
 	AccountID       uuid.UUID
 	Environment     Environment
-	UserID          uuid.UUID
+	AccountIDs      []uuid.UUID
 	BeforeID        *uuid.UUID
 	BeforeCreatedAt *time.Time
 	PageSize        int32
 }
 
-func (q *Queries) ListPaymentMethodDomainsForUser(ctx context.Context, arg ListPaymentMethodDomainsForUserParams) ([]PaymentMethodDomain, error) {
-	rows, err := q.db.Query(ctx, listPaymentMethodDomainsForUser,
+func (q *Queries) ListPaymentMethodDomainsInScope(ctx context.Context, arg ListPaymentMethodDomainsInScopeParams) ([]PaymentMethodDomain, error) {
+	rows, err := q.db.Query(ctx, listPaymentMethodDomainsInScope,
 		arg.AccountID,
 		arg.Environment,
-		arg.UserID,
+		arg.AccountIDs,
 		arg.BeforeID,
 		arg.BeforeCreatedAt,
 		arg.PageSize,

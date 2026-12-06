@@ -89,6 +89,7 @@ DOMAIN_NAME_INVALID = "{domain} ليس اسم نطاق. أرسل اسم المض
 DOMAIN_ALREADY_ADDED = "{domain} مضاف مسبقًا إلى هذا الحساب في هذه البيئة."
 DOMAIN_LOCALHOST_TEST_ONLY = "لا يمكن إضافة localhost إلا في وضع الاختبار."
 ORIGIN_NOT_ALLOWED = "لا تصل المتصفحات إلى واجهة الدفع البرمجية إلا عبر fidraq.js. اعرض عنصر الدفع باستخدام fidraq.js، أو استدعِ الواجهة من خادمك دون ترويسة Origin."
+ROLE_NOT_ALLOWED = "لا يسمح دورك في هذه المؤسسة بهذا الإجراء. اطلبه من مالك المؤسسة أو أحد مشرفيها."
 LOGIN_REQUIRED = "أرسل رمز دخول صالحًا للوحة التحكم كرمز Bearer."
 SIGN_IN_AGAIN = "سجّل الدخول مرة أخرى."
 SIGN_IN_LINK_INVALID = "رابط تسجيل الدخول هذا غير صالح أو منتهي الصلاحية."

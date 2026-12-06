@@ -187,25 +187,20 @@ func (q *Queries) GetGateway(ctx context.Context, id uuid.UUID) (Gateway, error)
 	return i, err
 }
 
-const getGatewayForUser = `-- name: GetGatewayForUser :one
+const getGatewayInScope = `-- name: GetGatewayInScope :one
 SELECT g.id, g.account_id, g.environment, g.type, g.name, g.config, g.secret, g.capabilities, g.capabilities_checked_at, g.check_failed_at, g.check_error, g.is_active, g.created_at, g.updated_at, g.deleted_at FROM gateways g
 WHERE g.id = $1
   AND g.deleted_at IS NULL
-  AND g.account_id IN (
-    SELECT a.id FROM accounts a
-    JOIN organization_members m ON m.organization_id = a.organization_id
-    WHERE m.user_id = $2
-      AND a.deleted_at IS NULL
-  )
+  AND g.account_id = ANY($2::uuid[])
 `
 
-type GetGatewayForUserParams struct {
-	ID     uuid.UUID
-	UserID uuid.UUID
+type GetGatewayInScopeParams struct {
+	ID         uuid.UUID
+	AccountIDs []uuid.UUID
 }
 
-func (q *Queries) GetGatewayForUser(ctx context.Context, arg GetGatewayForUserParams) (Gateway, error) {
-	row := q.db.QueryRow(ctx, getGatewayForUser, arg.ID, arg.UserID)
+func (q *Queries) GetGatewayInScope(ctx context.Context, arg GetGatewayInScopeParams) (Gateway, error) {
+	row := q.db.QueryRow(ctx, getGatewayInScope, arg.ID, arg.AccountIDs)
 	var i Gateway
 	err := row.Scan(
 		&i.ID,
@@ -269,36 +264,31 @@ func (q *Queries) ListActiveGateways(ctx context.Context) ([]Gateway, error) {
 	return items, nil
 }
 
-const listGatewaysForUser = `-- name: ListGatewaysForUser :many
+const listGatewaysInScope = `-- name: ListGatewaysInScope :many
 SELECT g.id, g.account_id, g.environment, g.type, g.name, g.config, g.secret, g.capabilities, g.capabilities_checked_at, g.check_failed_at, g.check_error, g.is_active, g.created_at, g.updated_at, g.deleted_at FROM gateways g
 WHERE g.account_id = $1
   AND g.environment = $2
   AND g.deleted_at IS NULL
-  AND g.account_id IN (
-    SELECT a.id FROM accounts a
-    JOIN organization_members m ON m.organization_id = a.organization_id
-    WHERE m.user_id = $3
-      AND a.deleted_at IS NULL
-  )
+  AND g.account_id = ANY($3::uuid[])
   AND ($4::uuid IS NULL OR (g.created_at, g.id) < ($5::timestamptz, $4))
 ORDER BY g.created_at DESC, g.id DESC
 LIMIT $6
 `
 
-type ListGatewaysForUserParams struct {
+type ListGatewaysInScopeParams struct {
 	AccountID       uuid.UUID
 	Environment     Environment
-	UserID          uuid.UUID
+	AccountIDs      []uuid.UUID
 	BeforeID        *uuid.UUID
 	BeforeCreatedAt *time.Time
 	PageSize        int32
 }
 
-func (q *Queries) ListGatewaysForUser(ctx context.Context, arg ListGatewaysForUserParams) ([]Gateway, error) {
-	rows, err := q.db.Query(ctx, listGatewaysForUser,
+func (q *Queries) ListGatewaysInScope(ctx context.Context, arg ListGatewaysInScopeParams) ([]Gateway, error) {
+	rows, err := q.db.Query(ctx, listGatewaysInScope,
 		arg.AccountID,
 		arg.Environment,
-		arg.UserID,
+		arg.AccountIDs,
 		arg.BeforeID,
 		arg.BeforeCreatedAt,
 		arg.PageSize,

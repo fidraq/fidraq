@@ -12,8 +12,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"golang.org/x/net/idna"
 
+	"github.com/fidraq/fidraq/khazina/internal/identity"
+	"github.com/fidraq/fidraq/khazina/internal/payments/store"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
-	"github.com/fidraq/fidraq/khazina/internal/store"
 )
 
 const localhost = "localhost"
@@ -60,8 +61,8 @@ func (d *Domains) Create(ctx context.Context, r CreatePaymentMethodDomainRequest
 	if err != nil {
 		return nil, err
 	}
-	if _, err := d.c.queries.GetAccountForUser(ctx, store.GetAccountForUserParams{ID: r.AccountID, UserID: user.UserID}); err != nil {
-		return nil, notFound(err, "get account")
+	if err := d.c.requireAccount(ctx, user, r.AccountID, identity.ManageDomains); err != nil {
+		return nil, err
 	}
 	if err := validEnvironment(r.Environment); err != nil {
 		return nil, err
@@ -95,9 +96,9 @@ func (d *Domains) Get(ctx context.Context, r GetPaymentMethodDomainRequest) (*Pa
 	if err != nil {
 		return nil, err
 	}
-	row, err := d.c.queries.GetPaymentMethodDomainForUser(ctx, store.GetPaymentMethodDomainForUserParams{ID: r.ID, UserID: user.UserID})
+	row, err := d.c.domainFor(ctx, user, r.ID, identity.ViewPayments)
 	if err != nil {
-		return nil, notFound(err, "get payment method domain")
+		return nil, err
 	}
 	out := toDomain(row)
 	return &out, nil
@@ -116,10 +117,14 @@ func (d *Domains) List(ctx context.Context, r ListPaymentMethodDomainsRequest) (
 		return List[PaymentMethodDomain]{}, err
 	}
 	beforeAt, beforeID := r.Page.before()
-	rows, err := d.c.queries.ListPaymentMethodDomainsForUser(ctx, store.ListPaymentMethodDomainsForUserParams{
+	scope, err := d.c.scope(ctx, user)
+	if err != nil {
+		return List[PaymentMethodDomain]{}, err
+	}
+	rows, err := d.c.queries.ListPaymentMethodDomainsInScope(ctx, store.ListPaymentMethodDomainsInScopeParams{
 		AccountID:       r.AccountID,
 		Environment:     r.Environment,
-		UserID:          user.UserID,
+		AccountIDs:      scope.AccountIDs(identity.ViewPayments),
 		BeforeCreatedAt: beforeAt,
 		BeforeID:        beforeID,
 		PageSize:        size + 1,
@@ -142,9 +147,9 @@ func (d *Domains) Update(ctx context.Context, r UpdatePaymentMethodDomainRequest
 	if r.Enabled == nil {
 		return nil, invalid(reason.NothingToUpdate)
 	}
-	owned, err := d.c.queries.GetPaymentMethodDomainForUser(ctx, store.GetPaymentMethodDomainForUserParams{ID: r.ID, UserID: user.UserID})
+	owned, err := d.c.domainFor(ctx, user, r.ID, identity.ManageDomains)
 	if err != nil {
-		return nil, notFound(err, "get payment method domain")
+		return nil, err
 	}
 	row, err := d.c.queries.SetPaymentMethodDomainEnabled(ctx, store.SetPaymentMethodDomainEnabledParams{ID: owned.ID, Enabled: *r.Enabled})
 	if err != nil {

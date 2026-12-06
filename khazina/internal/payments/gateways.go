@@ -13,10 +13,11 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/rs/zerolog/log"
 
+	"github.com/fidraq/fidraq/khazina/internal/identity"
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
+	"github.com/fidraq/fidraq/khazina/internal/payments/store"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/ptr"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
-	"github.com/fidraq/fidraq/khazina/internal/store"
 )
 
 const (
@@ -113,8 +114,8 @@ func (g *Gateways) Create(ctx context.Context, r CreateGatewayRequest) (*Gateway
 	if err != nil {
 		return nil, err
 	}
-	if _, err := g.c.queries.GetAccountForUser(ctx, store.GetAccountForUserParams{ID: r.AccountID, UserID: user.UserID}); err != nil {
-		return nil, notFound(err, "get account")
+	if err := g.c.requireAccount(ctx, user, r.AccountID, identity.ManageGateways); err != nil {
+		return nil, err
 	}
 	name, err := validName(r.Name)
 	if err != nil {
@@ -158,7 +159,7 @@ func (g *Gateways) Create(ctx context.Context, r CreateGatewayRequest) (*Gateway
 }
 
 func (g *Gateways) Get(ctx context.Context, r GetGatewayRequest) (*Gateway, error) {
-	row, err := g.owned(ctx, r.ID)
+	row, err := g.owned(ctx, r.ID, identity.ViewPayments)
 	if err != nil {
 		return nil, err
 	}
@@ -178,10 +179,14 @@ func (g *Gateways) List(ctx context.Context, r ListGatewaysRequest) (List[Gatewa
 		return List[Gateway]{}, err
 	}
 	beforeAt, beforeID := r.Page.before()
-	rows, err := g.c.queries.ListGatewaysForUser(ctx, store.ListGatewaysForUserParams{
+	scope, err := g.c.scope(ctx, user)
+	if err != nil {
+		return List[Gateway]{}, err
+	}
+	rows, err := g.c.queries.ListGatewaysInScope(ctx, store.ListGatewaysInScopeParams{
 		AccountID:       r.AccountID,
 		Environment:     r.Environment,
-		UserID:          user.UserID,
+		AccountIDs:      scope.AccountIDs(identity.ViewPayments),
 		BeforeCreatedAt: beforeAt,
 		BeforeID:        beforeID,
 		PageSize:        size + 1,
@@ -201,7 +206,7 @@ func (g *Gateways) List(ctx context.Context, r ListGatewaysRequest) (List[Gatewa
 }
 
 func (g *Gateways) Update(ctx context.Context, r UpdateGatewayRequest) (*Gateway, error) {
-	row, err := g.owned(ctx, r.ID)
+	row, err := g.owned(ctx, r.ID, identity.ManageGateways)
 	if err != nil {
 		return nil, err
 	}
@@ -272,7 +277,7 @@ func (g *Gateways) rotate(ctx context.Context, row store.Gateway, name *string, 
 }
 
 func (g *Gateways) RefreshCapabilities(ctx context.Context, r RefreshCapabilitiesRequest) (*Gateway, error) {
-	row, err := g.owned(ctx, r.ID)
+	row, err := g.owned(ctx, r.ID, identity.ManageGateways)
 	if err != nil {
 		return nil, err
 	}
@@ -284,7 +289,7 @@ func (g *Gateways) RefreshCapabilities(ctx context.Context, r RefreshCapabilitie
 }
 
 func (g *Gateways) Activate(ctx context.Context, r ActivateGatewayRequest) (*Gateway, error) {
-	row, err := g.owned(ctx, r.ID)
+	row, err := g.owned(ctx, r.ID, identity.ManageGateways)
 	if err != nil {
 		return nil, err
 	}
@@ -303,7 +308,7 @@ func (g *Gateways) Activate(ctx context.Context, r ActivateGatewayRequest) (*Gat
 		return nil, conflict(reason.AnotherGatewayActive, reason.Params{"environment": string(row.Environment)})
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
-		if _, err := g.owned(ctx, row.ID); err != nil {
+		if _, err := g.owned(ctx, row.ID, identity.ManageGateways); err != nil {
 			return nil, err
 		}
 		return nil, conflict(reason.GatewayCheckFailed)
@@ -315,7 +320,7 @@ func (g *Gateways) Activate(ctx context.Context, r ActivateGatewayRequest) (*Gat
 }
 
 func (g *Gateways) Deactivate(ctx context.Context, r DeactivateGatewayRequest) (*Gateway, error) {
-	row, err := g.owned(ctx, r.ID)
+	row, err := g.owned(ctx, r.ID, identity.ManageGateways)
 	if err != nil {
 		return nil, err
 	}
@@ -327,7 +332,7 @@ func (g *Gateways) Deactivate(ctx context.Context, r DeactivateGatewayRequest) (
 }
 
 func (g *Gateways) Delete(ctx context.Context, r DeleteGatewayRequest) error {
-	row, err := g.owned(ctx, r.ID)
+	row, err := g.owned(ctx, r.ID, identity.ManageGateways)
 	if err != nil {
 		return err
 	}
@@ -417,16 +422,12 @@ func checkFailure(err error) reason.Reason {
 	}
 }
 
-func (g *Gateways) owned(ctx context.Context, id uuid.UUID) (store.Gateway, error) {
+func (g *Gateways) owned(ctx context.Context, id uuid.UUID, need identity.Permission) (store.Gateway, error) {
 	user, err := userFrom(ctx)
 	if err != nil {
 		return store.Gateway{}, err
 	}
-	row, err := g.c.queries.GetGatewayForUser(ctx, store.GetGatewayForUserParams{ID: id, UserID: user.UserID})
-	if err != nil {
-		return store.Gateway{}, notFound(err, "get gateway")
-	}
-	return row, nil
+	return g.c.gatewayFor(ctx, user, id, need)
 }
 
 func notFound(err error, what string) error {

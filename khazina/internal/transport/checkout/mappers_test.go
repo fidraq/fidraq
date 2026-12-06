@@ -5,7 +5,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/fidraq/fidraq/khazina/internal/store"
+	"github.com/fidraq/fidraq/khazina/internal/payments/store"
 )
 
 func TestEveryStatusHasAnAPIValue(t *testing.T) {

@@ -6,8 +6,8 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/fidraq/fidraq/khazina/internal/payments/store"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/ptr"
-	"github.com/fidraq/fidraq/khazina/internal/store"
 )
 
 func (c *core) withPayers(ctx context.Context, intents []PaymentIntent) error {

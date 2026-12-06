@@ -1,12 +1,48 @@
 version: "2"
 sql:
   - engine: "postgresql"
-    queries: "internal/store/queries"
-    schema: "internal/store/migrations"
+    queries: "internal/identity/store/queries"
+    schema: "internal/identity/store/migrations"
     gen:
       go:
         package: "store"
-        out: "internal/store"
+        out: "internal/identity/store"
+        sql_package: "pgx/v5"
+        emit_interface: true
+        emit_pointers_for_null_types: true
+        emit_enum_valid_method: true
+        emit_all_enum_values: true
+        overrides:
+          - db_type: "uuid"
+            go_type:
+              import: "github.com/google/uuid"
+              type: "UUID"
+
+          - db_type: "uuid"
+            nullable: true
+            go_type:
+              import: "github.com/google/uuid"
+              type: "UUID"
+              pointer: true
+
+          - db_type: "timestamptz"
+            go_type:
+              import: "time"
+              type: "Time"
+
+          - db_type: "timestamptz"
+            nullable: true
+            go_type:
+              import: "time"
+              type: "Time"
+              pointer: true
+  - engine: "postgresql"
+    queries: "internal/payments/store/queries"
+    schema: "internal/payments/store/migrations"
+    gen:
+      go:
+        package: "store"
+        out: "internal/payments/store"
         sql_package: "pgx/v5"
         emit_interface: true
         emit_pointers_for_null_types: true
@@ -17,6 +53,7 @@ sql:
           eci: ECI
           url: URL
           http_status: HTTPStatus
+          account_ids: AccountIDs
         overrides:
           - db_type: "uuid"
             go_type:

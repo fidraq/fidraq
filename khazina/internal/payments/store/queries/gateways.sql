@@ -6,16 +6,11 @@ RETURNING *;
 -- name: GetGateway :one
 SELECT * FROM gateways WHERE id = $1;
 
--- name: GetGatewayForUser :one
+-- name: GetGatewayInScope :one
 SELECT g.* FROM gateways g
 WHERE g.id = sqlc.arg(id)
   AND g.deleted_at IS NULL
-  AND g.account_id IN (
-    SELECT a.id FROM accounts a
-    JOIN organization_members m ON m.organization_id = a.organization_id
-    WHERE m.user_id = sqlc.arg(user_id)
-      AND a.deleted_at IS NULL
-  );
+  AND g.account_id = ANY(sqlc.arg(account_ids)::uuid[]);
 
 -- name: GetActiveGateway :one
 SELECT * FROM gateways
@@ -26,17 +21,12 @@ SELECT * FROM gateways
 WHERE id = $1 AND is_active AND deleted_at IS NULL
 FOR SHARE;
 
--- name: ListGatewaysForUser :many
+-- name: ListGatewaysInScope :many
 SELECT g.* FROM gateways g
 WHERE g.account_id = sqlc.arg(account_id)
   AND g.environment = sqlc.arg(environment)
   AND g.deleted_at IS NULL
-  AND g.account_id IN (
-    SELECT a.id FROM accounts a
-    JOIN organization_members m ON m.organization_id = a.organization_id
-    WHERE m.user_id = sqlc.arg(user_id)
-      AND a.deleted_at IS NULL
-  )
+  AND g.account_id = ANY(sqlc.arg(account_ids)::uuid[])
   AND (sqlc.narg(before_id)::uuid IS NULL OR (g.created_at, g.id) < (sqlc.narg(before_created_at)::timestamptz, sqlc.narg(before_id)))
 ORDER BY g.created_at DESC, g.id DESC
 LIMIT sqlc.arg(page_size);

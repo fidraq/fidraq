@@ -127,54 +127,19 @@ func (q *Queries) GetCheckoutSessionByPaymentIntent(ctx context.Context, payment
 	return i, err
 }
 
-const getCheckoutSessionForCustomer = `-- name: GetCheckoutSessionForCustomer :one
-SELECT s.id, s.account_id, s.environment, s.payment_intent_id, s.payment_link_id, s.status, s.ui_mode, s.return_url, s.customer_email, s.customer_name, s.customer_phone, s.expires_at, s.completed_at, s.canceled_at, s.created_at, s.updated_at FROM checkout_sessions s
-JOIN accounts a ON a.id = s.account_id
-WHERE s.id = $1 AND a.deleted_at IS NULL
-`
-
-func (q *Queries) GetCheckoutSessionForCustomer(ctx context.Context, id uuid.UUID) (CheckoutSession, error) {
-	row := q.db.QueryRow(ctx, getCheckoutSessionForCustomer, id)
-	var i CheckoutSession
-	err := row.Scan(
-		&i.ID,
-		&i.AccountID,
-		&i.Environment,
-		&i.PaymentIntentID,
-		&i.PaymentLinkID,
-		&i.Status,
-		&i.UiMode,
-		&i.ReturnUrl,
-		&i.CustomerEmail,
-		&i.CustomerName,
-		&i.CustomerPhone,
-		&i.ExpiresAt,
-		&i.CompletedAt,
-		&i.CanceledAt,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
-const getCheckoutSessionForUser = `-- name: GetCheckoutSessionForUser :one
+const getCheckoutSessionInScope = `-- name: GetCheckoutSessionInScope :one
 SELECT s.id, s.account_id, s.environment, s.payment_intent_id, s.payment_link_id, s.status, s.ui_mode, s.return_url, s.customer_email, s.customer_name, s.customer_phone, s.expires_at, s.completed_at, s.canceled_at, s.created_at, s.updated_at FROM checkout_sessions s
 WHERE s.id = $1
-  AND s.account_id IN (
-    SELECT a.id FROM accounts a
-    JOIN organization_members m ON m.organization_id = a.organization_id
-    WHERE m.user_id = $2
-      AND a.deleted_at IS NULL
-  )
+  AND s.account_id = ANY($2::uuid[])
 `
 
-type GetCheckoutSessionForUserParams struct {
-	ID     uuid.UUID
-	UserID uuid.UUID
+type GetCheckoutSessionInScopeParams struct {
+	ID         uuid.UUID
+	AccountIDs []uuid.UUID
 }
 
-func (q *Queries) GetCheckoutSessionForUser(ctx context.Context, arg GetCheckoutSessionForUserParams) (CheckoutSession, error) {
-	row := q.db.QueryRow(ctx, getCheckoutSessionForUser, arg.ID, arg.UserID)
+func (q *Queries) GetCheckoutSessionInScope(ctx context.Context, arg GetCheckoutSessionInScopeParams) (CheckoutSession, error) {
+	row := q.db.QueryRow(ctx, getCheckoutSessionInScope, arg.ID, arg.AccountIDs)
 	var i CheckoutSession
 	err := row.Scan(
 		&i.ID,
@@ -238,37 +203,32 @@ func (q *Queries) ListCheckoutSessionsByPaymentIntentIDs(ctx context.Context, id
 	return items, nil
 }
 
-const listCheckoutSessionsForUser = `-- name: ListCheckoutSessionsForUser :many
+const listCheckoutSessionsInScope = `-- name: ListCheckoutSessionsInScope :many
 SELECT s.id, s.account_id, s.environment, s.payment_intent_id, s.payment_link_id, s.status, s.ui_mode, s.return_url, s.customer_email, s.customer_name, s.customer_phone, s.expires_at, s.completed_at, s.canceled_at, s.created_at, s.updated_at FROM checkout_sessions s
 WHERE s.account_id = $1
   AND s.environment = $2
-  AND s.account_id IN (
-    SELECT a.id FROM accounts a
-    JOIN organization_members m ON m.organization_id = a.organization_id
-    WHERE m.user_id = $3
-      AND a.deleted_at IS NULL
-  )
+  AND s.account_id = ANY($3::uuid[])
   AND ($4::uuid IS NULL OR s.payment_link_id = $4)
   AND ($5::uuid IS NULL OR (s.created_at, s.id) < ($6::timestamptz, $5))
 ORDER BY s.created_at DESC, s.id DESC
 LIMIT $7
 `
 
-type ListCheckoutSessionsForUserParams struct {
+type ListCheckoutSessionsInScopeParams struct {
 	AccountID       uuid.UUID
 	Environment     Environment
-	UserID          uuid.UUID
+	AccountIDs      []uuid.UUID
 	PaymentLinkID   *uuid.UUID
 	BeforeID        *uuid.UUID
 	BeforeCreatedAt *time.Time
 	PageSize        int32
 }
 
-func (q *Queries) ListCheckoutSessionsForUser(ctx context.Context, arg ListCheckoutSessionsForUserParams) ([]CheckoutSession, error) {
-	rows, err := q.db.Query(ctx, listCheckoutSessionsForUser,
+func (q *Queries) ListCheckoutSessionsInScope(ctx context.Context, arg ListCheckoutSessionsInScopeParams) ([]CheckoutSession, error) {
+	rows, err := q.db.Query(ctx, listCheckoutSessionsInScope,
 		arg.AccountID,
 		arg.Environment,
-		arg.UserID,
+		arg.AccountIDs,
 		arg.PaymentLinkID,
 		arg.BeforeID,
 		arg.BeforeCreatedAt,

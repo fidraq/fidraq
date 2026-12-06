@@ -16,8 +16,8 @@ import (
 
 	"github.com/fidraq/fidraq/khazina/internal/clients/email"
 	"github.com/fidraq/fidraq/khazina/internal/i18n"
+	"github.com/fidraq/fidraq/khazina/internal/identity/store"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/jwt"
-	"github.com/fidraq/fidraq/khazina/internal/store"
 )
 
 const (

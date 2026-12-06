@@ -10,9 +10,10 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/fidraq/fidraq/khazina/internal/identity"
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
+	"github.com/fidraq/fidraq/khazina/internal/payments/store"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
-	"github.com/fidraq/fidraq/khazina/internal/store"
 )
 
 type (
@@ -57,8 +58,8 @@ func (s *Sessions) Create(ctx context.Context, r CreateCheckoutSessionRequest) (
 	if err != nil {
 		return nil, err
 	}
-	if _, err := s.c.queries.GetAccountForUser(ctx, store.GetAccountForUserParams{ID: r.AccountID, UserID: user.UserID}); err != nil {
-		return nil, notFound(err, "get account")
+	if err := s.c.requireAccount(ctx, user, r.AccountID, identity.ManagePayments); err != nil {
+		return nil, err
 	}
 	if err := validEnvironment(r.Environment); err != nil {
 		return nil, err
@@ -130,17 +131,13 @@ func (s *Sessions) View(ctx context.Context, r ViewCheckoutSessionRequest) (*Che
 	if err != nil {
 		return nil, err
 	}
-	row, err := s.c.sessionFor(ctx, caller, r.ID)
+	row, account, err := s.c.viewable(ctx, caller, r.ID)
 	if err != nil {
 		return nil, err
 	}
 	session, err := s.c.current(ctx, row)
 	if err != nil {
 		return nil, err
-	}
-	account, err := s.c.queries.GetAccount(ctx, session.AccountID)
-	if err != nil {
-		return nil, notFound(err, "get account")
 	}
 	view := &CheckoutView{
 		SessionID:    session.ID,
@@ -206,7 +203,7 @@ func (s *Sessions) PrepareMethod(ctx context.Context, r PrepareMethodRequest) (*
 	if err != nil {
 		return nil, err
 	}
-	row, err := s.c.sessionFor(ctx, customer, r.SessionID)
+	row, _, err := s.c.customerSession(ctx, customer, r.SessionID)
 	if err != nil {
 		return nil, err
 	}
@@ -246,7 +243,7 @@ func (s *Sessions) Cancel(ctx context.Context, r CancelCheckoutSessionRequest) (
 	if err != nil {
 		return nil, err
 	}
-	row, err := s.c.sessionFor(ctx, user, r.ID)
+	row, err := s.c.sessionFor(ctx, user, r.ID, identity.ManagePayments)
 	if err != nil {
 		return nil, err
 	}
@@ -261,7 +258,7 @@ func (s *Sessions) Get(ctx context.Context, r GetCheckoutSessionRequest) (*Check
 	if err != nil {
 		return nil, err
 	}
-	row, err := s.c.sessionFor(ctx, user, r.ID)
+	row, err := s.c.sessionFor(ctx, user, r.ID, identity.ViewPayments)
 	if err != nil {
 		return nil, err
 	}
@@ -290,10 +287,14 @@ func (s *Sessions) List(ctx context.Context, r ListCheckoutSessionsRequest) (Lis
 		return List[CheckoutSession]{}, err
 	}
 	beforeAt, beforeID := r.Page.before()
-	rows, err := s.c.queries.ListCheckoutSessionsForUser(ctx, store.ListCheckoutSessionsForUserParams{
+	scope, err := s.c.scope(ctx, user)
+	if err != nil {
+		return List[CheckoutSession]{}, err
+	}
+	rows, err := s.c.queries.ListCheckoutSessionsInScope(ctx, store.ListCheckoutSessionsInScopeParams{
 		AccountID:       r.AccountID,
 		Environment:     r.Environment,
-		UserID:          user.UserID,
+		AccountIDs:      scope.AccountIDs(identity.ViewPayments),
 		PaymentLinkID:   r.LinkID,
 		BeforeCreatedAt: beforeAt,
 		BeforeID:        beforeID,
@@ -375,7 +376,7 @@ func (c *core) current(ctx context.Context, row store.CheckoutSession) (Checkout
 }
 
 func (c *core) loadSession(ctx context.Context, id uuid.UUID) (*CheckoutSession, error) {
-	row, err := c.queries.GetCheckoutSessionForCustomer(ctx, id)
+	row, err := c.queries.GetCheckoutSession(ctx, id)
 	if err != nil {
 		return nil, notFound(err, "get session")
 	}
@@ -464,7 +465,7 @@ func (c *core) withDueSessionsExpired(ctx context.Context, rows []store.Checkout
 		if !expired[row.ID] {
 			continue
 		}
-		fresh, err := c.queries.GetCheckoutSessionForCustomer(ctx, row.ID)
+		fresh, err := c.queries.GetCheckoutSession(ctx, row.ID)
 		if err != nil {
 			return nil, notFound(err, "get session")
 		}

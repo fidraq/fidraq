@@ -10,13 +10,15 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	"github.com/fidraq/fidraq/khazina/internal/identity"
+	identitystore "github.com/fidraq/fidraq/khazina/internal/identity/store"
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway/gatewaytest"
+	"github.com/fidraq/fidraq/khazina/internal/payments/store"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/money"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/ptr"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/publicid"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
-	"github.com/fidraq/fidraq/khazina/internal/store"
 	"github.com/fidraq/fidraq/khazina/internal/testutil"
 	"github.com/fidraq/fidraq/khazina/internal/testutil/seed"
 )
@@ -31,8 +33,9 @@ type shop struct {
 	intents  *Intents
 	sessions *Sessions
 	links    *Links
-	account  store.Account
-	user     store.User
+	domains  *Domains
+	account  identitystore.Account
+	user     identitystore.User
 	gateway  store.Gateway
 	keys     int
 }
@@ -43,10 +46,10 @@ func newShop(t *testing.T) *shop {
 	s := seed.New(t, db.Pool)
 	account, user := s.AccountWithOwner()
 	fake := gatewaytest.New()
-	c := &core{db: db.Pool, queries: q, gateways: resolver{adapter: fake}, checkoutURL: "https://checkout.fidraq.test", secrets: testSecrets}
+	c := &core{db: db.Pool, queries: q, accounts: identity.NewAccounts(db.Pool), gateways: resolver{adapter: fake}, checkoutURL: "https://checkout.fidraq.test", secrets: testSecrets}
 	sh := &shop{
 		t: t, ctx: context.Background(), db: db, q: q, seed: s, fake: fake,
-		intents: &Intents{c: c}, sessions: &Sessions{c: c}, links: &Links{c: c},
+		intents: &Intents{c: c}, sessions: &Sessions{c: c}, links: &Links{c: c}, domains: &Domains{c: c},
 		account: account, user: user,
 	}
 	sh.gateway = sh.activeGateway(`{"card_brands":["mastercard"],"currencies":["BHD"]}`)

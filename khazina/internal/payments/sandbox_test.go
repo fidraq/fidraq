@@ -14,10 +14,12 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/fidraq/fidraq/khazina/internal/clients/mpgs/mpgstest"
+	"github.com/fidraq/fidraq/khazina/internal/identity"
+	identitystore "github.com/fidraq/fidraq/khazina/internal/identity/store"
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
+	"github.com/fidraq/fidraq/khazina/internal/payments/store"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/ptr"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
-	"github.com/fidraq/fidraq/khazina/internal/store"
 	"github.com/fidraq/fidraq/khazina/internal/testutil"
 	"github.com/fidraq/fidraq/khazina/internal/testutil/seed"
 )
@@ -32,8 +34,8 @@ type sandboxWorld struct {
 	core     *core
 	payments *Payments
 	adapters *Adapters
-	account  store.Account
-	user     store.User
+	account  identitystore.Account
+	user     identitystore.User
 	gateway  *Gateway
 }
 
@@ -51,9 +53,9 @@ func newSandboxWorld(t *testing.T) *sandboxWorld {
 	account, user := s.AccountWithOwner()
 	w := &sandboxWorld{
 		t: t, ctx: context.Background(), q: q, seed: s, adapters: adapters, account: account, user: user,
-		core: &core{db: db.Pool, queries: q, gateways: adapters, secrets: testSecrets},
+		core: &core{db: db.Pool, queries: q, accounts: identity.NewAccounts(db.Pool), gateways: adapters, secrets: testSecrets},
 	}
-	w.payments, err = New(db.Pool, q, adapters, Config{CheckoutURL: "https://checkout.fidraq.test", ClientSecretKey: testSecretKey})
+	w.payments, err = New(db.Pool, identity.NewAccounts(db.Pool), adapters, Config{CheckoutURL: "https://checkout.fidraq.test", ClientSecretKey: testSecretKey})
 	require.NoError(t, err)
 	w.ctx = WithCaller(w.ctx, User{UserID: user.ID})
 	w.gateway, err = w.payments.Gateways.Create(w.ctx, CreateGatewayRequest{

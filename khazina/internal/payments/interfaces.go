@@ -5,6 +5,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/fidraq/fidraq/khazina/internal/identity"
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
 )
 
@@ -62,4 +63,9 @@ type PaymentMethodDomainService interface {
 	Get(ctx context.Context, r GetPaymentMethodDomainRequest) (*PaymentMethodDomain, error)
 	List(ctx context.Context, r ListPaymentMethodDomainsRequest) (List[PaymentMethodDomain], error)
 	Update(ctx context.Context, r UpdatePaymentMethodDomainRequest) (*PaymentMethodDomain, error)
+}
+
+type Accounts interface {
+	ScopeForUser(ctx context.Context, userID uuid.UUID) (identity.Scope, error)
+	Get(ctx context.Context, id uuid.UUID) (identity.Account, error)
 }

@@ -7,7 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/fidraq/fidraq/khazina/internal/store"
+	"github.com/fidraq/fidraq/khazina/internal/payments/store"
 )
 
 type Config struct {
@@ -29,7 +29,7 @@ func WithResolver(r GatewayResolver) Option {
 	return func(c *core) { c.gateways = r }
 }
 
-func New(db *pgxpool.Pool, q *store.Queries, adapters *Adapters, cfg Config, options ...Option) (*Payments, error) {
+func New(db *pgxpool.Pool, accounts Accounts, adapters *Adapters, cfg Config, options ...Option) (*Payments, error) {
 	checkoutURL, err := checkoutBase(cfg.CheckoutURL)
 	if err != nil {
 		return nil, err
@@ -38,7 +38,7 @@ func New(db *pgxpool.Pool, q *store.Queries, adapters *Adapters, cfg Config, opt
 	if err != nil {
 		return nil, err
 	}
-	c := &core{db: db, queries: q, gateways: adapters, checkoutURL: checkoutURL, secrets: secrets}
+	c := &core{db: db, queries: store.New(db), accounts: accounts, gateways: adapters, checkoutURL: checkoutURL, secrets: secrets}
 	for _, option := range options {
 		option(c)
 	}

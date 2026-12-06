@@ -89,6 +89,7 @@ DOMAIN_NAME_INVALID = "{domain} is not a domain name. Send just the host, like s
 DOMAIN_ALREADY_ADDED = "{domain} is already added to this account in this environment."
 DOMAIN_LOCALHOST_TEST_ONLY = "localhost can be added only in test mode."
 ORIGIN_NOT_ALLOWED = "Browsers reach the checkout API only through fidraq.js. Mount the payment element with fidraq.js, or call the API from your server without an Origin header."
+ROLE_NOT_ALLOWED = "Your role in this organization can't do this. Ask an owner or an admin."
 LOGIN_REQUIRED = "Send a valid dashboard login as the bearer token."
 SIGN_IN_AGAIN = "Sign in again."
 SIGN_IN_LINK_INVALID = "This sign-in link is invalid or has expired."

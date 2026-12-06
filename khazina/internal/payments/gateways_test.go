@@ -19,11 +19,13 @@ import (
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/require"
 
+	"github.com/fidraq/fidraq/khazina/internal/identity"
+	identitystore "github.com/fidraq/fidraq/khazina/internal/identity/store"
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway/gatewaytest"
+	"github.com/fidraq/fidraq/khazina/internal/payments/store"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/ptr"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
-	"github.com/fidraq/fidraq/khazina/internal/store"
 	"github.com/fidraq/fidraq/khazina/internal/testutil"
 	"github.com/fidraq/fidraq/khazina/internal/testutil/seed"
 )
@@ -51,8 +53,8 @@ type connectWorld struct {
 	gateways *Gateways
 	adapters *Adapters
 	key      []byte
-	account  store.Account
-	user     store.User
+	account  identitystore.Account
+	user     identitystore.User
 	logs     *bytes.Buffer
 	mu       sync.Mutex
 	built    []Credentials
@@ -90,7 +92,7 @@ func (w *connectWorld) newAdapters() *Adapters {
 }
 
 func (w *connectWorld) service(adapters *Adapters) *Gateways {
-	p, err := New(w.db.Pool, w.q, adapters, Config{CheckoutURL: "https://checkout.fidraq.test", ClientSecretKey: testSecretKey})
+	p, err := New(w.db.Pool, identity.NewAccounts(w.db.Pool), adapters, Config{CheckoutURL: "https://checkout.fidraq.test", ClientSecretKey: testSecretKey})
 	require.NoError(w.t, err)
 	return p.Gateways
 }

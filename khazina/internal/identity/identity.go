@@ -4,23 +4,24 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/fidraq/fidraq/khazina/internal/clients/email"
+	"github.com/fidraq/fidraq/khazina/internal/identity/store"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/jwt"
-	"github.com/fidraq/fidraq/khazina/internal/store"
 )
 
 type Identity struct {
 	Auth          *Auth
 	Organizations *Organizations
+	Accounts      *Accounts
 }
 
 func New(
 	db *pgxpool.Pool,
-	queries store.TransactionQuerier,
 	emailer email.Emailer,
 	emailTemplates email.Templates,
 	jwtIssuer *jwt.Issuer,
 	jwtVerifier *jwt.Verifier,
 ) *Identity {
+	queries := store.NewTransactionQuerier(db)
 	return &Identity{
 		Auth: &Auth{
 			db:             db,
@@ -31,5 +32,6 @@ func New(
 			jwtVerifier:    jwtVerifier,
 		},
 		Organizations: &Organizations{queries: queries},
+		Accounts:      NewAccounts(db),
 	}
 }

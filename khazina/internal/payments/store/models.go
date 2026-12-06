@@ -377,67 +377,6 @@ func AllGatewayTypeValues() []GatewayType {
 	}
 }
 
-type OrganizationRole string
-
-const (
-	OrganizationRoleOwner  OrganizationRole = "owner"
-	OrganizationRoleAdmin  OrganizationRole = "admin"
-	OrganizationRoleMember OrganizationRole = "member"
-)
-
-func (e *OrganizationRole) Scan(src interface{}) error {
-	switch s := src.(type) {
-	case []byte:
-		*e = OrganizationRole(s)
-	case string:
-		*e = OrganizationRole(s)
-	default:
-		return fmt.Errorf("unsupported scan type for OrganizationRole: %T", src)
-	}
-	return nil
-}
-
-type NullOrganizationRole struct {
-	OrganizationRole OrganizationRole
-	Valid            bool // Valid is true if OrganizationRole is not NULL
-}
-
-// Scan implements the Scanner interface.
-func (ns *NullOrganizationRole) Scan(value interface{}) error {
-	if value == nil {
-		ns.OrganizationRole, ns.Valid = "", false
-		return nil
-	}
-	ns.Valid = true
-	return ns.OrganizationRole.Scan(value)
-}
-
-// Value implements the driver Valuer interface.
-func (ns NullOrganizationRole) Value() (driver.Value, error) {
-	if !ns.Valid {
-		return nil, nil
-	}
-	return string(ns.OrganizationRole), nil
-}
-
-func (e OrganizationRole) Valid() bool {
-	switch e {
-	case OrganizationRoleOwner,
-		OrganizationRoleAdmin,
-		OrganizationRoleMember:
-		return true
-	}
-	return false
-}
-
-func AllOrganizationRoleValues() []OrganizationRole {
-	return []OrganizationRole{
-		OrganizationRoleOwner,
-		OrganizationRoleAdmin,
-		OrganizationRoleMember,
-	}
-}
-
 type PaymentAttemptCancellationReason string
 
 const (
@@ -755,23 +694,6 @@ func AllPaymentMethodTypeValues() []PaymentMethodType {
 	}
 }
 
-type Account struct {
-	ID             uuid.UUID
-	OrganizationID uuid.UUID
-	Name           string
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
-	DeletedAt      *time.Time
-}
-
-type AuthIntent struct {
-	ID        uuid.UUID
-	Email     string
-	TokenHash []byte
-	ExpiresAt time.Time
-	CreatedAt time.Time
-}
-
 type CheckoutSession struct {
 	ID              uuid.UUID
 	AccountID       uuid.UUID
@@ -826,21 +748,6 @@ type GatewayRequest struct {
 	Error            *string
 	StartedAt        time.Time
 	FinishedAt       *time.Time
-}
-
-type Organization struct {
-	ID        uuid.UUID
-	Name      string
-	CreatedAt time.Time
-	UpdatedAt time.Time
-	DeletedAt *time.Time
-}
-
-type OrganizationMember struct {
-	OrganizationID uuid.UUID
-	UserID         uuid.UUID
-	Role           OrganizationRole
-	CreatedAt      time.Time
 }
 
 type PaymentAttempt struct {
@@ -914,21 +821,4 @@ type PaymentMethodDomain struct {
 	Enabled     bool
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
-}
-
-type User struct {
-	ID        uuid.UUID
-	Name      string
-	Email     string
-	CreatedAt time.Time
-	UpdatedAt time.Time
-	DeletedAt *time.Time
-}
-
-type UserSession struct {
-	ID             uuid.UUID
-	UserID         uuid.UUID
-	CurrentJtiHash []byte
-	ExpiresAt      time.Time
-	CreatedAt      time.Time
 }
