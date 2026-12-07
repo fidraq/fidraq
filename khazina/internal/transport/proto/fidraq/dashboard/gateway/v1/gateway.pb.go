@@ -157,11 +157,14 @@ type Gateway struct {
 	CheckFailureReason string `protobuf:"bytes,12,opt,name=check_failure_reason,json=checkFailureReason,proto3" json:"check_failure_reason,omitempty"`
 	// Why the latest check failed, in the caller's language.
 	CheckFailureMessage string `protobuf:"bytes,13,opt,name=check_failure_message,json=checkFailureMessage,proto3" json:"check_failure_message,omitempty"`
-	// Whether payments in the environment go through this gateway.
-	Active bool `protobuf:"varint,14,opt,name=active,proto3" json:"active,omitempty"`
+	// The ISO 4217 currencies whose payments go through this gateway now, such
+	// as BHD. Empty means the gateway takes no payments. When a check finds the
+	// gateway no longer accepts a currency, that currency leaves this list;
+	// when it finds a new one that no other gateway takes, it joins.
+	RoutedCurrencyCodes []string `protobuf:"bytes,14,rep,name=routed_currency_codes,json=routedCurrencyCodes,proto3" json:"routed_currency_codes,omitempty"`
 	// When the gateway was connected.
 	CreateTime *timestamppb.Timestamp `protobuf:"bytes,15,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
-	// When the gateway last changed.
+	// When the gateway or the currencies it takes last changed.
 	UpdateTime    *timestamppb.Timestamp `protobuf:"bytes,16,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -288,11 +291,11 @@ func (x *Gateway) GetCheckFailureMessage() string {
 	return ""
 }
 
-func (x *Gateway) GetActive() bool {
+func (x *Gateway) GetRoutedCurrencyCodes() []string {
 	if x != nil {
-		return x.Active
+		return x.RoutedCurrencyCodes
 	}
-	return false
+	return nil
 }
 
 func (x *Gateway) GetCreateTime() *timestamppb.Timestamp {
@@ -1055,7 +1058,7 @@ var File_fidraq_dashboard_gateway_v1_gateway_proto protoreflect.FileDescriptor
 
 const file_fidraq_dashboard_gateway_v1_gateway_proto_rawDesc = "" +
 	"\n" +
-	")fidraq/dashboard/gateway/v1/gateway.proto\x12\x1bfidraq.dashboard.gateway.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xaa\a\n" +
+	")fidraq/dashboard/gateway/v1/gateway.proto\x12\x1bfidraq.dashboard.gateway.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xc6\a\n" +
 	"\aGateway\x12\x14\n" +
 	"\x02id\x18\x01 \x01(\tB\x04\xe2A\x01\x03R\x02id\x12#\n" +
 	"\n" +
@@ -1072,8 +1075,8 @@ const file_fidraq_dashboard_gateway_v1_gateway_proto_rawDesc = "" +
 	" \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\x15capabilitiesCheckTime\x12H\n" +
 	"\x0fcheck_fail_time\x18\v \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\rcheckFailTime\x126\n" +
 	"\x14check_failure_reason\x18\f \x01(\tB\x04\xe2A\x01\x03R\x12checkFailureReason\x128\n" +
-	"\x15check_failure_message\x18\r \x01(\tB\x04\xe2A\x01\x03R\x13checkFailureMessage\x12\x1c\n" +
-	"\x06active\x18\x0e \x01(\bB\x04\xe2A\x01\x03R\x06active\x12A\n" +
+	"\x15check_failure_message\x18\r \x01(\tB\x04\xe2A\x01\x03R\x13checkFailureMessage\x128\n" +
+	"\x15routed_currency_codes\x18\x0e \x03(\tB\x04\xe2A\x01\x03R\x13routedCurrencyCodes\x12A\n" +
 	"\vcreate_time\x18\x0f \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\n" +
 	"createTime\x12A\n" +
 	"\vupdate_time\x18\x10 \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\n" +

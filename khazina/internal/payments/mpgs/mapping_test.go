@@ -119,7 +119,7 @@ func captureAnswer(at gateway.Attempt, result, gatewayCode, captured string) mpg
 	return r
 }
 
-var payment = gateway.Attempt{ID: uuid.MustParse("6f1b8f8e-3c1f-4f5e-9b0c-5d6c7e8f9a0b"), AmountMinor: 1250, Currency: money.CurrencyBHD}
+var payment = gateway.Attempt{ID: uuid.MustParse("6f1b8f8e-3c1f-4f5e-9b0c-5d6c7e8f9a0b"), AmountMinor: 1250, Currency: money.Currency("BHD")}
 
 func TestCaptureMapping(t *testing.T) {
 	for name, tc := range map[string]struct {

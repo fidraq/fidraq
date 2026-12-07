@@ -6,20 +6,7 @@
   const field = (name) => document.querySelector(`[data-field="${name}"]`)
   const isolate = (text) => `\u2068${text}\u2069`
 
-  const fractionDigits = (currency) => {
-    try {
-      return new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits
-    } catch {
-      return undefined
-    }
-  }
-
-  const amountText = (amount, currency) => {
-    const digits = fractionDigits(currency)
-    const value = Number(amount)
-    if (digits === undefined || amount === "" || !Number.isFinite(value) || value < 0) return ""
-    return `${value.toFixed(digits)} ${currency}`
-  }
+  const amountText = (amount, currency) => (/^\d{1,20}(\.\d{1,4})?$/.test(amount) && /^[A-Z]{3}$/.test(currency) ? `${amount} ${currency}` : "")
 
   const show = (values) => {
     const merchant = String(values.merchant ?? "")

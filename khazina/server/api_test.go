@@ -638,7 +638,7 @@ func TestLinksAndGatewaysThroughTheAPI(t *testing.T) {
 	require.Len(t, listed.Gateways, 1)
 	g := listed.Gateways[0]
 	require.Equal(t, publicid.Encode(publicid.Gateway, a.gateway.ID), g.Id)
-	require.True(t, g.Active)
+	require.Equal(t, []string{"BHD"}, g.RoutedCurrencyCodes)
 	require.Equal(t, []string{"BHD"}, g.Capabilities.CurrencyCodes)
 
 	_, err = a.gateways.UpdateGateway(a.asMerchant(), &gatewaypbv1.UpdateGatewayRequest{GatewayId: g.Id, Gateway: &gatewaypbv1.Gateway{}})
@@ -653,7 +653,7 @@ func TestLinksAndGatewaysThroughTheAPI(t *testing.T) {
 
 	off, err := a.gateways.DeactivateGateway(a.asMerchant(), &gatewaypbv1.DeactivateGatewayRequest{GatewayId: g.Id})
 	require.NoError(t, err)
-	require.False(t, off.Active)
+	require.Empty(t, off.RoutedCurrencyCodes)
 	_, err = a.sessions.CreateCheckoutSession(a.asMerchant(), &paymentspbv1.CreateCheckoutSessionRequest{
 		AccountId: a.accountID(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST, Amount: "1", CurrencyCode: "BHD",
 	})

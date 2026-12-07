@@ -203,7 +203,7 @@ func newAttempt(id uuid.UUID, payerIP string) gateway.Attempt {
 		ID:             id,
 		IntentID:       uuid.New(),
 		AmountMinor:    money.MinorAmount(1000),
-		Currency:       money.CurrencyBHD,
+		Currency:       money.Currency("BHD"),
 		Reference:      "order-1001",
 		PayerUserAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
 	}

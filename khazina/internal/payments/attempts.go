@@ -162,15 +162,17 @@ func (l *locked) insert(ctx context.Context, in newAttempt) (store.PaymentAttemp
 	if err != nil {
 		return store.PaymentAttempt{}, err
 	}
-	g, err := l.q.ShareLockActiveGateway(ctx, in.GatewayID)
-	if errors.Is(err, pgx.ErrNoRows) {
+	if _, err := l.q.ShareLockGateway(ctx, in.GatewayID); errors.Is(err, pgx.ErrNoRows) {
 		return store.PaymentAttempt{}, conflict(reason.GatewayInactive)
-	}
-	if err != nil {
+	} else if err != nil {
 		return store.PaymentAttempt{}, fmt.Errorf("lock gateway: %w", err)
 	}
-	if err := takes(g, l.intent.Currency); err != nil {
-		return store.PaymentAttempt{}, err
+	takes, err := l.q.GatewayTakesCurrency(ctx, store.GatewayTakesCurrencyParams{GatewayID: in.GatewayID, Currency: string(l.intent.Currency)})
+	if err != nil {
+		return store.PaymentAttempt{}, fmt.Errorf("check the gateway takes %s: %w", l.intent.Currency, err)
+	}
+	if !takes {
+		return store.PaymentAttempt{}, conflict(reason.GatewayInactive)
 	}
 	expiresAt := l.now.Add(attemptLifetime)
 	if l.session != nil && l.session.ExpiresAt.Before(expiresAt) {

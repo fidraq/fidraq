@@ -73,3 +73,8 @@ type Accounts interface {
 	ScopeForUser(ctx context.Context, userID uuid.UUID) (identity.Scope, error)
 	Get(ctx context.Context, id uuid.UUID) (identity.Account, error)
 }
+
+type PaymentSettingsService interface {
+	Get(ctx context.Context, r GetPaymentSettingsRequest) (*PaymentSettings, error)
+	Update(ctx context.Context, r UpdatePaymentSettingsRequest) (*PaymentSettings, error)
+}

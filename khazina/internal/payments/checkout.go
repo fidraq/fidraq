@@ -8,7 +8,6 @@ import (
 	"net/mail"
 	"net/url"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -16,7 +15,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
 	"github.com/fidraq/fidraq/khazina/internal/payments/store"
@@ -45,7 +43,7 @@ type Money struct {
 func (m Money) parse() (money.MinorAmount, money.Currency, error) {
 	currency := money.Currency(m.Currency)
 	if err := currency.Validate(); err != nil {
-		return 0, "", invalid(reason.CurrencyUnsupported, reason.Params{"currency": m.Currency}).because(err)
+		return 0, "", invalid(reason.CurrencyUnknown, reason.Params{"currency": m.Currency}).because(err)
 	}
 	amount, err := money.ParseDecimalString(m.Amount, currency)
 	if err != nil {
@@ -181,34 +179,12 @@ func orNil(s string) *string {
 	return &s
 }
 
-func (c *core) payableGateway(ctx context.Context, accountID uuid.UUID, env store.Environment, currency money.Currency) (store.Gateway, error) {
-	g, err := c.queries.GetActiveGateway(ctx, store.GetActiveGatewayParams{AccountID: accountID, Environment: env})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return g, conflict(reason.NoActiveGateway, reason.Params{"environment": string(env)})
-	}
-	if err != nil {
-		return g, fmt.Errorf("get active gateway: %w", err)
-	}
-	return g, takes(g, currency)
-}
-
 func capabilitiesOf(g store.Gateway) (gateway.Capabilities, error) {
 	caps := gateway.Capabilities{CardBrands: []gateway.CardBrand{}, Currencies: []string{}}
 	if err := json.Unmarshal(g.Capabilities, &caps); err != nil {
 		return caps, fmt.Errorf("read gateway %s capabilities: %w", g.ID, err)
 	}
 	return caps, nil
-}
-
-func takes(g store.Gateway, currency money.Currency) error {
-	caps, err := capabilitiesOf(g)
-	if err != nil {
-		return err
-	}
-	if !slices.Contains(caps.Currencies, string(currency)) {
-		return invalid(reason.CurrencyNotAccepted, reason.Params{"currency": string(currency)})
-	}
-	return nil
 }
 
 type newCheckout struct {

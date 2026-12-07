@@ -1,0 +1,87 @@
+syntax = "proto3";
+
+package fidraq.payments.v1;
+
+import "buf/validate/validate.proto";
+import "fidraq/payments/v1/types.proto";
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+import "google/protobuf/field_mask.proto";
+import "google/protobuf/timestamp.proto";
+
+// An account's payment settings, one set per environment.
+service PaymentSettingsService {
+  // Gets an account's payment settings in one environment.
+  rpc GetPaymentSettings(GetPaymentSettingsRequest) returns (PaymentSettings) {
+    option (google.api.http) = {get: "/v1/paymentSettings"};
+  }
+
+  // Changes the settings named by update_mask.
+  rpc UpdatePaymentSettings(UpdatePaymentSettingsRequest) returns (PaymentSettings) {
+    option (google.api.http) = {
+      patch: "/v1/paymentSettings"
+      body: "payment_settings"
+    };
+  }
+}
+
+// How an account takes payments in one environment.
+message PaymentSettings {
+  // The account the settings belong to.
+  string account_id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The environment the settings apply to.
+  Environment environment = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The ISO 4217 currency new payments and links start with, such as BHD.
+  // It must be one of currency_codes when set. Until it is set, or if the
+  // gateway that took it stops taking it, this is the currency the account
+  // could charge first. Empty when the account can charge no currency.
+  string default_currency_code = 3 [
+    (google.api.field_behavior) = OPTIONAL,
+    (buf.validate.field).string.pattern = "^([A-Z]{3})?$"
+  ];
+  // The ISO 4217 currencies the account can charge in this environment now:
+  // the ones an active gateway takes, in alphabetical order.
+  repeated string currency_codes = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // When the settings were last changed. Unset until they first are.
+  google.protobuf.Timestamp update_time = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// The request for GetPaymentSettings.
+message GetPaymentSettingsRequest {
+  // The account whose settings to get.
+  string account_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.pattern = "^acct_[0-9A-Za-z]{22}$"
+  ];
+  // The environment whose settings to get.
+  Environment environment = 2 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).enum = {
+      defined_only: true
+      not_in: [0]
+    }
+  ];
+}
+
+// The request for UpdatePaymentSettings.
+message UpdatePaymentSettingsRequest {
+  // The account whose settings to change.
+  string account_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.pattern = "^acct_[0-9A-Za-z]{22}$"
+  ];
+  // The environment whose settings to change.
+  Environment environment = 2 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).enum = {
+      defined_only: true
+      not_in: [0]
+    }
+  ];
+  // The new values, in the fields named by update_mask.
+  PaymentSettings payment_settings = 3 [(google.api.field_behavior) = REQUIRED];
+  // The fields to change; only default_currency_code can change. Naming it
+  // while leaving it empty clears it, so the first chargeable currency is
+  // used again. Unset means every field payment_settings sets.
+  google.protobuf.FieldMask update_mask = 4 [(google.api.field_behavior) = OPTIONAL];
+}

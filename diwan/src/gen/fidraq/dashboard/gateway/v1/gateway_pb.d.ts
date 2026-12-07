@@ -109,11 +109,14 @@ export declare type Gateway = Message<"fidraq.dashboard.gateway.v1.Gateway"> & {
   checkFailureMessage: string;
 
   /**
-   * Whether payments in the environment go through this gateway.
+   * The ISO 4217 currencies whose payments go through this gateway now, such
+   * as BHD. Empty means the gateway takes no payments. When a check finds the
+   * gateway no longer accepts a currency, that currency leaves this list;
+   * when it finds a new one that no other gateway takes, it joins.
    *
-   * @generated from field: bool active = 14;
+   * @generated from field: repeated string routed_currency_codes = 14;
    */
-  active: boolean;
+  routedCurrencyCodes: string[];
 
   /**
    * When the gateway was connected.
@@ -123,7 +126,7 @@ export declare type Gateway = Message<"fidraq.dashboard.gateway.v1.Gateway"> & {
   createTime?: Timestamp | undefined;
 
   /**
-   * When the gateway last changed.
+   * When the gateway or the currencies it takes last changed.
    *
    * @generated from field: google.protobuf.Timestamp update_time = 16;
    */
@@ -621,8 +624,9 @@ export declare const GatewayService: GenService<{
     output: typeof GatewaySchema;
   },
   /**
-   * Makes a checked gateway the one payments go through in its environment,
-   * turning the previously active gateway off in the same step.
+   * Makes a checked gateway take payments in every currency it accepts. Each
+   * of those currencies moves off the gateway that had it, in the same step,
+   * so a currency always goes through exactly one gateway.
    *
    * @generated from rpc fidraq.dashboard.gateway.v1.GatewayService.ActivateGateway
    */
@@ -632,7 +636,8 @@ export declare const GatewayService: GenService<{
     output: typeof GatewaySchema;
   },
   /**
-   * Stops payments going through a gateway.
+   * Stops payments going through a gateway. Its currencies go through no
+   * gateway until another one takes them.
    *
    * @generated from rpc fidraq.dashboard.gateway.v1.GatewayService.DeactivateGateway
    */

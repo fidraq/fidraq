@@ -694,6 +694,13 @@ func AllPaymentMethodTypeValues() []PaymentMethodType {
 	}
 }
 
+type AccountSetting struct {
+	AccountID       uuid.UUID
+	Environment     Environment
+	DefaultCurrency *string
+	UpdatedAt       time.Time
+}
+
 type CheckoutSession struct {
 	ID              uuid.UUID
 	AccountID       uuid.UUID
@@ -725,10 +732,10 @@ type Gateway struct {
 	CapabilitiesCheckedAt *time.Time
 	CheckFailedAt         *time.Time
 	CheckError            *string
-	IsActive              bool
 	CreatedAt             time.Time
 	UpdatedAt             time.Time
 	DeletedAt             *time.Time
+	Routable              *bool
 }
 
 type GatewayRequest struct {
@@ -748,6 +755,15 @@ type GatewayRequest struct {
 	Error            *string
 	StartedAt        time.Time
 	FinishedAt       *time.Time
+}
+
+type GatewayRoute struct {
+	AccountID       uuid.UUID
+	Environment     Environment
+	Currency        string
+	GatewayID       uuid.UUID
+	GatewayRoutable bool
+	CreatedAt       time.Time
 }
 
 type PaymentAttempt struct {

@@ -25,6 +25,7 @@ type Payments struct {
 	Domains  *Domains
 	Jobs     *Jobs
 	Activity *Activity
+	Settings *Settings
 	watching metric.Registration
 }
 
@@ -64,6 +65,7 @@ func New(db *pgxpool.Pool, accounts Accounts, jobs JobQueue, adapters *Adapters,
 		Domains:  &Domains{c: c},
 		Jobs:     &Jobs{c: c, gateways: gateways},
 		Activity: &Activity{c: c, now: c.queries.Now},
+		Settings: &Settings{c: c},
 		watching: watching,
 	}, nil
 }

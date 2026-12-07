@@ -52,8 +52,9 @@ service GatewayService {
     };
   }
 
-  // Makes a checked gateway the one payments go through in its environment,
-  // turning the previously active gateway off in the same step.
+  // Makes a checked gateway take payments in every currency it accepts. Each
+  // of those currencies moves off the gateway that had it, in the same step,
+  // so a currency always goes through exactly one gateway.
   rpc ActivateGateway(ActivateGatewayRequest) returns (Gateway) {
     option (google.api.http) = {
       post: "/dashboard/v1/gateways/{gateway_id}:activate"
@@ -61,7 +62,8 @@ service GatewayService {
     };
   }
 
-  // Stops payments going through a gateway.
+  // Stops payments going through a gateway. Its currencies go through no
+  // gateway until another one takes them.
   rpc DeactivateGateway(DeactivateGatewayRequest) returns (Gateway) {
     option (google.api.http) = {
       post: "/dashboard/v1/gateways/{gateway_id}:deactivate"
@@ -120,11 +122,14 @@ message Gateway {
   string check_failure_reason = 12 [(google.api.field_behavior) = OUTPUT_ONLY];
   // Why the latest check failed, in the caller's language.
   string check_failure_message = 13 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Whether payments in the environment go through this gateway.
-  bool active = 14 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The ISO 4217 currencies whose payments go through this gateway now, such
+  // as BHD. Empty means the gateway takes no payments. When a check finds the
+  // gateway no longer accepts a currency, that currency leaves this list;
+  // when it finds a new one that no other gateway takes, it joins.
+  repeated string routed_currency_codes = 14 [(google.api.field_behavior) = OUTPUT_ONLY];
   // When the gateway was connected.
   google.protobuf.Timestamp create_time = 15 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // When the gateway last changed.
+  // When the gateway or the currencies it takes last changed.
   google.protobuf.Timestamp update_time = 16 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 

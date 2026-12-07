@@ -206,6 +206,19 @@ depends = ["check:templ"]
 dir = "khazina"
 run = "templ generate"
 
+[tasks."gen:currencies"]
+description = "Generate the currency tables for khazina and diwan from the ISO 4217 list in khazina/internal/pkg/money/iso4217.xml"
+dir = "khazina"
+run = "go run ./internal/pkg/money/iso4217gen -source internal/pkg/money/iso4217.xml -go internal/pkg/money/currencies_gen.go -ts ../diwan/src/lib/currencies.gen.ts"
+
+[tasks."update:currencies"]
+description = "Download the latest ISO 4217 list from SIX, the standard's maintainer, then regenerate"
+dir = "khazina"
+run = [
+  "curl -fsSL -o internal/pkg/money/iso4217.xml https://www.six-group.com/dam/download/financial-information/data-center/iso-currrency/lists/list-one.xml",
+  "mise run gen:currencies",
+]
+
 [tasks."gen:proto"]
 description = "Generate Go + TS from protos (buf, with the plugins pinned here and in diwan)"
 depends = ["install:diwan"]
@@ -217,7 +230,7 @@ run = [
 
 [tasks.gen]
 description = "Run all code generation"
-depends = ["gen:sql", "gen:templ", "gen:proto", "gen:i18n"]
+depends = ["gen:sql", "gen:templ", "gen:proto", "gen:i18n", "gen:currencies"]
 
 # ---------------------------------------------------------------------------
 # lint

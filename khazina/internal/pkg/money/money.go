@@ -9,10 +9,10 @@ import (
 )
 
 var (
-	ErrUnsupportedCurrency = errors.New("unsupported currency")
-	ErrInvalidDecimal      = errors.New("invalid decimal amount")
-	ErrInvalidPrecision    = errors.New("amount has more precision than currency supports")
-	ErrAmountOutOfRange    = errors.New("amount is outside the supported range")
+	ErrUnknownCurrency  = errors.New("not an ISO 4217 currency")
+	ErrInvalidDecimal   = errors.New("invalid decimal amount")
+	ErrInvalidPrecision = errors.New("amount has more precision than currency supports")
+	ErrAmountOutOfRange = errors.New("amount is outside the supported range")
 )
 
 var plainDecimal = regexp.MustCompile(`^-?[0-9]{1,20}(\.[0-9]{1,20})?$`)
@@ -21,28 +21,17 @@ type MinorAmount int64
 
 type Currency string
 
-const CurrencyBHD Currency = "BHD"
-
-type currencyMetadata struct {
-	exponent int32
-}
-
-var supportedCurrencies = map[Currency]currencyMetadata{
-	CurrencyBHD: {exponent: 3},
-}
-
 func (c Currency) Validate() error {
 	_, err := c.Exponent()
 	return err
 }
 
 func (c Currency) Exponent() (int32, error) {
-	metadata, ok := supportedCurrencies[c]
+	exponent, ok := exponents[c]
 	if !ok {
-		return 0, fmt.Errorf("%w: %q", ErrUnsupportedCurrency, c)
+		return 0, fmt.Errorf("%w: %q", ErrUnknownCurrency, c)
 	}
-
-	return metadata.exponent, nil
+	return exponent, nil
 }
 
 func ParseDecimalString(value string, currency Currency) (MinorAmount, error) {

@@ -12,39 +12,26 @@ import (
 	"github.com/google/uuid"
 )
 
-const activateGateway = `-- name: ActivateGateway :one
-UPDATE gateways SET is_active = true, updated_at = NOW()
-WHERE id = $1 AND deleted_at IS NULL AND capabilities_checked_at IS NOT NULL AND check_failed_at IS NULL
-RETURNING id, account_id, environment, type, name, config, secret, capabilities, capabilities_checked_at, check_failed_at, check_error, is_active, created_at, updated_at, deleted_at
+const countGatewayRoutes = `-- name: CountGatewayRoutes :one
+SELECT count(*)::bigint FROM gateway_routes WHERE account_id = $1 AND environment = $2
 `
 
-func (q *Queries) ActivateGateway(ctx context.Context, id uuid.UUID) (Gateway, error) {
-	row := q.db.QueryRow(ctx, activateGateway, id)
-	var i Gateway
-	err := row.Scan(
-		&i.ID,
-		&i.AccountID,
-		&i.Environment,
-		&i.Type,
-		&i.Name,
-		&i.Config,
-		&i.Secret,
-		&i.Capabilities,
-		&i.CapabilitiesCheckedAt,
-		&i.CheckFailedAt,
-		&i.CheckError,
-		&i.IsActive,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.DeletedAt,
-	)
-	return i, err
+type CountGatewayRoutesParams struct {
+	AccountID   uuid.UUID
+	Environment Environment
+}
+
+func (q *Queries) CountGatewayRoutes(ctx context.Context, arg CountGatewayRoutesParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countGatewayRoutes, arg.AccountID, arg.Environment)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const createGateway = `-- name: CreateGateway :one
 INSERT INTO gateways (id, account_id, environment, type, name, config, secret)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING id, account_id, environment, type, name, config, secret, capabilities, capabilities_checked_at, check_failed_at, check_error, is_active, created_at, updated_at, deleted_at
+RETURNING id, account_id, environment, type, name, config, secret, capabilities, capabilities_checked_at, check_failed_at, check_error, created_at, updated_at, deleted_at, routable
 `
 
 type CreateGatewayParams struct {
@@ -80,61 +67,16 @@ func (q *Queries) CreateGateway(ctx context.Context, arg CreateGatewayParams) (G
 		&i.CapabilitiesCheckedAt,
 		&i.CheckFailedAt,
 		&i.CheckError,
-		&i.IsActive,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.Routable,
 	)
 	return i, err
-}
-
-const deactivateGateway = `-- name: DeactivateGateway :one
-UPDATE gateways SET is_active = false, updated_at = NOW()
-WHERE id = $1 AND deleted_at IS NULL
-RETURNING id, account_id, environment, type, name, config, secret, capabilities, capabilities_checked_at, check_failed_at, check_error, is_active, created_at, updated_at, deleted_at
-`
-
-func (q *Queries) DeactivateGateway(ctx context.Context, id uuid.UUID) (Gateway, error) {
-	row := q.db.QueryRow(ctx, deactivateGateway, id)
-	var i Gateway
-	err := row.Scan(
-		&i.ID,
-		&i.AccountID,
-		&i.Environment,
-		&i.Type,
-		&i.Name,
-		&i.Config,
-		&i.Secret,
-		&i.Capabilities,
-		&i.CapabilitiesCheckedAt,
-		&i.CheckFailedAt,
-		&i.CheckError,
-		&i.IsActive,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.DeletedAt,
-	)
-	return i, err
-}
-
-const deactivateOtherGateways = `-- name: DeactivateOtherGateways :exec
-UPDATE gateways SET is_active = false, updated_at = NOW()
-WHERE account_id = $1 AND environment = $2 AND is_active AND deleted_at IS NULL AND id <> $3
-`
-
-type DeactivateOtherGatewaysParams struct {
-	AccountID   uuid.UUID
-	Environment Environment
-	Keep        uuid.UUID
-}
-
-func (q *Queries) DeactivateOtherGateways(ctx context.Context, arg DeactivateOtherGatewaysParams) error {
-	_, err := q.db.Exec(ctx, deactivateOtherGateways, arg.AccountID, arg.Environment, arg.Keep)
-	return err
 }
 
 const deleteGateway = `-- name: DeleteGateway :exec
-UPDATE gateways SET is_active = false, deleted_at = NOW(), updated_at = NOW()
+UPDATE gateways SET deleted_at = NOW(), updated_at = NOW()
 WHERE id = $1 AND deleted_at IS NULL
 `
 
@@ -143,41 +85,24 @@ func (q *Queries) DeleteGateway(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
-const getActiveGateway = `-- name: GetActiveGateway :one
-SELECT id, account_id, environment, type, name, config, secret, capabilities, capabilities_checked_at, check_failed_at, check_error, is_active, created_at, updated_at, deleted_at FROM gateways
-WHERE account_id = $1 AND environment = $2 AND is_active AND deleted_at IS NULL
+const gatewayTakesCurrency = `-- name: GatewayTakesCurrency :one
+SELECT EXISTS (SELECT 1 FROM gateway_routes WHERE gateway_id = $1 AND currency = $2)
 `
 
-type GetActiveGatewayParams struct {
-	AccountID   uuid.UUID
-	Environment Environment
+type GatewayTakesCurrencyParams struct {
+	GatewayID uuid.UUID
+	Currency  string
 }
 
-func (q *Queries) GetActiveGateway(ctx context.Context, arg GetActiveGatewayParams) (Gateway, error) {
-	row := q.db.QueryRow(ctx, getActiveGateway, arg.AccountID, arg.Environment)
-	var i Gateway
-	err := row.Scan(
-		&i.ID,
-		&i.AccountID,
-		&i.Environment,
-		&i.Type,
-		&i.Name,
-		&i.Config,
-		&i.Secret,
-		&i.Capabilities,
-		&i.CapabilitiesCheckedAt,
-		&i.CheckFailedAt,
-		&i.CheckError,
-		&i.IsActive,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.DeletedAt,
-	)
-	return i, err
+func (q *Queries) GatewayTakesCurrency(ctx context.Context, arg GatewayTakesCurrencyParams) (bool, error) {
+	row := q.db.QueryRow(ctx, gatewayTakesCurrency, arg.GatewayID, arg.Currency)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const getGateway = `-- name: GetGateway :one
-SELECT id, account_id, environment, type, name, config, secret, capabilities, capabilities_checked_at, check_failed_at, check_error, is_active, created_at, updated_at, deleted_at FROM gateways WHERE id = $1
+SELECT id, account_id, environment, type, name, config, secret, capabilities, capabilities_checked_at, check_failed_at, check_error, created_at, updated_at, deleted_at, routable FROM gateways WHERE id = $1
 `
 
 func (q *Queries) GetGateway(ctx context.Context, id uuid.UUID) (Gateway, error) {
@@ -195,16 +120,16 @@ func (q *Queries) GetGateway(ctx context.Context, id uuid.UUID) (Gateway, error)
 		&i.CapabilitiesCheckedAt,
 		&i.CheckFailedAt,
 		&i.CheckError,
-		&i.IsActive,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.Routable,
 	)
 	return i, err
 }
 
 const getGatewayInScope = `-- name: GetGatewayInScope :one
-SELECT g.id, g.account_id, g.environment, g.type, g.name, g.config, g.secret, g.capabilities, g.capabilities_checked_at, g.check_failed_at, g.check_error, g.is_active, g.created_at, g.updated_at, g.deleted_at FROM gateways g
+SELECT g.id, g.account_id, g.environment, g.type, g.name, g.config, g.secret, g.capabilities, g.capabilities_checked_at, g.check_failed_at, g.check_error, g.created_at, g.updated_at, g.deleted_at, g.routable FROM gateways g
 WHERE g.id = $1
   AND g.deleted_at IS NULL
   AND g.account_id = ANY($2::uuid[])
@@ -230,45 +155,104 @@ func (q *Queries) GetGatewayInScope(ctx context.Context, arg GetGatewayInScopePa
 		&i.CapabilitiesCheckedAt,
 		&i.CheckFailedAt,
 		&i.CheckError,
-		&i.IsActive,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.Routable,
 	)
 	return i, err
 }
 
-const listActiveGateways = `-- name: ListActiveGateways :many
-SELECT id, account_id, environment, type, name, config, secret, capabilities, capabilities_checked_at, check_failed_at, check_error, is_active, created_at, updated_at, deleted_at FROM gateways
-WHERE is_active AND deleted_at IS NULL
-ORDER BY id
+const getRoutableGateway = `-- name: GetRoutableGateway :one
+SELECT id, account_id, environment, type, name, config, secret, capabilities, capabilities_checked_at, check_failed_at, check_error, created_at, updated_at, deleted_at, routable FROM gateways
+WHERE id = $1 AND deleted_at IS NULL AND capabilities_checked_at IS NOT NULL AND check_failed_at IS NULL
 `
 
-func (q *Queries) ListActiveGateways(ctx context.Context) ([]Gateway, error) {
-	rows, err := q.db.Query(ctx, listActiveGateways)
+func (q *Queries) GetRoutableGateway(ctx context.Context, id uuid.UUID) (Gateway, error) {
+	row := q.db.QueryRow(ctx, getRoutableGateway, id)
+	var i Gateway
+	err := row.Scan(
+		&i.ID,
+		&i.AccountID,
+		&i.Environment,
+		&i.Type,
+		&i.Name,
+		&i.Config,
+		&i.Secret,
+		&i.Capabilities,
+		&i.CapabilitiesCheckedAt,
+		&i.CheckFailedAt,
+		&i.CheckError,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.Routable,
+	)
+	return i, err
+}
+
+const getRoutedGateway = `-- name: GetRoutedGateway :one
+SELECT g.id, g.account_id, g.environment, g.type, g.name, g.config, g.secret, g.capabilities, g.capabilities_checked_at, g.check_failed_at, g.check_error, g.created_at, g.updated_at, g.deleted_at, g.routable FROM gateway_routes r
+JOIN gateways g ON g.id = r.gateway_id
+WHERE r.account_id = $1 AND r.environment = $2 AND r.currency = $3 AND g.deleted_at IS NULL
+`
+
+type GetRoutedGatewayParams struct {
+	AccountID   uuid.UUID
+	Environment Environment
+	Currency    string
+}
+
+func (q *Queries) GetRoutedGateway(ctx context.Context, arg GetRoutedGatewayParams) (Gateway, error) {
+	row := q.db.QueryRow(ctx, getRoutedGateway, arg.AccountID, arg.Environment, arg.Currency)
+	var i Gateway
+	err := row.Scan(
+		&i.ID,
+		&i.AccountID,
+		&i.Environment,
+		&i.Type,
+		&i.Name,
+		&i.Config,
+		&i.Secret,
+		&i.Capabilities,
+		&i.CapabilitiesCheckedAt,
+		&i.CheckFailedAt,
+		&i.CheckError,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.Routable,
+	)
+	return i, err
+}
+
+const listGatewayRoutes = `-- name: ListGatewayRoutes :many
+SELECT account_id, environment, currency, gateway_id, gateway_routable, created_at FROM gateway_routes
+WHERE account_id = $1 AND environment = $2
+ORDER BY created_at, currency
+`
+
+type ListGatewayRoutesParams struct {
+	AccountID   uuid.UUID
+	Environment Environment
+}
+
+func (q *Queries) ListGatewayRoutes(ctx context.Context, arg ListGatewayRoutesParams) ([]GatewayRoute, error) {
+	rows, err := q.db.Query(ctx, listGatewayRoutes, arg.AccountID, arg.Environment)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []Gateway
+	var items []GatewayRoute
 	for rows.Next() {
-		var i Gateway
+		var i GatewayRoute
 		if err := rows.Scan(
-			&i.ID,
 			&i.AccountID,
 			&i.Environment,
-			&i.Type,
-			&i.Name,
-			&i.Config,
-			&i.Secret,
-			&i.Capabilities,
-			&i.CapabilitiesCheckedAt,
-			&i.CheckFailedAt,
-			&i.CheckError,
-			&i.IsActive,
+			&i.Currency,
+			&i.GatewayID,
+			&i.GatewayRoutable,
 			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.DeletedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -281,7 +265,7 @@ func (q *Queries) ListActiveGateways(ctx context.Context) ([]Gateway, error) {
 }
 
 const listGatewaysInScope = `-- name: ListGatewaysInScope :many
-SELECT g.id, g.account_id, g.environment, g.type, g.name, g.config, g.secret, g.capabilities, g.capabilities_checked_at, g.check_failed_at, g.check_error, g.is_active, g.created_at, g.updated_at, g.deleted_at FROM gateways g
+SELECT g.id, g.account_id, g.environment, g.type, g.name, g.config, g.secret, g.capabilities, g.capabilities_checked_at, g.check_failed_at, g.check_error, g.created_at, g.updated_at, g.deleted_at, g.routable FROM gateways g
 WHERE g.account_id = $1
   AND g.environment = $2
   AND g.deleted_at IS NULL
@@ -328,10 +312,83 @@ func (q *Queries) ListGatewaysInScope(ctx context.Context, arg ListGatewaysInSco
 			&i.CapabilitiesCheckedAt,
 			&i.CheckFailedAt,
 			&i.CheckError,
-			&i.IsActive,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.DeletedAt,
+			&i.Routable,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRoutedGateways = `-- name: ListRoutedGateways :many
+SELECT g.id, g.account_id, g.environment, g.type, g.name, g.config, g.secret, g.capabilities, g.capabilities_checked_at, g.check_failed_at, g.check_error, g.created_at, g.updated_at, g.deleted_at, g.routable FROM gateways g
+WHERE g.deleted_at IS NULL AND EXISTS (SELECT 1 FROM gateway_routes r WHERE r.gateway_id = g.id)
+ORDER BY g.id
+`
+
+func (q *Queries) ListRoutedGateways(ctx context.Context) ([]Gateway, error) {
+	rows, err := q.db.Query(ctx, listRoutedGateways)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Gateway
+	for rows.Next() {
+		var i Gateway
+		if err := rows.Scan(
+			&i.ID,
+			&i.AccountID,
+			&i.Environment,
+			&i.Type,
+			&i.Name,
+			&i.Config,
+			&i.Secret,
+			&i.Capabilities,
+			&i.CapabilitiesCheckedAt,
+			&i.CheckFailedAt,
+			&i.CheckError,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DeletedAt,
+			&i.Routable,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRoutesOfGateways = `-- name: ListRoutesOfGateways :many
+SELECT account_id, environment, currency, gateway_id, gateway_routable, created_at FROM gateway_routes WHERE gateway_id = ANY($1::uuid[]) ORDER BY currency
+`
+
+func (q *Queries) ListRoutesOfGateways(ctx context.Context, ids []uuid.UUID) ([]GatewayRoute, error) {
+	rows, err := q.db.Query(ctx, listRoutesOfGateways, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GatewayRoute
+	for rows.Next() {
+		var i GatewayRoute
+		if err := rows.Scan(
+			&i.AccountID,
+			&i.Environment,
+			&i.Currency,
+			&i.GatewayID,
+			&i.GatewayRoutable,
+			&i.CreatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -362,7 +419,7 @@ func (q *Queries) LockAccountGateways(ctx context.Context, arg LockAccountGatewa
 const renameGateway = `-- name: RenameGateway :one
 UPDATE gateways SET name = $2, updated_at = NOW()
 WHERE id = $1 AND deleted_at IS NULL
-RETURNING id, account_id, environment, type, name, config, secret, capabilities, capabilities_checked_at, check_failed_at, check_error, is_active, created_at, updated_at, deleted_at
+RETURNING id, account_id, environment, type, name, config, secret, capabilities, capabilities_checked_at, check_failed_at, check_error, created_at, updated_at, deleted_at, routable
 `
 
 type RenameGatewayParams struct {
@@ -385,10 +442,10 @@ func (q *Queries) RenameGateway(ctx context.Context, arg RenameGatewayParams) (G
 		&i.CapabilitiesCheckedAt,
 		&i.CheckFailedAt,
 		&i.CheckError,
-		&i.IsActive,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.Routable,
 	)
 	return i, err
 }
@@ -398,7 +455,7 @@ UPDATE gateways
 SET secret = $1, capabilities = $2,
     capabilities_checked_at = NOW(), check_failed_at = NULL, check_error = NULL, updated_at = NOW()
 WHERE id = $3 AND secret = $4 AND deleted_at IS NULL
-RETURNING id, account_id, environment, type, name, config, secret, capabilities, capabilities_checked_at, check_failed_at, check_error, is_active, created_at, updated_at, deleted_at
+RETURNING id, account_id, environment, type, name, config, secret, capabilities, capabilities_checked_at, check_failed_at, check_error, created_at, updated_at, deleted_at, routable
 `
 
 type RotateGatewaySecretParams struct {
@@ -428,12 +485,105 @@ func (q *Queries) RotateGatewaySecret(ctx context.Context, arg RotateGatewaySecr
 		&i.CapabilitiesCheckedAt,
 		&i.CheckFailedAt,
 		&i.CheckError,
-		&i.IsActive,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.Routable,
 	)
 	return i, err
+}
+
+const routeCurrencies = `-- name: RouteCurrencies :many
+INSERT INTO gateway_routes (account_id, environment, currency, gateway_id)
+SELECT $1, $2, unnest($3::text[]), $4
+ON CONFLICT (account_id, environment, currency) DO UPDATE SET gateway_id = EXCLUDED.gateway_id, created_at = NOW()
+WHERE gateway_routes.gateway_id <> EXCLUDED.gateway_id
+RETURNING account_id, environment, currency, gateway_id, gateway_routable, created_at
+`
+
+type RouteCurrenciesParams struct {
+	AccountID   uuid.UUID
+	Environment Environment
+	Currencies  []string
+	GatewayID   uuid.UUID
+}
+
+func (q *Queries) RouteCurrencies(ctx context.Context, arg RouteCurrenciesParams) ([]GatewayRoute, error) {
+	rows, err := q.db.Query(ctx, routeCurrencies,
+		arg.AccountID,
+		arg.Environment,
+		arg.Currencies,
+		arg.GatewayID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GatewayRoute
+	for rows.Next() {
+		var i GatewayRoute
+		if err := rows.Scan(
+			&i.AccountID,
+			&i.Environment,
+			&i.Currency,
+			&i.GatewayID,
+			&i.GatewayRoutable,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const routeFreeCurrencies = `-- name: RouteFreeCurrencies :many
+INSERT INTO gateway_routes (account_id, environment, currency, gateway_id)
+SELECT $1, $2, unnest($3::text[]), $4
+ON CONFLICT (account_id, environment, currency) DO NOTHING
+RETURNING account_id, environment, currency, gateway_id, gateway_routable, created_at
+`
+
+type RouteFreeCurrenciesParams struct {
+	AccountID   uuid.UUID
+	Environment Environment
+	Currencies  []string
+	GatewayID   uuid.UUID
+}
+
+func (q *Queries) RouteFreeCurrencies(ctx context.Context, arg RouteFreeCurrenciesParams) ([]GatewayRoute, error) {
+	rows, err := q.db.Query(ctx, routeFreeCurrencies,
+		arg.AccountID,
+		arg.Environment,
+		arg.Currencies,
+		arg.GatewayID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GatewayRoute
+	for rows.Next() {
+		var i GatewayRoute
+		if err := rows.Scan(
+			&i.AccountID,
+			&i.Environment,
+			&i.Currency,
+			&i.GatewayID,
+			&i.GatewayRoutable,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const setGatewayCapabilities = `-- name: SetGatewayCapabilities :one
@@ -441,7 +591,7 @@ UPDATE gateways
 SET capabilities = $1,
     capabilities_checked_at = NOW(), check_failed_at = NULL, check_error = NULL, updated_at = NOW()
 WHERE id = $2 AND secret = $3 AND deleted_at IS NULL
-RETURNING id, account_id, environment, type, name, config, secret, capabilities, capabilities_checked_at, check_failed_at, check_error, is_active, created_at, updated_at, deleted_at
+RETURNING id, account_id, environment, type, name, config, secret, capabilities, capabilities_checked_at, check_failed_at, check_error, created_at, updated_at, deleted_at, routable
 `
 
 type SetGatewayCapabilitiesParams struct {
@@ -465,10 +615,10 @@ func (q *Queries) SetGatewayCapabilities(ctx context.Context, arg SetGatewayCapa
 		&i.CapabilitiesCheckedAt,
 		&i.CheckFailedAt,
 		&i.CheckError,
-		&i.IsActive,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.Routable,
 	)
 	return i, err
 }
@@ -477,7 +627,7 @@ const setGatewayCheckFailed = `-- name: SetGatewayCheckFailed :one
 UPDATE gateways
 SET check_failed_at = NOW(), check_error = $1, updated_at = NOW()
 WHERE id = $2 AND secret = $3 AND deleted_at IS NULL
-RETURNING id, account_id, environment, type, name, config, secret, capabilities, capabilities_checked_at, check_failed_at, check_error, is_active, created_at, updated_at, deleted_at
+RETURNING id, account_id, environment, type, name, config, secret, capabilities, capabilities_checked_at, check_failed_at, check_error, created_at, updated_at, deleted_at, routable
 `
 
 type SetGatewayCheckFailedParams struct {
@@ -501,22 +651,20 @@ func (q *Queries) SetGatewayCheckFailed(ctx context.Context, arg SetGatewayCheck
 		&i.CapabilitiesCheckedAt,
 		&i.CheckFailedAt,
 		&i.CheckError,
-		&i.IsActive,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.Routable,
 	)
 	return i, err
 }
 
-const shareLockActiveGateway = `-- name: ShareLockActiveGateway :one
-SELECT id, account_id, environment, type, name, config, secret, capabilities, capabilities_checked_at, check_failed_at, check_error, is_active, created_at, updated_at, deleted_at FROM gateways
-WHERE id = $1 AND is_active AND deleted_at IS NULL
-FOR SHARE
+const shareLockGateway = `-- name: ShareLockGateway :one
+SELECT id, account_id, environment, type, name, config, secret, capabilities, capabilities_checked_at, check_failed_at, check_error, created_at, updated_at, deleted_at, routable FROM gateways WHERE id = $1 AND deleted_at IS NULL FOR SHARE
 `
 
-func (q *Queries) ShareLockActiveGateway(ctx context.Context, id uuid.UUID) (Gateway, error) {
-	row := q.db.QueryRow(ctx, shareLockActiveGateway, id)
+func (q *Queries) ShareLockGateway(ctx context.Context, id uuid.UUID) (Gateway, error) {
+	row := q.db.QueryRow(ctx, shareLockGateway, id)
 	var i Gateway
 	err := row.Scan(
 		&i.ID,
@@ -530,10 +678,88 @@ func (q *Queries) ShareLockActiveGateway(ctx context.Context, id uuid.UUID) (Gat
 		&i.CapabilitiesCheckedAt,
 		&i.CheckFailedAt,
 		&i.CheckError,
-		&i.IsActive,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.Routable,
 	)
 	return i, err
+}
+
+const touchGateways = `-- name: TouchGateways :exec
+UPDATE gateways SET updated_at = NOW() WHERE id = ANY($1::uuid[])
+`
+
+func (q *Queries) TouchGateways(ctx context.Context, ids []uuid.UUID) error {
+	_, err := q.db.Exec(ctx, touchGateways, ids)
+	return err
+}
+
+const unrouteCurrenciesOfGateway = `-- name: UnrouteCurrenciesOfGateway :many
+DELETE FROM gateway_routes
+WHERE gateway_id = $1 AND NOT (currency = ANY($2::text[]))
+RETURNING account_id, environment, currency, gateway_id, gateway_routable, created_at
+`
+
+type UnrouteCurrenciesOfGatewayParams struct {
+	GatewayID uuid.UUID
+	Keep      []string
+}
+
+func (q *Queries) UnrouteCurrenciesOfGateway(ctx context.Context, arg UnrouteCurrenciesOfGatewayParams) ([]GatewayRoute, error) {
+	rows, err := q.db.Query(ctx, unrouteCurrenciesOfGateway, arg.GatewayID, arg.Keep)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GatewayRoute
+	for rows.Next() {
+		var i GatewayRoute
+		if err := rows.Scan(
+			&i.AccountID,
+			&i.Environment,
+			&i.Currency,
+			&i.GatewayID,
+			&i.GatewayRoutable,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const unrouteGateway = `-- name: UnrouteGateway :many
+DELETE FROM gateway_routes WHERE gateway_id = $1 RETURNING account_id, environment, currency, gateway_id, gateway_routable, created_at
+`
+
+func (q *Queries) UnrouteGateway(ctx context.Context, gatewayID uuid.UUID) ([]GatewayRoute, error) {
+	rows, err := q.db.Query(ctx, unrouteGateway, gatewayID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GatewayRoute
+	for rows.Next() {
+		var i GatewayRoute
+		if err := rows.Scan(
+			&i.AccountID,
+			&i.Environment,
+			&i.Currency,
+			&i.GatewayID,
+			&i.GatewayRoutable,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

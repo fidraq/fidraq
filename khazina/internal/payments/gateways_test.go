@@ -18,7 +18,6 @@ import (
 	"github.com/riverqueue/river/rivertype"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/require"
 
@@ -27,6 +26,7 @@ import (
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway/gatewaytest"
 	"github.com/fidraq/fidraq/khazina/internal/payments/store"
+	"github.com/fidraq/fidraq/khazina/internal/pkg/money"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/ptr"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
 	"github.com/fidraq/fidraq/khazina/internal/testutil"
@@ -54,6 +54,7 @@ type connectWorld struct {
 	q        *store.Queries
 	seed     *seed.Seed
 	gateways *Gateways
+	settings *Settings
 	adapters *Adapters
 	key      []byte
 	account  identitystore.Account
@@ -63,6 +64,7 @@ type connectWorld struct {
 	built    []Credentials
 	refused  map[string]bool
 	holds    map[string]*hold
+	offers   map[string][]string
 }
 
 func newConnectWorld(t *testing.T) *connectWorld {
@@ -79,9 +81,11 @@ func newConnectWorld(t *testing.T) *connectWorld {
 		account: account, user: user, logs: &logs,
 		refused: map[string]bool{"wrong": true},
 		holds:   map[string]*hold{},
+		offers:  map[string][]string{},
 	}
 	w.adapters = w.newAdapters()
 	w.gateways = w.service(w.adapters)
+	w.settings = &Settings{c: w.gateways.c}
 	return w
 }
 
@@ -115,6 +119,7 @@ func (w *connectWorld) fake(c Credentials, _ *http.Client) (gateway.Adapter, err
 		}
 		w.mu.Lock()
 		refused, unreachable := w.refused[c.Password], c.Password == "unreachable"
+		offers, offered := w.offers[c.MerchantID]
 		w.mu.Unlock()
 		switch {
 		case unreachable:
@@ -122,7 +127,11 @@ func (w *connectWorld) fake(c Credentials, _ *http.Client) (gateway.Adapter, err
 		case refused:
 			fake.RefuseCredentials()
 		}
-		return fake.Capabilities(ctx)
+		caps, err := fake.Capabilities(ctx)
+		if err == nil && offered {
+			caps.Currencies = offers
+		}
+		return caps, err
 	}}, nil
 }
 
@@ -195,6 +204,23 @@ func (w *connectWorld) replaceSecret(id uuid.UUID, secret []byte) {
 	require.NoError(w.t, err)
 }
 
+func (w *connectWorld) offer(merchantID string, currencies ...string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.offers[merchantID] = currencies
+}
+
+func (w *connectWorld) routed(id uuid.UUID) []string {
+	w.t.Helper()
+	rows, err := w.q.ListRoutesOfGateways(w.ctx, []uuid.UUID{id})
+	require.NoError(w.t, err)
+	out := []string{}
+	for _, r := range rows {
+		out = append(out, r.Currency)
+	}
+	return out
+}
+
 func (w *connectWorld) by(id uuid.UUID) GetGatewayRequest {
 	return GetGatewayRequest{ID: id}
 }
@@ -217,7 +243,7 @@ func TestConnectingAGatewayVerifiesIt(t *testing.T) {
 	require.Equal(t, "credimax.gateway.mastercard.com", gw.Host)
 	require.Equal(t, "TEST1234", gw.MerchantID)
 	require.True(t, gw.PasswordSet)
-	require.False(t, gw.IsActive)
+	require.Empty(t, gw.RoutedCurrencies)
 	require.NotNil(t, gw.CapabilitiesCheckedAt)
 	require.Nil(t, gw.CheckFailedAt)
 	require.Empty(t, gw.CheckFailure)
@@ -244,7 +270,7 @@ func TestAWrongPasswordIsRecordedAndCanBeFixed(t *testing.T) {
 	require.Nil(t, verr.Gateway.CapabilitiesCheckedAt)
 	require.NotNil(t, verr.Gateway.CheckFailedAt)
 	require.Equal(t, verr.Reason, verr.Gateway.CheckFailure)
-	require.False(t, verr.Gateway.IsActive)
+	require.Empty(t, verr.Gateway.RoutedCurrencies)
 	_, err = w.gateways.Activate(w.ctx, ActivateGatewayRequest(w.by(verr.Gateway.ID)))
 	require.ErrorIs(t, err, ErrConflict)
 
@@ -412,7 +438,7 @@ func TestAFailedRefreshIsRecordedAndAlerted(t *testing.T) {
 
 	var verr *VerificationError
 	require.ErrorAs(t, err, &verr)
-	require.True(t, verr.Gateway.IsActive)
+	require.Equal(t, []money.Currency{"BHD"}, verr.Gateway.RoutedCurrencies, "a failed check keeps its currencies; only the alert goes out")
 	require.NotNil(t, verr.Gateway.CheckFailedAt)
 	require.Equal(t, reason.GatewayCredentialsRefused, verr.Gateway.CheckFailure)
 	require.Equal(t, gw.CapabilitiesCheckedAt, verr.Gateway.CapabilitiesCheckedAt)
@@ -545,37 +571,90 @@ func TestADeletedAccountHidesItsGateways(t *testing.T) {
 	require.Empty(t, list.Items)
 }
 
-func TestOneActiveGatewayPerEnvironment(t *testing.T) {
+func TestEachCurrencyGoesThroughOneGateway(t *testing.T) {
 	w := newConnectWorld(t)
-	first := w.connectMerchant("pass", "TEST1")
-	second := w.connectMerchant("pass", "TEST2")
+	w.offer("BAHRAIN", "BHD")
+	w.offer("SAUDI", "SAR")
+	w.offer("BOTH", "BHD", "SAR", "XAU")
+	bahrain := w.connectMerchant("pass", "BAHRAIN")
+	saudi := w.connectMerchant("pass", "SAUDI")
+	both := w.connectMerchant("pass", "BOTH")
 	liveRequest := w.request("pass")
 	liveRequest.Environment = store.EnvironmentLive
 	live, err := w.gateways.Create(w.ctx, liveRequest)
 	require.NoError(t, err)
 
-	active, err := w.gateways.Activate(w.ctx, ActivateGatewayRequest(w.by(first.ID)))
+	first, err := w.gateways.Activate(w.ctx, ActivateGatewayRequest(w.by(bahrain.ID)))
 	require.NoError(t, err)
-	require.True(t, active.IsActive)
-	again, err := w.gateways.Activate(w.ctx, ActivateGatewayRequest(w.by(first.ID)))
+	require.Equal(t, []money.Currency{"BHD"}, first.RoutedCurrencies)
+	again, err := w.gateways.Activate(w.ctx, ActivateGatewayRequest(w.by(bahrain.ID)))
 	require.NoError(t, err)
-	require.True(t, again.IsActive)
-
+	require.Equal(t, first.UpdatedAt, again.UpdatedAt, "activating again changes nothing")
+	_, err = w.gateways.Activate(w.ctx, ActivateGatewayRequest(w.by(saudi.ID)))
+	require.NoError(t, err)
 	_, err = w.gateways.Activate(w.ctx, ActivateGatewayRequest(w.by(live.ID)))
 	require.NoError(t, err)
+	require.Equal(t, []string{"BHD"}, w.routed(bahrain.ID))
+	require.Equal(t, []string{"SAR"}, w.routed(saudi.ID), "two gateways take payments side by side, one currency each")
 
-	switched, err := w.gateways.Activate(w.ctx, ActivateGatewayRequest(w.by(second.ID)))
+	took, err := w.gateways.Activate(w.ctx, ActivateGatewayRequest(w.by(both.ID)))
 	require.NoError(t, err)
-	require.True(t, switched.IsActive)
-	require.False(t, w.row(first.ID).IsActive, "making a gateway active turns the old one off in the same step")
-	require.True(t, w.row(live.ID).IsActive, "the live gateway is untouched by a switch in test")
+	require.Equal(t, []money.Currency{"BHD", "SAR"}, took.RoutedCurrencies, "it takes every currency it accepts, never one that is not money")
+	require.Empty(t, w.routed(bahrain.ID))
+	require.Empty(t, w.routed(saudi.ID))
+	require.True(t, w.row(bahrain.ID).UpdatedAt.After(first.UpdatedAt), "a gateway that lost its currencies shows it changed")
+	require.Equal(t, []string{"BHD"}, w.routed(live.ID), "live is untouched by a switch in test")
 
-	list, err := w.gateways.List(w.ctx, ListGatewaysRequest{AccountID: w.account.ID, Environment: store.EnvironmentTest})
+	_, err = w.gateways.Activate(w.ctx, ActivateGatewayRequest(w.by(saudi.ID)))
 	require.NoError(t, err)
-	require.Len(t, list.Items, 2)
+	require.Equal(t, []string{"BHD"}, w.routed(both.ID), "taking SAR back leaves BHD where it was")
+	off, err := w.gateways.Deactivate(w.ctx, DeactivateGatewayRequest(w.by(both.ID)))
+	require.NoError(t, err)
+	require.Empty(t, off.RoutedCurrencies)
+	require.Equal(t, []string{"SAR"}, w.routed(saudi.ID))
 }
 
-func TestSwitchingAtTheSameTimeLeavesOneActive(t *testing.T) {
+func TestAGatewayThatAcceptsNoCurrencyCannotTakePayments(t *testing.T) {
+	w := newConnectWorld(t)
+	w.offer("NOTHING", "XAU")
+	gw := w.connectMerchant("pass", "NOTHING")
+
+	_, err := w.gateways.Activate(w.ctx, ActivateGatewayRequest(w.by(gw.ID)))
+
+	requireReason(t, err, reason.GatewayTakesNoCurrency)
+	require.Empty(t, w.routed(gw.ID))
+}
+
+func TestACheckMovesCurrenciesWithWhatTheGatewayAccepts(t *testing.T) {
+	w := newConnectWorld(t)
+	w.offer("MAIN", "BHD", "SAR")
+	w.offer("OTHER", "USD")
+	main := w.connectMerchant("pass", "MAIN")
+	other := w.connectMerchant("pass", "OTHER")
+	_, err := w.gateways.Activate(w.ctx, ActivateGatewayRequest(w.by(main.ID)))
+	require.NoError(t, err)
+	_, err = w.gateways.Activate(w.ctx, ActivateGatewayRequest(w.by(other.ID)))
+	require.NoError(t, err)
+
+	w.offer("MAIN", "BHD", "USD", "KWD")
+	checked, err := w.gateways.RefreshCapabilities(w.ctx, RefreshCapabilitiesRequest(w.by(main.ID)))
+
+	require.NoError(t, err)
+	require.Equal(t, []money.Currency{"BHD", "KWD"}, checked.RoutedCurrencies, "SAR is gone at the bank, KWD is new, USD stays with the gateway that has it")
+	require.Equal(t, []string{"USD"}, w.routed(other.ID))
+
+	w.offer("OTHER", "USD", "JPY")
+	quiet, err := w.gateways.RefreshCapabilities(w.ctx, RefreshCapabilitiesRequest(w.by(other.ID)))
+	require.NoError(t, err)
+	require.Equal(t, []money.Currency{"JPY", "USD"}, quiet.RoutedCurrencies)
+	inactive := w.connectMerchant("pass", "IDLE")
+	w.offer("IDLE", "EUR")
+	idle, err := w.gateways.RefreshCapabilities(w.ctx, RefreshCapabilitiesRequest(w.by(inactive.ID)))
+	require.NoError(t, err)
+	require.Empty(t, idle.RoutedCurrencies, "a gateway that is off stays off whatever it finds")
+}
+
+func TestSwitchingAtTheSameTimeLeavesOneGatewayPerCurrency(t *testing.T) {
 	w := newConnectWorld(t)
 	ids := []uuid.UUID{w.connectMerchant("pass", "TEST1").ID, w.connectMerchant("pass", "TEST2").ID, w.connectMerchant("pass", "TEST3").ID, w.connectMerchant("pass", "TEST4").ID}
 	errs := make(chan error, len(ids))
@@ -593,13 +672,13 @@ func TestSwitchingAtTheSameTimeLeavesOneActive(t *testing.T) {
 	for range ids {
 		require.NoError(t, <-errs)
 	}
-	active := 0
+	taking := 0
 	for _, id := range ids {
-		if w.row(id).IsActive {
-			active++
+		if len(w.routed(id)) > 0 {
+			taking++
 		}
 	}
-	require.Equal(t, 1, active)
+	require.Equal(t, 1, taking)
 }
 
 func TestADeletedGatewayIsGoneForEveryCall(t *testing.T) {
@@ -612,7 +691,7 @@ func TestADeletedGatewayIsGoneForEveryCall(t *testing.T) {
 
 	row := w.row(gw.ID)
 	require.NotNil(t, row.DeletedAt)
-	require.False(t, row.IsActive)
+	require.Empty(t, w.routed(gw.ID), "a removed gateway takes no currency")
 	for name, call := range map[string]func() error{
 		"get": func() error { _, err := w.gateways.Get(w.ctx, w.by(gw.ID)); return err },
 		"rename": func() error {
@@ -692,10 +771,10 @@ func TestActivationRefusesAGatewayWhoseCheckJustFailed(t *testing.T) {
 	_, err := w.q.SetGatewayCheckFailed(w.ctx, store.SetGatewayCheckFailedParams{ID: gw.ID, CheckedSecret: row.Secret, CheckError: ptr.To("refused")})
 	require.NoError(t, err)
 
-	_, err = w.q.ActivateGateway(w.ctx, gw.ID)
+	_, err = w.gateways.Activate(w.ctx, ActivateGatewayRequest(w.by(gw.ID)))
 
-	require.ErrorIs(t, err, pgx.ErrNoRows)
-	require.False(t, w.row(gw.ID).IsActive)
+	requireReason(t, err, reason.GatewayCheckFailed)
+	require.Empty(t, w.routed(gw.ID))
 }
 
 func TestTheSameMerchantCannotBeConnectedTwice(t *testing.T) {

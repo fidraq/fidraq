@@ -26,6 +26,7 @@ type Services struct {
 	Sessions payments.CheckoutSessionService
 	Links    payments.PaymentLinkService
 	Domains  payments.PaymentMethodDomainService
+	Settings payments.PaymentSettingsService
 }
 
 func Mount(r chi.Router, traced connect.ServerInterceptor, s Services, v *jwt.Verifier) {
@@ -36,6 +37,7 @@ func Mount(r chi.Router, traced connect.ServerInterceptor, s Services, v *jwt.Ve
 		paymentsv1connect.RegisterCheckoutSessionServiceHandler(server, &sessions{s.Sessions})
 		paymentsv1connect.RegisterPaymentLinkServiceHandler(server, &links{s.Links})
 		paymentsv1connect.RegisterPaymentMethodDomainServiceHandler(server, &domains{s.Domains})
+		paymentsv1connect.RegisterPaymentSettingsServiceHandler(server, &settings{s.Settings})
 		rpc.Mount(r, server)
 	})
 }

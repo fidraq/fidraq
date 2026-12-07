@@ -92,7 +92,7 @@ func (s *Sessions) Create(ctx context.Context, r CreateCheckoutSessionRequest) (
 	if lifetime < minSessionLifetime || lifetime > maxSessionLifetime {
 		return nil, invalid(reason.SessionLifetimeOutOfRange, reason.Params{"min_minutes": strconv.Itoa(int(minSessionLifetime.Minutes())), "max_days": strconv.Itoa(int(maxSessionLifetime.Hours() / 24))})
 	}
-	if _, err := s.c.payableGateway(ctx, r.AccountID, r.Environment, currency); err != nil {
+	if _, err := s.c.routedGateway(ctx, r.AccountID, r.Environment, currency); err != nil {
 		return nil, err
 	}
 	now, err := s.c.now(ctx)
@@ -174,7 +174,7 @@ func (s *Sessions) View(ctx context.Context, r ViewCheckoutSessionRequest) (*Che
 	if session.Status != store.CheckoutSessionStatusOpen {
 		return view, nil
 	}
-	if g, err := s.c.payableGateway(ctx, session.AccountID, session.Environment, session.Intent.Currency); err == nil {
+	if g, err := s.c.routedGateway(ctx, session.AccountID, session.Environment, session.Intent.Currency); err == nil {
 		origins, err := s.c.gateways.Origins(g)
 		if err != nil {
 			return nil, err
@@ -218,7 +218,7 @@ func (s *Sessions) PrepareMethod(ctx context.Context, r PrepareMethodRequest) (*
 	if err := payable(session); err != nil {
 		return nil, err
 	}
-	g, err := s.c.payableGateway(ctx, session.AccountID, session.Environment, session.Intent.Currency)
+	g, err := s.c.routedGateway(ctx, session.AccountID, session.Environment, session.Intent.Currency)
 	if err != nil {
 		return nil, err
 	}

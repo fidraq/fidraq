@@ -128,7 +128,7 @@ func TestTheListFindsPaymentsByEmailAndAmount(t *testing.T) {
 	}{
 		{ListPaymentIntentsRequest{Amount: "1.000"}, reason.FieldRequired},
 		{ListPaymentIntentsRequest{Amount: "1.0001", Currency: "BHD"}, reason.AmountTooPrecise},
-		{ListPaymentIntentsRequest{Currency: "USD"}, reason.CurrencyUnsupported},
+		{ListPaymentIntentsRequest{Currency: "XAU"}, reason.CurrencyUnknown},
 		{ListPaymentIntentsRequest{PayerEmail: "a@b.c\nx"}, reason.TextNotOneLine},
 	} {
 		bad.request.AccountID, bad.request.Environment = s.account.ID, store.EnvironmentTest

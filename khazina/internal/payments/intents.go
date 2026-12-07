@@ -233,7 +233,7 @@ func (i *Intents) CreateAttempt(ctx context.Context, r CreateAttemptRequest) (*C
 	if err := i.c.worthInspecting(ctx, intent.ID, r.TakeOver); err != nil {
 		return nil, err
 	}
-	g, err := i.c.payableGateway(ctx, intent.AccountID, intent.Environment, intent.Currency)
+	g, err := i.c.routedGateway(ctx, intent.AccountID, intent.Environment, intent.Currency)
 	if err != nil {
 		return nil, err
 	}
@@ -559,7 +559,7 @@ func (c *core) intentFilters(ctx context.Context, r ListPaymentIntentsRequest) (
 	case r.Currency != "":
 		currency := money.Currency(r.Currency)
 		if err := currency.Validate(); err != nil {
-			return out, invalid(reason.CurrencyUnsupported, reason.Params{"currency": r.Currency}).because(err)
+			return out, invalid(reason.CurrencyUnknown, reason.Params{"currency": r.Currency}).because(err)
 		}
 		code := string(currency)
 		out.currency = &code

@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/require"
 
@@ -118,14 +117,18 @@ func TestCapturingWithoutCapturingAtRefused(t *testing.T) {
 	requireRefused(t, err, "payment_attempts_capturing_at")
 }
 
-func TestUnverifiedGatewayActivationRefused(t *testing.T) {
+func TestOnlyAVerifiedGatewayInItsOwnEnvironmentTakesARoute(t *testing.T) {
 	w := newWorld(t)
 	gateway := w.seed.UnverifiedGateway(w.account.ID, store.EnvironmentLive)
 
-	_, err := w.q.ActivateGateway(w.ctx, gateway.ID)
-	require.ErrorIs(t, err, pgx.ErrNoRows)
-	_, err = w.db.Pool.Exec(w.ctx, "UPDATE gateways SET is_active = true WHERE id = $1", gateway.ID)
-	requireRefused(t, err, "gateways_active_is_verified")
+	_, err := w.q.RouteCurrencies(w.ctx, store.RouteCurrenciesParams{AccountID: w.account.ID, Environment: store.EnvironmentLive, Currencies: []string{"BHD"}, GatewayID: gateway.ID})
+	requireRefused(t, err, "gateway_routes_to_routable_gateway")
+
+	verified := w.seed.Gateway(w.account.ID, store.EnvironmentTest)
+	_, err = w.q.RouteCurrencies(w.ctx, store.RouteCurrenciesParams{AccountID: w.account.ID, Environment: store.EnvironmentLive, Currencies: []string{"SAR"}, GatewayID: verified.ID})
+	requireRefused(t, err, "gateway_routes_to_routable_gateway")
+	_, err = w.db.Pool.Exec(w.ctx, "UPDATE gateways SET deleted_at = now() WHERE id = $1", verified.ID)
+	requireRefused(t, err, "gateway_routes_to_routable_gateway")
 }
 
 func TestCanceledIntentWithoutReasonRefused(t *testing.T) {

@@ -1,6 +1,8 @@
 DROP TABLE IF EXISTS gateway_requests;
 DROP TABLE IF EXISTS payment_attempts;
 DROP TABLE IF EXISTS checkout_sessions;
+DROP TABLE IF EXISTS account_settings;
+DROP TABLE IF EXISTS gateway_routes;
 DROP TABLE IF EXISTS payment_method_domains;
 DROP TABLE IF EXISTS payment_links;
 DROP TABLE IF EXISTS payment_intents;

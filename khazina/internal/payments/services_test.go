@@ -2,6 +2,7 @@ package payments
 
 import (
 	"context"
+	"encoding/json"
 	"net/netip"
 	"strings"
 	"testing"
@@ -61,7 +62,9 @@ func (s *shop) activeGateway(capabilities string) store.Gateway {
 	g := s.seed.UnverifiedGateway(s.account.ID, store.EnvironmentTest)
 	_, err := s.q.SetGatewayCapabilities(s.ctx, store.SetGatewayCapabilitiesParams{ID: g.ID, CheckedSecret: g.Secret, Capabilities: []byte(capabilities)})
 	require.NoError(s.t, err)
-	g, err = s.q.ActivateGateway(s.ctx, g.ID)
+	var caps gateway.Capabilities
+	require.NoError(s.t, json.Unmarshal([]byte(capabilities), &caps))
+	_, err = s.q.RouteCurrencies(s.ctx, store.RouteCurrenciesParams{AccountID: g.AccountID, Environment: g.Environment, Currencies: caps.Currencies, GatewayID: g.ID})
 	require.NoError(s.t, err)
 	return g
 }
@@ -123,7 +126,7 @@ func TestAPaymentWithAChallenge(t *testing.T) {
 	cs := s.session()
 	require.Equal(t, store.CheckoutSessionStatusOpen, cs.Status)
 	require.Equal(t, money.MinorAmount(1250), cs.Intent.Amount)
-	require.Equal(t, money.CurrencyBHD, cs.Intent.Currency)
+	require.Equal(t, money.Currency("BHD"), cs.Intent.Currency)
 
 	v := s.view(cs)
 	require.Equal(t, "Test Account", v.MerchantName)
@@ -499,7 +502,7 @@ func TestEachCallerReachesOnlyItsOwnDoors(t *testing.T) {
 func TestCheckoutNeedsAGatewayForTheCurrency(t *testing.T) {
 	s := newShop(t)
 	cs := s.session()
-	_, err := s.q.DeactivateGateway(s.ctx, s.gateway.ID)
+	_, err := s.q.UnrouteGateway(s.ctx, s.gateway.ID)
 	require.NoError(t, err)
 
 	_, err = s.sessions.Create(s.asUser(), CreateCheckoutSessionRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest, Money: Money{Amount: "1", Currency: "BHD"}})
@@ -781,7 +784,7 @@ func TestPaymentLinks(t *testing.T) {
 
 	shown, err := s.links.Show(visitor, ShowPaymentLinkRequest{ID: link.ID})
 	require.NoError(t, err)
-	require.Equal(t, LinkPage{ID: link.ID, MerchantName: "Test Account", Amount: 5000, Currency: money.CurrencyBHD, Description: "Gym month", TestMode: true, Available: true}, *shown)
+	require.Equal(t, LinkPage{ID: link.ID, MerchantName: "Test Account", Amount: 5000, Currency: money.Currency("BHD"), Description: "Gym month", TestMode: true, Available: true}, *shown)
 	_, err = s.links.Get(visitor, GetPaymentLinkRequest{ID: link.ID})
 	require.ErrorIs(t, err, ErrNotFound)
 
@@ -1160,15 +1163,16 @@ func TestADescriptionMayHaveLines(t *testing.T) {
 func TestAGatewayThatStopsTakingTheCurrencyTakesNothing(t *testing.T) {
 	s := newShop(t)
 	cs := s.session()
-	_, err := s.db.Pool.Exec(s.ctx, `UPDATE gateways SET capabilities = '{"card_brands":["mastercard"],"currencies":["SAR"]}' WHERE id = $1`, s.gateway.ID)
-	require.NoError(t, err)
+	require.NoError(t, s.intents.c.inTx(s.ctx, func(q *store.Queries) error {
+		return followCapabilities(s.ctx, q, s.gateway, gateway.Capabilities{Currencies: []string{"SAR"}})
+	}))
 
-	_, err = s.intents.c.insertAttempt(s.ctx, newAttempt{
+	_, err := s.intents.c.insertAttempt(s.ctx, newAttempt{
 		IntentID: cs.Intent.ID, GatewayID: s.gateway.ID, Method: store.PaymentMethodTypeCard,
 		PayerIP: netip.MustParseAddr("212.26.0.1"), IdempotencyKey: "k", RequestHash: make([]byte, 32),
 	})
 
-	require.ErrorIs(t, err, ErrInvalid)
+	requireReason(t, err, reason.GatewayInactive)
 }
 
 func TestTheInsertWaitsForAGatewayBeingSwitchedOff(t *testing.T) {
@@ -1177,7 +1181,8 @@ func TestTheInsertWaitsForAGatewayBeingSwitchedOff(t *testing.T) {
 	tx, err := s.db.Pool.Begin(s.ctx)
 	require.NoError(t, err)
 	defer func() { _ = tx.Rollback(s.ctx) }()
-	_, err = s.q.WithTx(tx).DeactivateGateway(s.ctx, s.gateway.ID)
+	require.NoError(t, lockGateways(s.ctx, s.q.WithTx(tx), s.gateway))
+	_, err = s.q.WithTx(tx).UnrouteGateway(s.ctx, s.gateway.ID)
 	require.NoError(t, err)
 
 	done := make(chan error, 1)
@@ -1283,4 +1288,44 @@ func requireReason(t *testing.T, err error, want reason.Reason) {
 	var problem *Error
 	require.ErrorAs(t, err, &problem)
 	require.Equal(t, want, problem.Reason, err.Error())
+}
+
+func TestEachCurrencyIsPaidThroughItsGatewayWithItsOwnDecimals(t *testing.T) {
+	s := newShop(t)
+	gulf := s.activeGateway(`{"card_brands":["mastercard"],"currencies":["SAR","JPY","KWD"]}`)
+	for _, c := range []struct {
+		money   Money
+		minor   money.MinorAmount
+		shown   string
+		gateway uuid.UUID
+	}{
+		{Money{Amount: "12.5", Currency: "SAR"}, 1250, "12.50", gulf.ID},
+		{Money{Amount: "1500", Currency: "JPY"}, 1500, "1500", gulf.ID},
+		{Money{Amount: "0.001", Currency: "KWD"}, 1, "0.001", gulf.ID},
+		{Money{Amount: "1.25", Currency: "BHD"}, 1250, "1.250", s.gateway.ID},
+	} {
+		cs := s.session(func(r *CreateCheckoutSessionRequest) { r.Money = c.money })
+		require.Equal(t, c.minor, cs.Intent.Amount, c.money.Currency)
+		shown, err := cs.Intent.Amount.Format(cs.Intent.Currency)
+		require.NoError(t, err)
+		require.Equal(t, c.shown, shown)
+
+		token := "tok-" + c.money.Currency
+		a := s.pay(cs, token, gatewaytest.Approve)
+		require.Equal(t, succeeded, a.Status, c.money.Currency)
+		sent := s.fake.Sent(a.ID)
+		require.NotEmpty(t, sent)
+		for _, call := range sent {
+			require.Equal(t, c.minor, call.AmountMinor, c.money.Currency)
+			require.Equal(t, money.Currency(c.money.Currency), call.Currency)
+		}
+		attempts, err := s.intents.ListAttempts(s.asUser(), ListAttemptsRequest{IntentID: cs.Intent.ID})
+		require.NoError(t, err)
+		require.Equal(t, c.gateway, attempts.Items[0].GatewayID, "%s goes through the gateway it is routed to", c.money.Currency)
+	}
+
+	_, err := s.sessions.Create(s.asUser(), CreateCheckoutSessionRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest, Money: Money{Amount: "1.5", Currency: "JPY"}})
+	require.ErrorIs(t, err, ErrInvalid)
+	_, err = s.sessions.Create(s.asUser(), CreateCheckoutSessionRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest, Money: Money{Amount: "1", Currency: "USD"}})
+	require.ErrorIs(t, err, ErrInvalid)
 }

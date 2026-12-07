@@ -12,14 +12,51 @@ WHERE g.id = sqlc.arg(id)
   AND g.deleted_at IS NULL
   AND g.account_id = ANY(sqlc.arg(account_ids)::uuid[]);
 
--- name: GetActiveGateway :one
-SELECT * FROM gateways
-WHERE account_id = $1 AND environment = $2 AND is_active AND deleted_at IS NULL;
+-- name: GetRoutedGateway :one
+SELECT g.* FROM gateway_routes r
+JOIN gateways g ON g.id = r.gateway_id
+WHERE r.account_id = $1 AND r.environment = $2 AND r.currency = $3 AND g.deleted_at IS NULL;
 
--- name: ShareLockActiveGateway :one
-SELECT * FROM gateways
-WHERE id = $1 AND is_active AND deleted_at IS NULL
-FOR SHARE;
+-- name: CountGatewayRoutes :one
+SELECT count(*)::bigint FROM gateway_routes WHERE account_id = $1 AND environment = $2;
+
+-- name: ShareLockGateway :one
+SELECT * FROM gateways WHERE id = $1 AND deleted_at IS NULL FOR SHARE;
+
+-- name: GatewayTakesCurrency :one
+SELECT EXISTS (SELECT 1 FROM gateway_routes WHERE gateway_id = $1 AND currency = $2);
+
+-- name: ListGatewayRoutes :many
+SELECT * FROM gateway_routes
+WHERE account_id = $1 AND environment = $2
+ORDER BY created_at, currency;
+
+-- name: ListRoutesOfGateways :many
+SELECT * FROM gateway_routes WHERE gateway_id = ANY(sqlc.arg(ids)::uuid[]) ORDER BY currency;
+
+-- name: RouteCurrencies :many
+INSERT INTO gateway_routes (account_id, environment, currency, gateway_id)
+SELECT sqlc.arg(account_id), sqlc.arg(environment), unnest(sqlc.arg(currencies)::text[]), sqlc.arg(gateway_id)
+ON CONFLICT (account_id, environment, currency) DO UPDATE SET gateway_id = EXCLUDED.gateway_id, created_at = NOW()
+WHERE gateway_routes.gateway_id <> EXCLUDED.gateway_id
+RETURNING *;
+
+-- name: RouteFreeCurrencies :many
+INSERT INTO gateway_routes (account_id, environment, currency, gateway_id)
+SELECT sqlc.arg(account_id), sqlc.arg(environment), unnest(sqlc.arg(currencies)::text[]), sqlc.arg(gateway_id)
+ON CONFLICT (account_id, environment, currency) DO NOTHING
+RETURNING *;
+
+-- name: UnrouteGateway :many
+DELETE FROM gateway_routes WHERE gateway_id = $1 RETURNING *;
+
+-- name: UnrouteCurrenciesOfGateway :many
+DELETE FROM gateway_routes
+WHERE gateway_id = sqlc.arg(gateway_id) AND NOT (currency = ANY(sqlc.arg(keep)::text[]))
+RETURNING *;
+
+-- name: TouchGateways :exec
+UPDATE gateways SET updated_at = NOW() WHERE id = ANY(sqlc.arg(ids)::uuid[]);
 
 -- name: ListGatewaysInScope :many
 SELECT g.* FROM gateways g
@@ -31,10 +68,10 @@ WHERE g.account_id = sqlc.arg(account_id)
 ORDER BY g.created_at DESC, g.id DESC
 LIMIT sqlc.arg(page_size);
 
--- name: ListActiveGateways :many
-SELECT * FROM gateways
-WHERE is_active AND deleted_at IS NULL
-ORDER BY id;
+-- name: ListRoutedGateways :many
+SELECT g.* FROM gateways g
+WHERE g.deleted_at IS NULL AND EXISTS (SELECT 1 FROM gateway_routes r WHERE r.gateway_id = g.id)
+ORDER BY g.id;
 
 -- name: RenameGateway :one
 UPDATE gateways SET name = $2, updated_at = NOW()
@@ -61,25 +98,15 @@ SET check_failed_at = NOW(), check_error = sqlc.arg(check_error), updated_at = N
 WHERE id = sqlc.arg(id) AND secret = sqlc.arg(checked_secret) AND deleted_at IS NULL
 RETURNING *;
 
--- name: ActivateGateway :one
-UPDATE gateways SET is_active = true, updated_at = NOW()
-WHERE id = $1 AND deleted_at IS NULL AND capabilities_checked_at IS NOT NULL AND check_failed_at IS NULL
-RETURNING *;
+-- name: GetRoutableGateway :one
+SELECT * FROM gateways
+WHERE id = $1 AND deleted_at IS NULL AND capabilities_checked_at IS NOT NULL AND check_failed_at IS NULL;
 
 -- name: LockAccountGateways :exec
 SELECT id FROM gateways
 WHERE account_id = $1 AND environment = $2 AND deleted_at IS NULL
 FOR UPDATE;
 
--- name: DeactivateOtherGateways :exec
-UPDATE gateways SET is_active = false, updated_at = NOW()
-WHERE account_id = $1 AND environment = $2 AND is_active AND deleted_at IS NULL AND id <> sqlc.arg(keep);
-
--- name: DeactivateGateway :one
-UPDATE gateways SET is_active = false, updated_at = NOW()
-WHERE id = $1 AND deleted_at IS NULL
-RETURNING *;
-
 -- name: DeleteGateway :exec
-UPDATE gateways SET is_active = false, deleted_at = NOW(), updated_at = NOW()
+UPDATE gateways SET deleted_at = NOW(), updated_at = NOW()
 WHERE id = $1 AND deleted_at IS NULL;

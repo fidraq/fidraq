@@ -136,10 +136,12 @@ type GatewayServiceClient interface {
 	//     aip.dev/not-precedent: the password is input only and never part of
 	//     the Gateway resource, so Update cannot carry it. --)
 	SetGatewayPassword(context.Context, *v1.SetGatewayPasswordRequest) (*v1.Gateway, error)
-	// Makes a checked gateway the one payments go through in its environment,
-	// turning the previously active gateway off in the same step.
+	// Makes a checked gateway take payments in every currency it accepts. Each
+	// of those currencies moves off the gateway that had it, in the same step,
+	// so a currency always goes through exactly one gateway.
 	ActivateGateway(context.Context, *v1.ActivateGatewayRequest) (*v1.Gateway, error)
-	// Stops payments going through a gateway.
+	// Stops payments going through a gateway. Its currencies go through no
+	// gateway until another one takes them.
 	DeactivateGateway(context.Context, *v1.DeactivateGatewayRequest) (*v1.Gateway, error)
 	// Removes a gateway, deactivating it if it is active. Its past payments stay
 	// readable.
@@ -172,10 +174,12 @@ type GatewayServiceHandler interface {
 	//     aip.dev/not-precedent: the password is input only and never part of
 	//     the Gateway resource, so Update cannot carry it. --)
 	SetGatewayPassword(context.Context, *v1.SetGatewayPasswordRequest) (*v1.Gateway, error)
-	// Makes a checked gateway the one payments go through in its environment,
-	// turning the previously active gateway off in the same step.
+	// Makes a checked gateway take payments in every currency it accepts. Each
+	// of those currencies moves off the gateway that had it, in the same step,
+	// so a currency always goes through exactly one gateway.
 	ActivateGateway(context.Context, *v1.ActivateGatewayRequest) (*v1.Gateway, error)
-	// Stops payments going through a gateway.
+	// Stops payments going through a gateway. Its currencies go through no
+	// gateway until another one takes them.
 	DeactivateGateway(context.Context, *v1.DeactivateGatewayRequest) (*v1.Gateway, error)
 	// Removes a gateway, deactivating it if it is active. Its past payments stay
 	// readable.

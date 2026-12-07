@@ -72,7 +72,7 @@ func (l *Links) Create(ctx context.Context, r CreatePaymentLinkRequest) (*Paymen
 	if err := l.c.futureExpiry(ctx, r.ExpiresAt); err != nil {
 		return nil, err
 	}
-	if _, err := l.c.payableGateway(ctx, r.AccountID, r.Environment, currency); err != nil {
+	if _, err := l.c.routedGateway(ctx, r.AccountID, r.Environment, currency); err != nil {
 		return nil, err
 	}
 	row, err := l.c.queries.CreatePaymentLink(ctx, store.CreatePaymentLinkParams{
@@ -216,7 +216,7 @@ func (l *Links) Open(ctx context.Context, r OpenPaymentLinkRequest) (*CheckoutSe
 	if customer.Name == "" || customer.Phone == "" {
 		return nil, invalid(reason.CustomerDetailsRequired)
 	}
-	if _, err := l.c.payableGateway(ctx, shown.AccountID, shown.Environment, shown.Currency); err != nil {
+	if _, err := l.c.routedGateway(ctx, shown.AccountID, shown.Environment, shown.Currency); err != nil {
 		return nil, err
 	}
 	var session CheckoutSession

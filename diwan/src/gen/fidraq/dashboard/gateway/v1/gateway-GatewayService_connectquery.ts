@@ -45,15 +45,17 @@ export const updateGateway = GatewayService.method.updateGateway;
 export const setGatewayPassword = GatewayService.method.setGatewayPassword;
 
 /**
- * Makes a checked gateway the one payments go through in its environment,
- * turning the previously active gateway off in the same step.
+ * Makes a checked gateway take payments in every currency it accepts. Each
+ * of those currencies moves off the gateway that had it, in the same step,
+ * so a currency always goes through exactly one gateway.
  *
  * @generated from rpc fidraq.dashboard.gateway.v1.GatewayService.ActivateGateway
  */
 export const activateGateway = GatewayService.method.activateGateway;
 
 /**
- * Stops payments going through a gateway.
+ * Stops payments going through a gateway. Its currencies go through no
+ * gateway until another one takes them.
  *
  * @generated from rpc fidraq.dashboard.gateway.v1.GatewayService.DeactivateGateway
  */

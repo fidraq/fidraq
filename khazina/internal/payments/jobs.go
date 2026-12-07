@@ -360,9 +360,9 @@ type refreshDue struct {
 }
 
 func (w *refreshDue) Work(ctx context.Context, _ *river.Job[RefreshDueArgs]) error {
-	rows, err := w.c.queries.ListActiveGateways(ctx)
+	rows, err := w.c.queries.ListRoutedGateways(ctx)
 	if err != nil {
-		return fmt.Errorf("list active gateways: %w", err)
+		return fmt.Errorf("list gateways taking payments: %w", err)
 	}
 	args := make([]jobArgs, len(rows))
 	for i, r := range rows {
@@ -384,7 +384,14 @@ func (w *refreshGateway) Work(ctx context.Context, job *river.Job[RefreshGateway
 	if err != nil {
 		return fmt.Errorf("get gateway: %w", err)
 	}
-	if row.DeletedAt != nil || !row.IsActive {
+	if row.DeletedAt != nil {
+		return nil
+	}
+	routes, err := w.g.c.routesOf(ctx, w.g.c.queries, row.ID)
+	if err != nil {
+		return err
+	}
+	if len(routes[row.ID]) == 0 {
 		return nil
 	}
 	_, err = w.g.refresh(ctx, row)

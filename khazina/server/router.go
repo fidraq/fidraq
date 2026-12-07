@@ -48,7 +48,7 @@ func BuildRouter(deps *dependencies) *chi.Mux {
 
 func mountAPI(r chi.Router, deps *dependencies) {
 	dashboard.Mount(r, deps.rpcTracing, deps.dashboard)
-	paymentsapi.Mount(r, deps.rpcTracing, paymentsapi.Services{Intents: deps.payments.Intents, Sessions: deps.payments.Sessions, Links: deps.payments.Links, Domains: deps.payments.Domains}, deps.jwtVerifier)
+	paymentsapi.Mount(r, deps.rpcTracing, paymentsapi.Services{Intents: deps.payments.Intents, Sessions: deps.payments.Sessions, Links: deps.payments.Links, Domains: deps.payments.Domains, Settings: deps.payments.Settings}, deps.jwtVerifier)
 }
 
 func mountCheckout(r chi.Router, deps *dependencies) {

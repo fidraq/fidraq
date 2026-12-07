@@ -82,7 +82,9 @@ func (s *Seed) Gateway(accountID uuid.UUID, environment store.Environment) store
 	})
 	require.NoError(s.t, err)
 
-	gateway, err = s.q.ActivateGateway(ctx, gateway.ID)
+	_, err = s.q.RouteCurrencies(ctx, store.RouteCurrenciesParams{AccountID: accountID, Environment: environment, Currencies: []string{"BHD"}, GatewayID: gateway.ID})
+	require.NoError(s.t, err)
+	gateway, err = s.q.GetGateway(ctx, gateway.ID)
 	require.NoError(s.t, err)
 	return gateway
 }

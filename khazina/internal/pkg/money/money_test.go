@@ -9,13 +9,40 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestCurrencyExponent(t *testing.T) {
-	exponent, err := CurrencyBHD.Exponent()
-	require.NoError(t, err)
-	assert.Equal(t, int32(3), exponent)
+func TestEveryCurrencyHasItsISODecimals(t *testing.T) {
+	for code, want := range map[Currency]int32{"BHD": 3, "KWD": 3, "IQD": 3, "SAR": 2, "USD": 2, "EUR": 2, "JPY": 0, "KRW": 0} {
+		got, err := code.Exponent()
+		require.NoError(t, err, code)
+		assert.Equal(t, want, got, code)
+	}
+	for _, code := range []Currency{"XAU", "XDR", "CLF", "XXX", "ABC", "bhd", ""} {
+		_, err := code.Exponent()
+		assert.ErrorIs(t, err, ErrUnknownCurrency, "%q is not money anyone can pay with", code)
+	}
+}
 
-	_, err = Currency("USD").Exponent()
-	assert.ErrorIs(t, err, ErrUnsupportedCurrency)
+func TestAmountsFollowTheirCurrencysDecimals(t *testing.T) {
+	for _, c := range []struct {
+		amount   string
+		currency Currency
+		minor    MinorAmount
+		shown    string
+	}{
+		{"12.5", "SAR", 1250, "12.50"},
+		{"1500", "JPY", 1500, "1500"},
+		{"0.001", "KWD", 1, "0.001"},
+	} {
+		minor, err := ParseDecimalString(c.amount, c.currency)
+		require.NoError(t, err)
+		assert.Equal(t, c.minor, minor)
+		shown, err := minor.Format(c.currency)
+		require.NoError(t, err)
+		assert.Equal(t, c.shown, shown)
+	}
+	_, err := ParseDecimalString("1.5", "JPY")
+	assert.ErrorIs(t, err, ErrInvalidPrecision)
+	_, err = ParseDecimalString("1.255", "SAR")
+	assert.ErrorIs(t, err, ErrInvalidPrecision)
 }
 
 func TestParseDecimalString(t *testing.T) {
@@ -34,7 +61,7 @@ func TestParseDecimalString(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			amount, err := ParseDecimalString(tt.amount, CurrencyBHD)
+			amount, err := ParseDecimalString(tt.amount, Currency("BHD"))
 			require.NoError(t, err)
 			assert.Equal(t, tt.expected, amount)
 		})
@@ -48,18 +75,18 @@ func TestParseDecimalStringRejectsUnsupportedValues(t *testing.T) {
 		currency Currency
 		err      error
 	}{
-		{name: "excess_precision", amount: "1.0001", currency: CurrencyBHD, err: ErrInvalidPrecision},
-		{name: "positive_overflow", amount: "9223372036854775.808", currency: CurrencyBHD, err: ErrAmountOutOfRange},
-		{name: "negative_overflow", amount: "-9223372036854775.809", currency: CurrencyBHD, err: ErrAmountOutOfRange},
-		{name: "invalid_decimal", amount: "not-money", currency: CurrencyBHD, err: ErrInvalidDecimal},
-		{name: "exponent", amount: "1e3", currency: CurrencyBHD, err: ErrInvalidDecimal},
-		{name: "huge_exponent", amount: "1e999999999", currency: CurrencyBHD, err: ErrInvalidDecimal},
-		{name: "plus_sign", amount: "+5", currency: CurrencyBHD, err: ErrInvalidDecimal},
-		{name: "bare_point", amount: ".5", currency: CurrencyBHD, err: ErrInvalidDecimal},
-		{name: "trailing_point", amount: "5.", currency: CurrencyBHD, err: ErrInvalidDecimal},
-		{name: "spaces", amount: " 5", currency: CurrencyBHD, err: ErrInvalidDecimal},
-		{name: "too_many_digits", amount: "123456789012345678901", currency: CurrencyBHD, err: ErrInvalidDecimal},
-		{name: "unsupported_currency", amount: "1", currency: Currency("USD"), err: ErrUnsupportedCurrency},
+		{name: "excess_precision", amount: "1.0001", currency: Currency("BHD"), err: ErrInvalidPrecision},
+		{name: "positive_overflow", amount: "9223372036854775.808", currency: Currency("BHD"), err: ErrAmountOutOfRange},
+		{name: "negative_overflow", amount: "-9223372036854775.809", currency: Currency("BHD"), err: ErrAmountOutOfRange},
+		{name: "invalid_decimal", amount: "not-money", currency: Currency("BHD"), err: ErrInvalidDecimal},
+		{name: "exponent", amount: "1e3", currency: Currency("BHD"), err: ErrInvalidDecimal},
+		{name: "huge_exponent", amount: "1e999999999", currency: Currency("BHD"), err: ErrInvalidDecimal},
+		{name: "plus_sign", amount: "+5", currency: Currency("BHD"), err: ErrInvalidDecimal},
+		{name: "bare_point", amount: ".5", currency: Currency("BHD"), err: ErrInvalidDecimal},
+		{name: "trailing_point", amount: "5.", currency: Currency("BHD"), err: ErrInvalidDecimal},
+		{name: "spaces", amount: " 5", currency: Currency("BHD"), err: ErrInvalidDecimal},
+		{name: "too_many_digits", amount: "123456789012345678901", currency: Currency("BHD"), err: ErrInvalidDecimal},
+		{name: "unknown_currency", amount: "1", currency: Currency("XAU"), err: ErrUnknownCurrency},
 	}
 
 	for _, tt := range tests {
@@ -71,14 +98,14 @@ func TestParseDecimalStringRejectsUnsupportedValues(t *testing.T) {
 }
 
 func TestMinorAmountFormat(t *testing.T) {
-	formatted, err := MinorAmount(15000).Format(CurrencyBHD)
+	formatted, err := MinorAmount(15000).Format(Currency("BHD"))
 	require.NoError(t, err)
 	assert.Equal(t, "15.000", formatted)
 
-	formatted, err = MinorAmount(1).Format(CurrencyBHD)
+	formatted, err = MinorAmount(1).Format(Currency("BHD"))
 	require.NoError(t, err)
 	assert.Equal(t, "0.001", formatted)
 
-	_, err = MinorAmount(15000).Format(Currency("USD"))
-	assert.ErrorIs(t, err, ErrUnsupportedCurrency)
+	_, err = MinorAmount(15000).Format(Currency("XAU"))
+	assert.ErrorIs(t, err, ErrUnknownCurrency)
 }

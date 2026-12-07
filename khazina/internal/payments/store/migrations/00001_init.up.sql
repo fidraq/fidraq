@@ -51,24 +51,52 @@ CREATE TABLE gateways (
     check_failed_at TIMESTAMPTZ,
     check_error TEXT,
 
-    is_active BOOLEAN NOT NULL DEFAULT false,
-
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     deleted_at TIMESTAMPTZ,
+    -- Only a verified gateway that is not deleted can take payments; gateway_routes points here through this column.
+    routable BOOLEAN GENERATED ALWAYS AS (capabilities_checked_at IS NOT NULL AND deleted_at IS NULL) STORED,
 
-    CONSTRAINT gateways_active_is_verified CHECK (NOT is_active OR capabilities_checked_at IS NOT NULL),
     CONSTRAINT gateways_check_failure_has_reason CHECK ((check_failed_at IS NULL) = (check_error IS NULL)),
 
-    UNIQUE (id, account_id, environment)
+    UNIQUE (id, account_id, environment),
+    UNIQUE (id, account_id, environment, routable)
 );
-
-CREATE UNIQUE INDEX idx_gateways_one_active ON gateways (account_id, environment)
-    WHERE is_active AND deleted_at IS NULL;
 
 -- One gateway per merchant account: a failed connect is fixed, not connected again.
 CREATE UNIQUE INDEX idx_gateways_one_per_merchant ON gateways (account_id, environment, type, (config->>'host'), (config->>'merchant_id'))
     WHERE deleted_at IS NULL;
+
+-- Which gateway takes each currency's payments: one per currency, so a payment never has two places to go.
+-- Changed only while the account's gateways are locked FOR UPDATE; an attempt locks its gateway FOR SHARE.
+CREATE TABLE gateway_routes (
+    account_id UUID NOT NULL,
+    environment environment NOT NULL,
+    currency VARCHAR(3) NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
+    gateway_id UUID NOT NULL,
+    gateway_routable BOOLEAN NOT NULL DEFAULT true CHECK (gateway_routable),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    PRIMARY KEY (account_id, environment, currency),
+    CONSTRAINT gateway_routes_to_routable_gateway FOREIGN KEY (gateway_id, account_id, environment, gateway_routable)
+        REFERENCES gateways(id, account_id, environment, routable)
+);
+
+CREATE INDEX idx_gateway_routes_gateway ON gateway_routes (gateway_id);
+
+-- ============================================================================
+-- SETTINGS
+-- ============================================================================
+
+CREATE TABLE account_settings (
+    account_id UUID NOT NULL REFERENCES identity.accounts(id),
+    environment environment NOT NULL,
+    -- NULL until the merchant picks one; reads fall back to the currency routed first.
+    default_currency VARCHAR(3) CHECK (default_currency ~ '^[A-Z]{3}$'),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    PRIMARY KEY (account_id, environment)
+);
 
 -- ============================================================================
 -- PAYMENT INTENTS

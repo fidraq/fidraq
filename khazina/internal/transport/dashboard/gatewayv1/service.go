@@ -13,6 +13,7 @@ import (
 	"github.com/fidraq/fidraq/khazina/internal/payments"
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
 	"github.com/fidraq/fidraq/khazina/internal/payments/store"
+	"github.com/fidraq/fidraq/khazina/internal/pkg/money"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/publicid"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
 	"github.com/fidraq/fidraq/khazina/internal/transport/apierr"
@@ -212,7 +213,7 @@ func toGateway(ctx context.Context, g *payments.Gateway) (*gatewaypbv1.Gateway, 
 		CheckFailTime:         rpc.Timestamp(g.CheckFailedAt),
 		CheckFailureReason:    string(g.CheckFailure),
 		CheckFailureMessage:   checkFailureMessage(ctx, g),
-		Active:                g.IsActive,
+		RoutedCurrencyCodes:   codesOf(g.RoutedCurrencies),
 		CreateTime:            timestamppb.New(g.CreatedAt),
 		UpdateTime:            timestamppb.New(g.UpdatedAt),
 	}, nil
@@ -229,6 +230,14 @@ func brandNames(brands []gateway.CardBrand) []string {
 	out := make([]string, len(brands))
 	for i, b := range brands {
 		out[i] = string(b)
+	}
+	return out
+}
+
+func codesOf(currencies []money.Currency) []string {
+	out := make([]string, 0, len(currencies))
+	for _, c := range currencies {
+		out = append(out, string(c))
 	}
 	return out
 }
