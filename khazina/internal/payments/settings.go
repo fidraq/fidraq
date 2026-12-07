@@ -92,22 +92,23 @@ func (c *core) settings(ctx context.Context, accountID uuid.UUID, env store.Envi
 	}
 	out := &PaymentSettings{AccountID: accountID, Environment: env, Currencies: make([]money.Currency, 0, len(routes))}
 	for _, r := range routes {
-		out.Currencies = append(out.Currencies, money.Currency(r.Currency))
-	}
-	if len(routes) > 0 {
-		out.DefaultCurrency = money.Currency(routes[0].Currency)
+		if code := money.Currency(r.Currency); code.Current() {
+			out.Currencies = append(out.Currencies, code)
+		}
 	}
 	slices.Sort(out.Currencies)
 	row, err := c.queries.GetAccountSettings(ctx, store.GetAccountSettingsParams{AccountID: accountID, Environment: env})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return out, nil
-	}
-	if err != nil {
+	switch {
+	case err == nil:
+		out.UpdatedAt = &row.UpdatedAt
+		if row.DefaultCurrency != nil && slices.Contains(out.Currencies, money.Currency(*row.DefaultCurrency)) {
+			out.DefaultCurrency = money.Currency(*row.DefaultCurrency)
+		}
+	case !errors.Is(err, pgx.ErrNoRows):
 		return nil, fmt.Errorf("get account settings: %w", err)
 	}
-	out.UpdatedAt = &row.UpdatedAt
-	if row.DefaultCurrency != nil && slices.Contains(out.Currencies, money.Currency(*row.DefaultCurrency)) {
-		out.DefaultCurrency = money.Currency(*row.DefaultCurrency)
+	if out.DefaultCurrency == "" && len(out.Currencies) == 1 {
+		out.DefaultCurrency = out.Currencies[0]
 	}
 	return out, nil
 }

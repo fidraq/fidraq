@@ -33,9 +33,10 @@ type PaymentSettings struct {
 	// The environment the settings apply to.
 	Environment Environment `protobuf:"varint,2,opt,name=environment,proto3,enum=fidraq.payments.v1.Environment" json:"environment,omitempty"`
 	// The ISO 4217 currency new payments and links start with, such as BHD.
-	// It must be one of currency_codes when set. Until it is set, or if the
-	// gateway that took it stops taking it, this is the currency the account
-	// could charge first. Empty when the account can charge no currency.
+	// It must be one of currency_codes when set. When the account can charge
+	// exactly one currency and none was picked, it is that currency. Otherwise
+	// it is empty until the merchant picks one, and empty again if no gateway
+	// takes the picked currency any more: it is never guessed.
 	DefaultCurrencyCode string `protobuf:"bytes,3,opt,name=default_currency_code,json=defaultCurrencyCode,proto3" json:"default_currency_code,omitempty"`
 	// The ISO 4217 currencies the account can charge in this environment now:
 	// the ones an active gateway takes, in alphabetical order.

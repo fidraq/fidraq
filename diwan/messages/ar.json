@@ -387,5 +387,18 @@
   "default_currency_saved": "تبدأ المدفوعات الجديدة الآن بعملة {currency}",
   "gateway_take_title": "تفعيل {name}؟",
   "gateway_take_move": "تنتقل مدفوعات {currencies} إلى هنا من {from}.",
-  "gateway_take_body": "تكتمل المدفوعات الجارية على البوابة التي بدأت عليها."
+  "gateway_take_body": "تكتمل المدفوعات الجارية على البوابة التي بدأت عليها.",
+  "nav_settings_general": "عام",
+  "settings_intro_test": "إعدادات وضع الاختبار. للوضع المباشر إعداداته الخاصة.",
+  "settings_intro_live": "إعدادات المدفوعات الحقيقية. لوضع الاختبار إعداداته الخاصة.",
+  "settings_payments": "المدفوعات",
+  "settings_connections": "الربط",
+  "settings_gateways_body": "اربط بوابة الدفع من بنكك واختر العملات التي تستقبلها.",
+  "settings_domains_body": "المواقع التي يمكن تضمين صفحة الدفع فيها.",
+  "default_currency_pick": "اختر عملة",
+  "default_currency_none": "فعّل بوابة لتختار عملة.",
+  "amount_currency_placeholder": "العملة",
+  "default_currency_missing_title": "اختر عملتك الافتراضية",
+  "default_currency_missing_body": "يمكنك الدفع بعدة عملات. اختر العملة التي تبدأ بها المدفوعات والروابط الجديدة.",
+  "default_currency_missing_action": "اختر عملة"
 }

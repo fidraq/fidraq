@@ -26,7 +26,7 @@ export function AmountInput({ id, amount, currency, currencies, invalid, autoFoc
         <InputGroupAddon align="inline-end" className="pe-1">
           <Select value={currency} onValueChange={onCurrency}>
             <SelectTrigger size="sm" aria-label={m.link_currency()} className="h-7 border-0 bg-transparent shadow-none focus-visible:ring-0 dark:bg-transparent">
-              <SelectValue />
+              <SelectValue placeholder={m.amount_currency_placeholder()} />
             </SelectTrigger>
             <SelectContent align="end">
               {currencies.map((code) => (

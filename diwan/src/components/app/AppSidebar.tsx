@@ -1,7 +1,7 @@
 import { useState, type ComponentType } from "react"
 import { Link, useNavigate, useParams } from "@tanstack/react-router"
 import { useMutation } from "@connectrpc/connect-query"
-import { Bank, CaretUpDown, Clock, CreditCard, Flask, Globe, House, LinkSimple, Moon, SignOut, Sun, Translate, type IconProps } from "@phosphor-icons/react"
+import { Bank, CaretUpDown, Clock, CreditCard, Flask, Globe, House, LinkSimple, Moon, SignOut, SlidersHorizontal, Sun, Translate, type IconProps } from "@phosphor-icons/react"
 import { logout } from "@/gen/fidraq/dashboard/auth/v1/auth-AuthService_connectquery"
 import type { Account, Workspace } from "@/gen/fidraq/dashboard/workspace/v1/workspace_pb"
 import {
@@ -40,7 +40,7 @@ import { TimeZoneDialog } from "@/components/app/TimeZoneDialog"
 import { zoneLabel } from "@/lib/time"
 import { m } from "@/paraglide/messages"
 
-type Destination = "/$accountId/{-$mode}" | "/$accountId/{-$mode}/payments" | "/$accountId/{-$mode}/links" | "/$accountId/{-$mode}/settings/gateways" | "/$accountId/{-$mode}/settings/domains"
+type Destination = "/$accountId/{-$mode}" | "/$accountId/{-$mode}/payments" | "/$accountId/{-$mode}/links" | "/$accountId/{-$mode}/settings" | "/$accountId/{-$mode}/settings/gateways" | "/$accountId/{-$mode}/settings/domains"
 
 export function AppSidebar({ workspace, account, className }: { workspace: Workspace; account: Account; className?: string }) {
   const { dir } = useLanguage()
@@ -63,6 +63,7 @@ export function AppSidebar({ workspace, account, className }: { workspace: Works
           <SidebarGroupLabel className="h-6.5 px-2 text-xs font-normal text-muted-foreground">{m.nav_settings()}</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu className="gap-0.5">
+              <NavItem to="/$accountId/{-$mode}/settings" icon={SlidersHorizontal} label={m.nav_settings_general()} exact />
               <NavItem to="/$accountId/{-$mode}/settings/gateways" icon={Bank} label={m.nav_gateways()} />
               <NavItem to="/$accountId/{-$mode}/settings/domains" icon={Globe} label={m.nav_domains()} />
             </SidebarMenu>

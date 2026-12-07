@@ -19,10 +19,8 @@ import {
 import { GatewayCheckFailedSchema, GatewayService, type Gateway } from "@/gen/fidraq/dashboard/gateway/v1/gateway_pb"
 import { queryOf } from "@/core/api/queries"
 import { problemOf } from "@/core/errors"
-import { gatewayEnvironment, paymentsEnvironment, type Mode } from "@/core/mode"
-import { updatePaymentSettings } from "@/gen/fidraq/payments/v1/payment_settings-PaymentSettingsService_connectquery"
+import { gatewayEnvironment, type Mode } from "@/core/mode"
 import { PaymentSettingsService } from "@/gen/fidraq/payments/v1/payment_settings_pb"
-import { useCurrencies } from "@/hooks/use-currencies"
 import { fractionDigits } from "@/lib/money"
 import { useAppForm } from "@/components/form/form"
 import { EmptyState, PageHeader } from "@/components/app/states"
@@ -76,7 +74,6 @@ function Gateways() {
       <PageHeader title={m.nav_gateways()} actions={data.gateways.length > 0 ? connect : undefined}>
         <p className="max-w-2xl text-sm text-muted-foreground">{mode === "test" ? m.gateways_intro_test() : m.gateways_intro_live()}</p>
       </PageHeader>
-      {data.gateways.length > 0 && <DefaultCurrency accountId={accountId} mode={mode} />}
       {data.gateways.length === 0 ? (
         <EmptyState title={m.gateways_empty_title()} body={m.gateways_empty_body()} action={connect} />
       ) : (
@@ -549,43 +546,5 @@ function RemoveDialog({ gateway, open, onOpenChange }: { gateway: Gateway; open:
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
-  )
-}
-
-function DefaultCurrency({ accountId, mode }: { accountId: string; mode: Mode }) {
-  const { loaded, currencies, defaultCurrency } = useCurrencies(accountId, mode)
-  const update = useMutation(updatePaymentSettings)
-  const refresh = useRefreshGateways()
-  if (!loaded || currencies.length === 0) return null
-  const pick = async (code: string) => {
-    try {
-      await update.mutateAsync({ accountId, environment: paymentsEnvironment(mode), paymentSettings: { defaultCurrencyCode: code }, updateMask: { paths: ["default_currency_code"] } })
-      toast.success(m.default_currency_saved({ currency: code }))
-    } catch (err) {
-      toast.error(problemOf(err).message)
-    }
-    await refresh()
-  }
-  return (
-    <div className="mb-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-lg border px-4 py-3">
-      <div className="min-w-0">
-        <Label htmlFor="default-currency" className="text-sm font-medium">
-          {m.default_currency_title()}
-        </Label>
-        <p className="text-sm text-muted-foreground">{m.default_currency_body()}</p>
-      </div>
-      <Select value={defaultCurrency} onValueChange={(code) => void pick(code)} disabled={update.isPending}>
-        <SelectTrigger id="default-currency" className="w-32" dir="ltr">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent align="end">
-          {currencies.map((code) => (
-            <SelectItem key={code} value={code}>
-              {code}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </div>
   )
 }

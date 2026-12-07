@@ -26,6 +26,11 @@ func (c Currency) Validate() error {
 	return err
 }
 
+func (c Currency) Current() bool {
+	_, known := exponents[c]
+	return known && !withdrawn[c]
+}
+
 func (c Currency) Exponent() (int32, error) {
 	exponent, ok := exponents[c]
 	if !ok {

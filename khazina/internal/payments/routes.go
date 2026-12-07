@@ -21,7 +21,7 @@ import (
 func chargeable(caps gateway.Capabilities) []string {
 	out := make([]string, 0, len(caps.Currencies))
 	for _, code := range caps.Currencies {
-		if money.Currency(code).Validate() == nil && !slices.Contains(out, code) {
+		if money.Currency(code).Current() && !slices.Contains(out, code) {
 			out = append(out, code)
 		}
 	}
@@ -30,6 +30,9 @@ func chargeable(caps gateway.Capabilities) []string {
 }
 
 func (c *core) routedGateway(ctx context.Context, accountID uuid.UUID, env store.Environment, currency money.Currency) (store.Gateway, error) {
+	if !currency.Current() {
+		return store.Gateway{}, invalid(reason.CurrencyNotAccepted, reason.Params{"currency": string(currency)})
+	}
 	g, err := c.queries.GetRoutedGateway(ctx, store.GetRoutedGatewayParams{AccountID: accountID, Environment: env, Currency: string(currency)})
 	if err == nil {
 		return g, nil

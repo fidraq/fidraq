@@ -159,3 +159,5 @@ var exponents = map[Currency]int32{
 	"ZMW": 2,
 	"ZWG": 2,
 }
+
+var withdrawn = map[Currency]bool{}

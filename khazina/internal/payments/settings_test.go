@@ -29,13 +29,16 @@ func TestTheDefaultCurrencyIsOneTheAccountCanCharge(t *testing.T) {
 	bahrain := w.connectMerchant("pass", "BAHRAIN")
 	_, err = w.gateways.Activate(w.ctx, ActivateGatewayRequest(w.by(saudi.ID)))
 	require.NoError(t, err)
+	only, err := w.settings.Get(w.ctx, test)
+	require.NoError(t, err)
+	require.Equal(t, money.Currency("SAR"), only.DefaultCurrency, "with one currency there is nothing to pick")
+
 	_, err = w.gateways.Activate(w.ctx, ActivateGatewayRequest(w.by(bahrain.ID)))
 	require.NoError(t, err)
-
-	fallback, err := w.settings.Get(w.ctx, test)
+	unpicked, err := w.settings.Get(w.ctx, test)
 	require.NoError(t, err)
-	require.Equal(t, []money.Currency{"BHD", "KWD", "SAR"}, fallback.Currencies)
-	require.Equal(t, money.Currency("SAR"), fallback.DefaultCurrency, "until one is picked, the currency the account could charge first")
+	require.Equal(t, []money.Currency{"BHD", "KWD", "SAR"}, unpicked.Currencies)
+	require.Empty(t, unpicked.DefaultCurrency, "with several, the merchant picks; nothing is guessed")
 
 	picked, err := set("BHD")
 	require.NoError(t, err)
@@ -56,7 +59,7 @@ func TestTheDefaultCurrencyIsOneTheAccountCanCharge(t *testing.T) {
 	require.NoError(t, err)
 	orphaned, err := w.settings.Get(w.ctx, test)
 	require.NoError(t, err)
-	require.Equal(t, money.Currency("SAR"), orphaned.DefaultCurrency, "a default no gateway takes any more falls back instead of breaking forms")
+	require.Equal(t, money.Currency("SAR"), orphaned.DefaultCurrency, "a default no gateway takes any more is not offered; SAR is now the only currency")
 	_, err = w.gateways.Activate(w.ctx, ActivateGatewayRequest(w.by(bahrain.ID)))
 	require.NoError(t, err)
 	back, err := w.settings.Get(w.ctx, test)
@@ -65,7 +68,7 @@ func TestTheDefaultCurrencyIsOneTheAccountCanCharge(t *testing.T) {
 
 	cleared, err := set("")
 	require.NoError(t, err)
-	require.Equal(t, money.Currency("SAR"), cleared.DefaultCurrency)
+	require.Empty(t, cleared.DefaultCurrency)
 }
 
 func TestOnlyPeopleWhoManageGatewaysChangeSettings(t *testing.T) {

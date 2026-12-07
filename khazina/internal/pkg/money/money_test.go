@@ -21,6 +21,18 @@ func TestEveryCurrencyHasItsISODecimals(t *testing.T) {
 	}
 }
 
+func TestAWithdrawnCurrencyStillReadsOldAmountsButIsNotCurrent(t *testing.T) {
+	exponents["ZZW"], withdrawn["ZZW"] = 2, true
+	t.Cleanup(func() { delete(exponents, "ZZW"); delete(withdrawn, "ZZW") })
+
+	shown, err := MinorAmount(1250).Format("ZZW")
+	require.NoError(t, err)
+	assert.Equal(t, "12.50", shown)
+	assert.False(t, Currency("ZZW").Current())
+	assert.True(t, Currency("SAR").Current())
+	assert.False(t, Currency("XAU").Current())
+}
+
 func TestAmountsFollowTheirCurrencysDecimals(t *testing.T) {
 	for _, c := range []struct {
 		amount   string

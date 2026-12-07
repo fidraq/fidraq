@@ -34,9 +34,10 @@ export declare type PaymentSettings = Message<"fidraq.payments.v1.PaymentSetting
 
   /**
    * The ISO 4217 currency new payments and links start with, such as BHD.
-   * It must be one of currency_codes when set. Until it is set, or if the
-   * gateway that took it stops taking it, this is the currency the account
-   * could charge first. Empty when the account can charge no currency.
+   * It must be one of currency_codes when set. When the account can charge
+   * exactly one currency and none was picked, it is that currency. Otherwise
+   * it is empty until the merchant picks one, and empty again if no gateway
+   * takes the picked currency any more: it is never guessed.
    *
    * @generated from field: string default_currency_code = 3;
    */

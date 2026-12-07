@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { useSuspenseQuery } from "@tanstack/react-query"
-import { ArrowRight, CheckCircle, Clock, WarningCircle } from "@phosphor-icons/react"
+import { ArrowRight, CheckCircle, Clock, CurrencyCircleDollar, WarningCircle } from "@phosphor-icons/react"
 import { getActivitySummary } from "@/gen/fidraq/dashboard/activity/v1/activity-ActivityService_connectquery"
 import { Environment as ActivityEnvironment } from "@/gen/fidraq/dashboard/activity/v1/activity_pb"
 import { listPaymentIntents } from "@/gen/fidraq/payments/v1/payment_intents-PaymentIntentService_connectquery"
@@ -12,6 +12,7 @@ import { PageHeader } from "@/components/app/states"
 import { PaymentsTable } from "@/components/app/PaymentsTable"
 import { TodayChart } from "@/components/app/TodayChart"
 import { TimeZoneDialog } from "@/components/app/TimeZoneDialog"
+import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { formatMoney } from "@/lib/format"
@@ -37,7 +38,7 @@ function Home() {
   const { data: recent } = useSuspenseQuery(recentQuery(accountId, mode))
   const [picked, setPicked] = useState<string | undefined>(undefined)
   const [pickingZone, setPickingZone] = useState(false)
-  const { defaultCurrency } = useCurrencies(accountId, mode)
+  const { currencies, defaultCurrency } = useCurrencies(accountId, mode)
   const currency = summary.currencies.find((c) => c.currencyCode === picked) ?? summary.currencies.find((c) => c.currencyCode === defaultCurrency) ?? summary.currencies.at(0)
   const chartCurrency = currency?.currencyCode ?? defaultCurrency
   const currentHour = hourOf(new Date(dataUpdatedAt), zone)
@@ -46,6 +47,20 @@ function Home() {
   return (
     <>
       <PageHeader title={m.home_title()} />
+      {currencies.length > 1 && defaultCurrency === "" && (
+        <Alert className="mb-6">
+          <CurrencyCircleDollar />
+          <AlertTitle>{m.default_currency_missing_title()}</AlertTitle>
+          <AlertDescription>{m.default_currency_missing_body()}</AlertDescription>
+          <AlertAction>
+            <Button asChild size="sm" variant="outline">
+              <Link to="/$accountId/{-$mode}/settings" params={{ accountId, mode: segment }}>
+                {m.default_currency_missing_action()}
+              </Link>
+            </Button>
+          </AlertAction>
+        </Alert>
+      )}
       <section aria-labelledby="today" className="flex flex-col gap-4">
         <div className="flex items-center justify-between gap-4">
           <h2 id="today" className="text-section">{m.home_today()}</h2>
