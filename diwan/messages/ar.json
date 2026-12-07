@@ -400,5 +400,6 @@
   "amount_currency_placeholder": "العملة",
   "default_currency_missing_title": "اختر عملتك الافتراضية",
   "default_currency_missing_body": "يمكنك الدفع بعدة عملات. اختر العملة التي تبدأ بها المدفوعات والروابط الجديدة.",
-  "default_currency_missing_action": "اختر عملة"
+  "default_currency_missing_action": "اختر عملة",
+  "gateway_checking_badge": "جارٍ الفحص…"
 }

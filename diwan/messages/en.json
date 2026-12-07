@@ -400,5 +400,6 @@
   "amount_currency_placeholder": "Currency",
   "default_currency_missing_title": "Pick your default currency",
   "default_currency_missing_body": "You can charge in several currencies. Pick the one new payments and links start in.",
-  "default_currency_missing_action": "Pick a currency"
+  "default_currency_missing_action": "Pick a currency",
+  "gateway_checking_badge": "Checking…"
 }

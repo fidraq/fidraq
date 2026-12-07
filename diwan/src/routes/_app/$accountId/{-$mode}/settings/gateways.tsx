@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router"
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query"
 import { createConnectQueryKey, useMutation } from "@connectrpc/connect-query"
 import { ConnectError } from "@connectrpc/connect"
-import { Bank, Check, DotsThree, Plus, WarningCircle } from "@phosphor-icons/react"
+import { Bank, Check, CircleNotch, DotsThree, Plus, WarningCircle } from "@phosphor-icons/react"
 import { cn } from "cn"
 import { toast } from "sonner"
 import {
@@ -88,7 +88,14 @@ function Gateways() {
   )
 }
 
-function GatewayState({ gateway }: { gateway: Gateway }) {
+function GatewayState({ gateway, checking }: { gateway: Gateway; checking: boolean }) {
+  if (checking)
+    return (
+      <StatusBadge tone="neutral">
+        <CircleNotch className="size-3 animate-spin" />
+        {m.gateway_checking_badge()}
+      </StatusBadge>
+    )
   if (gateway.checkFailTime) return <StatusBadge tone="danger">{m.gateway_check_failed()}</StatusBadge>
   if (gateway.routedCurrencyCodes.length > 0) return <StatusBadge tone="success">{m.gateway_active()}</StatusBadge>
   return <StatusBadge tone="neutral">{m.gateway_inactive()}</StatusBadge>
@@ -101,16 +108,17 @@ function GatewayCard({ gateway, others }: { gateway: Gateway; others: Gateway[] 
   const deactivate = useMutation(deactivateGateway)
   const [dialog, setDialog] = useState<"password" | "rename" | "remove" | "take" | undefined>()
 
-  const run = async (action: () => Promise<unknown>, done: string) => {
+  const run = async (action: () => Promise<unknown>, done: string, pending?: string) => {
+    const id = pending ? toast.loading(pending) : undefined
     try {
       await action()
-      toast.success(done)
+      toast.success(done, { id })
     } catch (err) {
-      toast.error(problemOf(err).message)
+      toast.error(problemOf(err).message, { id })
     }
     await refresh()
   }
-  const checkAgain = () => run(() => check.mutateAsync({ gatewayId: gateway.id }), m.gateway_check_passed())
+  const checkAgain = () => run(() => check.mutateAsync({ gatewayId: gateway.id }), m.gateway_check_passed(), m.gateway_checking())
   const capabilities = gateway.capabilities
   const accepted = (capabilities?.currencyCodes.filter((code) => fractionDigits(code) !== undefined) ?? []).toSorted()
   const elsewhere = accepted.filter((code) => !gateway.routedCurrencyCodes.includes(code))
@@ -132,7 +140,7 @@ function GatewayCard({ gateway, others }: { gateway: Gateway; others: Gateway[] 
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="flex flex-wrap items-center gap-2">
             <span className="text-card-title">{gateway.displayName}</span>
-            <GatewayState gateway={gateway} />
+            <GatewayState gateway={gateway} checking={check.isPending} />
           </span>
           <span className="flex min-w-0 flex-wrap gap-x-3 text-sm text-muted-foreground">
             <span>{m.gateway_mpgs()}</span>
@@ -189,6 +197,7 @@ function GatewayCard({ gateway, others }: { gateway: Gateway; others: Gateway[] 
             </AlertDescription>
             <AlertAction>
               <Button variant="outline" disabled={busy} onClick={() => void checkAgain()}>
+                {check.isPending && <CircleNotch className="animate-spin" />}
                 {m.gateway_check_again()}
               </Button>
             </AlertAction>
