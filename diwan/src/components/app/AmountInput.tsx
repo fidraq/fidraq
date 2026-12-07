@@ -2,6 +2,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from "@/
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { fractionDigits, westernDigits } from "@/lib/money"
 import { m } from "@/paraglide/messages"
+import { CurrencyFlag } from "@/components/app/CurrencyFlag"
 
 export function AmountInput({ id, amount, currency, currencies, invalid, autoFocus, onAmount, onCurrency, onBlur }: { id: string; amount: string; currency: string; currencies: string[]; invalid: boolean; autoFocus?: boolean; onAmount: (amount: string) => void; onCurrency: (currency: string) => void; onBlur: () => void }) {
   return (
@@ -20,7 +21,10 @@ export function AmountInput({ id, amount, currency, currencies, invalid, autoFoc
       />
       {currencies.length < 2 ? (
         <InputGroupAddon align="inline-end">
-          <InputGroupText className="font-medium">{currency}</InputGroupText>
+          <InputGroupText className="gap-1.5 font-medium">
+            {currency && <CurrencyFlag currency={currency} className="size-3.5" />}
+            {currency}
+          </InputGroupText>
         </InputGroupAddon>
       ) : (
         <InputGroupAddon align="inline-end" className="pe-1">
@@ -31,6 +35,7 @@ export function AmountInput({ id, amount, currency, currencies, invalid, autoFoc
             <SelectContent align="end">
               {currencies.map((code) => (
                 <SelectItem key={code} value={code}>
+                  <CurrencyFlag currency={code} className="size-3.5" />
                   {code}
                 </SelectItem>
               ))}

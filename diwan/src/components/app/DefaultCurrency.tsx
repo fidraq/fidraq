@@ -9,6 +9,7 @@ import { useCurrencies } from "@/hooks/use-currencies"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { m } from "@/paraglide/messages"
+import { CurrencyFlag } from "@/components/app/CurrencyFlag"
 
 export function DefaultCurrency({ accountId, mode }: { accountId: string; mode: Mode }) {
   const queryClient = useQueryClient()
@@ -40,6 +41,7 @@ export function DefaultCurrency({ accountId, mode }: { accountId: string; mode: 
         <SelectContent align="end">
           {currencies.map((code) => (
             <SelectItem key={code} value={code}>
+              <CurrencyFlag currency={code} />
               {code}
             </SelectItem>
           ))}

@@ -19,6 +19,7 @@ import { formatMoney } from "@/lib/format"
 import { hourOf, zoneLabel } from "@/lib/time"
 import { paymentSettingsQuery, useCurrencies } from "@/hooks/use-currencies"
 import { m } from "@/paraglide/messages"
+import { CurrencyFlag } from "@/components/app/CurrencyFlag"
 
 const summaryQuery = (accountId: string, mode: Mode, timeZone: string) =>
   queryOf(getActivitySummary, { accountId, environment: mode === "test" ? ActivityEnvironment.TEST : ActivityEnvironment.LIVE, timeZone })
@@ -84,6 +85,7 @@ function Home() {
                       <SelectContent>
                         {summary.currencies.map((c) => (
                           <SelectItem key={c.currencyCode} value={c.currencyCode}>
+                            <CurrencyFlag currency={c.currencyCode} className="size-3.5" />
                             {c.currencyCode}
                           </SelectItem>
                         ))}

@@ -23,6 +23,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { formatDateTime, formatMoney } from "@/lib/format"
 import { m } from "@/paraglide/messages"
 import { useTimeZone } from "@/core/timezone"
+import { CardBrand } from "@/components/app/CardBrand"
 
 const intentQuery = (paymentIntentId: string) => queryOf(getPaymentIntent, { paymentIntentId })
 const attemptsQuery = (paymentIntentId: string) => queryOf(listAttempts, { paymentIntentId, pageSize: 100 })
@@ -177,8 +178,9 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 
 function CardLabel({ brand, last4 }: { brand: string; last4: string }) {
   return (
-    <span dir="ltr" className="inline-flex items-center gap-1.5 tabular-nums">
-      <span>{brandName(brand)}</span>
+    <span dir="ltr" className="inline-flex items-center gap-2 tabular-nums">
+      <CardBrand brand={brand} />
+      <span className="sr-only">{brandName(brand)}</span>
       <span>•••• {last4}</span>
     </span>
   )

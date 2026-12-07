@@ -40,6 +40,8 @@ import { brandName } from "@/lib/payments"
 import { hostFrom, isHost } from "@/lib/host"
 import { m } from "@/paraglide/messages"
 import { useTimeZone } from "@/core/timezone"
+import { CardBrand } from "@/components/app/CardBrand"
+import { CurrencyFlag } from "@/components/app/CurrencyFlag"
 
 const gatewaysQuery = (accountId: string, mode: Mode) => queryOf(listGateways, { accountId, environment: gatewayEnvironment(mode), pageSize: 50 })
 
@@ -213,7 +215,18 @@ function GatewayCard({ gateway, others }: { gateway: Gateway; others: Gateway[] 
             {gateway.merchantId}
           </span>
         </Fact>
-        <Fact label={m.gateway_cards()}>{capabilities && capabilities.cardBrands.length > 0 ? <span dir="ltr">{capabilities.cardBrands.map(brandName).join(", ")}</span> : "—"}</Fact>
+        <Fact label={m.gateway_cards()}>
+          {capabilities && capabilities.cardBrands.length > 0 ? (
+            <span className="flex flex-wrap items-center gap-1.5" dir="ltr">
+              {capabilities.cardBrands.map((brand) => (
+                <CardBrand key={brand} brand={brand} className="h-5" />
+              ))}
+              <span className="sr-only">{capabilities.cardBrands.map(brandName).join(", ")}</span>
+            </span>
+          ) : (
+            "—"
+          )}
+        </Fact>
         <Fact label={m.gateway_currencies()}>
           {accepted.length > 0 ? (
             <span className="flex flex-wrap gap-1.5">
@@ -221,8 +234,9 @@ function GatewayCard({ gateway, others }: { gateway: Gateway; others: Gateway[] 
                 const routed = gateway.routedCurrencyCodes.includes(code)
                 return (
                   <span key={code} dir="ltr" title={routed ? m.gateway_currency_routed({ currency: code }) : m.gateway_currency_elsewhere({ currency: code })} className={cn("inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs font-medium", routed ? "border-success/30 bg-success/10 text-foreground" : "border-dashed text-muted-foreground")}>
-                    {routed && <Check weight="bold" className="size-3 text-success" />}
+                    <CurrencyFlag currency={code} className="size-3" />
                     {code}
+                    {routed && <Check weight="bold" className="size-3 text-success" />}
                     <span className="sr-only">{routed ? m.gateway_currency_routed({ currency: code }) : m.gateway_currency_elsewhere({ currency: code })}</span>
                   </span>
                 )
