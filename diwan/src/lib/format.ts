@@ -11,7 +11,8 @@ function isDecimal(amount: string): amount is Intl.StringNumericLiteral {
 
 export function formatMoney(amount: string, currency: string): string {
   if (!isDecimal(amount)) throw new Error(`amount ${amount} is not a decimal number`)
-  return new Intl.NumberFormat(getLocale(), { style: "currency", currency }).format(amount)
+  const digits = amount.split(".")[1]?.length ?? 0
+  return new Intl.NumberFormat(getLocale(), { style: "currency", currency, minimumFractionDigits: digits, maximumFractionDigits: digits }).format(amount)
 }
 
 export function formatDateTime(at: Timestamp | undefined): string {

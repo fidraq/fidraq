@@ -33,10 +33,10 @@ function useSteps(accountId: string): SetupStep[] | undefined {
   const liveLinks = useQuery(queryOf(listPaymentLinks, { accountId, environment: paymentsEnvironment("live"), pageSize: 1 }))
   if (!testGateways.data || !liveGateways.data || !paid.data || !testLinks.data || !liveLinks.data) return undefined
   return [
-    { id: "gateway", title: m.setup_connect_gateway(), body: m.setup_connect_gateway_body(), action: m.setup_connect_gateway_action(), to: "/$accountId/{-$mode}/settings/gateways", live: false, done: testGateways.data.gateways.some((g) => g.active) },
+    { id: "gateway", title: m.setup_connect_gateway(), body: m.setup_connect_gateway_body(), action: m.setup_connect_gateway_action(), to: "/$accountId/{-$mode}/settings/gateways", live: false, done: testGateways.data.gateways.some((g) => g.routedCurrencyCodes.length > 0) },
     { id: "payment", title: m.setup_test_payment(), body: m.setup_test_payment_body(), action: m.setup_test_payment_action(), to: "/$accountId/{-$mode}/payments", live: false, done: paid.data.paymentIntents.length > 0 },
     { id: "link", title: m.setup_create_link(), body: m.setup_create_link_body(), action: m.setup_create_link_action(), to: "/$accountId/{-$mode}/links/new", live: false, done: testLinks.data.paymentLinks.length + liveLinks.data.paymentLinks.length > 0 },
-    { id: "live", title: m.setup_go_live(), body: m.setup_go_live_body(), action: m.setup_go_live_action(), to: "/$accountId/{-$mode}/settings/gateways", live: true, done: liveGateways.data.gateways.some((g) => g.active) },
+    { id: "live", title: m.setup_go_live(), body: m.setup_go_live_body(), action: m.setup_go_live_action(), to: "/$accountId/{-$mode}/settings/gateways", live: true, done: liveGateways.data.gateways.some((g) => g.routedCurrencyCodes.length > 0) },
   ]
 }
 

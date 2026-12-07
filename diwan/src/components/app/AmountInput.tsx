@@ -11,7 +11,7 @@ export function AmountInput({ id, amount, currency, currencies, invalid, autoFoc
         inputMode="decimal"
         autoComplete="off"
         autoFocus={autoFocus}
-        placeholder={(0).toFixed(fractionDigits(currency))}
+        placeholder={(0).toFixed(fractionDigits(currency) ?? 0)}
         value={amount}
         onChange={(e) => onAmount(westernDigits(e.target.value))}
         onBlur={onBlur}

@@ -3,7 +3,8 @@ import { createFileRoute } from "@tanstack/react-router"
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query"
 import { createConnectQueryKey, useMutation } from "@connectrpc/connect-query"
 import { ConnectError } from "@connectrpc/connect"
-import { Bank, DotsThree, Plus, WarningCircle } from "@phosphor-icons/react"
+import { Bank, Check, DotsThree, Plus, WarningCircle } from "@phosphor-icons/react"
+import { cn } from "cn"
 import { toast } from "sonner"
 import {
   activateGateway,
@@ -18,7 +19,11 @@ import {
 import { GatewayCheckFailedSchema, GatewayService, type Gateway } from "@/gen/fidraq/dashboard/gateway/v1/gateway_pb"
 import { queryOf } from "@/core/api/queries"
 import { problemOf } from "@/core/errors"
-import { gatewayEnvironment, type Mode } from "@/core/mode"
+import { gatewayEnvironment, paymentsEnvironment, type Mode } from "@/core/mode"
+import { updatePaymentSettings } from "@/gen/fidraq/payments/v1/payment_settings-PaymentSettingsService_connectquery"
+import { PaymentSettingsService } from "@/gen/fidraq/payments/v1/payment_settings_pb"
+import { useCurrencies } from "@/hooks/use-currencies"
+import { fractionDigits } from "@/lib/money"
 import { useAppForm } from "@/components/form/form"
 import { EmptyState, PageHeader } from "@/components/app/states"
 import { StatusBadge } from "@/components/app/StatusBadge"
@@ -46,7 +51,7 @@ export const Route = createFileRoute("/_app/$accountId/{-$mode}/settings/gateway
 
 function useRefreshGateways() {
   const queryClient = useQueryClient()
-  return () => queryClient.invalidateQueries({ queryKey: createConnectQueryKey({ schema: GatewayService, cardinality: undefined }) })
+  return () => Promise.all([GatewayService, PaymentSettingsService].map((schema) => queryClient.invalidateQueries({ queryKey: createConnectQueryKey({ schema, cardinality: undefined }) })))
 }
 
 function checkFailed(err: unknown): Gateway | undefined {
@@ -71,6 +76,7 @@ function Gateways() {
       <PageHeader title={m.nav_gateways()} actions={data.gateways.length > 0 ? connect : undefined}>
         <p className="max-w-2xl text-sm text-muted-foreground">{mode === "test" ? m.gateways_intro_test() : m.gateways_intro_live()}</p>
       </PageHeader>
+      {data.gateways.length > 0 && <DefaultCurrency accountId={accountId} mode={mode} />}
       {data.gateways.length === 0 ? (
         <EmptyState title={m.gateways_empty_title()} body={m.gateways_empty_body()} action={connect} />
       ) : (
@@ -87,7 +93,7 @@ function Gateways() {
 
 function GatewayState({ gateway }: { gateway: Gateway }) {
   if (gateway.checkFailTime) return <StatusBadge tone="danger">{m.gateway_check_failed()}</StatusBadge>
-  if (gateway.active) return <StatusBadge tone="success">{m.gateway_active()}</StatusBadge>
+  if (gateway.routedCurrencyCodes.length > 0) return <StatusBadge tone="success">{m.gateway_active()}</StatusBadge>
   return <StatusBadge tone="neutral">{m.gateway_inactive()}</StatusBadge>
 }
 
@@ -109,6 +115,10 @@ function GatewayCard({ gateway }: { gateway: Gateway }) {
   }
   const checkAgain = () => run(() => check.mutateAsync({ gatewayId: gateway.id }), m.gateway_check_passed())
   const capabilities = gateway.capabilities
+  const accepted = (capabilities?.currencyCodes.filter((code) => fractionDigits(code) !== undefined) ?? []).toSorted()
+  const elsewhere = accepted.filter((code) => !gateway.routedCurrencyCodes.includes(code))
+  const canTake = elsewhere.length > 0 && !gateway.checkFailTime
+  const take = () => void run(() => activate.mutateAsync({ gatewayId: gateway.id }), m.gateway_activated({ currencies: accepted.join(", ") }))
   const busy = check.isPending || activate.isPending || deactivate.isPending
 
   return (
@@ -130,8 +140,8 @@ function GatewayCard({ gateway }: { gateway: Gateway }) {
           </span>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          {!gateway.active && !gateway.checkFailTime && (
-            <Button variant="outline" disabled={busy} onClick={() => void run(() => activate.mutateAsync({ gatewayId: gateway.id }), m.gateway_activated())} className="max-sm:hidden">
+          {canTake && (
+            <Button variant="outline" disabled={busy} onClick={take} className="max-sm:hidden">
               {m.gateway_activate()}
             </Button>
           )}
@@ -145,13 +155,14 @@ function GatewayCard({ gateway }: { gateway: Gateway }) {
               <DropdownMenuItem disabled={busy} onSelect={() => void checkAgain()}>
                 {m.gateway_check_again()}
               </DropdownMenuItem>
-              {gateway.active ? (
+              {canTake && (
+                <DropdownMenuItem disabled={busy} onSelect={take}>
+                  {m.gateway_activate()}
+                </DropdownMenuItem>
+              )}
+              {gateway.routedCurrencyCodes.length > 0 && (
                 <DropdownMenuItem disabled={busy} onSelect={() => void run(() => deactivate.mutateAsync({ gatewayId: gateway.id }), m.gateway_deactivated())}>
                   {m.gateway_deactivate()}
-                </DropdownMenuItem>
-              ) : (
-                <DropdownMenuItem disabled={busy || gateway.checkFailTime !== undefined} onSelect={() => void run(() => activate.mutateAsync({ gatewayId: gateway.id }), m.gateway_activated())}>
-                  {m.gateway_activate()}
                 </DropdownMenuItem>
               )}
               <DropdownMenuItem onSelect={() => setDialog("password")}>{m.gateway_change_password()}</DropdownMenuItem>
@@ -190,7 +201,24 @@ function GatewayCard({ gateway }: { gateway: Gateway }) {
           </span>
         </Fact>
         <Fact label={m.gateway_cards()}>{capabilities && capabilities.cardBrands.length > 0 ? <span dir="ltr">{capabilities.cardBrands.map(brandName).join(", ")}</span> : "—"}</Fact>
-        <Fact label={m.gateway_currencies()}>{capabilities && capabilities.currencyCodes.length > 0 ? <span dir="ltr">{capabilities.currencyCodes.join(", ")}</span> : "—"}</Fact>
+        <Fact label={m.gateway_currencies()}>
+          {accepted.length > 0 ? (
+            <span className="flex flex-wrap gap-1.5">
+              {accepted.map((code) => {
+                const routed = gateway.routedCurrencyCodes.includes(code)
+                return (
+                  <span key={code} dir="ltr" title={routed ? m.gateway_currency_routed({ currency: code }) : m.gateway_currency_elsewhere({ currency: code })} className={cn("inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs font-medium", routed ? "border-success/30 bg-success/10 text-foreground" : "border-dashed text-muted-foreground")}>
+                    {routed && <Check weight="bold" className="size-3 text-success" />}
+                    {code}
+                    <span className="sr-only">{routed ? m.gateway_currency_routed({ currency: code }) : m.gateway_currency_elsewhere({ currency: code })}</span>
+                  </span>
+                )
+              })}
+            </span>
+          ) : (
+            "—"
+          )}
+        </Fact>
         <Fact label={m.gateway_last_check()}>{gateway.capabilitiesCheckTime ? formatDateTime(gateway.capabilitiesCheckTime) : "—"}</Fact>
       </dl>
 
@@ -459,7 +487,7 @@ function RemoveDialog({ gateway, open, onOpenChange }: { gateway: Gateway; open:
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>{m.gateway_remove_title({ name: gateway.displayName })}</AlertDialogTitle>
-          <AlertDialogDescription>{gateway.active ? m.gateway_remove_body_active() : m.gateway_remove_body()}</AlertDialogDescription>
+          <AlertDialogDescription>{gateway.routedCurrencyCodes.length > 0 ? m.gateway_remove_body_active({ currencies: gateway.routedCurrencyCodes.join(", ") }) : m.gateway_remove_body()}</AlertDialogDescription>
         </AlertDialogHeader>
         {remove.isError && (
           <p role="alert" className="text-sm text-destructive">
@@ -490,5 +518,43 @@ function RemoveDialog({ gateway, open, onOpenChange }: { gateway: Gateway; open:
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+  )
+}
+
+function DefaultCurrency({ accountId, mode }: { accountId: string; mode: Mode }) {
+  const { loaded, currencies, defaultCurrency } = useCurrencies(accountId, mode)
+  const update = useMutation(updatePaymentSettings)
+  const refresh = useRefreshGateways()
+  if (!loaded || currencies.length === 0) return null
+  const pick = async (code: string) => {
+    try {
+      await update.mutateAsync({ accountId, environment: paymentsEnvironment(mode), paymentSettings: { defaultCurrencyCode: code }, updateMask: { paths: ["default_currency_code"] } })
+      toast.success(m.default_currency_saved({ currency: code }))
+    } catch (err) {
+      toast.error(problemOf(err).message)
+    }
+    await refresh()
+  }
+  return (
+    <div className="mb-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-lg border px-4 py-3">
+      <div className="min-w-0">
+        <Label htmlFor="default-currency" className="text-sm font-medium">
+          {m.default_currency_title()}
+        </Label>
+        <p className="text-sm text-muted-foreground">{m.default_currency_body()}</p>
+      </div>
+      <Select value={defaultCurrency} onValueChange={(code) => void pick(code)} disabled={update.isPending}>
+        <SelectTrigger id="default-currency" className="w-32" dir="ltr">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent align="end">
+          {currencies.map((code) => (
+            <SelectItem key={code} value={code}>
+              {code}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
   )
 }

@@ -107,7 +107,7 @@ function AmountForm({ initial, currency, currencies, onApply }: { initial: strin
   )
 }
 
-export function PaymentFilters({ values, currencies, onChange }: { values: PaymentFilterValues; currencies: string[]; onChange: (next: PaymentFilterValues) => void }) {
+export function PaymentFilters({ values, currencies, defaultCurrency, onChange }: { values: PaymentFilterValues; currencies: string[]; defaultCurrency: string; onChange: (next: PaymentFilterValues) => void }) {
   const [open, setOpen] = useState<"email" | "amount" | undefined>(undefined)
   const toggle = (which: "email" | "amount") => (next: boolean) => setOpen(next ? which : undefined)
   const any = values.email !== undefined || values.amount !== undefined || values.attention !== undefined
@@ -125,7 +125,7 @@ export function PaymentFilters({ values, currencies, onChange }: { values: Payme
       <Pill active={values.amount !== undefined} label={m.payments_filter_amount()} value={values.amount && values.currency ? formatMoney(values.amount, values.currency) : undefined} open={open === "amount"} onOpenChange={toggle("amount")} onClear={() => onChange({ ...values, amount: undefined, currency: undefined })}>
         <AmountForm
           initial={values.amount ?? ""}
-          currency={values.currency ?? currencies[0]}
+          currency={values.currency ?? defaultCurrency}
           currencies={currencies}
           onApply={(amount, currency) => {
             setOpen(undefined)

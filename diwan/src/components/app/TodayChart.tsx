@@ -1,5 +1,6 @@
 import { useId, useState, type PointerEvent } from "react"
 import { formatMoney } from "@/lib/format"
+import { fractionDigits } from "@/lib/money"
 import { getLocale } from "@/paraglide/runtime"
 import { m } from "@/paraglide/messages"
 
@@ -29,7 +30,7 @@ export function TodayChart({ currency, today, yesterday, currentHour }: { curren
   const y = (v: number) => top + (1 - v / scale) * (height - top - bottom)
   const path = (values: number[]) => values.map((v, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("")
   const now = todayTotals.length - 1
-  const fmt = (v: number) => formatMoney(v.toFixed(8).replace(/\.?0+$/, "") || "0", currency)
+  const fmt = (v: number) => formatMoney(v.toFixed(fractionDigits(currency) ?? 0), currency)
 
   const onMove = (e: PointerEvent<SVGSVGElement>) => {
     const box = e.currentTarget.getBoundingClientRect()

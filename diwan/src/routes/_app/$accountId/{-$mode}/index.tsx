@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { formatMoney } from "@/lib/format"
 import { hourOf, zoneLabel } from "@/lib/time"
+import { useCurrencies } from "@/hooks/use-currencies"
 import { m } from "@/paraglide/messages"
 
 const summaryQuery = (accountId: string, mode: Mode, timeZone: string) =>
@@ -36,7 +37,9 @@ function Home() {
   const { data: recent } = useSuspenseQuery(recentQuery(accountId, mode))
   const [picked, setPicked] = useState<string | undefined>(undefined)
   const [pickingZone, setPickingZone] = useState(false)
-  const currency = summary.currencies.find((c) => c.currencyCode === picked) ?? summary.currencies.at(0)
+  const { defaultCurrency } = useCurrencies(accountId, mode)
+  const currency = summary.currencies.find((c) => c.currencyCode === picked) ?? summary.currencies.find((c) => c.currencyCode === defaultCurrency) ?? summary.currencies.at(0)
+  const chartCurrency = currency?.currencyCode ?? defaultCurrency
   const currentHour = hourOf(new Date(dataUpdatedAt), zone)
   const flat = Array.from({ length: 24 }, () => "0")
 
@@ -83,9 +86,11 @@ function Home() {
                 <p className="mt-1 text-2xl font-normal tracking-tight text-muted-foreground tabular-nums">{currency ? formatMoney(currency.yesterdayAmount, currency.currencyCode) : "—"}</p>
               </div>
             </div>
-            <div className="mt-6">
-              <TodayChart currency={currency?.currencyCode ?? "BHD"} today={currency?.todayHourlyAmounts ?? flat} yesterday={currency?.yesterdayHourlyAmounts ?? flat} currentHour={currentHour} />
-            </div>
+            {chartCurrency !== "" && (
+              <div className="mt-6">
+                <TodayChart currency={chartCurrency} today={currency?.todayHourlyAmounts ?? flat} yesterday={currency?.yesterdayHourlyAmounts ?? flat} currentHour={currentHour} />
+              </div>
+            )}
             {!currency && <p className="mt-2 text-sm text-muted-foreground">{m.home_no_payments_yet()}</p>}
           </div>
           <dl className="grid content-start gap-6 lg:ps-8">

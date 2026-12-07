@@ -12,6 +12,7 @@ import { fieldProblems, problemOf } from "@/core/errors"
 import { modeOf, paymentsEnvironment } from "@/core/mode"
 import { useAppForm } from "@/components/form/form"
 import { AmountInput } from "@/components/app/AmountInput"
+import { NoGatewayAlert } from "@/components/app/NoGatewayAlert"
 import { CopyButton } from "@/components/app/CopyButton"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -64,7 +65,7 @@ function PaymentForm({ onCreated }: { onCreated: (session: CheckoutSession) => v
   const mode = modeOf(segment) ?? "live"
   const queryClient = useQueryClient()
   const create = useMutation(createCheckoutSession)
-  const { currencies } = useCurrencies(accountId, mode)
+  const { loaded, currencies, defaultCurrency } = useCurrencies(accountId, mode)
   const [serverError, setServerError] = useState<string | undefined>(undefined)
   const form = useAppForm({
     defaultValues: { amount: "", currency: "", description: "", reference: "", name: "", email: "", phone: "", ttl: "86400s" },
@@ -76,7 +77,7 @@ function PaymentForm({ onCreated }: { onCreated: (session: CheckoutSession) => v
     },
     validators: {
       onDynamic: ({ value }) => {
-        const problem = amountProblem(value.amount, value.currency || currencies[0])
+        const problem = amountProblem(value.amount, value.currency || defaultCurrency)
         return problem ? { fields: { amount: problem } } : undefined
       },
     },
@@ -87,7 +88,7 @@ function PaymentForm({ onCreated }: { onCreated: (session: CheckoutSession) => v
           accountId,
           environment: paymentsEnvironment(mode),
           amount: value.amount.trim(),
-          currencyCode: value.currency || currencies[0],
+          currencyCode: value.currency || defaultCurrency,
           description: value.description.trim(),
           externalId: value.reference.trim(),
           customer: { name: value.name.trim(), email: value.email.trim(), phone: value.phone.trim() },
@@ -103,7 +104,7 @@ function PaymentForm({ onCreated }: { onCreated: (session: CheckoutSession) => v
       }
     },
   })
-  const currency = useStore(form.store, (s) => s.values.currency) || currencies[0]
+  const currency = useStore(form.store, (s) => s.values.currency) || defaultCurrency
   const amount = useStore(form.store, (s) => s.values.amount).trim()
   const submitting = useStore(form.store, (s) => s.isSubmitting)
 
@@ -122,6 +123,7 @@ function PaymentForm({ onCreated }: { onCreated: (session: CheckoutSession) => v
       </DialogHeader>
       <div className="-mx-6 max-h-[60svh] overflow-y-auto px-6">
         <FieldGroup className="py-1">
+          {loaded && currencies.length === 0 && <NoGatewayAlert accountId={accountId} segment={segment} />}
           <form.Field name="amount">
             {(field) => {
               const error = visibleError(field.state.meta, field.form.state.submissionAttempts > 0)

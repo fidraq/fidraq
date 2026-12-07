@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react"
-import { createFileRoute, Link, useBlocker, useNavigate } from "@tanstack/react-router"
+import { createFileRoute, useBlocker, useNavigate } from "@tanstack/react-router"
 import { useQueryClient } from "@tanstack/react-query"
 import { createConnectQueryKey, useMutation } from "@connectrpc/connect-query"
 import { timestampFromDate } from "@bufbuild/protobuf/wkt"
 import { useStore } from "@tanstack/react-form"
-import { CalendarBlank, CircleNotch, WarningCircle } from "@phosphor-icons/react"
+import { CalendarBlank, CircleNotch } from "@phosphor-icons/react"
 import { toast } from "sonner"
 import { createPaymentLink } from "@/gen/fidraq/payments/v1/payment_links-PaymentLinkService_connectquery"
 import { PaymentLinkService } from "@/gen/fidraq/payments/v1/payment_links_pb"
@@ -15,7 +15,6 @@ import { useAppForm } from "@/components/form/form"
 import { EditorLayout, PreviewPanel } from "@/components/app/Editor"
 import { UnsavedChangesDialog } from "@/components/app/UnsavedChangesDialog"
 import { LocalCalendar } from "@/components/app/LocalCalendar"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
@@ -23,7 +22,8 @@ import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { AmountInput } from "@/components/app/AmountInput"
 import { useCurrencies } from "@/hooks/use-currencies"
-import { amountProblem } from "@/lib/money"
+import { NoGatewayAlert } from "@/components/app/NoGatewayAlert"
+import { exactAmount, amountProblem } from "@/lib/money"
 import { zoneLabel, calendarDate, dayFromCalendar, dayOf, endOfDayIn } from "@/lib/time"
 import { getLocale } from "@/paraglide/runtime"
 import { m } from "@/paraglide/messages"
@@ -43,7 +43,7 @@ function NewLink() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const create = useMutation(createPaymentLink)
-  const { loaded, active, currencies } = useCurrencies(accountId, mode)
+  const { loaded, currencies, defaultCurrency } = useCurrencies(accountId, mode)
   const [created, setCreated] = useState(false)
   const [today] = useState(() => calendarDate(dayOf(new Date())))
   const [calendarOpen, setCalendarOpen] = useState(false)
@@ -59,7 +59,7 @@ function NewLink() {
     },
     validators: {
       onDynamic: ({ value }) => {
-        const currency = value.currency || currencies[0]
+        const currency = value.currency || defaultCurrency
         const fields: Record<string, string> = {}
         if (value.description.trim() === "") fields.description = m.link_description_required()
         const amount = amountProblem(value.amount, currency)
@@ -76,7 +76,7 @@ function NewLink() {
           environment: paymentsEnvironment(mode),
           description: value.description.trim(),
           amount: value.amount.trim(),
-          currencyCode: value.currency || currencies[0],
+          currencyCode: value.currency || defaultCurrency,
           expireTime: value.expires && value.expireDay ? timestampFromDate(endOfDayIn(dayFromCalendar(value.expireDay))) : undefined,
         })
         setCreated(true)
@@ -95,7 +95,7 @@ function NewLink() {
   const values = useStore(form.store, (s) => s.values)
   const dirty = useStore(form.store, (s) => s.isDirty)
   const submitting = useStore(form.store, (s) => s.isSubmitting)
-  const currency = values.currency || currencies[0]
+  const currency = values.currency || defaultCurrency
 
   const blocker = useBlocker({ shouldBlockFn: () => dirty && !created, enableBeforeUnload: () => dirty && !created, withResolver: true })
 
@@ -116,7 +116,7 @@ function NewLink() {
   const preview = {
     merchant: account.displayName,
     description: values.description.trim(),
-    amount: amountProblem(values.amount, currency) ? "0" : values.amount.trim(),
+    amount: amountProblem(values.amount, currency) ? exactAmount("0", currency) : exactAmount(values.amount, currency),
     currency,
     testMode: mode === "test",
   }
@@ -141,20 +141,7 @@ function NewLink() {
             }}
             className="mx-auto flex max-w-lg flex-col gap-8"
           >
-            {loaded && !active && (
-              <Alert>
-                <WarningCircle />
-                <AlertTitle>{m.link_no_gateway_title()}</AlertTitle>
-                <AlertDescription>
-                  <span>
-                    {m.link_no_gateway_body()}{" "}
-                    <Link to="/$accountId/{-$mode}/settings/gateways" params={{ accountId, mode: segment }} className="font-medium text-primary hover:underline">
-                      {m.setup_connect_gateway_action()}
-                    </Link>
-                  </span>
-                </AlertDescription>
-              </Alert>
-            )}
+            {loaded && currencies.length === 0 && <NoGatewayAlert accountId={accountId} segment={segment} />}
             <FieldGroup>
               <form.Field name="description">
                 {(field) => {

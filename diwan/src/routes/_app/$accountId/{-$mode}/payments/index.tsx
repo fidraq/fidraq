@@ -88,7 +88,7 @@ function Payments() {
   const query = useQuery(intentsQuery(accountId, mode, search))
   const status = search.status ?? "all"
   const pages = search.pages ?? []
-  const { currencies } = useCurrencies(accountId, mode)
+  const { currencies, defaultCurrency } = useCurrencies(accountId, mode)
   const filtered = status !== "all" || search.email !== undefined || search.amount !== undefined || search.attention !== undefined
   const refused = query.error && problemOf(query.error).code === Code.InvalidArgument ? problemOf(query.error) : undefined
   if (query.error && !refused) throw query.error
@@ -121,7 +121,7 @@ function Payments() {
             ))}
           </TabsList>
         </Tabs>
-        <PaymentFilters values={search} currencies={currencies} onChange={(values) => void navigate({ search: { status: search.status, ...values } })} />
+        <PaymentFilters values={search} currencies={currencies} defaultCurrency={defaultCurrency} onChange={(values) => void navigate({ search: { status: search.status, ...values } })} />
       </PageHeader>
       {refused ? (
         <Alert variant="destructive">
