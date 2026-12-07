@@ -940,3 +940,21 @@ func TestTheDailyRefreshChecksEveryActiveGateway(t *testing.T) {
 	require.NoError(t, refresh.Work(jobCtx, &river.Job[RefreshGatewayArgs]{JobRow: &rivertype.JobRow{}, Args: RefreshGatewayArgs{GatewayID: active.ID}}))
 	require.Len(t, w.builtPasswords(), before, "a deleted gateway is not checked")
 }
+
+func TestATestGatewayNeverShowsInLive(t *testing.T) {
+	w := newConnectWorld(t)
+	test := w.connect("pass")
+	_, err := w.gateways.Activate(w.ctx, ActivateGatewayRequest(w.by(test.ID)))
+	require.NoError(t, err)
+
+	live, err := w.gateways.List(w.ctx, ListGatewaysRequest{AccountID: w.account.ID, Environment: store.EnvironmentLive})
+	require.NoError(t, err)
+	require.Empty(t, live.Items)
+	liveSettings, err := w.settings.Get(w.ctx, GetPaymentSettingsRequest{AccountID: w.account.ID, Environment: store.EnvironmentLive})
+	require.NoError(t, err)
+	require.Empty(t, liveSettings.Currencies, "a test gateway takes no live payments")
+
+	tested, err := w.gateways.List(w.ctx, ListGatewaysRequest{AccountID: w.account.ID, Environment: store.EnvironmentTest})
+	require.NoError(t, err)
+	require.Len(t, tested.Items, 1)
+}
