@@ -22,10 +22,12 @@ function MagicLink() {
 
   if (!token || complete.isError) {
     return (
-      <div className="space-y-4 text-center">
-        <h1 className="text-2xl font-semibold tracking-tight">{m.magic_link_failed_title()}</h1>
-        <p className="text-sm text-muted-foreground">{complete.isError ? problemOf(complete.error).message : m.magic_link_missing()}</p>
-        <Button asChild variant="outline" className="w-full">
+      <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-2">
+          <h1 className="text-title">{m.magic_link_failed_title()}</h1>
+          <p className="text-base text-muted-foreground">{complete.isError ? problemOf(complete.error).message : m.magic_link_missing()}</p>
+        </div>
+        <Button asChild variant="outline" size="lg" className="w-full">
           <Link to="/sign-in">{m.magic_link_new()}</Link>
         </Button>
       </div>
@@ -44,12 +46,12 @@ function MagicLink() {
     )
 
   return (
-    <div className="space-y-6 text-center">
-      <div className="space-y-2">
-        <h1 className="text-2xl font-semibold tracking-tight">{m.magic_link_title()}</h1>
-        <p className="text-sm text-muted-foreground">{m.magic_link_body()}</p>
+    <div className="flex flex-col gap-8">
+      <div className="flex flex-col gap-2">
+        <h1 className="text-title">{m.magic_link_title()}</h1>
+        <p className="text-base text-muted-foreground">{m.magic_link_body()}</p>
       </div>
-      <Button className="w-full" onClick={signIn} disabled={complete.isPending}>
+      <Button size="lg" className="w-full" onClick={signIn} disabled={complete.isPending}>
         {complete.isPending && <CircleNotch className="size-4 animate-spin" />}
         {m.magic_link_continue()}
       </Button>

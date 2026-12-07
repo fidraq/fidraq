@@ -15,6 +15,7 @@ import { Route as AuthRouteImport } from './routes/_auth'
 import { Route as AppAccountIdRouteImport } from './routes/_app/$accountId'
 import { Route as AuthMagicLinkRouteImport } from './routes/_auth/magic-link'
 import { Route as AuthSignInRouteImport } from './routes/_auth/sign-in'
+import { Route as DevCatalogueRouteImport } from './routes/dev/catalogue'
 import { Route as AppAccountIdChar123ModeChar125RouteImport } from './routes/_app/$accountId/{-$mode}'
 import { Route as AppAccountIdChar123ModeChar125IndexRouteImport } from './routes/_app/$accountId/{-$mode}/index'
 import { Route as AppAccountIdChar123ModeChar125LinksIndexRouteImport } from './routes/_app/$accountId/{-$mode}/links/index'
@@ -50,6 +51,11 @@ const AuthSignInRoute = AuthSignInRouteImport.update({
   id: '/sign-in',
   path: '/sign-in',
   getParentRoute: () => AuthRoute,
+} as any)
+const DevCatalogueRoute = DevCatalogueRouteImport.update({
+  id: '/dev/catalogue',
+  path: '/dev/catalogue',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const AppAccountIdChar123ModeChar125Route =
   AppAccountIdChar123ModeChar125RouteImport.update({
@@ -99,6 +105,7 @@ export interface FileRoutesByFullPath {
   '/$accountId': typeof AppAccountIdRouteWithChildren
   '/magic-link': typeof AuthMagicLinkRoute
   '/sign-in': typeof AuthSignInRoute
+  '/dev/catalogue': typeof DevCatalogueRoute
   '/$accountId/{-$mode}': typeof AppAccountIdChar123ModeChar125RouteWithChildren
   '/$accountId/{-$mode}/': typeof AppAccountIdChar123ModeChar125IndexRoute
   '/$accountId/{-$mode}/payments/$paymentId': typeof AppAccountIdChar123ModeChar125PaymentsPaymentIdRoute
@@ -112,6 +119,7 @@ export interface FileRoutesByTo {
   '/$accountId': typeof AppAccountIdRouteWithChildren
   '/magic-link': typeof AuthMagicLinkRoute
   '/sign-in': typeof AuthSignInRoute
+  '/dev/catalogue': typeof DevCatalogueRoute
   '/$accountId/{-$mode}': typeof AppAccountIdChar123ModeChar125IndexRoute
   '/$accountId/{-$mode}/payments/$paymentId': typeof AppAccountIdChar123ModeChar125PaymentsPaymentIdRoute
   '/$accountId/{-$mode}/settings/domains': typeof AppAccountIdChar123ModeChar125SettingsDomainsRoute
@@ -127,6 +135,7 @@ export interface FileRoutesById {
   '/_app/$accountId': typeof AppAccountIdRouteWithChildren
   '/_auth/magic-link': typeof AuthMagicLinkRoute
   '/_auth/sign-in': typeof AuthSignInRoute
+  '/dev/catalogue': typeof DevCatalogueRoute
   '/_app/$accountId/{-$mode}': typeof AppAccountIdChar123ModeChar125RouteWithChildren
   '/_app/$accountId/{-$mode}/': typeof AppAccountIdChar123ModeChar125IndexRoute
   '/_app/$accountId/{-$mode}/payments/$paymentId': typeof AppAccountIdChar123ModeChar125PaymentsPaymentIdRoute
@@ -142,6 +151,7 @@ export interface FileRouteTypes {
     | '/$accountId'
     | '/magic-link'
     | '/sign-in'
+    | '/dev/catalogue'
     | '/$accountId/{-$mode}'
     | '/$accountId/{-$mode}/'
     | '/$accountId/{-$mode}/payments/$paymentId'
@@ -155,6 +165,7 @@ export interface FileRouteTypes {
     | '/$accountId'
     | '/magic-link'
     | '/sign-in'
+    | '/dev/catalogue'
     | '/$accountId/{-$mode}'
     | '/$accountId/{-$mode}/payments/$paymentId'
     | '/$accountId/{-$mode}/settings/domains'
@@ -169,6 +180,7 @@ export interface FileRouteTypes {
     | '/_app/$accountId'
     | '/_auth/magic-link'
     | '/_auth/sign-in'
+    | '/dev/catalogue'
     | '/_app/$accountId/{-$mode}'
     | '/_app/$accountId/{-$mode}/'
     | '/_app/$accountId/{-$mode}/payments/$paymentId'
@@ -182,6 +194,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AppRoute: typeof AppRouteWithChildren
   AuthRoute: typeof AuthRouteWithChildren
+  DevCatalogueRoute: typeof DevCatalogueRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -227,6 +240,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/sign-in'
       preLoaderRoute: typeof AuthSignInRouteImport
       parentRoute: typeof AuthRoute
+    }
+    '/dev/catalogue': {
+      id: '/dev/catalogue'
+      path: '/dev/catalogue'
+      fullPath: '/dev/catalogue'
+      preLoaderRoute: typeof DevCatalogueRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/_app/$accountId/{-$mode}': {
       id: '/_app/$accountId/{-$mode}'
@@ -349,6 +369,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AppRoute: AppRouteWithChildren,
   AuthRoute: AuthRouteWithChildren,
+  DevCatalogueRoute: DevCatalogueRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

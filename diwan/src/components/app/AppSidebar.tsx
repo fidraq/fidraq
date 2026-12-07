@@ -1,7 +1,7 @@
 import type { ComponentType } from "react"
 import { Link, useNavigate, useParams } from "@tanstack/react-router"
 import { useMutation } from "@connectrpc/connect-query"
-import { Bank, CaretUpDown, Check, CreditCard, Globe, House, LinkSimple, SignOut, Translate, type IconProps } from "@phosphor-icons/react"
+import { Bank, CaretUpDown, Check, CreditCard, Globe, House, LinkSimple, Moon, SignOut, Sun, Translate, type IconProps } from "@phosphor-icons/react"
 import { logout } from "@/gen/fidraq/dashboard/auth/v1/auth-AuthService_connectquery"
 import type { Account, Workspace } from "@/gen/fidraq/dashboard/workspace/v1/workspace_pb"
 import {
@@ -21,10 +21,17 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { useLanguage } from "@/components/LanguageProvider"
+import { useTheme, themes } from "@/core/theme"
+import { oneOf } from "@/lib/oneOf"
 import { useSessionStore } from "@/core/session/store"
 import { segmentOf, useMode } from "@/core/mode"
 import { m } from "@/paraglide/messages"
@@ -143,6 +150,8 @@ function UserMenu({ email, name }: { email: string; name: string }) {
   const clear = useSessionStore((s) => s.actions.logout)
   const signOut = useMutation(logout)
   const { locale, changeLanguage } = useLanguage()
+  const { theme, resolvedTheme, setTheme } = useTheme()
+  const ThemeIcon = resolvedTheme === "dark" ? Moon : Sun
   return (
     <SidebarMenu>
       <SidebarMenuItem>
@@ -157,9 +166,25 @@ function UserMenu({ email, name }: { email: string; name: string }) {
             </SidebarMenuButton>
           </DropdownMenuTrigger>
           <DropdownMenuContent side="top" align="start" className="min-w-56">
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>
+                <ThemeIcon />
+                {m.theme_label()}
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent>
+                <DropdownMenuRadioGroup value={theme} onValueChange={(v) => {
+                  const next = oneOf(themes, v)
+                  if (next) setTheme(next)
+                }}>
+                  <DropdownMenuRadioItem value="system">{m.theme_system()}</DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="light">{m.theme_light()}</DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="dark">{m.theme_dark()}</DropdownMenuRadioItem>
+                </DropdownMenuRadioGroup>
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
             <DropdownMenuItem onSelect={() => changeLanguage(locale === "ar" ? "en" : "ar")}>
               <Translate className="size-4" />
-              {m.language_switch()}
+              <span lang={locale === "ar" ? "en" : "ar"}>{m.language_switch()}</span>
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem

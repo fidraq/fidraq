@@ -34,12 +34,12 @@ export function TextField({ label, ...input }: { label: string } & Omit<Componen
   )
 }
 
-export function SubmitButton({ children, pending }: { children: ReactNode; pending: ReactNode }) {
+export function SubmitButton({ children, pending, size }: { children: ReactNode; pending: ReactNode; size?: ComponentProps<typeof Button>["size"] }) {
   const form = useFormContext()
   return (
     <form.Subscribe selector={(s) => s.isSubmitting}>
       {(submitting) => (
-        <Button type="submit" className="w-full" disabled={submitting}>
+        <Button type="submit" size={size} className="w-full" disabled={submitting}>
           {submitting ? (
             <>
               <CircleNotch className="size-4 animate-spin" />

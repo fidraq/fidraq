@@ -1,7 +1,8 @@
-import { createFileRoute, notFound, Outlet } from "@tanstack/react-router"
+import { useEffect } from "react"
+import { createFileRoute, notFound, Outlet, useRouter } from "@tanstack/react-router"
 import { workspaceQuery } from "@/core/api/queries"
 import { useWorkspaceStore } from "@/core/workspace/store"
-import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
+import { SidebarInset, SidebarProvider, SidebarTrigger, useSidebar } from "@/components/ui/sidebar"
 import { AppSidebar } from "@/components/app/AppSidebar"
 
 export const Route = createFileRoute("/_app/$accountId")({
@@ -20,6 +21,7 @@ function AccountLayout() {
   const { workspace, account } = Route.useRouteContext()
   return (
     <SidebarProvider>
+      <CloseMenuOnNavigate />
       <AppSidebar workspace={workspace} account={account} />
       <SidebarInset>
         <header className="flex h-14 items-center gap-2 border-b px-4 md:hidden">
@@ -29,4 +31,11 @@ function AccountLayout() {
       </SidebarInset>
     </SidebarProvider>
   )
+}
+
+function CloseMenuOnNavigate() {
+  const router = useRouter()
+  const { setOpenMobile } = useSidebar()
+  useEffect(() => router.subscribe("onBeforeNavigate", () => setOpenMobile(false)), [router, setOpenMobile])
+  return null
 }

@@ -1,8 +1,10 @@
 import { lazy, Suspense } from "react"
 import { createRootRouteWithContext, Outlet } from "@tanstack/react-router"
 import type { QueryClient } from "@tanstack/react-query"
-import { LanguageProvider } from "@/components/LanguageProvider"
+import { LanguageProvider, useLanguage } from "@/components/LanguageProvider"
+import { ThemeProvider } from "@/components/ThemeProvider"
 import { TooltipProvider } from "@/components/ui/tooltip"
+import { Toaster } from "@/components/ui/sonner"
 
 const Devtools = import.meta.env.DEV ? lazy(() => import("@/components/app/Devtools")) : () => null
 
@@ -10,15 +12,23 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   component: Root,
 })
 
+function LocalizedToaster() {
+  const { dir } = useLanguage()
+  return <Toaster dir={dir} />
+}
+
 function Root() {
   return (
-    <LanguageProvider>
-      <TooltipProvider>
-        <Outlet />
-        <Suspense>
-          <Devtools />
-        </Suspense>
-      </TooltipProvider>
-    </LanguageProvider>
+    <ThemeProvider>
+      <LanguageProvider>
+        <TooltipProvider>
+          <Outlet />
+          <LocalizedToaster />
+          <Suspense>
+            <Devtools />
+          </Suspense>
+        </TooltipProvider>
+      </LanguageProvider>
+    </ThemeProvider>
   )
 }
