@@ -84,7 +84,7 @@
   "unsaved_leave": "Leave",
   "unsaved_stay": "Keep editing",
   "setup_guide_title": "Setup guide",
-  "setup_connect_gateway": "Connect your gateway",
+  "setup_connect_gateway": "Connect a test gateway",
   "setup_create_link": "Create a payment link",
   "setup_test_payment": "Make a test payment",
   "setup_go_live": "Go live",
@@ -288,7 +288,7 @@
   "link_never": "Never",
   "link_change_expiry": "Change expiry",
   "link_no_payments": "No one has paid through this link yet.",
-  "link_expiry_body": "The link stops taking payments at the end of the day you pick, {zone} time.",
+  "link_expiry_body": "The link stops taking payments at the end of the day you pick.",
   "link_expiry_saved": "Expiry saved",
   "link_expiry_cleared": "The link no longer expires",
   "link_never_expire": "Never expire",
@@ -394,5 +394,7 @@
   "default_currency_missing_title": "Pick your default currency",
   "default_currency_missing_body": "You can charge in several currencies. Pick the one new payments and links start in.",
   "default_currency_missing_action": "Pick a currency",
-  "gateway_checking_badge": "Checking…"
+  "gateway_checking_badge": "Checking…",
+  "link_expiry_at": "Stops taking payments on {when}",
+  "link_expiry_zone_note": "Times follow your dashboard time zone ({zone}), not this device's."
 }

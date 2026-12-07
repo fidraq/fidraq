@@ -18,12 +18,13 @@ import { IntentState } from "@/components/app/IntentState"
 import { CopyButton } from "@/components/app/CopyButton"
 import { Button } from "@/components/ui/button"
 import { LocalCalendar } from "@/components/app/LocalCalendar"
-import { calendarDate, dayFromCalendar, dayOf, endOfDayIn, zoneLabel } from "@/lib/time"
+import { calendarDate, dayFromCalendar, dayOf, endOfDayIn } from "@/lib/time"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { formatShortDateTime, formatDateTime, formatMoney } from "@/lib/format"
 import { m } from "@/paraglide/messages"
 import { useTimeZone } from "@/core/timezone"
+import { ExpiryNote } from "@/components/app/ExpiryNote"
 
 const linkQuery = (paymentLinkId: string) => queryOf(getPaymentLink, { paymentLinkId })
 type Search = { pages?: string[] }
@@ -243,7 +244,7 @@ function Sessions({ sessions }: { sessions: CheckoutSession[] }) {
 function ExpiryDialog({ link, open, onOpenChange }: { link: PaymentLink; open: boolean; onOpenChange: (open: boolean) => void }) {
   const refresh = useRefreshLink()
   const update = useMutation(updatePaymentLink)
-  const { zone } = useTimeZone()
+  useTimeZone()
   const [day, setDay] = useState<Date | undefined>(link.expireTime ? calendarDate(dayOf(timestampDate(link.expireTime))) : undefined)
   const [missing, setMissing] = useState(false)
   const [today] = useState(() => calendarDate(dayOf(new Date())))
@@ -273,7 +274,11 @@ function ExpiryDialog({ link, open, onOpenChange }: { link: PaymentLink; open: b
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>
           <DialogTitle>{m.link_change_expiry()}</DialogTitle>
-          <DialogDescription>{m.link_expiry_body({ zone: zoneLabel(zone) })}</DialogDescription>
+          <DialogDescription asChild>
+            <div>
+              <ExpiryNote day={day} />
+            </div>
+          </DialogDescription>
         </DialogHeader>
         <LocalCalendar mode="single" selected={day} onSelect={(next) => {
           setDay(next)

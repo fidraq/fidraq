@@ -84,7 +84,7 @@
   "unsaved_leave": "مغادرة",
   "unsaved_stay": "متابعة التعديل",
   "setup_guide_title": "دليل الإعداد",
-  "setup_connect_gateway": "اربط بوابة الدفع",
+  "setup_connect_gateway": "اربط بوابة تجريبية",
   "setup_create_link": "أنشئ رابط دفع",
   "setup_test_payment": "نفّذ دفعة تجريبية",
   "setup_go_live": "انتقل إلى الوضع المباشر",
@@ -288,7 +288,7 @@
   "link_never": "أبدًا",
   "link_change_expiry": "تغيير تاريخ الانتهاء",
   "link_no_payments": "لم يدفع أحد عبر هذا الرابط بعد.",
-  "link_expiry_body": "يتوقف الرابط عن استقبال المدفوعات في نهاية اليوم الذي تختاره، بتوقيت {zone}.",
+  "link_expiry_body": "يتوقف الرابط عن استقبال المدفوعات في نهاية اليوم الذي تختاره.",
   "link_expiry_saved": "حُفظ تاريخ الانتهاء",
   "link_expiry_cleared": "لم يعد للرابط تاريخ انتهاء",
   "link_never_expire": "بلا انتهاء",
@@ -394,5 +394,7 @@
   "default_currency_missing_title": "اختر عملتك الافتراضية",
   "default_currency_missing_body": "يمكنك الدفع بعدة عملات. اختر العملة التي تبدأ بها المدفوعات والروابط الجديدة.",
   "default_currency_missing_action": "اختر عملة",
-  "gateway_checking_badge": "جارٍ الفحص…"
+  "gateway_checking_badge": "جارٍ الفحص…",
+  "link_expiry_at": "يتوقف عن استقبال المدفوعات في {when}",
+  "link_expiry_zone_note": "الأوقات حسب المنطقة الزمنية للوحة التحكم ({zone})، لا حسب هذا الجهاز."
 }

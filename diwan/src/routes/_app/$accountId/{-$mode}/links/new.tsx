@@ -22,9 +22,10 @@ import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { AmountInput } from "@/components/app/AmountInput"
 import { useCurrencies } from "@/hooks/use-currencies"
+import { ExpiryNote } from "@/components/app/ExpiryNote"
 import { NoGatewayAlert } from "@/components/app/NoGatewayAlert"
 import { exactAmount, amountProblem } from "@/lib/money"
-import { zoneLabel, calendarDate, dayFromCalendar, dayOf, endOfDayIn } from "@/lib/time"
+import { calendarDate, dayFromCalendar, dayOf, endOfDayIn } from "@/lib/time"
 import { getLocale } from "@/paraglide/runtime"
 import { m } from "@/paraglide/messages"
 import { useTimeZone } from "@/core/timezone"
@@ -37,7 +38,7 @@ export const Route = createFileRoute("/_app/$accountId/{-$mode}/links/new")({
 const maxDescription = 500
 
 function NewLink() {
-  const { zone } = useTimeZone()
+  useTimeZone()
   const { accountId, mode: segment } = Route.useParams()
   const { mode, account } = Route.useRouteContext()
   const navigate = useNavigate()
@@ -191,7 +192,7 @@ function NewLink() {
                     }} className="mt-0.5" />
                     <span className="grid gap-0.5">
                       <span className="text-sm font-medium">{m.link_expiry_toggle()}</span>
-                      <span className="text-sm text-muted-foreground">{m.link_expiry_body({ zone: zoneLabel(zone) })}</span>
+                      <ExpiryNote day={values.expires ? values.expireDay : undefined} />
                     </span>
                   </label>
                 )}
