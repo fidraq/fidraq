@@ -5,13 +5,16 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/fidraq/fidraq/khazina/internal/alerts"
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
 	"github.com/fidraq/fidraq/khazina/internal/payments/store"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/money"
+	"github.com/fidraq/fidraq/khazina/internal/pkg/publicid"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
 )
 
@@ -97,25 +100,58 @@ func routeAll(ctx context.Context, q *store.Queries, g store.Gateway, currencies
 	return touch(ctx, q, g.ID, losers)
 }
 
-func followCapabilities(ctx context.Context, q *store.Queries, g store.Gateway, caps gateway.Capabilities) error {
+type lostCurrencies struct {
+	gateway store.Gateway
+	codes   []string
+	kept    bool
+}
+
+func (l *lostCurrencies) raise(ctx context.Context) {
+	if l == nil || len(l.codes) == 0 {
+		return
+	}
+	message := "a check found the gateway no longer accepts some currencies; payments in them stop until another gateway that takes them is made active"
+	if l.kept {
+		message = "a check found the gateway accepts no currency at all; its currencies were kept so payments do not stop, check the gateway with the bank"
+	}
+	alerts.Raise(ctx, alerts.Alert{
+		Kind:    alerts.GatewayCurrencyLost,
+		Message: message,
+		Fields:  map[string]string{"gateway_id": publicid.Encode(publicid.Gateway, l.gateway.ID), "account_id": l.gateway.AccountID.String(), "environment": string(l.gateway.Environment), "currencies": strings.Join(l.codes, ",")},
+	})
+}
+
+func followCapabilities(ctx context.Context, q *store.Queries, g store.Gateway, caps gateway.Capabilities) (*lostCurrencies, error) {
 	routed, err := q.ListRoutesOfGateways(ctx, []uuid.UUID{g.ID})
 	if err != nil {
-		return fmt.Errorf("list gateway routes: %w", err)
+		return nil, fmt.Errorf("list gateway routes: %w", err)
 	}
 	if len(routed) == 0 {
-		return nil
+		return nil, nil
 	}
 	currencies := chargeable(caps)
+	if len(currencies) == 0 {
+		lost := &lostCurrencies{gateway: g, kept: true}
+		for _, r := range routed {
+			lost.codes = append(lost.codes, r.Currency)
+		}
+		return lost, nil
+	}
 	dropped, err := q.UnrouteCurrenciesOfGateway(ctx, store.UnrouteCurrenciesOfGatewayParams{GatewayID: g.ID, Keep: currencies})
 	if err != nil {
-		return fmt.Errorf("unroute dropped currencies: %w", err)
+		return nil, fmt.Errorf("unroute dropped currencies: %w", err)
 	}
 	added, err := q.RouteFreeCurrencies(ctx, store.RouteFreeCurrenciesParams{AccountID: g.AccountID, Environment: g.Environment, Currencies: currencies, GatewayID: g.ID})
 	if err != nil {
-		return fmt.Errorf("route new currencies: %w", err)
+		return nil, fmt.Errorf("route new currencies: %w", err)
 	}
 	if len(dropped) == 0 && len(added) == 0 {
-		return nil
+		return nil, nil
 	}
-	return touch(ctx, q, g.ID, nil)
+	lost := &lostCurrencies{gateway: g}
+	for _, r := range dropped {
+		lost.codes = append(lost.codes, r.Currency)
+	}
+	slices.Sort(lost.codes)
+	return lost, touch(ctx, q, g.ID, nil)
 }

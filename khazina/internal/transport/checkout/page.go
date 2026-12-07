@@ -2,6 +2,7 @@ package checkout
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -20,6 +21,7 @@ import (
 	"github.com/fidraq/fidraq/khazina/internal/payments/store"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/money"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/publicid"
+	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
 	"github.com/fidraq/fidraq/khazina/internal/transport/apierr"
 	"github.com/fidraq/fidraq/khazina/internal/transport/checkout/pages"
 	"github.com/fidraq/fidraq/khazina/internal/transport/ratelimit"
@@ -404,6 +406,10 @@ func (p *Pages) openLink(w http.ResponseWriter, r *http.Request) {
 		ID:       linkID,
 		Customer: payments.CustomerDetails{Name: form.Name, Phone: form.Phone, Email: form.Email},
 	})
+	if perr := (*payments.Error)(nil); errors.As(err, &perr) && (perr.Reason == reason.NoActiveGateway || perr.Reason == reason.CurrencyNotAccepted) {
+		p.renderLink(w, r, ctx, c, http.StatusConflict, page, linkID, form, c.F("unavailable_body", map[string]string{"merchant": page.MerchantName}))
+		return
+	}
 	if err != nil {
 		code, message := apierr.Explain(ctx, err)
 		p.renderLink(w, r, ctx, c, statusOf(code), page, linkID, form, message)

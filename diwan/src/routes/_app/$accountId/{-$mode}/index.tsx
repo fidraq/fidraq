@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { formatMoney } from "@/lib/format"
 import { hourOf, zoneLabel } from "@/lib/time"
-import { useCurrencies } from "@/hooks/use-currencies"
+import { paymentSettingsQuery, useCurrencies } from "@/hooks/use-currencies"
 import { m } from "@/paraglide/messages"
 
 const summaryQuery = (accountId: string, mode: Mode, timeZone: string) =>
@@ -25,7 +25,7 @@ const recentQuery = (accountId: string, mode: Mode) => queryOf(listPaymentIntent
 
 export const Route = createFileRoute("/_app/$accountId/{-$mode}/")({
   loader: ({ context, params }) =>
-    Promise.all([context.queryClient.ensureQueryData(summaryQuery(params.accountId, context.mode, currentTimeZone())), context.queryClient.ensureQueryData(recentQuery(params.accountId, context.mode))]),
+    Promise.all([context.queryClient.ensureQueryData(summaryQuery(params.accountId, context.mode, currentTimeZone())), context.queryClient.ensureQueryData(recentQuery(params.accountId, context.mode)), context.queryClient.ensureQueryData(paymentSettingsQuery(params.accountId, context.mode))]),
   component: Home,
 })
 

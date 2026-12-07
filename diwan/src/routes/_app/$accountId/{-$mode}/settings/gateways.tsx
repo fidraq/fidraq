@@ -82,7 +82,7 @@ function Gateways() {
       ) : (
         <ul className="flex flex-col gap-4">
           {data.gateways.map((gateway) => (
-            <GatewayCard key={gateway.id} gateway={gateway} />
+            <GatewayCard key={gateway.id} gateway={gateway} others={data.gateways.filter((g) => g.id !== gateway.id)} />
           ))}
         </ul>
       )}
@@ -97,12 +97,12 @@ function GatewayState({ gateway }: { gateway: Gateway }) {
   return <StatusBadge tone="neutral">{m.gateway_inactive()}</StatusBadge>
 }
 
-function GatewayCard({ gateway }: { gateway: Gateway }) {
+function GatewayCard({ gateway, others }: { gateway: Gateway; others: Gateway[] }) {
   const refresh = useRefreshGateways()
   const check = useMutation(refreshGatewayCapabilities)
   const activate = useMutation(activateGateway)
   const deactivate = useMutation(deactivateGateway)
-  const [dialog, setDialog] = useState<"password" | "rename" | "remove" | undefined>()
+  const [dialog, setDialog] = useState<"password" | "rename" | "remove" | "take" | undefined>()
 
   const run = async (action: () => Promise<unknown>, done: string) => {
     try {
@@ -118,7 +118,12 @@ function GatewayCard({ gateway }: { gateway: Gateway }) {
   const accepted = (capabilities?.currencyCodes.filter((code) => fractionDigits(code) !== undefined) ?? []).toSorted()
   const elsewhere = accepted.filter((code) => !gateway.routedCurrencyCodes.includes(code))
   const canTake = elsewhere.length > 0 && !gateway.checkFailTime
-  const take = () => void run(() => activate.mutateAsync({ gatewayId: gateway.id }), m.gateway_activated({ currencies: accepted.join(", ") }))
+  const moves = others.flatMap((other) => {
+    const codes = other.routedCurrencyCodes.filter((code) => accepted.includes(code))
+    return codes.length > 0 ? [{ from: other.displayName, codes }] : []
+  })
+  const activateNow = () => void run(() => activate.mutateAsync({ gatewayId: gateway.id }), m.gateway_activated({ currencies: accepted.join(", ") }))
+  const take = () => (moves.length > 0 ? setDialog("take") : activateNow())
   const busy = check.isPending || activate.isPending || deactivate.isPending
 
   return (
@@ -225,6 +230,32 @@ function GatewayCard({ gateway }: { gateway: Gateway }) {
       <PasswordDialog gateway={gateway} open={dialog === "password"} onOpenChange={(open) => setDialog(open ? "password" : undefined)} />
       <RenameDialog key={gateway.displayName} gateway={gateway} open={dialog === "rename"} onOpenChange={(open) => setDialog(open ? "rename" : undefined)} />
       <RemoveDialog gateway={gateway} open={dialog === "remove"} onOpenChange={(open) => setDialog(open ? "remove" : undefined)} />
+      <AlertDialog open={dialog === "take"} onOpenChange={(open) => setDialog(open ? "take" : undefined)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{m.gateway_take_title({ name: gateway.displayName })}</AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="flex flex-col gap-2">
+                {moves.map((move) => (
+                  <p key={move.from}>{m.gateway_take_move({ currencies: move.codes.join(", "), from: move.from })}</p>
+                ))}
+                <p>{m.gateway_take_body()}</p>
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{m.common_cancel()}</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                setDialog(undefined)
+                activateNow()
+              }}
+            >
+              {m.gateway_activate()}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </li>
   )
 }

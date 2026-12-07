@@ -65,7 +65,7 @@ PAYMENT_PROCESSING = "The payment is being processed and cannot be changed now."
 LINK_INACTIVE = "This payment link is not active."
 LINK_EXPIRED = "This payment link has expired."
 NO_ACTIVE_GATEWAY = "The account has no active gateway in {environment}."
-GATEWAY_INACTIVE = "This gateway no longer takes payments in this currency."
+GATEWAY_INACTIVE = "This payment can no longer go through the gateway it started on. Reload the page and pay again."
 
 GATEWAY_TYPE_UNKNOWN = "Unknown gateway type \"{type}\"."
 GATEWAY_NAME_REQUIRED = "The gateway needs a name."

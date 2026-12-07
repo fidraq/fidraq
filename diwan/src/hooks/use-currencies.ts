@@ -3,8 +3,10 @@ import { getPaymentSettings } from "@/gen/fidraq/payments/v1/payment_settings-Pa
 import { queryOf } from "@/core/api/queries"
 import { paymentsEnvironment, type Mode } from "@/core/mode"
 
+export const paymentSettingsQuery = (accountId: string, mode: Mode) => queryOf(getPaymentSettings, { accountId, environment: paymentsEnvironment(mode) })
+
 export function useCurrencies(accountId: string, mode: Mode) {
-  const settings = useQuery(queryOf(getPaymentSettings, { accountId, environment: paymentsEnvironment(mode) }))
+  const settings = useQuery(paymentSettingsQuery(accountId, mode))
   return {
     loaded: settings.data !== undefined,
     currencies: settings.data?.currencyCodes ?? [],

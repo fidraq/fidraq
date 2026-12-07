@@ -65,7 +65,7 @@ PAYMENT_PROCESSING = "الدفعة قيد المعالجة ولا يمكن تغ�
 LINK_INACTIVE = "رابط الدفع هذا غير مفعّل."
 LINK_EXPIRED = "انتهت صلاحية رابط الدفع هذا."
 NO_ACTIVE_GATEWAY = "لا توجد بوابة مفعّلة للحساب في {environment}."
-GATEWAY_INACTIVE = "لم تعد هذه البوابة تستقبل المدفوعات بهذه العملة."
+GATEWAY_INACTIVE = "لم يعد بالإمكان إتمام هذا الدفع عبر البوابة التي بدأ عليها. أعد تحميل الصفحة وادفع مرة أخرى."
 
 GATEWAY_TYPE_UNKNOWN = "نوع البوابة \"{type}\" غير معروف."
 GATEWAY_NAME_REQUIRED = "البوابة تحتاج إلى اسم."

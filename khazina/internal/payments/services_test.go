@@ -1164,7 +1164,9 @@ func TestAGatewayThatStopsTakingTheCurrencyTakesNothing(t *testing.T) {
 	s := newShop(t)
 	cs := s.session()
 	require.NoError(t, s.intents.c.inTx(s.ctx, func(q *store.Queries) error {
-		return followCapabilities(s.ctx, q, s.gateway, gateway.Capabilities{Currencies: []string{"SAR"}})
+		lost, err := followCapabilities(s.ctx, q, s.gateway, gateway.Capabilities{Currencies: []string{"SAR"}})
+		require.Equal(t, []string{"BHD"}, lost.codes)
+		return err
 	}))
 
 	_, err := s.intents.c.insertAttempt(s.ctx, newAttempt{

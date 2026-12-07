@@ -384,5 +384,8 @@
   "gateway_currency_elsewhere": "{currency} payments go through another gateway, or none",
   "default_currency_title": "Default currency",
   "default_currency_body": "New payments and payment links start in this currency.",
-  "default_currency_saved": "New payments now start in {currency}"
+  "default_currency_saved": "New payments now start in {currency}",
+  "gateway_take_title": "Make {name} active?",
+  "gateway_take_move": "{currencies} payments move here from {from}.",
+  "gateway_take_body": "Payments already in progress finish on the gateway they started on."
 }

@@ -384,5 +384,8 @@
   "gateway_currency_elsewhere": "مدفوعات {currency} تمر عبر بوابة أخرى أو لا تمر عبر أي بوابة",
   "default_currency_title": "العملة الافتراضية",
   "default_currency_body": "تبدأ المدفوعات وروابط الدفع الجديدة بهذه العملة.",
-  "default_currency_saved": "تبدأ المدفوعات الجديدة الآن بعملة {currency}"
+  "default_currency_saved": "تبدأ المدفوعات الجديدة الآن بعملة {currency}",
+  "gateway_take_title": "تفعيل {name}؟",
+  "gateway_take_move": "تنتقل مدفوعات {currencies} إلى هنا من {from}.",
+  "gateway_take_body": "تكتمل المدفوعات الجارية على البوابة التي بدأت عليها."
 }

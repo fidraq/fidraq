@@ -264,6 +264,7 @@ func (g *Gateways) rotate(ctx context.Context, row store.Gateway, name *string, 
 		return nil, fmt.Errorf("encode capabilities: %w", err)
 	}
 	var saved store.Gateway
+	var lost *lostCurrencies
 	err = g.c.inTx(ctx, func(q *store.Queries) error {
 		if err := lockGateways(ctx, q, row); err != nil {
 			return err
@@ -281,11 +282,13 @@ func (g *Gateways) rotate(ctx context.Context, row store.Gateway, name *string, 
 				return fmt.Errorf("rename gateway: %w", err)
 			}
 		}
-		return followCapabilities(ctx, q, saved, caps)
+		lost, err = followCapabilities(ctx, q, saved, caps)
+		return err
 	})
 	if err != nil {
 		return nil, err
 	}
+	lost.raise(ctx)
 	return g.view(ctx, saved)
 }
 
@@ -399,6 +402,7 @@ func (g *Gateways) checkStored(ctx context.Context, row store.Gateway, creds Cre
 		return nil, fmt.Errorf("encode capabilities: %w", err)
 	}
 	var saved store.Gateway
+	var lost *lostCurrencies
 	err = g.c.inTx(ctx, func(q *store.Queries) error {
 		if err := lockGateways(ctx, q, row); err != nil {
 			return err
@@ -411,11 +415,13 @@ func (g *Gateways) checkStored(ctx context.Context, row store.Gateway, creds Cre
 		if err != nil {
 			return fmt.Errorf("save gateway capabilities: %w", err)
 		}
-		return followCapabilities(ctx, q, saved, caps)
+		lost, err = followCapabilities(ctx, q, saved, caps)
+		return err
 	})
 	if err != nil {
 		return nil, err
 	}
+	lost.raise(ctx)
 	return g.view(ctx, saved)
 }
 

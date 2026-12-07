@@ -415,6 +415,6 @@ function CheckoutPlaceholder() {
 const samples = [
   { id: "1", amount: "25.000", currency: "BHD", state: PaymentIntent_State.SUCCEEDED, description: "Annual plan", email: "sara@example.com", at: new Date(2026, 11, 7, 9, 41) },
   { id: "2", amount: "4.500", currency: "BHD", state: PaymentIntent_State.REQUIRES_ACTION, description: "Coffee beans", email: "omar@example.com", at: new Date(2026, 11, 7, 9, 12) },
-  { id: "3", amount: "120.000", currency: "SAR", state: PaymentIntent_State.PROCESSING, description: "Workshop seat", email: "lina@example.com", at: new Date(2026, 11, 6, 18, 3) },
+  { id: "3", amount: "120.00", currency: "SAR", state: PaymentIntent_State.PROCESSING, description: "Workshop seat", email: "lina@example.com", at: new Date(2026, 11, 6, 18, 3) },
   { id: "4", amount: "9.900", currency: "BHD", state: PaymentIntent_State.CANCELED, description: "Gift card", email: "yousef@example.com", at: new Date(2026, 11, 6, 11, 27) },
 ]

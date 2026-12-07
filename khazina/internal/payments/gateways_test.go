@@ -642,6 +642,8 @@ func TestACheckMovesCurrenciesWithWhatTheGatewayAccepts(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []money.Currency{"BHD", "KWD"}, checked.RoutedCurrencies, "SAR is gone at the bank, KWD is new, USD stays with the gateway that has it")
 	require.Equal(t, []string{"USD"}, w.routed(other.ID))
+	require.Contains(t, w.logs.String(), `"alert":"gateway_currency_lost"`)
+	require.Contains(t, w.logs.String(), `"currencies":"SAR"`)
 
 	w.offer("OTHER", "USD", "JPY")
 	quiet, err := w.gateways.RefreshCapabilities(w.ctx, RefreshCapabilitiesRequest(w.by(other.ID)))
@@ -652,6 +654,22 @@ func TestACheckMovesCurrenciesWithWhatTheGatewayAccepts(t *testing.T) {
 	idle, err := w.gateways.RefreshCapabilities(w.ctx, RefreshCapabilitiesRequest(w.by(inactive.ID)))
 	require.NoError(t, err)
 	require.Empty(t, idle.RoutedCurrencies, "a gateway that is off stays off whatever it finds")
+}
+
+func TestACheckThatFindsNoCurrencyKeepsPaymentsGoing(t *testing.T) {
+	w := newConnectWorld(t)
+	w.offer("MAIN", "BHD", "SAR")
+	main := w.connectMerchant("pass", "MAIN")
+	_, err := w.gateways.Activate(w.ctx, ActivateGatewayRequest(w.by(main.ID)))
+	require.NoError(t, err)
+
+	w.offer("MAIN")
+	checked, err := w.gateways.RefreshCapabilities(w.ctx, RefreshCapabilitiesRequest(w.by(main.ID)))
+
+	require.NoError(t, err)
+	require.Equal(t, []money.Currency{"BHD", "SAR"}, checked.RoutedCurrencies, "an empty answer from the bank is more likely a glitch than a merchant that takes nothing")
+	require.Contains(t, w.logs.String(), `"alert":"gateway_currency_lost"`)
+	require.Contains(t, w.logs.String(), `"currencies":"BHD,SAR"`)
 }
 
 func TestSwitchingAtTheSameTimeLeavesOneGatewayPerCurrency(t *testing.T) {

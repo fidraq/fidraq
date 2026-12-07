@@ -418,6 +418,19 @@ func TestOpeningALinkGoesToANewCheckout(t *testing.T) {
 	require.Regexp(t, `name="phone" value="\+97336000000" readonly data-locked`, checkout.body)
 }
 
+func TestALinkWithNoGatewayTellsThePayerNotTheMerchant(t *testing.T) {
+	a := newAPI(t, 30)
+	link := a.link(true)
+	_, err := a.gateways.DeactivateGateway(a.asMerchant(), &gatewaypbv1.DeactivateGatewayRequest{GatewayId: publicid.Encode(publicid.Gateway, a.gateway.ID)})
+	require.NoError(t, err)
+
+	got := a.visit(http.MethodPost, "/l/"+link.Id, nil, url.Values{"name": {"Sara"}, "phone": {"+973 3600 0000"}})
+
+	require.Equal(t, http.StatusConflict, got.status)
+	require.Contains(t, got.body, "can&#39;t accept card payments at the moment")
+	require.NotContains(t, got.body, "gateway", "a payer is never told to set up a gateway")
+}
+
 func TestABadLinkFormSaysWhatIsWrongInTheCustomersLanguage(t *testing.T) {
 	a := newAPI(t, 30)
 	link := a.link(true)

@@ -23,6 +23,7 @@ const (
 	GatewayRejected     Kind = "gateway_rejected"
 	GatewayUnexpected   Kind = "gateway_unexpected"
 	GatewayCheckFailed  Kind = "gateway_check_failed"
+	GatewayCurrencyLost Kind = "gateway_currency_lost"
 	InternalError       Kind = "internal_error"
 	UntranslatableError Kind = "untranslatable_error"
 )

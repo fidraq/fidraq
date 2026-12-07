@@ -105,6 +105,7 @@ WHERE id = $1 AND deleted_at IS NULL AND capabilities_checked_at IS NOT NULL AND
 -- name: LockAccountGateways :exec
 SELECT id FROM gateways
 WHERE account_id = $1 AND environment = $2 AND deleted_at IS NULL
+ORDER BY id
 FOR UPDATE;
 
 -- name: DeleteGateway :exec

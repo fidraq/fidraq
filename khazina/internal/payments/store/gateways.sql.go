@@ -403,6 +403,7 @@ func (q *Queries) ListRoutesOfGateways(ctx context.Context, ids []uuid.UUID) ([]
 const lockAccountGateways = `-- name: LockAccountGateways :exec
 SELECT id FROM gateways
 WHERE account_id = $1 AND environment = $2 AND deleted_at IS NULL
+ORDER BY id
 FOR UPDATE
 `
 
