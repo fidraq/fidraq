@@ -23,7 +23,6 @@ import { Route as AppAccountIdChar123ModeChar125LinksLinkIdRouteImport } from '.
 import { Route as AppAccountIdChar123ModeChar125LinksNewRouteImport } from './routes/_app/$accountId/{-$mode}/links/new'
 import { Route as AppAccountIdChar123ModeChar125PaymentsIndexRouteImport } from './routes/_app/$accountId/{-$mode}/payments/index'
 import { Route as AppAccountIdChar123ModeChar125PaymentsPaymentIdRouteImport } from './routes/_app/$accountId/{-$mode}/payments/$paymentId'
-import { Route as AppAccountIdChar123ModeChar125SettingsIndexRouteImport } from './routes/_app/$accountId/{-$mode}/settings/index'
 import { Route as AppAccountIdChar123ModeChar125SettingsDomainsRouteImport } from './routes/_app/$accountId/{-$mode}/settings/domains'
 import { Route as AppAccountIdChar123ModeChar125SettingsGatewaysRouteImport } from './routes/_app/$accountId/{-$mode}/settings/gateways'
 
@@ -102,12 +101,6 @@ const AppAccountIdChar123ModeChar125PaymentsPaymentIdRoute =
     path: '/payments/$paymentId',
     getParentRoute: () => AppAccountIdChar123ModeChar125Route,
   } as any)
-const AppAccountIdChar123ModeChar125SettingsIndexRoute =
-  AppAccountIdChar123ModeChar125SettingsIndexRouteImport.update({
-    id: '/settings/',
-    path: '/settings/',
-    getParentRoute: () => AppAccountIdChar123ModeChar125Route,
-  } as any)
 const AppAccountIdChar123ModeChar125SettingsDomainsRoute =
   AppAccountIdChar123ModeChar125SettingsDomainsRouteImport.update({
     id: '/settings/domains',
@@ -136,7 +129,6 @@ export interface FileRoutesByFullPath {
   '/$accountId/{-$mode}/settings/gateways': typeof AppAccountIdChar123ModeChar125SettingsGatewaysRoute
   '/$accountId/{-$mode}/links/': typeof AppAccountIdChar123ModeChar125LinksIndexRoute
   '/$accountId/{-$mode}/payments/': typeof AppAccountIdChar123ModeChar125PaymentsIndexRoute
-  '/$accountId/{-$mode}/settings/': typeof AppAccountIdChar123ModeChar125SettingsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -152,7 +144,6 @@ export interface FileRoutesByTo {
   '/$accountId/{-$mode}/settings/gateways': typeof AppAccountIdChar123ModeChar125SettingsGatewaysRoute
   '/$accountId/{-$mode}/links': typeof AppAccountIdChar123ModeChar125LinksIndexRoute
   '/$accountId/{-$mode}/payments': typeof AppAccountIdChar123ModeChar125PaymentsIndexRoute
-  '/$accountId/{-$mode}/settings': typeof AppAccountIdChar123ModeChar125SettingsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -172,7 +163,6 @@ export interface FileRoutesById {
   '/_app/$accountId/{-$mode}/settings/gateways': typeof AppAccountIdChar123ModeChar125SettingsGatewaysRoute
   '/_app/$accountId/{-$mode}/links/': typeof AppAccountIdChar123ModeChar125LinksIndexRoute
   '/_app/$accountId/{-$mode}/payments/': typeof AppAccountIdChar123ModeChar125PaymentsIndexRoute
-  '/_app/$accountId/{-$mode}/settings/': typeof AppAccountIdChar123ModeChar125SettingsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -191,7 +181,6 @@ export interface FileRouteTypes {
     | '/$accountId/{-$mode}/settings/gateways'
     | '/$accountId/{-$mode}/links/'
     | '/$accountId/{-$mode}/payments/'
-    | '/$accountId/{-$mode}/settings/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -207,7 +196,6 @@ export interface FileRouteTypes {
     | '/$accountId/{-$mode}/settings/gateways'
     | '/$accountId/{-$mode}/links'
     | '/$accountId/{-$mode}/payments'
-    | '/$accountId/{-$mode}/settings'
   id:
     | '__root__'
     | '/'
@@ -226,7 +214,6 @@ export interface FileRouteTypes {
     | '/_app/$accountId/{-$mode}/settings/gateways'
     | '/_app/$accountId/{-$mode}/links/'
     | '/_app/$accountId/{-$mode}/payments/'
-    | '/_app/$accountId/{-$mode}/settings/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -336,13 +323,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAccountIdChar123ModeChar125PaymentsPaymentIdRouteImport
       parentRoute: typeof AppAccountIdChar123ModeChar125Route
     }
-    '/_app/$accountId/{-$mode}/settings/': {
-      id: '/_app/$accountId/{-$mode}/settings/'
-      path: '/settings'
-      fullPath: '/$accountId/{-$mode}/settings/'
-      preLoaderRoute: typeof AppAccountIdChar123ModeChar125SettingsIndexRouteImport
-      parentRoute: typeof AppAccountIdChar123ModeChar125Route
-    }
     '/_app/$accountId/{-$mode}/settings/domains': {
       id: '/_app/$accountId/{-$mode}/settings/domains'
       path: '/settings/domains'
@@ -369,7 +349,6 @@ interface AppAccountIdChar123ModeChar125RouteChildren {
   AppAccountIdChar123ModeChar125SettingsGatewaysRoute: typeof AppAccountIdChar123ModeChar125SettingsGatewaysRoute
   AppAccountIdChar123ModeChar125LinksIndexRoute: typeof AppAccountIdChar123ModeChar125LinksIndexRoute
   AppAccountIdChar123ModeChar125PaymentsIndexRoute: typeof AppAccountIdChar123ModeChar125PaymentsIndexRoute
-  AppAccountIdChar123ModeChar125SettingsIndexRoute: typeof AppAccountIdChar123ModeChar125SettingsIndexRoute
 }
 
 const AppAccountIdChar123ModeChar125RouteChildren: AppAccountIdChar123ModeChar125RouteChildren =
@@ -390,8 +369,6 @@ const AppAccountIdChar123ModeChar125RouteChildren: AppAccountIdChar123ModeChar12
       AppAccountIdChar123ModeChar125LinksIndexRoute,
     AppAccountIdChar123ModeChar125PaymentsIndexRoute:
       AppAccountIdChar123ModeChar125PaymentsIndexRoute,
-    AppAccountIdChar123ModeChar125SettingsIndexRoute:
-      AppAccountIdChar123ModeChar125SettingsIndexRoute,
   }
 
 const AppAccountIdChar123ModeChar125RouteWithChildren =

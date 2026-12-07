@@ -1,4 +1,3 @@
-import { Link } from "@tanstack/react-router"
 import { useQueryClient } from "@tanstack/react-query"
 import { createConnectQueryKey, useMutation } from "@connectrpc/connect-query"
 import { toast } from "sonner"
@@ -11,7 +10,7 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { m } from "@/paraglide/messages"
 
-export function DefaultCurrency({ accountId, mode, segment }: { accountId: string; mode: Mode; segment: string | undefined }) {
+export function DefaultCurrency({ accountId, mode }: { accountId: string; mode: Mode }) {
   const queryClient = useQueryClient()
   const { loaded, currencies, defaultCurrency } = useCurrencies(accountId, mode)
   const update = useMutation(updatePaymentSettings)
@@ -25,22 +24,13 @@ export function DefaultCurrency({ accountId, mode, segment }: { accountId: strin
     await queryClient.invalidateQueries({ queryKey: createConnectQueryKey({ schema: PaymentSettingsService, cardinality: undefined }) })
   }
   return (
-    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 py-4">
+    <div className="mb-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-lg border px-4 py-3">
       <div className="min-w-0 max-w-xl">
         <Label htmlFor="default-currency" className="text-sm font-medium">
           {m.default_currency_title()}
         </Label>
         <p className="text-sm text-muted-foreground">
-          {!loaded || currencies.length > 0 ? (
-            m.default_currency_body()
-          ) : (
-            <>
-              {m.default_currency_none()}{" "}
-              <Link to="/$accountId/{-$mode}/settings/gateways" params={{ accountId, mode: segment }} className="font-medium text-primary hover:underline">
-                {m.setup_connect_gateway_action()}
-              </Link>
-            </>
-          )}
+          {!loaded || currencies.length > 0 ? m.default_currency_body() : m.default_currency_none()}
         </p>
       </div>
       <Select value={defaultCurrency} onValueChange={(code) => void pick(code)} disabled={!loaded || currencies.length === 0 || update.isPending}>

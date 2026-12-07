@@ -23,6 +23,7 @@ import { gatewayEnvironment, type Mode } from "@/core/mode"
 import { PaymentSettingsService } from "@/gen/fidraq/payments/v1/payment_settings_pb"
 import { fractionDigits } from "@/lib/money"
 import { useAppForm } from "@/components/form/form"
+import { DefaultCurrency } from "@/components/app/DefaultCurrency"
 import { EmptyState, PageHeader } from "@/components/app/states"
 import { StatusBadge } from "@/components/app/StatusBadge"
 import { Button } from "@/components/ui/button"
@@ -74,6 +75,7 @@ function Gateways() {
       <PageHeader title={m.nav_gateways()} actions={data.gateways.length > 0 ? connect : undefined}>
         <p className="max-w-2xl text-sm text-muted-foreground">{mode === "test" ? m.gateways_intro_test() : m.gateways_intro_live()}</p>
       </PageHeader>
+      {data.gateways.length > 0 && <DefaultCurrency accountId={accountId} mode={mode} />}
       {data.gateways.length === 0 ? (
         <EmptyState title={m.gateways_empty_title()} body={m.gateways_empty_body()} action={connect} />
       ) : (

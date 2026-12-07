@@ -54,7 +54,7 @@ function Home() {
           <AlertDescription>{m.default_currency_missing_body()}</AlertDescription>
           <AlertAction>
             <Button asChild size="sm" variant="outline">
-              <Link to="/$accountId/{-$mode}/settings" params={{ accountId, mode: segment }}>
+              <Link to="/$accountId/{-$mode}/settings/gateways" params={{ accountId, mode: segment }}>
                 {m.default_currency_missing_action()}
               </Link>
             </Button>

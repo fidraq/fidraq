@@ -1,6 +1,6 @@
 import { useEffect, useState, type ComponentType, type ReactNode } from "react"
-import { Link, useNavigate, useParams } from "@tanstack/react-router"
-import { Bank, CreditCard, CurrencyCircleDollar, EnvelopeSimple, GearSix, Globe, House, LinkSimple, MagnifyingGlass, Plus, Question, type IconProps } from "@phosphor-icons/react"
+import { useNavigate, useParams } from "@tanstack/react-router"
+import { Bank, CreditCard, CurrencyCircleDollar, EnvelopeSimple, Globe, House, LinkSimple, MagnifyingGlass, Plus, Question, type IconProps } from "@phosphor-icons/react"
 import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
 import { Kbd } from "@/components/ui/kbd"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -20,13 +20,12 @@ import { m } from "@/paraglide/messages"
 
 const paymentId = /^pi_[A-Za-z0-9]+$/
 
-type Page = { to: "/$accountId/{-$mode}" | "/$accountId/{-$mode}/payments" | "/$accountId/{-$mode}/links" | "/$accountId/{-$mode}/settings" | "/$accountId/{-$mode}/settings/gateways" | "/$accountId/{-$mode}/settings/domains"; label: () => string; icon: ComponentType<IconProps>; key: string }
+type Page = { to: "/$accountId/{-$mode}" | "/$accountId/{-$mode}/payments" | "/$accountId/{-$mode}/links" | "/$accountId/{-$mode}/settings/gateways" | "/$accountId/{-$mode}/settings/domains"; label: () => string; icon: ComponentType<IconProps>; key: string }
 
 const pages: Page[] = [
   { to: "/$accountId/{-$mode}", label: m.nav_home, icon: House, key: "h" },
   { to: "/$accountId/{-$mode}/payments", label: m.nav_payments, icon: CreditCard, key: "p" },
   { to: "/$accountId/{-$mode}/links", label: m.nav_links, icon: LinkSimple, key: "l" },
-  { to: "/$accountId/{-$mode}/settings", label: m.nav_settings, icon: GearSix, key: "s" },
   { to: "/$accountId/{-$mode}/settings/gateways", label: m.nav_gateways, icon: Bank, key: "w" },
   { to: "/$accountId/{-$mode}/settings/domains", label: m.nav_domains, icon: Globe, key: "d" },
 ]
@@ -153,16 +152,6 @@ export function AppHeader({ title }: { title: string }) {
         <HeaderIcon label={m.shortcuts_title()} onClick={() => setHelp(true)}>
           <Question />
         </HeaderIcon>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button asChild variant="ghost" size="icon" className="rounded-full text-muted-foreground hover:text-foreground max-sm:hidden">
-              <Link to="/$accountId/{-$mode}/settings" params={{ accountId, mode }} aria-label={m.nav_settings()}>
-                <GearSix />
-              </Link>
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>{m.nav_settings()}</TooltipContent>
-        </Tooltip>
         <DropdownMenu open={creating} onOpenChange={setCreating}>
           <Tooltip>
             <TooltipTrigger asChild>
