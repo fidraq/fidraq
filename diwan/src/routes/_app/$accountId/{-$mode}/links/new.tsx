@@ -1,0 +1,297 @@
+import { useEffect, useRef, useState } from "react"
+import { createFileRoute, Link, useBlocker, useNavigate } from "@tanstack/react-router"
+import { useQueryClient } from "@tanstack/react-query"
+import { createConnectQueryKey, useMutation } from "@connectrpc/connect-query"
+import { timestampFromDate } from "@bufbuild/protobuf/wkt"
+import { useStore } from "@tanstack/react-form"
+import { CalendarBlank, CircleNotch, WarningCircle } from "@phosphor-icons/react"
+import { toast } from "sonner"
+import { createPaymentLink } from "@/gen/fidraq/payments/v1/payment_links-PaymentLinkService_connectquery"
+import { PaymentLinkService } from "@/gen/fidraq/payments/v1/payment_links_pb"
+import { fieldProblems, problemOf } from "@/core/errors"
+import { paymentsEnvironment } from "@/core/mode"
+import { checkoutHost, checkoutUrl } from "@/core/config"
+import { useAppForm } from "@/components/form/form"
+import { EditorLayout, PreviewPanel } from "@/components/app/Editor"
+import { UnsavedChangesDialog } from "@/components/app/UnsavedChangesDialog"
+import { LocalCalendar } from "@/components/app/LocalCalendar"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Button } from "@/components/ui/button"
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { Switch } from "@/components/ui/switch"
+import { Textarea } from "@/components/ui/textarea"
+import { AmountInput } from "@/components/app/AmountInput"
+import { useCurrencies } from "@/hooks/use-currencies"
+import { amountProblem } from "@/lib/money"
+import { zoneLabel, calendarDate, dayFromCalendar, dayOf, endOfDayIn } from "@/lib/time"
+import { getLocale } from "@/paraglide/runtime"
+import { m } from "@/paraglide/messages"
+import { useTimeZone } from "@/core/timezone"
+import { liveValidation, visibleError } from "@/components/form/validation"
+
+export const Route = createFileRoute("/_app/$accountId/{-$mode}/links/new")({
+  component: NewLink,
+})
+
+const maxDescription = 500
+
+function NewLink() {
+  const { zone } = useTimeZone()
+  const { accountId, mode: segment } = Route.useParams()
+  const { mode, account } = Route.useRouteContext()
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const create = useMutation(createPaymentLink)
+  const { loaded, active, currencies } = useCurrencies(accountId, mode)
+  const [created, setCreated] = useState(false)
+  const [today] = useState(() => calendarDate(dayOf(new Date())))
+  const [calendarOpen, setCalendarOpen] = useState(false)
+
+  const [serverError, setServerError] = useState<string | undefined>(undefined)
+  const form = useAppForm({
+    defaultValues: { description: "", amount: "", currency: "", expires: false, expireDay: undefined as Date | undefined },
+    validationLogic: liveValidation(),
+    listeners: {
+      onChange: ({ fieldApi }) => {
+        if (fieldApi.state.meta.errorMap.onServer) fieldApi.setMeta((meta) => ({ ...meta, errorMap: { ...meta.errorMap, onServer: undefined } }))
+      },
+    },
+    validators: {
+      onDynamic: ({ value }) => {
+        const currency = value.currency || currencies[0]
+        const fields: Record<string, string> = {}
+        if (value.description.trim() === "") fields.description = m.link_description_required()
+        const amount = amountProblem(value.amount, currency)
+        if (amount) fields.amount = amount
+        if (value.expires && !value.expireDay) fields.expireDay = m.link_expiry_pick()
+        return Object.keys(fields).length > 0 ? { fields } : undefined
+      },
+    },
+    onSubmit: async ({ value, formApi }) => {
+      setServerError(undefined)
+      try {
+        const link = await create.mutateAsync({
+          accountId,
+          environment: paymentsEnvironment(mode),
+          description: value.description.trim(),
+          amount: value.amount.trim(),
+          currencyCode: value.currency || currencies[0],
+          expireTime: value.expires && value.expireDay ? timestampFromDate(endOfDayIn(dayFromCalendar(value.expireDay))) : undefined,
+        })
+        setCreated(true)
+        await queryClient.invalidateQueries({ queryKey: createConnectQueryKey({ schema: PaymentLinkService, cardinality: undefined }) })
+        toast.success(m.link_created_toast())
+        void navigate({ to: "/$accountId/{-$mode}/links/$linkId", params: { accountId, mode: segment, linkId: link.id } })
+      } catch (err) {
+        const fields = fieldProblems(err)
+        const placed = ([["description", fields.description], ["amount", fields.amount ?? fields.currency_code], ["expireDay", fields.expire_time]] as const).filter(([, message]) => message !== undefined)
+        for (const [name, message] of placed) formApi.setFieldMeta(name, (meta) => ({ ...meta, errorMap: { ...meta.errorMap, onServer: message } }))
+        if (placed.length === 0) setServerError(problemOf(err).message)
+      }
+    },
+  })
+
+  const values = useStore(form.store, (s) => s.values)
+  const dirty = useStore(form.store, (s) => s.isDirty)
+  const submitting = useStore(form.store, (s) => s.isSubmitting)
+  const currency = values.currency || currencies[0]
+
+  const blocker = useBlocker({ shouldBlockFn: () => dirty && !created, enableBeforeUnload: () => dirty && !created, withResolver: true })
+
+  const close = () => void navigate({ to: "/$accountId/{-$mode}/links", params: { accountId, mode: segment } })
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !document.querySelector("[role=dialog], [role=alertdialog], [role=listbox], [data-radix-popper-content-wrapper]")) close()
+      if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault()
+        void form.handleSubmit()
+      }
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  })
+
+  const preview = {
+    merchant: account.displayName,
+    description: values.description.trim(),
+    amount: amountProblem(values.amount, currency) ? "0" : values.amount.trim(),
+    currency,
+    testMode: mode === "test",
+  }
+
+  return (
+    <div className="fixed inset-x-0 top-(--frame) bottom-0 z-40 flex">
+      <EditorLayout
+        title={m.link_create_title()}
+        onClose={close}
+        action={
+          <Button onClick={() => void form.handleSubmit()} disabled={submitting}>
+            {submitting && <CircleNotch className="animate-spin" />}
+            {m.link_create_submit()}
+          </Button>
+        }
+        form={
+          <form
+            noValidate
+            onSubmit={(e) => {
+              e.preventDefault()
+              void form.handleSubmit()
+            }}
+            className="mx-auto flex max-w-lg flex-col gap-8"
+          >
+            {loaded && !active && (
+              <Alert>
+                <WarningCircle />
+                <AlertTitle>{m.link_no_gateway_title()}</AlertTitle>
+                <AlertDescription>
+                  <span>
+                    {m.link_no_gateway_body()}{" "}
+                    <Link to="/$accountId/{-$mode}/settings/gateways" params={{ accountId, mode: segment }} className="font-medium text-primary hover:underline">
+                      {m.setup_connect_gateway_action()}
+                    </Link>
+                  </span>
+                </AlertDescription>
+              </Alert>
+            )}
+            <FieldGroup>
+              <form.Field name="description">
+                {(field) => {
+                  const error = visibleError(field.state.meta, field.form.state.submissionAttempts > 0)
+                  return (
+                    <Field data-invalid={error !== undefined}>
+                      <FieldLabel htmlFor="description">{m.link_what()}</FieldLabel>
+                      <Textarea
+                        id="description"
+                        autoFocus
+                        rows={2}
+                        maxLength={maxDescription}
+                        placeholder={m.link_what_placeholder()}
+                        value={field.state.value}
+                        onChange={(e) => field.handleChange(e.target.value)}
+                        onBlur={field.handleBlur}
+                        aria-invalid={error !== undefined}
+                      />
+                      {error ? <FieldError>{error}</FieldError> : <FieldDescription>{m.link_description_hint()}</FieldDescription>}
+                    </Field>
+                  )
+                }}
+              </form.Field>
+              <form.Field name="amount">
+                {(field) => {
+                  const error = visibleError(field.state.meta, field.form.state.submissionAttempts > 0)
+                  return (
+                    <Field data-invalid={error !== undefined}>
+                      <FieldLabel htmlFor="amount">{m.link_price()}</FieldLabel>
+                      <form.Field name="currency">
+                        {(c) => <AmountInput id="amount" amount={field.state.value} currency={currency} currencies={currencies} invalid={error !== undefined} onAmount={field.handleChange} onCurrency={c.handleChange} onBlur={field.handleBlur} />}
+                      </form.Field>
+                      {error && <FieldError>{error}</FieldError>}
+                    </Field>
+                  )
+                }}
+              </form.Field>
+            </FieldGroup>
+            <section className="flex flex-col gap-4 border-t border-border-subtle pt-6">
+              <h2 className="text-sm font-semibold">{m.link_options()}</h2>
+              <form.Field name="expires">
+                {(field) => (
+                  <label className="flex cursor-pointer items-start gap-3">
+                    <Switch checked={field.state.value} onCheckedChange={(on) => {
+                      field.handleChange(on)
+                      if (on && !form.getFieldValue("expireDay")) setCalendarOpen(true)
+                    }} className="mt-0.5" />
+                    <span className="grid gap-0.5">
+                      <span className="text-sm font-medium">{m.link_expiry_toggle()}</span>
+                      <span className="text-sm text-muted-foreground">{m.link_expiry_body({ zone: zoneLabel(zone) })}</span>
+                    </span>
+                  </label>
+                )}
+              </form.Field>
+              {values.expires && (
+                <form.Field name="expireDay">
+                  {(field) => {
+                    const error = visibleError(field.state.meta, field.form.state.submissionAttempts > 0)
+                    return (
+                      <Field data-invalid={error !== undefined} className="ps-12">
+                        <Popover open={calendarOpen} onOpenChange={setCalendarOpen}>
+                          <PopoverTrigger asChild>
+                            <Button variant="outline" className="w-60 justify-start font-normal" aria-invalid={error !== undefined}>
+                              <CalendarBlank className="text-muted-foreground" />
+                              {field.state.value ? field.state.value.toLocaleDateString(getLocale(), { dateStyle: "long", numberingSystem: "latn" }) : <span className="text-muted-foreground">{m.link_expiry_pick_day()}</span>}
+                            </Button>
+                          </PopoverTrigger>
+                          <PopoverContent align="start" className="w-auto p-0">
+                            <LocalCalendar
+                              mode="single"
+                              selected={field.state.value}
+                              onSelect={(day) => {
+                                field.handleChange(day)
+                                setCalendarOpen(false)
+                              }}
+                              disabled={{ before: today }}
+                              autoFocus
+                            />
+                          </PopoverContent>
+                        </Popover>
+                        {error && <FieldError>{error}</FieldError>}
+                      </Field>
+                    )
+                  }}
+                </form.Field>
+              )}
+            </section>
+            {serverError && (
+              <p role="alert" className="text-sm text-destructive">
+                {serverError}
+              </p>
+            )}
+            <button type="submit" hidden />
+          </form>
+        }
+        preview={<PreviewPanel host={checkoutHost}>{() => <LinkPreview values={preview} />}</PreviewPanel>}
+      />
+      <UnsavedChangesDialog open={blocker.status === "blocked"} onStay={() => blocker.reset?.()} onLeave={() => blocker.proceed?.()} />
+    </div>
+  )
+}
+
+type PreviewValues = { merchant: string; description: string; amount: string; currency: string; testMode: boolean }
+
+function LinkPreview({ values }: { values: PreviewValues }) {
+  const frame = useRef<HTMLIFrameElement>(null)
+  const latest = useRef(values)
+  const [ready, setReady] = useState(false)
+  const src = `${checkoutUrl}/l/preview?lang=${getLocale()}`
+
+  useEffect(() => {
+    latest.current = values
+    if (ready) frame.current?.contentWindow?.postMessage({ fidraq: "fidraq.v1", type: "link_preview", values }, "*")
+  }, [values, ready])
+
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      if (event.source !== frame.current?.contentWindow || event.source === null) return
+      const data: unknown = event.data
+      if (typeof data === "object" && data !== null && "type" in data && data.type === "link_preview_ready") {
+        frame.current?.contentWindow?.postMessage({ fidraq: "fidraq.v1", type: "link_preview", values: latest.current }, "*")
+        setReady(true)
+      }
+    }
+    window.addEventListener("message", onMessage)
+    return () => window.removeEventListener("message", onMessage)
+  }, [])
+
+  return (
+    <iframe
+      ref={frame}
+      key={src}
+      src={src}
+      title={m.preview_title()}
+      tabIndex={-1}
+      className={ready ? "size-full border-0 opacity-100 transition-opacity duration-200" : "size-full border-0 opacity-0"}
+      sandbox="allow-scripts"
+    />
+  )
+}

@@ -7,28 +7,31 @@ import { Label } from "@/components/ui/label"
 
 import { useFieldContext, useFormContext } from "./context"
 
-export function TextField({ label, ...input }: { label: string } & Omit<ComponentProps<typeof Input>, "value" | "onChange" | "onBlur" | "name" | "id">) {
+export function TextField({ label, hint, id, ...input }: { label: string; hint?: string } & Omit<ComponentProps<typeof Input>, "value" | "onChange" | "onBlur" | "name">) {
   const field = useFieldContext<string>()
+  const inputId = id ?? field.name
   const attempted = useStore(field.form.store, (s) => s.submissionAttempts > 0)
   const shown = field.state.meta.isBlurred || attempted
   const errors = shown ? field.state.meta.errors.filter((e): e is string => typeof e === "string") : []
   return (
     <div className="grid gap-2">
-      <Label htmlFor={field.name}>{label}</Label>
+      <Label htmlFor={inputId}>{label}</Label>
       <Input
         {...input}
-        id={field.name}
+        id={inputId}
         name={field.name}
         value={field.state.value}
         onChange={(e) => field.handleChange(e.target.value)}
         onBlur={field.handleBlur}
         aria-invalid={errors.length > 0}
-        aria-describedby={errors.length > 0 ? `${field.name}-error` : undefined}
+        aria-describedby={errors.length > 0 ? `${inputId}-error` : undefined}
       />
-      {errors.length > 0 && (
-        <p id={`${field.name}-error`} className="text-sm text-destructive">
+      {errors.length > 0 ? (
+        <p id={`${inputId}-error`} className="text-sm text-destructive">
           {errors[0]}
         </p>
+      ) : (
+        hint && <p className="text-sm text-muted-foreground">{hint}</p>
       )}
     </div>
   )

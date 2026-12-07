@@ -22,7 +22,7 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "
 import { TestFrame } from "@/components/app/TestFrame"
 import { StatusBadge } from "@/components/app/StatusBadge"
 import { IntentState } from "@/components/app/IntentState"
-import { SetupGuide } from "@/components/app/SetupGuide"
+import { SetupGuideView } from "@/components/app/SetupGuide"
 import { EditorLayout, PreviewPanel } from "@/components/app/Editor"
 import { UnsavedChangesDialog } from "@/components/app/UnsavedChangesDialog"
 import { useLanguage } from "@/components/LanguageProvider"
@@ -268,12 +268,13 @@ export default function Catalogue() {
                   <Button>{m.link_create_submit()}</Button>
                 </EmptyContent>
               </Empty>
-              <SetupGuide
+              <SetupGuideView
+                accountId="acct_0000000000000000000000"
                 steps={[
-                  { id: "gateway", label: m.setup_connect_gateway(), done: true },
-                  { id: "link", label: m.setup_create_link(), done: true },
-                  { id: "test", label: m.setup_test_payment(), done: false },
-                  { id: "live", label: m.setup_go_live(), done: false },
+                  { id: "gateway", title: m.setup_connect_gateway(), body: m.setup_connect_gateway_body(), action: m.setup_connect_gateway_action(), to: "/$accountId/{-$mode}/settings/gateways", live: false, done: true },
+                  { id: "payment", title: m.setup_test_payment(), body: m.setup_test_payment_body(), action: m.setup_test_payment_action(), to: "/$accountId/{-$mode}/payments", live: false, done: false },
+                  { id: "link", title: m.setup_create_link(), body: m.setup_create_link_body(), action: m.setup_create_link_action(), to: "/$accountId/{-$mode}/links/new", live: false, done: false },
+                  { id: "live", title: m.setup_go_live(), body: m.setup_go_live_body(), action: m.setup_go_live_action(), to: "/$accountId/{-$mode}/settings/gateways", live: true, done: false },
                 ]}
               />
             </div>

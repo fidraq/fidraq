@@ -1,57 +1,156 @@
-import { createFileRoute, Link } from "@tanstack/react-router"
-import { useSuspenseQuery } from "@tanstack/react-query"
+import { useState } from "react"
+import { createFileRoute, useNavigate } from "@tanstack/react-router"
+import { useQuery } from "@tanstack/react-query"
+import { Code } from "@connectrpc/connect"
 import { listPaymentIntents } from "@/gen/fidraq/payments/v1/payment_intents-PaymentIntentService_connectquery"
+import { PaymentIntent_State } from "@/gen/fidraq/payments/v1/types_pb"
 import { queryOf } from "@/core/api/queries"
 import { paymentsEnvironment, type Mode } from "@/core/mode"
 import { EmptyState, PageHeader } from "@/components/app/states"
-import { IntentState } from "@/components/app/IntentState"
-import { formatDateTime, formatMoney } from "@/lib/format"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Skeleton } from "@/components/ui/skeleton"
+import { problemOf } from "@/core/errors"
+import { PaymentsTable } from "@/components/app/PaymentsTable"
+import { Button } from "@/components/ui/button"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { oneOf } from "@/lib/oneOf"
+import { Plus, WarningCircle } from "@phosphor-icons/react"
+import { CreatePaymentDialog } from "@/components/app/CreatePaymentDialog"
+import { PaymentFilters, type PaymentFilterValues } from "@/components/app/PaymentFilters"
+import { useCurrencies } from "@/hooks/use-currencies"
+import { looksLikeEmail } from "@/lib/email"
+import { amountProblem } from "@/lib/money"
 import { m } from "@/paraglide/messages"
 
-const intentsQuery = (accountId: string, mode: Mode) => queryOf(listPaymentIntents, { accountId, environment: paymentsEnvironment(mode), pageSize: 50 })
+const statuses = ["all", "succeeded", "incomplete", "canceled"] as const
+type Status = (typeof statuses)[number]
+
+const statesOf: Record<Status, PaymentIntent_State[]> = {
+  all: [],
+  succeeded: [PaymentIntent_State.SUCCEEDED],
+  incomplete: [PaymentIntent_State.REQUIRES_PAYMENT_METHOD, PaymentIntent_State.REQUIRES_ACTION, PaymentIntent_State.PROCESSING],
+  canceled: [PaymentIntent_State.CANCELED],
+}
+
+const labels: Record<Status, () => string> = {
+  all: m.payments_tab_all,
+  succeeded: m.payments_tab_succeeded,
+  incomplete: m.payments_tab_incomplete,
+  canceled: m.payments_tab_canceled,
+}
+
+const pageSize = 25
+
+type Search = PaymentFilterValues & { status?: Exclude<Status, "all">; pages?: string[] }
+
+const currencyShape = /^[A-Z]{3}$/
+
+const intentsQuery = (accountId: string, mode: Mode, search: Search) =>
+  queryOf(listPaymentIntents, {
+    accountId,
+    environment: paymentsEnvironment(mode),
+    states: statesOf[search.status ?? "all"],
+    payerEmail: search.email ?? "",
+    amount: search.amount ?? "",
+    currencyCode: search.amount ? (search.currency ?? "") : "",
+    needsAttention: search.attention === true,
+    pageSize,
+    pageToken: search.pages?.at(-1) ?? "",
+  })
 
 export const Route = createFileRoute("/_app/$accountId/{-$mode}/payments/")({
-  loader: ({ context, params }) => context.queryClient.ensureQueryData(intentsQuery(params.accountId, context.mode)),
+  validateSearch: (search: Record<string, unknown>): Search => {
+    const status = typeof search.status === "string" ? oneOf(statuses, search.status) : undefined
+    const pages = Array.isArray(search.pages) ? search.pages.filter((p): p is string => typeof p === "string") : []
+    const email = typeof search.email === "string" && looksLikeEmail(search.email) ? search.email.trim() : undefined
+    const currency = typeof search.currency === "string" && currencyShape.test(search.currency) ? search.currency : undefined
+    const amount = typeof search.amount === "string" && currency && !amountProblem(search.amount, currency) ? search.amount.trim() : undefined
+    return {
+      status: status === "all" ? undefined : status,
+      pages: pages.length > 0 ? pages : undefined,
+      email,
+      amount,
+      currency: amount ? currency : undefined,
+      attention: search.attention === true || search.attention === "true" ? true : undefined,
+    }
+  },
+  loaderDeps: ({ search }) => search,
+  loader: ({ context, params, deps }) => context.queryClient.prefetchQuery(intentsQuery(params.accountId, context.mode, deps)),
   component: Payments,
 })
 
 function Payments() {
-  const { accountId, mode } = Route.useParams()
-  const { mode: current } = Route.useRouteContext()
-  const { data } = useSuspenseQuery(intentsQuery(accountId, current))
+  const [paying, setPaying] = useState(false)
+  const { accountId } = Route.useParams()
+  const { mode } = Route.useRouteContext()
+  const search = Route.useSearch()
+  const navigate = useNavigate({ from: Route.fullPath })
+  const query = useQuery(intentsQuery(accountId, mode, search))
+  const status = search.status ?? "all"
+  const pages = search.pages ?? []
+  const { currencies } = useCurrencies(accountId, mode)
+  const filtered = status !== "all" || search.email !== undefined || search.amount !== undefined || search.attention !== undefined
+  const refused = query.error && problemOf(query.error).code === Code.InvalidArgument ? problemOf(query.error) : undefined
+  if (query.error && !refused) throw query.error
+  const intents = query.data?.paymentIntents ?? []
+  const next = query.data?.nextPageToken ?? ""
+
   return (
     <>
-      <PageHeader title={m.nav_payments()} />
-      {data.paymentIntents.length === 0 ? (
-        <EmptyState title={m.payments_empty_title()} body={m.payments_empty_body()} />
-      ) : (
-        <table className="w-full text-sm">
-          <thead className="text-start text-muted-foreground">
-            <tr>
-              <th className="py-2 text-start font-medium">{m.payments_amount()}</th>
-              <th className="py-2 text-start font-medium">{m.payments_status()}</th>
-              <th className="py-2 text-start font-medium">{m.payments_description()}</th>
-              <th className="py-2 text-start font-medium">{m.payments_date()}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.paymentIntents.map((intent) => (
-              <tr key={intent.id} className="border-t">
-                <td className="py-2">
-                  <Link to="/$accountId/{-$mode}/payments/$paymentId" params={{ accountId, mode, paymentId: intent.id }} className="font-medium tabular-nums">
-                    {formatMoney(intent.amount, intent.currencyCode)}
-                  </Link>
-                </td>
-                <td className="py-2">
-                  <IntentState state={intent.state} />
-                </td>
-                <td className="py-2 text-muted-foreground">{intent.description}</td>
-                <td className="py-2 text-muted-foreground tabular-nums">{formatDateTime(intent.createTime)}</td>
-              </tr>
+      <PageHeader
+        title={m.nav_payments()}
+        actions={
+          <Button onClick={() => setPaying(true)}>
+            <Plus weight="bold" />
+            {m.payment_new_title()}
+          </Button>
+        }
+      >
+        <Tabs
+          value={status}
+          onValueChange={(v) => {
+            const picked = oneOf(statuses, v)
+            if (picked) void navigate({ search: (s: Search) => ({ ...s, status: picked === "all" ? undefined : picked, pages: undefined }) })
+          }}
+        >
+          <TabsList variant="line" className="w-full justify-start overflow-x-auto border-b border-border">
+            {statuses.map((s) => (
+              <TabsTrigger key={s} value={s} className="flex-none">
+                {labels[s]()}
+              </TabsTrigger>
             ))}
-          </tbody>
-        </table>
+          </TabsList>
+        </Tabs>
+        <PaymentFilters values={search} currencies={currencies} onChange={(values) => void navigate({ search: { status: search.status, ...values } })} />
+      </PageHeader>
+      {refused ? (
+        <Alert variant="destructive">
+          <WarningCircle />
+          <AlertTitle>{m.payments_filter_refused()}</AlertTitle>
+          <AlertDescription>{refused.message}</AlertDescription>
+        </Alert>
+      ) : query.isPending ? (
+        <div className="space-y-3" aria-busy>
+          {Array.from({ length: 6 }, (_, i) => (
+            <Skeleton key={i} className="h-11 w-full" />
+          ))}
+        </div>
+      ) : intents.length === 0 ? (
+        <EmptyState title={filtered ? m.payments_empty_filtered_title() : m.payments_empty_title()} body={filtered ? m.payments_empty_filtered_body() : m.payments_empty_body()} />
+      ) : (
+        <PaymentsTable intents={intents} />
       )}
+      {!refused && (pages.length > 0 || next !== "") && (
+        <div className="flex justify-end gap-2 pt-4">
+          <Button variant="outline" disabled={pages.length === 0} onClick={() => void navigate({ search: (s: Search) => ({ ...s, pages: pages.length > 1 ? pages.slice(0, -1) : undefined }) })}>
+            {m.common_previous()}
+          </Button>
+          <Button variant="outline" disabled={next === ""} onClick={() => void navigate({ search: (s: Search) => ({ ...s, pages: [...pages, next] }) })}>
+            {m.common_next()}
+          </Button>
+        </div>
+      )}
+      <CreatePaymentDialog open={paying} onOpenChange={setPaying} />
     </>
   )
 }

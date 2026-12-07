@@ -35,6 +35,7 @@ EMAILER = "smtp"
 SMTP_ADDR = "localhost:1025"
 MAILPIT_URL = "http://localhost:8025"
 VITE_API_URL = "http://localhost:8080"
+VITE_CHECKOUT_URL = "http://localhost:8080"
 
 # ---------------------------------------------------------------------------
 # setup

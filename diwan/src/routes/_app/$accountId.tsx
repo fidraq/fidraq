@@ -2,8 +2,14 @@ import { useEffect } from "react"
 import { createFileRoute, notFound, Outlet, useRouter } from "@tanstack/react-router"
 import { workspaceQuery } from "@/core/api/queries"
 import { useWorkspaceStore } from "@/core/workspace/store"
-import { SidebarInset, SidebarProvider, SidebarTrigger, useSidebar } from "@/components/ui/sidebar"
+import type { CSSProperties } from "react"
+import { SidebarInset, SidebarProvider, useSidebar } from "@/components/ui/sidebar"
+import { Button } from "@/components/ui/button"
 import { AppSidebar } from "@/components/app/AppSidebar"
+import { AppHeader } from "@/components/app/AppHeader"
+import { TestFrame } from "@/components/app/TestFrame"
+import { useMode, useSwitchMode } from "@/core/mode"
+import { m } from "@/paraglide/messages"
 
 export const Route = createFileRoute("/_app/$accountId")({
   beforeLoad: async ({ context, params }) => {
@@ -19,15 +25,30 @@ export const Route = createFileRoute("/_app/$accountId")({
 
 function AccountLayout() {
   const { workspace, account } = Route.useRouteContext()
+  const mode = useMode()
+  const switchMode = useSwitchMode()
+  const test = mode === "test"
+  const frame: CSSProperties = { "--frame": test ? "var(--spacing-test-frame)" : "0px", "--sidebar-width": "15rem" }
   return (
-    <SidebarProvider>
+    <SidebarProvider style={frame} className="bg-background pt-(--frame)">
+      {test && (
+        <div className="fixed inset-x-0 top-0 z-30">
+          <TestFrame
+            action={
+              <Button size="sm" onClick={() => switchMode("live")}>
+                {m.test_frame_switch()}
+              </Button>
+            }
+          />
+        </div>
+      )}
       <CloseMenuOnNavigate />
-      <AppSidebar workspace={workspace} account={account} />
-      <SidebarInset>
-        <header className="flex h-14 items-center gap-2 border-b px-4 md:hidden">
-          <SidebarTrigger />
-        </header>
-        <Outlet />
+      <AppSidebar workspace={workspace} account={account} className="top-(--frame) h-[calc(100svh-var(--frame))]" />
+      <SidebarInset className="min-w-0">
+        <AppHeader title={account.displayName} />
+        <div className="flex-1 px-5 pb-10 lg:px-10">
+          <Outlet />
+        </div>
       </SidebarInset>
     </SidebarProvider>
   )

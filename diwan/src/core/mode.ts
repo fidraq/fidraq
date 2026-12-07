@@ -1,4 +1,4 @@
-import { useParams } from "@tanstack/react-router"
+import { useNavigate, useParams } from "@tanstack/react-router"
 import { Environment as PaymentsEnvironment } from "@/gen/fidraq/payments/v1/types_pb"
 import { Environment as GatewayEnvironment } from "@/gen/fidraq/dashboard/gateway/v1/gateway_pb"
 
@@ -19,6 +19,18 @@ export function segmentOf(mode: Mode): string | undefined {
 export function useMode(): Mode {
   const { mode } = useParams({ strict: false })
   return modeOf(mode) ?? "live"
+}
+
+export function useSwitchMode() {
+  const navigate = useNavigate()
+  const params = useParams({ strict: false })
+  return (next: Mode) => {
+    const accountId = params.accountId ?? ""
+    const mode = segmentOf(next)
+    if (params.paymentId) return void navigate({ to: "/$accountId/{-$mode}/payments", params: { accountId, mode } })
+    if (params.linkId) return void navigate({ to: "/$accountId/{-$mode}/links", params: { accountId, mode } })
+    return void navigate({ to: ".", params: (p: Record<string, string | undefined>) => ({ ...p, mode }) })
+  }
 }
 
 export function paymentsEnvironment(mode: Mode): PaymentsEnvironment {

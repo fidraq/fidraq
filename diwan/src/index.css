@@ -67,6 +67,8 @@
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
+  --color-chart-today: var(--chart-today);
+  --color-chart-yesterday: var(--chart-yesterday);
 
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
@@ -139,6 +141,8 @@
   --chart-3: #13203a;
   --chart-4: #1d6b3f;
   --chart-5: #7a5a00;
+  --chart-today: #e5482c;
+  --chart-yesterday: #4a6aa8;
 
   --sidebar: #ffffff;
   --sidebar-foreground: #13203a;
@@ -194,6 +198,8 @@
   --chart-3: #9ba1ad;
   --chart-4: #6fcf97;
   --chart-5: #e8c15a;
+  --chart-today: #ef5a3c;
+  --chart-yesterday: #6f8fd6;
 
   --sidebar: #121417;
   --sidebar-foreground: #eceef2;

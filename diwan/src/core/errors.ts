@@ -1,5 +1,5 @@
 import { Code, ConnectError } from "@connectrpc/connect"
-import { ErrorInfoSchema, LocalizedMessageSchema } from "@/gen/google/rpc/error_details_pb"
+import { BadRequestSchema, ErrorInfoSchema, LocalizedMessageSchema } from "@/gen/google/rpc/error_details_pb"
 import { m } from "@/paraglide/messages"
 
 export type Problem = {
@@ -19,6 +19,17 @@ export function problemOf(err: unknown): Problem {
     reason: info?.reason,
     message: localized?.message || fallbackMessage(err, info !== undefined),
   }
+}
+
+export function fieldProblems(err: unknown): Record<string, string> {
+  if (!(err instanceof ConnectError)) return {}
+  const out: Record<string, string> = {}
+  for (const request of err.findDetails(BadRequestSchema)) {
+    for (const v of request.fieldViolations) {
+      if (!(v.field in out)) out[v.field] = v.localizedMessage?.message || v.description
+    }
+  }
+  return out
 }
 
 export function isTemporary(err: unknown): boolean {

@@ -6,16 +6,7 @@ import { isTemporary } from "../errors";
 import { createClient } from "@connectrpc/connect";
 import { AuthService } from "../../gen/fidraq/dashboard/auth/v1/auth_pb";
 
-declare global {
-  interface Window {
-    __FIDRAQ_CONFIG__?: { apiUrl?: string };
-  }
-}
-
-const apiUrl = window.__FIDRAQ_CONFIG__?.apiUrl || import.meta.env.VITE_API_URL;
-if (!apiUrl) {
-  throw new Error("API URL is not configured: set API_URL (prod) or VITE_API_URL (dev)");
-}
+import { apiUrl } from "../config";
 
 const baseTransportOpts: ConnectTransportOptions = {
   baseUrl: apiUrl,
@@ -33,9 +24,9 @@ export const transport = createConnectTransport({
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      refetchOnWindowFocus: false,
+      refetchOnWindowFocus: true,
       retry: (failures, err) => failures < 2 && isTemporary(err),
-      staleTime: 1000 * 5 * 60
+      staleTime: 10_000
     },
   },
 });
