@@ -28,6 +28,7 @@ import (
 	"github.com/fidraq/fidraq/khazina/internal/pkg/jwt"
 	"github.com/fidraq/fidraq/khazina/internal/transport/checkout"
 	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard"
+	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard/activityv1"
 	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard/authv1"
 	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard/gatewayv1"
 	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard/workspacev1"
@@ -116,6 +117,7 @@ func InitDependencies(ctx context.Context, cfg *config.Config) (*dependencies, e
 		Limits:             limits,
 		LinkOpensPerMinute: cfg.LinkOpenLimit,
 		CheckoutURL:        cfg.CheckoutURL,
+		DashboardURL:       cfg.DashboardURL,
 		Now:                time.Now,
 	})
 	if err != nil {
@@ -138,6 +140,7 @@ func InitDependencies(ctx context.Context, cfg *config.Config) (*dependencies, e
 			Auth:            authv1.New(id.Auth),
 			Workspace:       workspacev1.New(id.Organizations),
 			Gateway:         gatewayv1.New(pay.Gateways),
+			Activity:        activityv1.New(pay.Activity),
 			AuthInterceptor: dashboard.NewAuthTokenInterceptor(jwtVerifier),
 		},
 		payments:       pay,

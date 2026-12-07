@@ -133,7 +133,7 @@ Naming: columns of the `gateways` table are not prefixed (`gateways.type`, `gate
 
 - At most one active attempt per intent (`created`, `requires_action`, `processing` or `capturing`): an intent has one try at a time (`idx_payment_attempts_one_active_per_intent`).
 - At most one attempt per intent can be `capturing` or `succeeded` (`idx_payment_attempts_one_capture_per_intent`). With one active attempt this already follows, but it stays as a cheap safety net against double charges.
-- One active gateway per account and environment (until routing exists), and only a verified gateway (capabilities checked) can be active.
+- One active gateway per account and environment (until routing exists), and only a verified gateway (capabilities checked) can be active. Activating a gateway turns the active one off in the same transaction, so switching gateways never leaves a gap where payments stop.
 - Currencies are three uppercase letters.
 - An attempt has no amount of its own: it always charges its intent's amount and currency, so the two can never disagree.
 - Amounts are positive; `succeeded`, `canceled` and `complete` require their timestamps, and an attempt that is `capturing` or `succeeded` has `capturing_at`.
@@ -409,8 +409,11 @@ const result = await checkout.confirm({ customer: { name } })
 | hosted page | `'none'` |
 | embedded page | the account's enabled domains |
 | element, challenge and return frames | `'self'` for hosted sessions; `'self'` and the domains for embedded; the domains only for elements |
+| link preview (`/l/preview`) | the dashboard's origin only |
 
 `localhost` becomes `http://localhost:* https://localhost:*`; every other domain is `https://` only. With no enabled domain the list is `'none'`, and turning a domain off stops framing on the next load. `X-Frame-Options` is sent only where it can say the same thing (`DENY` for `'none'`, `SAMEORIGIN` for `'self'`).
+
+**The link preview.** The dashboard's link editor shows the real link page from `/l/preview`, a page with no link behind it. The dashboard sends the draft (shop name, amount, currency, description, test mode) by `postMessage`; the page's script takes messages only from its parent and only from the dashboard's origin, and its form has no action and sits in a disabled fieldset, so nothing can be opened or paid through it. The dashboard frames it with `sandbox="allow-scripts"` and checks that each message comes from that frame's window; the frame's origin is opaque, so the dashboard posts with target `*`, which is safe because the draft is what the merchant is about to publish anyway and only our script runs in the frame. Because the values come only by message from the dashboard, no URL can make the checkout show a made-up shop or amount.
 
 **Fields that help.** The element moves the customer on by itself from month to year to security code when the gateway says a field is valid, never from the number: MPGS reports 15 digits of a 16-digit card as valid, so moving on there would cut the number short. A field says what is wrong when the customer leaves it, not while they type.
 
@@ -553,7 +556,7 @@ Inserting an attempt goes through the same core and the same locks. It locks the
 
 Time always comes from the database (`NOW()`), never from the server's clock, so expiry checks agree across all running pods. A transaction reads it once with `SELECT NOW()` (constant inside a transaction) and Go computes every timestamp and cutoff from it; expiry checks take that value as a parameter (`expires_at > $now`) instead of calling `NOW()` again. Stamps like `updated_at = NOW()` stay in SQL, since they decide nothing.
 
-Queries are plain: `SELECT`, `INSERT`, `UPDATE` and `DELETE` with filters, joins, ordering, limits and `FOR UPDATE`, every value passed in as a parameter. No `CASE`, CTEs or computed values; every decision is Go code inside an explicit transaction, where it can be read and tested. Postgres keeps two jobs: the constraints in section 4, which only refuse impossible states and never decide, and the membership filter on dashboard queries, so no query can forget who is asking. Optional list filters (`$status IS NULL OR status = $status`) count as filters, not decisions: they choose rows, never values. One counter is the exception: `payment_attempts.version = version + 1`, because a counter Go sets by hand could be reset by a write that forgets it (6.3).
+Queries are plain: `SELECT`, `INSERT`, `UPDATE` and `DELETE` with filters, joins, ordering, limits and `FOR UPDATE`, every value passed in as a parameter. No `CASE`, CTEs or computed values; every decision is Go code inside an explicit transaction, where it can be read and tested. Postgres keeps two jobs: the constraints in section 4, which only refuse impossible states and never decide, and the membership filter on dashboard queries, so no query can forget who is asking. Optional list filters (`$status IS NULL OR status = $status`) count as filters, not decisions: they choose rows, never values. One counter is the exception: `payment_attempts.version = version + 1`, because a counter Go sets by hand could be reset by a write that forgets it (6.3). Reports are the other: the dashboard's activity summary lets Postgres `count` and `sum` the rows its filters chose, grouped by `date_bin` into 15-minute UTC buckets, because sending two days of payments to Go only to add them up would not scale. These queries decide nothing and change nothing; Go places each bucket in the viewer's local hour with its own time zone database, which is exact because every time zone's offset is a multiple of 15 minutes.
 
 Every update query sets `updated_at = NOW()` itself; there are no triggers.
 
@@ -712,6 +715,9 @@ Where Fidraq looks like Stripe instead, on purpose:
 - Resources are named by prefixed ids (`pi_...`, 6.4), not AIP-122 resource names such as `accounts/a1/paymentIntents/p1`. Ids are what merchants already know from Stripe, they are short enough for URLs and support requests, and the prefix says what an id is. So requests carry `payment_intent_id` where AIP has `name`, and resources have `id`.
 - A collection belongs to an account and an environment, sent as `account_id` (an `acct_` id) and `environment`, not as an AIP-132 `parent`.
 - Create takes the resource's fields flat in the request (`amount`, `currency_code`, ...), as Stripe does, not a resource message plus an id.
+
+- The dashboard's Home summary is `GetActivitySummary`, an [AIP-156](https://google.aip.dev/156) singleton: one per account and environment, read with Get. Following the id style above, it takes `account_id` and `environment` instead of a `name` such as `accounts/a1/activitySummary`, and it takes the viewer's IANA `time_zone`, because times are stored in UTC and "today" depends on who is looking.
+- Lists filter with typed fields, as Stripe's list parameters do, not with an [AIP-160](https://google.aip.dev/160) `filter` string: `ListPaymentIntents` takes `states`, `payer_email` (the email on the checkout or typed while paying, case ignored), `amount` with `currency_code`, and `needs_attention` (declined and not paid since, or waiting on the bank over 30 minutes, in the last 24 hours, leaving out payments whose checkout has run out and is about to be canceled: the payments the Home summary counts), `ListCheckoutSessions` takes `payment_link_id` and `payment_intent_id` (Stripe's `payment_intent` parameter; a payment has at most one session, so this finds the session that collects it). Typed filters are checked by protovalidate, show up in the generated REST and SDK docs, and need no filter grammar on the server.
 
 - There is no publishable key in v0.1. Stripe's browser code needs `pk_...` because Stripe.js calls Stripe's API from the merchant's page; fidraq.js never does (5.13), and the client secret alone opens one session. A publishable key can be added with API keys if fidraq.js ever creates things on its own.
 

@@ -1,8 +1,20 @@
 package pages
 
 templ LinkPage(v Link) {
-	@payLayout(v.Copy, v.Assets, v.Summary, false) {
-		if v.Available {
+	@payLayout(v.Copy, v.Assets, v.Summary, linkBody(v.PreviewOrigin)) {
+		if v.PreviewOrigin != "" {
+			<form class="pay" data-preview>
+				<fieldset class="preview-fields" disabled>
+					<h2 class="section-title">{ v.Copy.T("details_heading") }</h2>
+					<p class="intro">{ v.Copy.T("link_intro") }</p>
+					@field(v.Copy, "name", "name", "text", "name", Field{}, true, nil)
+					@field(v.Copy, "phone", "phone", "tel", "tel", Field{}, true, nil)
+					@field(v.Copy, "email", "email", "email", "email", Field{}, false, nil)
+					<button class="button" type="button">{ v.Copy.T("link_continue") }</button>
+				</fieldset>
+			</form>
+			<script src={ v.Assets.Preview } defer></script>
+		} else if v.Available {
 			<form class="pay" method="post" action={ templ.SafeURL(v.Action) }>
 				<h2 class="section-title">{ v.Copy.T("details_heading") }</h2>
 				<p class="intro">{ v.Copy.T("link_intro") }</p>

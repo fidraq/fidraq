@@ -18,15 +18,17 @@ import (
 )
 
 var ruleReasons = map[string]reason.Reason{
-	"required":          reason.FieldRequired,
-	"string.pattern":    reason.FieldPattern,
-	"string.uuid":       reason.FieldPattern,
-	"string.uuid_empty": reason.FieldRequired,
-	"enum.defined_only": reason.FieldNotInList,
-	"enum.in":           reason.FieldNotInList,
-	"enum.not_in":       reason.FieldNotInList,
-	"bool.const":        reason.FieldInvalid,
-	"init_auth.email":   reason.EmailInvalid,
+	"required":           reason.FieldRequired,
+	"string.pattern":     reason.FieldPattern,
+	"string.uuid":        reason.FieldPattern,
+	"string.uuid_empty":  reason.FieldRequired,
+	"enum.defined_only":  reason.FieldNotInList,
+	"enum.in":            reason.FieldNotInList,
+	"enum.not_in":        reason.FieldNotInList,
+	"bool.const":         reason.FieldInvalid,
+	"repeated.unique":    reason.FieldDuplicate,
+	"repeated.max_items": reason.FieldTooMany,
+	"init_auth.email":    reason.EmailInvalid,
 }
 
 func ruleReason(rule string) (reason.Reason, bool) {

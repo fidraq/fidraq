@@ -117,6 +117,22 @@ func (q *Queries) DeactivateGateway(ctx context.Context, id uuid.UUID) (Gateway,
 	return i, err
 }
 
+const deactivateOtherGateways = `-- name: DeactivateOtherGateways :exec
+UPDATE gateways SET is_active = false, updated_at = NOW()
+WHERE account_id = $1 AND environment = $2 AND is_active AND deleted_at IS NULL AND id <> $3
+`
+
+type DeactivateOtherGatewaysParams struct {
+	AccountID   uuid.UUID
+	Environment Environment
+	Keep        uuid.UUID
+}
+
+func (q *Queries) DeactivateOtherGateways(ctx context.Context, arg DeactivateOtherGatewaysParams) error {
+	_, err := q.db.Exec(ctx, deactivateOtherGateways, arg.AccountID, arg.Environment, arg.Keep)
+	return err
+}
+
 const deleteGateway = `-- name: DeleteGateway :exec
 UPDATE gateways SET is_active = false, deleted_at = NOW(), updated_at = NOW()
 WHERE id = $1 AND deleted_at IS NULL
@@ -325,6 +341,22 @@ func (q *Queries) ListGatewaysInScope(ctx context.Context, arg ListGatewaysInSco
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockAccountGateways = `-- name: LockAccountGateways :exec
+SELECT id FROM gateways
+WHERE account_id = $1 AND environment = $2 AND deleted_at IS NULL
+FOR UPDATE
+`
+
+type LockAccountGatewaysParams struct {
+	AccountID   uuid.UUID
+	Environment Environment
+}
+
+func (q *Queries) LockAccountGateways(ctx context.Context, arg LockAccountGatewaysParams) error {
+	_, err := q.db.Exec(ctx, lockAccountGateways, arg.AccountID, arg.Environment)
+	return err
 }
 
 const renameGateway = `-- name: RenameGateway :one

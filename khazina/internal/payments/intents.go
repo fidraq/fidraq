@@ -11,6 +11,8 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -19,6 +21,7 @@ import (
 	"github.com/fidraq/fidraq/khazina/internal/identity"
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
 	"github.com/fidraq/fidraq/khazina/internal/payments/store"
+	"github.com/fidraq/fidraq/khazina/internal/pkg/money"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/publicid"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
 )
@@ -42,11 +45,15 @@ type (
 		ID uuid.UUID
 	}
 	ListPaymentIntentsRequest struct {
-		AccountID   uuid.UUID
-		Environment store.Environment
-		Status      *store.PaymentIntentStatus
-		ExternalID  string
-		Page        Page
+		AccountID      uuid.UUID
+		Environment    store.Environment
+		Statuses       []store.PaymentIntentStatus
+		ExternalID     string
+		PayerEmail     string
+		Amount         string
+		Currency       string
+		NeedsAttention bool
+		Page           Page
 	}
 	CancelPaymentIntentRequest struct {
 		ID uuid.UUID
@@ -117,14 +124,18 @@ func (i *Intents) List(ctx context.Context, r ListPaymentIntentsRequest) (List[P
 	if err != nil {
 		return List[PaymentIntent]{}, err
 	}
-	var status *store.PaymentIntentStatus
-	if r.Status != nil {
-		if !r.Status.Valid() {
-			return List[PaymentIntent]{}, invalid(reason.StatusUnknown, reason.Params{"status": string(*r.Status)})
+	statuses := make([]string, 0, len(r.Statuses))
+	for _, status := range r.Statuses {
+		if !status.Valid() {
+			return List[PaymentIntent]{}, invalid(reason.StatusUnknown, reason.Params{"status": string(status)})
 		}
-		status = r.Status
+		statuses = append(statuses, string(status))
 	}
 	externalID, err := validText("external_id", r.ExternalID, maxExternalID)
+	if err != nil {
+		return List[PaymentIntent]{}, err
+	}
+	filters, err := i.c.intentFilters(ctx, r)
 	if err != nil {
 		return List[PaymentIntent]{}, err
 	}
@@ -137,8 +148,14 @@ func (i *Intents) List(ctx context.Context, r ListPaymentIntentsRequest) (List[P
 		AccountID:       r.AccountID,
 		Environment:     r.Environment,
 		AccountIDs:      scope.AccountIDs(identity.ViewPayments),
-		Status:          status,
+		Statuses:        statuses,
 		ExternalID:      orNil(externalID),
+		Currency:        filters.currency,
+		AmountMinor:     filters.amount,
+		PayerEmail:      filters.email,
+		AttentionSince:  filters.attention.since,
+		StuckBefore:     filters.attention.stuckBefore,
+		AttentionNow:    filters.attention.now,
 		BeforeCreatedAt: beforeAt,
 		BeforeID:        beforeID,
 		PageSize:        size + 1,
@@ -154,8 +171,13 @@ func (i *Intents) List(ctx context.Context, r ListPaymentIntentsRequest) (List[P
 		out = append(out, toIntent(row))
 	}
 	list := listOf(out, size, func(p PaymentIntent) Cursor { return Cursor{At: p.CreatedAt, ID: p.ID} })
-	if status != nil {
-		list.Items = slices.DeleteFunc(list.Items, func(p PaymentIntent) bool { return p.Status != *status })
+	if len(r.Statuses) > 0 {
+		list.Items = slices.DeleteFunc(list.Items, func(p PaymentIntent) bool { return !slices.Contains(r.Statuses, p.Status) })
+	}
+	if r.NeedsAttention {
+		list.Items = slices.DeleteFunc(list.Items, func(p PaymentIntent) bool {
+			return p.Status != store.PaymentIntentStatusRequiresPaymentMethod && p.Status != store.PaymentIntentStatusProcessing
+		})
 	}
 	if err := i.c.withPayers(ctx, list.Items); err != nil {
 		return List[PaymentIntent]{}, err
@@ -501,4 +523,54 @@ func requestID(raw string) (string, bool) {
 		return "", false
 	}
 	return id.String(), true
+}
+
+type intentFilters struct {
+	currency  *string
+	amount    *int64
+	email     *string
+	attention optionalBounds
+}
+
+type optionalBounds struct {
+	since       *time.Time
+	stuckBefore *time.Time
+	now         *time.Time
+}
+
+func (c *core) intentFilters(ctx context.Context, r ListPaymentIntentsRequest) (intentFilters, error) {
+	var out intentFilters
+	email, err := validText("payer_email", strings.TrimSpace(r.PayerEmail), maxCustomerEmail)
+	if err != nil {
+		return out, err
+	}
+	out.email = orNil(email)
+	switch {
+	case r.Amount != "" && r.Currency == "":
+		return out, invalid(reason.FieldRequired, reason.Params{"field": "currency_code"})
+	case r.Amount != "":
+		amount, currency, err := Money{Amount: r.Amount, Currency: r.Currency}.parse()
+		if err != nil {
+			return out, err
+		}
+		minor := int64(amount)
+		code := string(currency)
+		out.amount, out.currency = &minor, &code
+	case r.Currency != "":
+		currency := money.Currency(r.Currency)
+		if err := currency.Validate(); err != nil {
+			return out, invalid(reason.CurrencyUnsupported, reason.Params{"currency": r.Currency}).because(err)
+		}
+		code := string(currency)
+		out.currency = &code
+	}
+	if r.NeedsAttention {
+		now, err := c.now(ctx)
+		if err != nil {
+			return out, err
+		}
+		b := attentionBoundsAt(now)
+		out.attention = optionalBounds{since: &b.since, stuckBefore: &b.stuckBefore, now: &b.now}
+	}
+	return out, nil
 }

@@ -167,6 +167,13 @@ export declare type ListCheckoutSessionsRequest = Message<"fidraq.payments.v1.Li
   paymentLinkId?: string | undefined;
 
   /**
+   * Only the session that collects this payment intent.
+   *
+   * @generated from field: optional string payment_intent_id = 6;
+   */
+  paymentIntentId?: string | undefined;
+
+  /**
    * The most sessions to return, 1 to 100. Unset returns 25.
    *
    * @generated from field: int32 page_size = 4;

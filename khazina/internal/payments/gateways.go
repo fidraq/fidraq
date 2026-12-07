@@ -308,11 +308,18 @@ func (g *Gateways) Activate(ctx context.Context, r ActivateGatewayRequest) (*Gat
 	if row.CheckFailedAt != nil {
 		return nil, conflict(reason.GatewayCheckFailed)
 	}
-	activated, err := g.c.queries.ActivateGateway(ctx, row.ID)
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) && pgErr.Code == uniqueViolation {
-		return nil, conflict(reason.AnotherGatewayActive, reason.Params{"environment": string(row.Environment)})
-	}
+	var activated store.Gateway
+	err = g.c.inTx(ctx, func(q *store.Queries) error {
+		if err := q.LockAccountGateways(ctx, store.LockAccountGatewaysParams{AccountID: row.AccountID, Environment: row.Environment}); err != nil {
+			return fmt.Errorf("lock gateways: %w", err)
+		}
+		if err := q.DeactivateOtherGateways(ctx, store.DeactivateOtherGatewaysParams{AccountID: row.AccountID, Environment: row.Environment, Keep: row.ID}); err != nil {
+			return fmt.Errorf("deactivate other gateways: %w", err)
+		}
+		var err error
+		activated, err = q.ActivateGateway(ctx, row.ID)
+		return err
+	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		if _, err := g.owned(ctx, row.ID, identity.ManageGateways); err != nil {
 			return nil, err

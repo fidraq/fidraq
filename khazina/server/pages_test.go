@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect/v2"
+
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/types/known/durationpb"
@@ -18,6 +20,7 @@ import (
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway/gatewaytest"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/publicid"
 	checkoutpbv1 "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/checkout/v1"
+	activitypbv1 "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/activity/v1"
 	gatewaypbv1 "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/gateway/v1"
 	paymentspbv1 "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/payments/v1"
 )
@@ -92,7 +95,7 @@ func TestTheCheckoutPageShowsTheSessionWithoutCallingTheGateway(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, got.status)
 	require.Contains(t, got.body, "Order 1001")
-	require.Contains(t, got.body, "<bdi>12.500 BHD</bdi>")
+	require.Contains(t, got.body, `<bdi data-field="amount">12.500 BHD</bdi>`)
 	require.Contains(t, got.body, `lang="en" dir="ltr"`)
 	data := got.data(t)
 	require.Equal(t, "pay", data["screen"])
@@ -134,6 +137,24 @@ func TestEveryCheckoutPageIsLockedDown(t *testing.T) {
 		require.Equal(t, "camera=(), microphone=(), geolocation=()", got.header.Get("Permissions-Policy"), name)
 	}
 	require.NotContains(t, a.visit(http.MethodGet, "/l/"+link.Id, nil, nil).header.Get("Content-Security-Policy"), "gateway.fidraq.test", "the link page loads no gateway script")
+}
+
+func TestTheLinkPreviewShowsOnlyInsideTheDashboard(t *testing.T) {
+	a := newAPI(t, 30)
+
+	preview := a.visit(http.MethodGet, "/l/preview?lang=ar", nil, nil)
+	require.Equal(t, http.StatusOK, preview.status)
+	csp := preview.header.Get("Content-Security-Policy")
+	require.Contains(t, csp, "frame-ancestors https://dashboard.fidraq.test;", "only the dashboard can frame the preview, so no other site can dress it up")
+	require.Contains(t, csp, "script-src 'self';", "the preview runs only our own script")
+	require.Empty(t, preview.header.Get("X-Frame-Options"), "X-Frame-Options cannot name the dashboard; the policy decides")
+	require.Contains(t, preview.body, `data-preview-origin="https://dashboard.fidraq.test"`, "the script accepts values only from the dashboard's origin")
+	require.Contains(t, preview.body, `dir="rtl"`)
+	require.NotContains(t, preview.body, "method=\"post\"", "the preview form cannot send anything")
+	require.Contains(t, preview.body, "<fieldset class=\"preview-fields\" disabled>")
+
+	posted := a.visit(http.MethodPost, "/l/preview", nil, nil)
+	require.NotEqual(t, http.StatusOK, posted.status, "nothing can be opened through the preview")
 }
 
 func TestTheCheckoutSpeaksTheCustomersLanguage(t *testing.T) {
@@ -477,4 +498,35 @@ func TestTheReturnPageRemembersTheAttemptCameBack(t *testing.T) {
 
 	require.Contains(t, got.body, `data-session="`+cs.Id+`"`, "the return script knows which checkout the attempt belongs to")
 	require.Contains(t, got.body, `data-attempt="`+attempt.Id+`"`, "the return script records the attempt for the checkout, framed or not")
+}
+
+func TestHomeSumsUpTodayInTheViewersZone(t *testing.T) {
+	a := newAPI(t, 30)
+	cs := a.hostedSession()
+	a.pay(cs, "tok-home", gatewaytest.Approve)
+
+	got, err := a.activity.GetActivitySummary(a.asMerchant(), &activitypbv1.GetActivitySummaryRequest{AccountId: a.accountID(), Environment: activitypbv1.Environment_ENVIRONMENT_TEST, TimeZone: "Pacific/Kiritimati"})
+	require.NoError(t, err)
+	require.Equal(t, "Pacific/Kiritimati", got.TimeZone)
+	require.Len(t, got.Currencies, 1)
+	bhd := got.Currencies[0]
+	require.Equal(t, "BHD", bhd.CurrencyCode)
+	require.Equal(t, cs.PaymentIntent.Amount, bhd.TodayAmount, "amounts are plain decimals with the currency's places")
+	require.Equal(t, int32(1), bhd.TodayCount)
+	require.Len(t, bhd.TodayHourlyAmounts, 24)
+	require.Len(t, bhd.YesterdayHourlyAmounts, 24)
+	require.Equal(t, "0.000", bhd.YesterdayAmount)
+	kiritimati, err := time.LoadLocation("Pacific/Kiritimati")
+	require.NoError(t, err)
+	hour := time.Now().In(kiritimati).Hour()
+	require.Equal(t, cs.PaymentIntent.Amount, bhd.TodayHourlyAmounts[hour], "the payment sits in this hour on the viewer's clock")
+
+	_, err = a.activity.GetActivitySummary(a.asArabicMerchant(), &activitypbv1.GetActivitySummaryRequest{AccountId: a.accountID(), Environment: activitypbv1.Environment_ENVIRONMENT_TEST, TimeZone: "Riyadh"})
+	problem := explain(t, err)
+	require.Equal(t, connect.CodeInvalidArgument, problem.code)
+	require.Equal(t, "TIME_ZONE_UNKNOWN", problem.reason)
+	require.Contains(t, problem.localized, "Riyadh ليست منطقة زمنية معروفة")
+
+	_, err = a.activity.GetActivitySummary(a.asMerchant(), &activitypbv1.GetActivitySummaryRequest{AccountId: a.accountID(), Environment: activitypbv1.Environment_ENVIRONMENT_TEST})
+	require.Equal(t, "FIELD_REQUIRED", explain(t, err).reason)
 }

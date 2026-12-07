@@ -35,6 +35,15 @@ WHERE s.account_id = sqlc.arg(account_id)
 ORDER BY s.created_at DESC, s.id DESC
 LIMIT sqlc.arg(page_size);
 
+-- name: ListCheckoutSessionsForIntentInScope :many
+SELECT s.* FROM checkout_sessions s
+WHERE s.payment_intent_id = sqlc.arg(payment_intent_id)
+  AND s.account_id = sqlc.arg(account_id)
+  AND s.environment = sqlc.arg(environment)
+  AND s.account_id = ANY(sqlc.arg(account_ids)::uuid[])
+  AND (sqlc.narg(payment_link_id)::uuid IS NULL OR s.payment_link_id = sqlc.narg(payment_link_id))
+  AND (sqlc.narg(before_id)::uuid IS NULL OR (s.created_at, s.id) < (sqlc.narg(before_created_at)::timestamptz, sqlc.narg(before_id)));
+
 -- name: UpdateCheckoutSessionStatus :one
 UPDATE checkout_sessions
 SET status = sqlc.arg(status),

@@ -1,0 +1,92 @@
+syntax = "proto3";
+
+package fidraq.dashboard.activity.v1;
+
+import "buf/validate/validate.proto";
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+import "google/protobuf/timestamp.proto";
+
+// Sums up an account's payments for the dashboard's Home page. Times are
+// stored in UTC; the caller says which time zone its days and hours are in.
+service ActivityService {
+  // Gets today's and yesterday's payments in one environment, counted in the
+  // caller's time zone.
+  rpc GetActivitySummary(GetActivitySummaryRequest) returns (ActivitySummary) {
+    option (google.api.http) = {get: "/dashboard/v1/activitySummary"};
+  }
+}
+
+// Asks for one account's summary in one environment and time zone.
+message GetActivitySummaryRequest {
+  // The account to sum up.
+  string account_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.pattern = "^acct_[0-9A-Za-z]{22}$"
+  ];
+  // The environment to sum up.
+  Environment environment = 2 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).enum = {
+      defined_only: true
+      not_in: [0]
+    }
+  ];
+  // The IANA time zone that decides where today, yesterday and each hour
+  // start, like Asia/Bahrain. The dashboard sends the viewer's zone.
+  string time_zone = 3 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.max_len = 64
+  ];
+}
+
+// Today and yesterday at a glance.
+message ActivitySummary {
+  // The time zone the summary is counted in.
+  string time_zone = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // When today started in that time zone.
+  google.protobuf.Timestamp today_start_time = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // When yesterday started in that time zone. Not always 24 hours before
+  // today, on days the clocks change.
+  google.protobuf.Timestamp yesterday_start_time = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // One entry per currency that had a successful payment today or yesterday,
+  // the currency with the most payments today first.
+  repeated CurrencyActivity currencies = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Payments from the last 24 hours that need a look: the customer's card
+  // was declined and they have not paid since, or the payment has waited on
+  // the bank for more than 30 minutes. A payment whose checkout has run out
+  // is left out, because it is about to be canceled.
+  int32 needs_attention_count = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Successful payments in one currency.
+message CurrencyActivity {
+  // The ISO 4217 currency, like BHD.
+  string currency_code = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Money taken today, as a plain decimal like 12.500.
+  string today_amount = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Money taken yesterday, as a plain decimal.
+  string yesterday_amount = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Successful payments today.
+  int32 today_count = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Successful payments yesterday.
+  int32 yesterday_count = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Money taken in each hour of today on the clock, 24 entries from
+  // midnight. Hours still to come are 0. On the day the clocks go back, the
+  // repeated hour holds both of its hours; on the day they go forward, the
+  // skipped hour is 0.
+  repeated string today_hourly_amounts = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Money taken in each hour of yesterday on the clock, 24 entries.
+  repeated string yesterday_hourly_amounts = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Where a summary's payments come from.
+enum Environment {
+  // Never valid in a request.
+  ENVIRONMENT_UNSPECIFIED = 0;
+  // Test payments.
+  ENVIRONMENT_TEST = 1;
+  // Real payments.
+  ENVIRONMENT_LIVE = 2;
+}

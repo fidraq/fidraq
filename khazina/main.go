@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"time"
+	_ "time/tzdata"
 
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"

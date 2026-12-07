@@ -76,19 +76,33 @@ type ListPaymentIntentsRequest struct {
 	AccountId string `protobuf:"bytes,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
 	// The environment to list.
 	Environment Environment `protobuf:"varint,2,opt,name=environment,proto3,enum=fidraq.payments.v1.Environment" json:"environment,omitempty"`
-	// Only intents in this state. Unset lists every state.
+	// Only intents in one of these states. Empty lists every state.
 	// (-- api-linter: core::0216::state-field-output-only=disabled
-	//     aip.dev/not-precedent: a filter on the intents' state, not a state of
-	//     this request. --)
-	State PaymentIntent_State `protobuf:"varint,3,opt,name=state,proto3,enum=fidraq.payments.v1.PaymentIntent_State" json:"state,omitempty"`
+	//     aip.dev/not-precedent: a filter on the intents' states, not a state
+	//     of this request. --)
+	States []PaymentIntent_State `protobuf:"varint,3,rep,packed,name=states,proto3,enum=fidraq.payments.v1.PaymentIntent_State" json:"states,omitempty"`
 	// Only intents with this external id.
 	ExternalId string `protobuf:"bytes,4,opt,name=external_id,json=externalId,proto3" json:"external_id,omitempty"`
 	// The most intents to return, 1 to 100. Unset returns 25.
 	PageSize int32 `protobuf:"varint,5,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
 	// The next_page_token of the previous page.
-	PageToken     string `protobuf:"bytes,6,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	PageToken string `protobuf:"bytes,6,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	// Only intents whose customer gave this email, on the checkout or while
+	// paying. Case does not matter.
+	PayerEmail string `protobuf:"bytes,7,opt,name=payer_email,json=payerEmail,proto3" json:"payer_email,omitempty"`
+	// Only intents for exactly this amount, as a plain decimal like 12.500.
+	// Needs currency_code.
+	Amount string `protobuf:"bytes,8,opt,name=amount,proto3" json:"amount,omitempty"`
+	// Only intents in this ISO 4217 currency, like BHD.
+	CurrencyCode string `protobuf:"bytes,9,opt,name=currency_code,json=currencyCode,proto3" json:"currency_code,omitempty"`
+	// Only intents from the last 24 hours that need a look: the customer's
+	// card was declined and they have not paid since, or the payment has waited
+	// on the bank for more than 30 minutes. A payment whose checkout has run
+	// out is left out, because it is about to be canceled. The same payments
+	// the dashboard's Home counts.
+	NeedsAttention bool `protobuf:"varint,10,opt,name=needs_attention,json=needsAttention,proto3" json:"needs_attention,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *ListPaymentIntentsRequest) Reset() {
@@ -135,11 +149,11 @@ func (x *ListPaymentIntentsRequest) GetEnvironment() Environment {
 	return Environment_ENVIRONMENT_UNSPECIFIED
 }
 
-func (x *ListPaymentIntentsRequest) GetState() PaymentIntent_State {
+func (x *ListPaymentIntentsRequest) GetStates() []PaymentIntent_State {
 	if x != nil {
-		return x.State
+		return x.States
 	}
-	return PaymentIntent_STATE_UNSPECIFIED
+	return nil
 }
 
 func (x *ListPaymentIntentsRequest) GetExternalId() string {
@@ -161,6 +175,34 @@ func (x *ListPaymentIntentsRequest) GetPageToken() string {
 		return x.PageToken
 	}
 	return ""
+}
+
+func (x *ListPaymentIntentsRequest) GetPayerEmail() string {
+	if x != nil {
+		return x.PayerEmail
+	}
+	return ""
+}
+
+func (x *ListPaymentIntentsRequest) GetAmount() string {
+	if x != nil {
+		return x.Amount
+	}
+	return ""
+}
+
+func (x *ListPaymentIntentsRequest) GetCurrencyCode() string {
+	if x != nil {
+		return x.CurrencyCode
+	}
+	return ""
+}
+
+func (x *ListPaymentIntentsRequest) GetNeedsAttention() bool {
+	if x != nil {
+		return x.NeedsAttention
+	}
+	return false
 }
 
 // The response for ListPaymentIntents.
@@ -508,17 +550,23 @@ const file_fidraq_payments_v1_payment_intents_proto_rawDesc = "" +
 	"\n" +
 	"(fidraq/payments/v1/payment_intents.proto\x12\x12fidraq.payments.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1efidraq/payments/v1/types.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\"f\n" +
 	"\x17GetPaymentIntentRequest\x12K\n" +
-	"\x11payment_intent_id\x18\x01 \x01(\tB\x1f\xe2A\x01\x02\xbaH\x18r\x162\x14^pi_[0-9A-Za-z]{22}$R\x0fpaymentIntentId\"\xec\x02\n" +
+	"\x11payment_intent_id\x18\x01 \x01(\tB\x1f\xe2A\x01\x02\xbaH\x18r\x162\x14^pi_[0-9A-Za-z]{22}$R\x0fpaymentIntentId\"\xd3\x04\n" +
 	"\x19ListPaymentIntentsRequest\x12@\n" +
 	"\n" +
 	"account_id\x18\x01 \x01(\tB!\xe2A\x01\x02\xbaH\x1ar\x182\x16^acct_[0-9A-Za-z]{22}$R\taccountId\x12Q\n" +
-	"\venvironment\x18\x02 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\x0e\xe2A\x01\x02\xbaH\a\x82\x01\x04\x10\x01 \x00R\venvironment\x12K\n" +
-	"\x05state\x18\x03 \x01(\x0e2'.fidraq.payments.v1.PaymentIntent.StateB\f\xe2A\x01\x01\xbaH\x05\x82\x01\x02\x10\x01R\x05state\x12%\n" +
+	"\venvironment\x18\x02 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\x0e\xe2A\x01\x02\xbaH\a\x82\x01\x04\x10\x01 \x00R\venvironment\x12X\n" +
+	"\x06states\x18\x03 \x03(\x0e2'.fidraq.payments.v1.PaymentIntent.StateB\x17\xe2A\x01\x01\xbaH\x10\x92\x01\r\x10\b\x18\x01\"\a\x82\x01\x04\x10\x01 \x00R\x06states\x12%\n" +
 	"\vexternal_id\x18\x04 \x01(\tB\x04\xe2A\x01\x01R\n" +
 	"externalId\x12!\n" +
 	"\tpage_size\x18\x05 \x01(\x05B\x04\xe2A\x01\x01R\bpageSize\x12#\n" +
 	"\n" +
-	"page_token\x18\x06 \x01(\tB\x04\xe2A\x01\x01R\tpageToken\"\x90\x01\n" +
+	"page_token\x18\x06 \x01(\tB\x04\xe2A\x01\x01R\tpageToken\x12%\n" +
+	"\vpayer_email\x18\a \x01(\tB\x04\xe2A\x01\x01R\n" +
+	"payerEmail\x12C\n" +
+	"\x06amount\x18\b \x01(\tB+\xe2A\x01\x01\xbaH$r\"2 ^([0-9]{1,20}(\\.[0-9]{1,20})?)?$R\x06amount\x12=\n" +
+	"\rcurrency_code\x18\t \x01(\tB\x18\xe2A\x01\x01\xbaH\x11r\x0f2\r^([A-Z]{3})?$R\fcurrencyCode\x12-\n" +
+	"\x0fneeds_attention\x18\n" +
+	" \x01(\bB\x04\xe2A\x01\x01R\x0eneedsAttention\"\x90\x01\n" +
 	"\x1aListPaymentIntentsResponse\x12J\n" +
 	"\x0fpayment_intents\x18\x01 \x03(\v2!.fidraq.payments.v1.PaymentIntentR\x0epaymentIntents\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"i\n" +
@@ -578,7 +626,7 @@ var file_fidraq_payments_v1_payment_intents_proto_goTypes = []any{
 }
 var file_fidraq_payments_v1_payment_intents_proto_depIdxs = []int32{
 	8,  // 0: fidraq.payments.v1.ListPaymentIntentsRequest.environment:type_name -> fidraq.payments.v1.Environment
-	9,  // 1: fidraq.payments.v1.ListPaymentIntentsRequest.state:type_name -> fidraq.payments.v1.PaymentIntent.State
+	9,  // 1: fidraq.payments.v1.ListPaymentIntentsRequest.states:type_name -> fidraq.payments.v1.PaymentIntent.State
 	10, // 2: fidraq.payments.v1.ListPaymentIntentsResponse.payment_intents:type_name -> fidraq.payments.v1.PaymentIntent
 	11, // 3: fidraq.payments.v1.ListAttemptsResponse.attempts:type_name -> fidraq.payments.v1.Attempt
 	12, // 4: fidraq.payments.v1.ListGatewayRequestsResponse.gateway_requests:type_name -> fidraq.payments.v1.GatewayRequest

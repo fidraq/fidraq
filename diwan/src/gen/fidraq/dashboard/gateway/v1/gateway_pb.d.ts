@@ -621,7 +621,8 @@ export declare const GatewayService: GenService<{
     output: typeof GatewaySchema;
   },
   /**
-   * Makes a checked gateway the one payments go through in its environment.
+   * Makes a checked gateway the one payments go through in its environment,
+   * turning the previously active gateway off in the same step.
    *
    * @generated from rpc fidraq.dashboard.gateway.v1.GatewayService.ActivateGateway
    */

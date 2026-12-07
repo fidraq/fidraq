@@ -66,6 +66,15 @@ UPDATE gateways SET is_active = true, updated_at = NOW()
 WHERE id = $1 AND deleted_at IS NULL AND capabilities_checked_at IS NOT NULL AND check_failed_at IS NULL
 RETURNING *;
 
+-- name: LockAccountGateways :exec
+SELECT id FROM gateways
+WHERE account_id = $1 AND environment = $2 AND deleted_at IS NULL
+FOR UPDATE;
+
+-- name: DeactivateOtherGateways :exec
+UPDATE gateways SET is_active = false, updated_at = NOW()
+WHERE account_id = $1 AND environment = $2 AND is_active AND deleted_at IS NULL AND id <> sqlc.arg(keep);
+
 -- name: DeactivateGateway :one
 UPDATE gateways SET is_active = false, updated_at = NOW()
 WHERE id = $1 AND deleted_at IS NULL

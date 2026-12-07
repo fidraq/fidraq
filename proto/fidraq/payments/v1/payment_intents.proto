@@ -64,13 +64,22 @@ message ListPaymentIntentsRequest {
       not_in: [0]
     }
   ];
-  // Only intents in this state. Unset lists every state.
+  // Only intents in one of these states. Empty lists every state.
   // (-- api-linter: core::0216::state-field-output-only=disabled
-  //     aip.dev/not-precedent: a filter on the intents' state, not a state of
-  //     this request. --)
-  PaymentIntent.State state = 3 [
+  //     aip.dev/not-precedent: a filter on the intents' states, not a state
+  //     of this request. --)
+  repeated PaymentIntent.State states = 3 [
     (google.api.field_behavior) = OPTIONAL,
-    (buf.validate.field).enum.defined_only = true
+    (buf.validate.field).repeated = {
+      max_items: 8
+      unique: true
+      items: {
+        enum: {
+          defined_only: true
+          not_in: [0]
+        }
+      }
+    }
   ];
   // Only intents with this external id.
   string external_id = 4 [(google.api.field_behavior) = OPTIONAL];
@@ -78,6 +87,26 @@ message ListPaymentIntentsRequest {
   int32 page_size = 5 [(google.api.field_behavior) = OPTIONAL];
   // The next_page_token of the previous page.
   string page_token = 6 [(google.api.field_behavior) = OPTIONAL];
+  // Only intents whose customer gave this email, on the checkout or while
+  // paying. Case does not matter.
+  string payer_email = 7 [(google.api.field_behavior) = OPTIONAL];
+  // Only intents for exactly this amount, as a plain decimal like 12.500.
+  // Needs currency_code.
+  string amount = 8 [
+    (google.api.field_behavior) = OPTIONAL,
+    (buf.validate.field).string.pattern = "^([0-9]{1,20}(\\.[0-9]{1,20})?)?$"
+  ];
+  // Only intents in this ISO 4217 currency, like BHD.
+  string currency_code = 9 [
+    (google.api.field_behavior) = OPTIONAL,
+    (buf.validate.field).string.pattern = "^([A-Z]{3})?$"
+  ];
+  // Only intents from the last 24 hours that need a look: the customer's
+  // card was declined and they have not paid since, or the payment has waited
+  // on the bank for more than 30 minutes. A payment whose checkout has run
+  // out is left out, because it is about to be canceled. The same payments
+  // the dashboard's Home counts.
+  bool needs_attention = 10 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // The response for ListPaymentIntents.

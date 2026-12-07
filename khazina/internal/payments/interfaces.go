@@ -65,6 +65,10 @@ type PaymentMethodDomainService interface {
 	Update(ctx context.Context, r UpdatePaymentMethodDomainRequest) (*PaymentMethodDomain, error)
 }
 
+type ActivityService interface {
+	Summary(ctx context.Context, r ActivitySummaryRequest) (*ActivitySummary, error)
+}
+
 type Accounts interface {
 	ScopeForUser(ctx context.Context, userID uuid.UUID) (identity.Scope, error)
 	Get(ctx context.Context, id uuid.UUID) (identity.Account, error)

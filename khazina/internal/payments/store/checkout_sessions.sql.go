@@ -203,6 +203,71 @@ func (q *Queries) ListCheckoutSessionsByPaymentIntentIDs(ctx context.Context, id
 	return items, nil
 }
 
+const listCheckoutSessionsForIntentInScope = `-- name: ListCheckoutSessionsForIntentInScope :many
+SELECT s.id, s.account_id, s.environment, s.payment_intent_id, s.payment_link_id, s.status, s.ui_mode, s.return_url, s.customer_email, s.customer_name, s.customer_phone, s.expires_at, s.completed_at, s.canceled_at, s.created_at, s.updated_at FROM checkout_sessions s
+WHERE s.payment_intent_id = $1
+  AND s.account_id = $2
+  AND s.environment = $3
+  AND s.account_id = ANY($4::uuid[])
+  AND ($5::uuid IS NULL OR s.payment_link_id = $5)
+  AND ($6::uuid IS NULL OR (s.created_at, s.id) < ($7::timestamptz, $6))
+`
+
+type ListCheckoutSessionsForIntentInScopeParams struct {
+	PaymentIntentID uuid.UUID
+	AccountID       uuid.UUID
+	Environment     Environment
+	AccountIDs      []uuid.UUID
+	PaymentLinkID   *uuid.UUID
+	BeforeID        *uuid.UUID
+	BeforeCreatedAt *time.Time
+}
+
+func (q *Queries) ListCheckoutSessionsForIntentInScope(ctx context.Context, arg ListCheckoutSessionsForIntentInScopeParams) ([]CheckoutSession, error) {
+	rows, err := q.db.Query(ctx, listCheckoutSessionsForIntentInScope,
+		arg.PaymentIntentID,
+		arg.AccountID,
+		arg.Environment,
+		arg.AccountIDs,
+		arg.PaymentLinkID,
+		arg.BeforeID,
+		arg.BeforeCreatedAt,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CheckoutSession
+	for rows.Next() {
+		var i CheckoutSession
+		if err := rows.Scan(
+			&i.ID,
+			&i.AccountID,
+			&i.Environment,
+			&i.PaymentIntentID,
+			&i.PaymentLinkID,
+			&i.Status,
+			&i.UiMode,
+			&i.ReturnUrl,
+			&i.CustomerEmail,
+			&i.CustomerName,
+			&i.CustomerPhone,
+			&i.ExpiresAt,
+			&i.CompletedAt,
+			&i.CanceledAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listCheckoutSessionsInScope = `-- name: ListCheckoutSessionsInScope :many
 SELECT s.id, s.account_id, s.environment, s.payment_intent_id, s.payment_link_id, s.status, s.ui_mode, s.return_url, s.customer_email, s.customer_name, s.customer_phone, s.expires_at, s.completed_at, s.canceled_at, s.created_at, s.updated_at FROM checkout_sessions s
 WHERE s.account_id = $1

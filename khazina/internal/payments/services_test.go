@@ -547,7 +547,7 @@ func TestBadSessionRequestsAreRefused(t *testing.T) {
 			return err
 		},
 		"unknown status": func() error {
-			_, err := s.intents.List(s.asUser(), ListPaymentIntentsRequest{AccountID: s.account.ID, Environment: test, Status: ptr.To(store.PaymentIntentStatus("paid"))})
+			_, err := s.intents.List(s.asUser(), ListPaymentIntentsRequest{AccountID: s.account.ID, Environment: test, Statuses: []store.PaymentIntentStatus{"paid"}})
 			return err
 		},
 		"intents in an unknown env": func() error {
@@ -656,7 +656,7 @@ func TestTheMerchantSeesPaymentsAndTheirRequests(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, all.Items, 2)
 	require.Nil(t, all.Next)
-	byStatus, err := s.intents.List(s.asUser(), ListPaymentIntentsRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest, Status: ptr.To(store.PaymentIntentStatusSucceeded)})
+	byStatus, err := s.intents.List(s.asUser(), ListPaymentIntentsRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest, Statuses: []store.PaymentIntentStatus{store.PaymentIntentStatusSucceeded}})
 	require.NoError(t, err)
 	require.Len(t, byStatus.Items, 1)
 	byOrder, err := s.intents.List(s.asUser(), ListPaymentIntentsRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest, ExternalID: "order-7"})
@@ -801,6 +801,10 @@ func TestPaymentLinks(t *testing.T) {
 	fromLink, err := s.sessions.List(s.asUser(), ListCheckoutSessionsRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest, LinkID: &link.ID})
 	require.NoError(t, err)
 	require.Len(t, fromLink.Items, 2)
+	byIntent, err := s.sessions.List(s.asUser(), ListCheckoutSessionsRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest, IntentID: &again.Intent.ID})
+	require.NoError(t, err)
+	require.Len(t, byIntent.Items, 1)
+	require.Equal(t, again.ID, byIntent.Items[0].ID, "the session that collects an intent is found from the intent")
 
 	_, err = s.links.Update(s.asUser(), UpdatePaymentLinkRequest{ID: link.ID, IsActive: ptr.To(false)})
 	require.NoError(t, err)

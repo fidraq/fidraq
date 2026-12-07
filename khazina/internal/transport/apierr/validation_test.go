@@ -33,6 +33,8 @@ func rulesIn(rules protoreflect.Message, prefix string, out map[string]string, w
 			}
 		case fd.Kind() == protoreflect.MessageKind && prefix == "":
 			rulesIn(v.Message(), name+".", out, where)
+		case fd.Kind() == protoreflect.MessageKind && (prefix+name == "repeated.items" || prefix+name == "map.keys" || prefix+name == "map.values"):
+			rulesIn(v.Message(), "", out, where)
 		default:
 			ids := predefinedIDs(fd)
 			if len(ids) == 0 {

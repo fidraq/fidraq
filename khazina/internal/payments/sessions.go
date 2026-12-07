@@ -45,6 +45,7 @@ type (
 		AccountID   uuid.UUID
 		Environment store.Environment
 		LinkID      *uuid.UUID
+		IntentID    *uuid.UUID
 		Page        Page
 	}
 )
@@ -291,15 +292,28 @@ func (s *Sessions) List(ctx context.Context, r ListCheckoutSessionsRequest) (Lis
 	if err != nil {
 		return List[CheckoutSession]{}, err
 	}
-	rows, err := s.c.queries.ListCheckoutSessionsInScope(ctx, store.ListCheckoutSessionsInScopeParams{
-		AccountID:       r.AccountID,
-		Environment:     r.Environment,
-		AccountIDs:      scope.AccountIDs(identity.ViewPayments),
-		PaymentLinkID:   r.LinkID,
-		BeforeCreatedAt: beforeAt,
-		BeforeID:        beforeID,
-		PageSize:        size + 1,
-	})
+	var rows []store.CheckoutSession
+	if r.IntentID != nil {
+		rows, err = s.c.queries.ListCheckoutSessionsForIntentInScope(ctx, store.ListCheckoutSessionsForIntentInScopeParams{
+			PaymentIntentID: *r.IntentID,
+			AccountID:       r.AccountID,
+			Environment:     r.Environment,
+			AccountIDs:      scope.AccountIDs(identity.ViewPayments),
+			PaymentLinkID:   r.LinkID,
+			BeforeCreatedAt: beforeAt,
+			BeforeID:        beforeID,
+		})
+	} else {
+		rows, err = s.c.queries.ListCheckoutSessionsInScope(ctx, store.ListCheckoutSessionsInScopeParams{
+			AccountID:       r.AccountID,
+			Environment:     r.Environment,
+			AccountIDs:      scope.AccountIDs(identity.ViewPayments),
+			PaymentLinkID:   r.LinkID,
+			BeforeCreatedAt: beforeAt,
+			BeforeID:        beforeID,
+			PageSize:        size + 1,
+		})
+	}
 	if err != nil {
 		return List[CheckoutSession]{}, fmt.Errorf("list sessions: %w", err)
 	}

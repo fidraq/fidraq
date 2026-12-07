@@ -256,6 +256,8 @@ type ListCheckoutSessionsRequest struct {
 	Environment Environment `protobuf:"varint,2,opt,name=environment,proto3,enum=fidraq.payments.v1.Environment" json:"environment,omitempty"`
 	// Only sessions opened from this payment link.
 	PaymentLinkId *string `protobuf:"bytes,3,opt,name=payment_link_id,json=paymentLinkId,proto3,oneof" json:"payment_link_id,omitempty"`
+	// Only the session that collects this payment intent.
+	PaymentIntentId *string `protobuf:"bytes,6,opt,name=payment_intent_id,json=paymentIntentId,proto3,oneof" json:"payment_intent_id,omitempty"`
 	// The most sessions to return, 1 to 100. Unset returns 25.
 	PageSize int32 `protobuf:"varint,4,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
 	// The next_page_token of the previous page.
@@ -311,6 +313,13 @@ func (x *ListCheckoutSessionsRequest) GetEnvironment() Environment {
 func (x *ListCheckoutSessionsRequest) GetPaymentLinkId() string {
 	if x != nil && x.PaymentLinkId != nil {
 		return *x.PaymentLinkId
+	}
+	return ""
+}
+
+func (x *ListCheckoutSessionsRequest) GetPaymentIntentId() string {
+	if x != nil && x.PaymentIntentId != nil {
+		return *x.PaymentIntentId
 	}
 	return ""
 }
@@ -407,16 +416,18 @@ const file_fidraq_payments_v1_checkout_sessions_proto_rawDesc = "" +
 	"\x19GetCheckoutSessionRequest\x12O\n" +
 	"\x13checkout_session_id\x18\x01 \x01(\tB\x1f\xe2A\x01\x02\xbaH\x18r\x162\x14^cs_[0-9A-Za-z]{22}$R\x11checkoutSessionId\"o\n" +
 	"\x1cCancelCheckoutSessionRequest\x12O\n" +
-	"\x13checkout_session_id\x18\x01 \x01(\tB\x1f\xe2A\x01\x02\xbaH\x18r\x162\x14^cs_[0-9A-Za-z]{22}$R\x11checkoutSessionId\"\xdf\x02\n" +
+	"\x13checkout_session_id\x18\x01 \x01(\tB\x1f\xe2A\x01\x02\xbaH\x18r\x162\x14^cs_[0-9A-Za-z]{22}$R\x11checkoutSessionId\"\xc7\x03\n" +
 	"\x1bListCheckoutSessionsRequest\x12@\n" +
 	"\n" +
 	"account_id\x18\x01 \x01(\tB!\xe2A\x01\x02\xbaH\x1ar\x182\x16^acct_[0-9A-Za-z]{22}$R\taccountId\x12Q\n" +
 	"\venvironment\x18\x02 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\x0e\xe2A\x01\x02\xbaH\a\x82\x01\x04\x10\x01 \x00R\venvironment\x12O\n" +
-	"\x0fpayment_link_id\x18\x03 \x01(\tB\"\xe2A\x01\x01\xbaH\x1br\x192\x17^plink_[0-9A-Za-z]{22}$H\x00R\rpaymentLinkId\x88\x01\x01\x12!\n" +
+	"\x0fpayment_link_id\x18\x03 \x01(\tB\"\xe2A\x01\x01\xbaH\x1br\x192\x17^plink_[0-9A-Za-z]{22}$H\x00R\rpaymentLinkId\x88\x01\x01\x12P\n" +
+	"\x11payment_intent_id\x18\x06 \x01(\tB\x1f\xe2A\x01\x01\xbaH\x18r\x162\x14^pi_[0-9A-Za-z]{22}$H\x01R\x0fpaymentIntentId\x88\x01\x01\x12!\n" +
 	"\tpage_size\x18\x04 \x01(\x05B\x04\xe2A\x01\x01R\bpageSize\x12#\n" +
 	"\n" +
 	"page_token\x18\x05 \x01(\tB\x04\xe2A\x01\x01R\tpageTokenB\x12\n" +
-	"\x10_payment_link_id\"\x98\x01\n" +
+	"\x10_payment_link_idB\x14\n" +
+	"\x12_payment_intent_id\"\x98\x01\n" +
 	"\x1cListCheckoutSessionsResponse\x12P\n" +
 	"\x11checkout_sessions\x18\x01 \x03(\v2#.fidraq.payments.v1.CheckoutSessionR\x10checkoutSessions\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken2\x92\x05\n" +

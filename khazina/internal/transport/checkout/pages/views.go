@@ -20,6 +20,7 @@ type Assets struct {
 	Element   string
 	Challenge string
 	Return    string
+	Preview   string
 }
 
 type Field struct {
@@ -39,6 +40,7 @@ type Summary struct {
 	Amount        string
 	TestMode      bool
 	OtherLanguage string
+	Preview       bool
 }
 
 type Checkout struct {
@@ -82,6 +84,8 @@ type Link struct {
 	Form      LinkForm
 	Error     string
 	Action    string
+
+	PreviewOrigin string
 }
 
 type Return struct {
@@ -104,6 +108,13 @@ func direction(kind string) string {
 		return "ltr"
 	}
 	return "auto"
+}
+
+func linkBody(previewOrigin string) templ.Attributes {
+	if previewOrigin == "" {
+		return nil
+	}
+	return templ.Attributes{"data-preview-origin": previewOrigin}
 }
 
 func bodyClass(embedded bool) templ.Attributes {

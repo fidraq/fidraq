@@ -47,11 +47,13 @@ import (
 	"github.com/fidraq/fidraq/khazina/internal/testutil/seed"
 	"github.com/fidraq/fidraq/khazina/internal/transport/checkout"
 	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard"
+	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard/activityv1"
 	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard/authv1"
 	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard/gatewayv1"
 	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard/workspacev1"
 	checkoutpbv1 "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/checkout/v1"
 	"github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/checkout/v1/checkoutv1connect"
+	"github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/activity/v1/activityv1connect"
 	authpbv1 "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/auth/v1"
 	"github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/auth/v1/authv1connect"
 	gatewaypbv1 "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/gateway/v1"
@@ -90,6 +92,7 @@ type api struct {
 	links    paymentsv1connect.PaymentLinkServiceClient
 	domains  paymentsv1connect.PaymentMethodDomainServiceClient
 	gateways gatewayv1connect.GatewayServiceClient
+	activity activityv1connect.ActivityServiceClient
 	auth     authv1connect.AuthServiceClient
 	work     workspacev1connect.WorkspaceServiceClient
 	mail     *mailbox
@@ -149,7 +152,7 @@ func build(t *testing.T, perMinute int, options ...payments.Option) *api {
 	limits := checkout.NewLimits(perMinute, time.Now)
 	checkoutPages, err := checkout.NewPages(checkout.PagesConfig{
 		Sessions: pay.Sessions, Intents: pay.Intents, Links: pay.Links, Limits: limits,
-		LinkOpensPerMinute: perMinute, CheckoutURL: "https://checkout.fidraq.test", Now: time.Now,
+		LinkOpensPerMinute: perMinute, CheckoutURL: "https://checkout.fidraq.test", DashboardURL: "https://dashboard.fidraq.test/", Now: time.Now,
 		Lookup: func(lang language.Tag, key string, found bool) {
 			if !found {
 				t.Errorf("a %s page asked for the text %q, which its copy does not have", lang, key)
@@ -166,6 +169,7 @@ func build(t *testing.T, perMinute int, options ...payments.Option) *api {
 			Auth:            authv1.New(id.Auth),
 			Workspace:       workspacev1.New(id.Organizations),
 			Gateway:         gatewayv1.New(pay.Gateways),
+			Activity:        activityv1.New(pay.Activity),
 			AuthInterceptor: dashboard.NewAuthTokenInterceptor(verifier),
 		},
 		payments:       pay,
@@ -191,6 +195,7 @@ func build(t *testing.T, perMinute int, options ...payments.Option) *api {
 		links:    paymentsv1connect.NewPaymentLinkServiceClient(client),
 		domains:  paymentsv1connect.NewPaymentMethodDomainServiceClient(client),
 		gateways: gatewayv1connect.NewGatewayServiceClient(client),
+		activity: activityv1connect.NewActivityServiceClient(client),
 		auth:     authv1connect.NewAuthServiceClient(client),
 		work:     workspacev1connect.NewWorkspaceServiceClient(client),
 		mail:     mail,
@@ -828,7 +833,7 @@ func TestListsShowAnOverdueSessionAsExpired(t *testing.T) {
 	require.Equal(t, paymentspbv1.PaymentIntent_STATE_CANCELED, sessions.CheckoutSessions[0].PaymentIntent.State)
 
 	open, err := a.intents.ListPaymentIntents(a.asMerchant(), &paymentspbv1.ListPaymentIntentsRequest{
-		AccountId: a.accountID(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST, State: paymentspbv1.PaymentIntent_STATE_REQUIRES_PAYMENT_METHOD,
+		AccountId: a.accountID(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST, States: []paymentspbv1.PaymentIntent_State{paymentspbv1.PaymentIntent_STATE_REQUIRES_PAYMENT_METHOD, paymentspbv1.PaymentIntent_STATE_REQUIRES_ACTION},
 	})
 	require.NoError(t, err)
 	require.Empty(t, open.PaymentIntents, "an intent whose session ran out is not listed as still payable")

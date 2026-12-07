@@ -119,6 +119,11 @@ message ListCheckoutSessionsRequest {
     (google.api.field_behavior) = OPTIONAL,
     (buf.validate.field).string.pattern = "^plink_[0-9A-Za-z]{22}$"
   ];
+  // Only the session that collects this payment intent.
+  optional string payment_intent_id = 6 [
+    (google.api.field_behavior) = OPTIONAL,
+    (buf.validate.field).string.pattern = "^pi_[0-9A-Za-z]{22}$"
+  ];
   // The most sessions to return, 1 to 100. Unset returns 25.
   int32 page_size = 4 [(google.api.field_behavior) = OPTIONAL];
   // The next_page_token of the previous page.

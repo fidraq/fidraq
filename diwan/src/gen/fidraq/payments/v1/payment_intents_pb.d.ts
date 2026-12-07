@@ -52,14 +52,14 @@ export declare type ListPaymentIntentsRequest = Message<"fidraq.payments.v1.List
   environment: Environment;
 
   /**
-   * Only intents in this state. Unset lists every state.
+   * Only intents in one of these states. Empty lists every state.
    * (-- api-linter: core::0216::state-field-output-only=disabled
-   *     aip.dev/not-precedent: a filter on the intents' state, not a state of
-   *     this request. --)
+   *     aip.dev/not-precedent: a filter on the intents' states, not a state
+   *     of this request. --)
    *
-   * @generated from field: fidraq.payments.v1.PaymentIntent.State state = 3;
+   * @generated from field: repeated fidraq.payments.v1.PaymentIntent.State states = 3;
    */
-  state: PaymentIntent_State;
+  states: PaymentIntent_State[];
 
   /**
    * Only intents with this external id.
@@ -81,6 +81,40 @@ export declare type ListPaymentIntentsRequest = Message<"fidraq.payments.v1.List
    * @generated from field: string page_token = 6;
    */
   pageToken: string;
+
+  /**
+   * Only intents whose customer gave this email, on the checkout or while
+   * paying. Case does not matter.
+   *
+   * @generated from field: string payer_email = 7;
+   */
+  payerEmail: string;
+
+  /**
+   * Only intents for exactly this amount, as a plain decimal like 12.500.
+   * Needs currency_code.
+   *
+   * @generated from field: string amount = 8;
+   */
+  amount: string;
+
+  /**
+   * Only intents in this ISO 4217 currency, like BHD.
+   *
+   * @generated from field: string currency_code = 9;
+   */
+  currencyCode: string;
+
+  /**
+   * Only intents from the last 24 hours that need a look: the customer's
+   * card was declined and they have not paid since, or the payment has waited
+   * on the bank for more than 30 minutes. A payment whose checkout has run
+   * out is left out, because it is about to be canceled. The same payments
+   * the dashboard's Home counts.
+   *
+   * @generated from field: bool needs_attention = 10;
+   */
+  needsAttention: boolean;
 };
 
 /**

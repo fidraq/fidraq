@@ -561,23 +561,21 @@ func TestOneActiveGatewayPerEnvironment(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, again.IsActive)
 
-	_, err = w.gateways.Activate(w.ctx, ActivateGatewayRequest(w.by(second.ID)))
-	require.ErrorIs(t, err, ErrConflict)
-	requireReason(t, err, reason.AnotherGatewayActive)
 	_, err = w.gateways.Activate(w.ctx, ActivateGatewayRequest(w.by(live.ID)))
 	require.NoError(t, err)
 
-	_, err = w.gateways.Deactivate(w.ctx, DeactivateGatewayRequest(w.by(first.ID)))
+	switched, err := w.gateways.Activate(w.ctx, ActivateGatewayRequest(w.by(second.ID)))
 	require.NoError(t, err)
-	_, err = w.gateways.Activate(w.ctx, ActivateGatewayRequest(w.by(second.ID)))
-	require.NoError(t, err)
+	require.True(t, switched.IsActive)
+	require.False(t, w.row(first.ID).IsActive, "making a gateway active turns the old one off in the same step")
+	require.True(t, w.row(live.ID).IsActive, "the live gateway is untouched by a switch in test")
 
 	list, err := w.gateways.List(w.ctx, ListGatewaysRequest{AccountID: w.account.ID, Environment: store.EnvironmentTest})
 	require.NoError(t, err)
 	require.Len(t, list.Items, 2)
 }
 
-func TestActivatingAtTheSameTimeLeavesOneActive(t *testing.T) {
+func TestSwitchingAtTheSameTimeLeavesOneActive(t *testing.T) {
 	w := newConnectWorld(t)
 	ids := []uuid.UUID{w.connectMerchant("pass", "TEST1").ID, w.connectMerchant("pass", "TEST2").ID, w.connectMerchant("pass", "TEST3").ID, w.connectMerchant("pass", "TEST4").ID}
 	errs := make(chan error, len(ids))
@@ -592,16 +590,16 @@ func TestActivatingAtTheSameTimeLeavesOneActive(t *testing.T) {
 	}
 	start.Done()
 
-	won := 0
 	for range ids {
-		err := <-errs
-		if err == nil {
-			won++
-			continue
-		}
-		require.ErrorIs(t, err, ErrConflict)
+		require.NoError(t, <-errs)
 	}
-	require.Equal(t, 1, won)
+	active := 0
+	for _, id := range ids {
+		if w.row(id).IsActive {
+			active++
+		}
+	}
+	require.Equal(t, 1, active)
 }
 
 func TestADeletedGatewayIsGoneForEveryCall(t *testing.T) {

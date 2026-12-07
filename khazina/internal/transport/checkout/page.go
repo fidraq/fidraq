@@ -39,6 +39,7 @@ type PagesConfig struct {
 	Limits             Limits
 	LinkOpensPerMinute int
 	CheckoutURL        string
+	DashboardURL       string
 	Now                func() time.Time
 	Lookup             pages.Lookup
 }
@@ -52,6 +53,7 @@ type Pages struct {
 	crossOrigin *http.CrossOriginProtection
 	catalog     pages.Catalog
 	assets      *pages.AssetServer
+	dashboard   string
 }
 
 func NewPages(cfg PagesConfig) (*Pages, error) {
@@ -71,6 +73,10 @@ func NewPages(cfg PagesConfig) (*Pages, error) {
 	if err != nil || base.Scheme == "" || base.Host == "" {
 		return nil, fmt.Errorf("the checkout URL %q must be an absolute URL", cfg.CheckoutURL)
 	}
+	dashboard, err := url.Parse(cfg.DashboardURL)
+	if err != nil || dashboard.Scheme == "" || dashboard.Host == "" {
+		return nil, fmt.Errorf("the dashboard URL %q must be an absolute URL", cfg.DashboardURL)
+	}
 	crossOrigin := http.NewCrossOriginProtection()
 	if err := crossOrigin.AddTrustedOrigin(base.Scheme + "://" + base.Host); err != nil {
 		return nil, fmt.Errorf("the checkout URL %q: %w", cfg.CheckoutURL, err)
@@ -84,6 +90,7 @@ func NewPages(cfg PagesConfig) (*Pages, error) {
 		crossOrigin: crossOrigin,
 		catalog:     catalog,
 		assets:      assets,
+		dashboard:   dashboard.Scheme + "://" + dashboard.Host,
 	}, nil
 }
 
@@ -94,6 +101,7 @@ func (p *Pages) Mount(r chi.Router) {
 	r.Get("/c/{session}/challenge", p.challenge)
 	r.Get("/c/{session}/attempts/{attempt}/return", p.returned)
 	r.Post("/c/{session}/attempts/{attempt}/return", p.returned)
+	r.Get("/l/preview", p.linkPreview)
 	r.Get("/l/{link}", p.link)
 	r.Post("/l/{link}", p.openLink)
 	r.Method(http.MethodGet, "/v1/fidraq.js", p.assets.SDK())
@@ -351,6 +359,16 @@ func (p *Pages) link(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p.renderLink(w, r, ctx, c, http.StatusOK, page, linkID, pages.LinkForm{}, "")
+}
+
+func (p *Pages) linkPreview(w http.ResponseWriter, r *http.Request) {
+	ctx, c := p.language(r)
+	p.render(w, ctx, http.StatusOK, nil, p.dashboard, pages.LinkPage(pages.Link{
+		Copy:          c,
+		Assets:        p.assets.Paths,
+		Summary:       pages.Summary{Preview: true},
+		PreviewOrigin: p.dashboard,
+	}))
 }
 
 func (p *Pages) openLink(w http.ResponseWriter, r *http.Request) {

@@ -14,6 +14,7 @@ import (
 type Querier interface {
 	ActivateGateway(ctx context.Context, id uuid.UUID) (Gateway, error)
 	CountPaymentAttempts(ctx context.Context, paymentIntentID uuid.UUID) (int64, error)
+	CountPaymentIntentsNeedingAttention(ctx context.Context, arg CountPaymentIntentsNeedingAttentionParams) (int64, error)
 	CountUnresolvedCaptures(ctx context.Context, capturedBefore time.Time) ([]CountUnresolvedCapturesRow, error)
 	CreateCheckoutSession(ctx context.Context, arg CreateCheckoutSessionParams) (CheckoutSession, error)
 	CreateGateway(ctx context.Context, arg CreateGatewayParams) (Gateway, error)
@@ -21,6 +22,7 @@ type Querier interface {
 	CreatePaymentLink(ctx context.Context, arg CreatePaymentLinkParams) (PaymentLink, error)
 	CreatePaymentMethodDomain(ctx context.Context, arg CreatePaymentMethodDomainParams) (PaymentMethodDomain, error)
 	DeactivateGateway(ctx context.Context, id uuid.UUID) (Gateway, error)
+	DeactivateOtherGateways(ctx context.Context, arg DeactivateOtherGatewaysParams) error
 	DeleteGateway(ctx context.Context, id uuid.UUID) error
 	FinishGatewayRequest(ctx context.Context, arg FinishGatewayRequestParams) error
 	GetActiveGateway(ctx context.Context, arg GetActiveGatewayParams) (Gateway, error)
@@ -40,6 +42,7 @@ type Querier interface {
 	InsertPaymentAttempt(ctx context.Context, arg InsertPaymentAttemptParams) (PaymentAttempt, error)
 	ListActiveGateways(ctx context.Context) ([]Gateway, error)
 	ListCheckoutSessionsByPaymentIntentIDs(ctx context.Context, ids []uuid.UUID) ([]CheckoutSession, error)
+	ListCheckoutSessionsForIntentInScope(ctx context.Context, arg ListCheckoutSessionsForIntentInScopeParams) ([]CheckoutSession, error)
 	ListCheckoutSessionsInScope(ctx context.Context, arg ListCheckoutSessionsInScopeParams) ([]CheckoutSession, error)
 	ListCheckoutSessionsToExpire(ctx context.Context, arg ListCheckoutSessionsToExpireParams) ([]ListCheckoutSessionsToExpireRow, error)
 	ListEnabledPaymentMethodDomains(ctx context.Context, arg ListEnabledPaymentMethodDomainsParams) ([]string, error)
@@ -56,6 +59,7 @@ type Querier interface {
 	ListPaymentLinksInScope(ctx context.Context, arg ListPaymentLinksInScopeParams) ([]PaymentLink, error)
 	ListPaymentMethodDomainsInScope(ctx context.Context, arg ListPaymentMethodDomainsInScopeParams) ([]PaymentMethodDomain, error)
 	ListStuckPaymentAttempts(ctx context.Context, arg ListStuckPaymentAttemptsParams) ([]ListStuckPaymentAttemptsRow, error)
+	LockAccountGateways(ctx context.Context, arg LockAccountGatewaysParams) error
 	LockCheckoutSessionByPaymentIntent(ctx context.Context, paymentIntentID uuid.UUID) (CheckoutSession, error)
 	LockPaymentAttempts(ctx context.Context, paymentIntentID uuid.UUID) ([]PaymentAttempt, error)
 	LockPaymentIntent(ctx context.Context, id uuid.UUID) (PaymentIntent, error)
@@ -70,6 +74,7 @@ type Querier interface {
 	ShareLockActiveGateway(ctx context.Context, id uuid.UUID) (Gateway, error)
 	ShareLockPaymentLink(ctx context.Context, id uuid.UUID) (PaymentLink, error)
 	StartGatewayRequest(ctx context.Context, arg StartGatewayRequestParams) (uuid.UUID, error)
+	SumSucceededByQuarterHour(ctx context.Context, arg SumSucceededByQuarterHourParams) ([]SumSucceededByQuarterHourRow, error)
 	UpdateCheckoutSessionStatus(ctx context.Context, arg UpdateCheckoutSessionStatusParams) (CheckoutSession, error)
 	UpdatePaymentAttempt(ctx context.Context, arg UpdatePaymentAttemptParams) (PaymentAttempt, error)
 	UpdatePaymentIntentStatus(ctx context.Context, arg UpdatePaymentIntentStatusParams) (PaymentIntent, error)

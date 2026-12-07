@@ -105,6 +105,9 @@ CREATE INDEX idx_payment_intents_external_id ON payment_intents (account_id, env
     WHERE external_id IS NOT NULL;
 
 CREATE INDEX idx_payment_intents_list ON payment_intents (account_id, environment, created_at DESC, id DESC);
+CREATE INDEX idx_payment_intents_amount ON payment_intents (account_id, environment, currency, amount_minor);
+CREATE INDEX idx_payment_intents_succeeded ON payment_intents (account_id, environment, succeeded_at)
+    WHERE status = 'succeeded';
 
 -- The dashboard's default view (succeeded only): link clicks leave many unpaid intents behind.
 CREATE INDEX idx_payment_intents_list_by_status ON payment_intents (account_id, environment, status, created_at DESC, id DESC);
@@ -317,3 +320,8 @@ CREATE TABLE gateway_requests (
 CREATE INDEX idx_gateway_requests_payment_intent ON gateway_requests (payment_intent_id, started_at DESC, id DESC)
     WHERE payment_intent_id IS NOT NULL;
 CREATE INDEX idx_gateway_requests_gateway ON gateway_requests (gateway_id, started_at DESC, id DESC);
+
+CREATE INDEX idx_checkout_sessions_customer_email ON checkout_sessions (account_id, environment, lower(customer_email))
+    WHERE customer_email IS NOT NULL;
+CREATE INDEX idx_payment_attempts_customer_email ON payment_attempts (account_id, environment, lower(customer_email))
+    WHERE customer_email IS NOT NULL;

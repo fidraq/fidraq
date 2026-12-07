@@ -84,13 +84,13 @@ func (h *intents) ListPaymentIntents(ctx context.Context, r *paymentspbv1.ListPa
 	if err != nil {
 		return nil, err
 	}
-	in := payments.ListPaymentIntentsRequest{AccountID: accountID, Environment: env, ExternalID: r.ExternalId, Page: page}
-	if r.State != paymentspbv1.PaymentIntent_STATE_UNSPECIFIED {
-		status, err := rpc.Reverse(ctx, intentStates, r.State, "state")
+	in := payments.ListPaymentIntentsRequest{AccountID: accountID, Environment: env, ExternalID: r.ExternalId, PayerEmail: r.PayerEmail, Amount: r.Amount, Currency: r.CurrencyCode, NeedsAttention: r.NeedsAttention, Page: page}
+	for _, state := range r.States {
+		status, err := rpc.Reverse(ctx, intentStates, state, "states")
 		if err != nil {
 			return nil, err
 		}
-		in.Status = &status
+		in.Statuses = append(in.Statuses, status)
 	}
 	list, err := h.s.List(ctx, in)
 	if err != nil {
@@ -262,6 +262,13 @@ func (h *sessions) ListCheckoutSessions(ctx context.Context, r *paymentspbv1.Lis
 			return nil, err
 		}
 		in.LinkID = &linkID
+	}
+	if r.PaymentIntentId != nil {
+		intentID, err := rpc.Decode(ctx, publicid.Intent, *r.PaymentIntentId)
+		if err != nil {
+			return nil, err
+		}
+		in.IntentID = &intentID
 	}
 	list, err := h.s.List(ctx, in)
 	if err != nil {

@@ -7,6 +7,7 @@ import (
 	"github.com/rs/cors"
 
 	"github.com/fidraq/fidraq/khazina/internal/transport/apierr"
+	"github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/activity/v1/activityv1connect"
 	"github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/auth/v1/authv1connect"
 	"github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/gateway/v1/gatewayv1connect"
 	"github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/workspace/v1/workspacev1connect"
@@ -17,6 +18,7 @@ type Handlers struct {
 	Auth            authv1connect.AuthServiceHandler
 	Workspace       workspacev1connect.WorkspaceServiceHandler
 	Gateway         gatewayv1connect.GatewayServiceHandler
+	Activity        activityv1connect.ActivityServiceHandler
 	AuthInterceptor connect.ServerInterceptor
 }
 
@@ -28,11 +30,12 @@ func Mount(r chi.Router, traced connect.ServerInterceptor, h Handlers) {
 		authv1connect.RegisterAuthServiceHandler(server, h.Auth)
 		workspacev1connect.RegisterWorkspaceServiceHandler(server, h.Workspace)
 		gatewayv1connect.RegisterGatewayServiceHandler(server, h.Gateway)
+		activityv1connect.RegisterActivityServiceHandler(server, h.Activity)
 		rpc.Mount(r, server)
 
 		reflection := connect.NewServer()
 		grpcreflect.Register(reflection, grpcreflect.WithNamer(grpcreflect.NamerFunc(func() []string {
-			return []string{authv1connect.AuthServiceName, workspacev1connect.WorkspaceServiceName, gatewayv1connect.GatewayServiceName}
+			return []string{authv1connect.AuthServiceName, workspacev1connect.WorkspaceServiceName, gatewayv1connect.GatewayServiceName, activityv1connect.ActivityServiceName}
 		})))
 		rpc.Mount(r, reflection)
 	})

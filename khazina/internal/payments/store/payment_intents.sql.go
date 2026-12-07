@@ -156,19 +156,47 @@ SELECT pi.id, pi.account_id, pi.environment, pi.amount_minor, pi.currency, pi.st
 WHERE pi.account_id = $1
   AND pi.environment = $2
   AND pi.account_id = ANY($3::uuid[])
-  AND ($4::payment_intent_status IS NULL OR pi.status = $4)
+  AND (coalesce(cardinality($4::text[]), 0) = 0 OR pi.status = ANY($4::text[]::payment_intent_status[]))
   AND ($5::text IS NULL OR pi.external_id = $5)
-  AND ($6::uuid IS NULL OR (pi.created_at, pi.id) < ($7::timestamptz, $6))
+  AND ($6::text IS NULL OR pi.currency = $6)
+  AND ($7::bigint IS NULL OR pi.amount_minor = $7)
+  AND ($8::text IS NULL OR pi.id IN (
+    SELECT s.payment_intent_id FROM checkout_sessions s
+    WHERE s.account_id = $1 AND s.environment = $2 AND lower(s.customer_email) = lower($8)
+    UNION
+    SELECT a.payment_intent_id FROM payment_attempts a
+    WHERE a.account_id = $1 AND a.environment = $2 AND lower(a.customer_email) = lower($8)
+  ))
+  AND ($9::timestamptz IS NULL OR (
+    pi.created_at >= $9::timestamptz
+    AND (
+      (pi.status = 'requires_payment_method' AND EXISTS (
+        SELECT 1 FROM payment_attempts f WHERE f.payment_intent_id = pi.id AND f.status = 'failed'
+      ))
+      OR (pi.status = 'processing' AND pi.updated_at < $10::timestamptz)
+    )
+    AND NOT EXISTS (
+      SELECT 1 FROM checkout_sessions d
+      WHERE d.payment_intent_id = pi.id AND d.status = 'open' AND d.expires_at <= $11::timestamptz
+    )
+  ))
+  AND ($12::uuid IS NULL OR (pi.created_at, pi.id) < ($13::timestamptz, $12))
 ORDER BY pi.created_at DESC, pi.id DESC
-LIMIT $8
+LIMIT $14
 `
 
 type ListPaymentIntentsInScopeParams struct {
 	AccountID       uuid.UUID
 	Environment     Environment
 	AccountIDs      []uuid.UUID
-	Status          *PaymentIntentStatus
+	Statuses        []string
 	ExternalID      *string
+	Currency        *string
+	AmountMinor     *int64
+	PayerEmail      *string
+	AttentionSince  *time.Time
+	StuckBefore     *time.Time
+	AttentionNow    *time.Time
 	BeforeID        *uuid.UUID
 	BeforeCreatedAt *time.Time
 	PageSize        int32
@@ -179,8 +207,14 @@ func (q *Queries) ListPaymentIntentsInScope(ctx context.Context, arg ListPayment
 		arg.AccountID,
 		arg.Environment,
 		arg.AccountIDs,
-		arg.Status,
+		arg.Statuses,
 		arg.ExternalID,
+		arg.Currency,
+		arg.AmountMinor,
+		arg.PayerEmail,
+		arg.AttentionSince,
+		arg.StuckBefore,
+		arg.AttentionNow,
 		arg.BeforeID,
 		arg.BeforeCreatedAt,
 		arg.PageSize,

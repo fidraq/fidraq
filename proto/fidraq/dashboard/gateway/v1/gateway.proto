@@ -52,7 +52,8 @@ service GatewayService {
     };
   }
 
-  // Makes a checked gateway the one payments go through in its environment.
+  // Makes a checked gateway the one payments go through in its environment,
+  // turning the previously active gateway off in the same step.
   rpc ActivateGateway(ActivateGatewayRequest) returns (Gateway) {
     option (google.api.http) = {
       post: "/dashboard/v1/gateways/{gateway_id}:activate"

@@ -716,3 +716,11 @@ body.embedded .app {
 :root:has(body.element) {
   background: transparent;
 }
+
+.preview-fields {
+  display: contents;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-inline-size: 0;
+}
