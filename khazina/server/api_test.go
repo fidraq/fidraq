@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
-	"crypto/rsa"
 	"errors"
 	"fmt"
 	"net/http"
@@ -41,7 +40,6 @@ import (
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway/gatewaytest"
 	"github.com/fidraq/fidraq/khazina/internal/payments/store"
-	"github.com/fidraq/fidraq/khazina/internal/pkg/jwt"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/publicid"
 	"github.com/fidraq/fidraq/khazina/internal/testutil"
 	"github.com/fidraq/fidraq/khazina/internal/testutil/seed"
@@ -84,9 +82,8 @@ type api struct {
 	user     identitystore.User
 	gateway  store.Gateway
 	login    string
-	refresh  string
-	issuer   *jwt.Issuer
 	checkout checkoutv1connect.CheckoutServiceClient
+	public   paymentsv1connect.PaymentIntentServiceClient
 	intents  paymentsv1connect.PaymentIntentServiceClient
 	sessions paymentsv1connect.CheckoutSessionServiceClient
 	links    paymentsv1connect.PaymentLinkServiceClient
@@ -135,11 +132,8 @@ func build(t *testing.T, perMinute int, options ...payments.Option) *api {
 	s := seed.New(t, db.Pool)
 	account, user := s.AccountWithOwner()
 
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
-	require.NoError(t, err)
-	issuer, verifier := jwt.NewIssuer(key), jwt.NewVerifier(&key.PublicKey)
 	secret := make([]byte, 32)
-	_, err = rand.Read(secret)
+	_, err := rand.Read(secret)
 	require.NoError(t, err)
 	adapters, err := payments.NewAdapters(payments.AdaptersConfig{EncryptionKey: secret, RequestLog: payments.NewRequestLog(q)})
 	require.NoError(t, err)
@@ -147,7 +141,7 @@ func build(t *testing.T, perMinute int, options ...payments.Option) *api {
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, pay.Close()) })
 	mail := &mailbox{}
-	id := identity.New(db.Pool, mail, email.NewTemplates("https://dashboard.fidraq.test"), issuer, verifier)
+	id := identity.New(db.Pool, mail, email.NewTemplates())
 
 	limits := checkout.NewLimits(perMinute, time.Now)
 	checkoutPages, err := checkout.NewPages(checkout.PagesConfig{
@@ -166,14 +160,13 @@ func build(t *testing.T, perMinute int, options ...payments.Option) *api {
 		dbPool:         db.Pool,
 		trustedProxies: []netip.Prefix{netip.MustParsePrefix("127.0.0.1/32"), netip.MustParsePrefix("::1/128")},
 		dashboard: dashboard.Handlers{
-			Auth:            authv1.New(id.Auth),
-			Workspace:       workspacev1.New(id.Organizations),
-			Gateway:         gatewayv1.New(pay.Gateways),
-			Activity:        activityv1.New(pay.Activity),
-			AuthInterceptor: dashboard.NewAuthTokenInterceptor(verifier),
+			Auth:      authv1.New(id.Auth, 1000, time.Now),
+			Workspace: workspacev1.New(id.Organizations),
+			Gateway:   gatewayv1.New(pay.Gateways),
+			Activity:  activityv1.New(pay.Activity),
+			Sessions:  dashboard.NewSessionInterceptor(id.Auth, dashboardOrigin),
 		},
 		payments:       pay,
-		jwtVerifier:    verifier,
 		checkoutLimits: limits,
 		checkoutPages:  checkoutPages,
 		rpcTracing:     rpcTracing,
@@ -181,38 +174,76 @@ func build(t *testing.T, perMinute int, options ...payments.Option) *api {
 	srv := httptest.NewServer(BuildRouter(deps))
 	t.Cleanup(srv.Close)
 
-	tokens, err := issuer.IssueTokenPair(user.ID, uuid.New(), uuid.New())
-	require.NoError(t, err)
 	client := connect.NewClient(connecthttp.NewTransport(srv.Client(), srv.URL))
-	return &api{
+	dash := connect.NewClient(connecthttp.NewTransport(srv.Client(), srv.URL+dashboardAPIPath))
+	a := &api{
 		deps: deps, t: t, ctx: context.Background(), q: q, db: db.Pool, seed: s, account: account, user: user,
-		login:    tokens.AccessToken,
-		refresh:  tokens.RefreshToken,
-		issuer:   issuer,
 		checkout: checkoutv1connect.NewCheckoutServiceClient(client),
-		intents:  paymentsv1connect.NewPaymentIntentServiceClient(client),
-		sessions: paymentsv1connect.NewCheckoutSessionServiceClient(client),
-		links:    paymentsv1connect.NewPaymentLinkServiceClient(client),
-		domains:  paymentsv1connect.NewPaymentMethodDomainServiceClient(client),
-		gateways: gatewayv1connect.NewGatewayServiceClient(client),
-		activity: activityv1connect.NewActivityServiceClient(client),
-		auth:     authv1connect.NewAuthServiceClient(client),
-		work:     workspacev1connect.NewWorkspaceServiceClient(client),
+		public:   paymentsv1connect.NewPaymentIntentServiceClient(client),
+		intents:  paymentsv1connect.NewPaymentIntentServiceClient(dash),
+		sessions: paymentsv1connect.NewCheckoutSessionServiceClient(dash),
+		links:    paymentsv1connect.NewPaymentLinkServiceClient(dash),
+		domains:  paymentsv1connect.NewPaymentMethodDomainServiceClient(dash),
+		gateways: gatewayv1connect.NewGatewayServiceClient(dash),
+		activity: activityv1connect.NewActivityServiceClient(dash),
+		auth:     authv1connect.NewAuthServiceClient(dash),
+		work:     workspacev1connect.NewWorkspaceServiceClient(dash),
 		mail:     mail,
 		url:      srv.URL,
 	}
+	a.login = a.signIn(user.Email)
+	return a
+}
+
+const dashboardOrigin = "https://dashboard.fidraq.test"
+
+func (a *api) signIn(address string) string {
+	a.t.Helper()
+	ctx, started := withInfo(a.ctx, nil)
+	_, err := a.auth.StartEmailSignIn(ctx, &authpbv1.StartEmailSignInRequest{Email: address})
+	require.NoError(a.t, err)
+	browser := cookieIn(a.t, started.ResponseHeader().Values("Set-Cookie"), dashboard.SignInCookie)
+	sent := a.mail.last(a.t)
+	ctx, verified := withInfo(a.ctx, map[string]string{"Cookie": dashboard.SignInCookie + "=" + browser})
+	_, err = a.auth.VerifyEmailCode(ctx, &authpbv1.VerifyEmailCodeRequest{Code: codeIn(sent)})
+	require.NoError(a.t, err)
+	return cookieIn(a.t, verified.ResponseHeader().Values("Set-Cookie"), dashboard.SessionCookie)
+}
+
+func (a *api) as(session string) context.Context {
+	return with(a.ctx, map[string]string{"Cookie": dashboard.SessionCookie + "=" + session})
+}
+
+func codeIn(sent email.Template) string {
+	return sent.Subject[len(sent.Subject)-6:]
+}
+
+func cookieIn(t *testing.T, setCookies []string, name string) string {
+	t.Helper()
+	for _, c := range (&http.Response{Header: http.Header{"Set-Cookie": setCookies}}).Cookies() {
+		if c.Name == name && c.MaxAge >= 0 {
+			return c.Value
+		}
+	}
+	require.FailNow(t, "no cookie in the response", name)
+	return ""
 }
 
 func with(ctx context.Context, headers map[string]string) context.Context {
+	ctx, _ = withInfo(ctx, headers)
+	return ctx
+}
+
+func withInfo(ctx context.Context, headers map[string]string) (context.Context, *connect.CallInfo) {
 	ctx, info := connect.NewClientContext(ctx)
 	for k, v := range headers {
 		info.RequestHeader().Set(k, v)
 	}
-	return ctx
+	return ctx, info
 }
 
 func (a *api) asMerchant() context.Context {
-	return with(a.ctx, map[string]string{"Authorization": "Bearer " + a.login})
+	return a.as(a.login)
 }
 
 func (a *api) asCustomer(secret string) context.Context {
@@ -220,7 +251,7 @@ func (a *api) asCustomer(secret string) context.Context {
 }
 
 func (a *api) asArabicMerchant() context.Context {
-	return with(a.ctx, map[string]string{"Authorization": "Bearer " + a.login, "Accept-Language": "ar-SA,ar;q=0.9,en;q=0.5"})
+	return with(a.ctx, map[string]string{"Cookie": dashboard.SessionCookie + "=" + a.login, "Accept-Language": "ar-SA,ar;q=0.9,en;q=0.5"})
 }
 
 func (a *api) asArabicCustomer(secret string) context.Context {
@@ -368,12 +399,12 @@ func TestEachAPIAcceptsOnlyItsOwnCredential(t *testing.T) {
 	cs := a.session()
 	other := a.session()
 	none := a.ctx
-	jwtOnCheckout := a.asMerchant()
+	sessionOnCheckout := a.asMerchant()
 	sessionOnPayments := a.asCustomer(cs.ClientSecret)
 
 	_, err := a.checkout.GetCheckout(none, &checkoutpbv1.GetCheckoutRequest{CheckoutSessionId: cs.Id})
 	require.Equal(t, connect.CodeUnauthenticated, code(t, err))
-	_, err = a.checkout.GetCheckout(jwtOnCheckout, &checkoutpbv1.GetCheckoutRequest{CheckoutSessionId: cs.Id})
+	_, err = a.checkout.GetCheckout(sessionOnCheckout, &checkoutpbv1.GetCheckoutRequest{CheckoutSessionId: cs.Id})
 	require.Equal(t, connect.CodeUnauthenticated, code(t, err))
 	_, err = a.checkout.GetCheckout(with(a.ctx, map[string]string{"Authorization": "Bearer cs_" + strings.Repeat("z", 22)}), &checkoutpbv1.GetCheckoutRequest{CheckoutSessionId: cs.Id})
 	require.Equal(t, connect.CodeUnauthenticated, code(t, err))
@@ -389,20 +420,16 @@ func TestEachAPIAcceptsOnlyItsOwnCredential(t *testing.T) {
 	_, err = a.gateways.ListGateways(sessionOnPayments, &gatewaypbv1.ListGatewaysRequest{AccountId: a.accountID(), Environment: gatewaypbv1.Environment_ENVIRONMENT_TEST})
 	require.Equal(t, connect.CodeUnauthenticated, code(t, err))
 
-	_, stranger := a.seed.AccountWithOwner()
-	forgedTokens, err := jwt.NewIssuer(mustKey(t)).IssueTokenPair(stranger.ID, uuid.New(), uuid.New())
-	require.NoError(t, err)
-	forged := with(a.ctx, map[string]string{"Authorization": "Bearer " + forgedTokens.AccessToken})
+	forged := a.as("made-up-session")
 	_, err = a.intents.GetPaymentIntent(forged, &paymentspbv1.GetPaymentIntentRequest{PaymentIntentId: cs.PaymentIntent.Id})
-	require.Equal(t, connect.CodeUnauthenticated, code(t, err), "a login signed by another key")
+	require.Equal(t, connect.CodeUnauthenticated, code(t, err), "a session the server never made")
 
-	refresh := with(a.ctx, map[string]string{"Authorization": "Bearer " + a.refresh})
-	_, err = a.intents.GetPaymentIntent(refresh, &paymentspbv1.GetPaymentIntentRequest{PaymentIntentId: cs.PaymentIntent.Id})
-	require.Equal(t, connect.CodeUnauthenticated, code(t, err), "a refresh token is not a login")
+	_, err = a.public.GetPaymentIntent(a.asMerchant(), &paymentspbv1.GetPaymentIntentRequest{PaymentIntentId: cs.PaymentIntent.Id})
+	require.Equal(t, "API_KEY_REQUIRED", explain(t, err).reason, "the public API never takes a dashboard session")
+	_, err = a.public.GetPaymentIntent(with(a.ctx, map[string]string{"Authorization": "Bearer " + a.login}), &paymentspbv1.GetPaymentIntentRequest{PaymentIntentId: cs.PaymentIntent.Id})
+	require.Equal(t, "API_KEY_REQUIRED", explain(t, err).reason, "nor its secret as a bearer token")
 
-	strangerTokens, err := a.issuer.IssueTokenPair(stranger.ID, uuid.New(), uuid.New())
-	require.NoError(t, err)
-	asStranger := with(a.ctx, map[string]string{"Authorization": "Bearer " + strangerTokens.AccessToken})
+	asStranger := a.stranger()
 	_, err = a.intents.GetPaymentIntent(asStranger, &paymentspbv1.GetPaymentIntentRequest{PaymentIntentId: cs.PaymentIntent.Id})
 	require.Equal(t, connect.CodeNotFound, code(t, err), "a real login of another account")
 	_, err = a.sessions.CancelCheckoutSession(asStranger, &paymentspbv1.CancelCheckoutSessionRequest{CheckoutSessionId: cs.Id})
@@ -412,13 +439,6 @@ func TestEachAPIAcceptsOnlyItsOwnCredential(t *testing.T) {
 	listed, err := a.intents.ListPaymentIntents(asStranger, &paymentspbv1.ListPaymentIntentsRequest{AccountId: a.accountID(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST})
 	require.NoError(t, err)
 	require.Empty(t, listed.PaymentIntents, "another account's list is empty, never an error that confirms the account exists")
-}
-
-func mustKey(t *testing.T) *rsa.PrivateKey {
-	t.Helper()
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
-	require.NoError(t, err)
-	return key
 }
 
 func TestErrorsSayWhatWentWrongWithoutLeakingInternals(t *testing.T) {
@@ -740,17 +760,16 @@ func TestUpdateMasksAndPagesThroughTheAPI(t *testing.T) {
 func TestTheSignInEmailIsInTheCallersLanguage(t *testing.T) {
 	a := newAPI(t, 30)
 
-	_, err := a.auth.InitiateAuth(with(a.ctx, map[string]string{"Accept-Language": "ar"}), &authpbv1.InitiateAuthRequest{Email: "sara@example.com"})
+	_, err := a.auth.StartEmailSignIn(with(a.ctx, map[string]string{"Accept-Language": "ar"}), &authpbv1.StartEmailSignInRequest{Email: "sara@example.com"})
 	require.NoError(t, err)
 	arabic := a.mail.last(t)
-	require.Equal(t, "رابط تسجيل الدخول إلى Fidraq", arabic.Subject)
+	require.True(t, strings.HasPrefix(arabic.Subject, "رمز الدخول إلى فضرق: "))
 	require.Contains(t, arabic.HTML, `dir="rtl"`)
-	require.Contains(t, arabic.Text, "15 دقيقة")
-	require.Contains(t, arabic.Text, "https://dashboard.fidraq.test/magic-link?token=")
+	require.Contains(t, arabic.Text, "10 دقائق")
 
-	_, err = a.auth.InitiateAuth(a.ctx, &authpbv1.InitiateAuthRequest{Email: "sara@example.com"})
+	_, err = a.auth.StartEmailSignIn(a.ctx, &authpbv1.StartEmailSignInRequest{Email: "omar@example.com"})
 	require.NoError(t, err)
-	require.Equal(t, "Your Fidraq sign-in link", a.mail.last(t).Subject)
+	require.True(t, strings.HasPrefix(a.mail.last(t).Subject, "Your Fidraq code is "))
 }
 
 func TestGatewaysPageWithinTheirAccount(t *testing.T) {

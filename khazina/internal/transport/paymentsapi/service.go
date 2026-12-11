@@ -8,11 +8,9 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/rs/cors"
-	"github.com/rs/zerolog/log"
 
 	"github.com/fidraq/fidraq/khazina/internal/payments"
 	"github.com/fidraq/fidraq/khazina/internal/payments/store"
-	"github.com/fidraq/fidraq/khazina/internal/pkg/jwt"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/publicid"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
 	"github.com/fidraq/fidraq/khazina/internal/transport/apierr"
@@ -29,28 +27,34 @@ type Services struct {
 	Settings payments.PaymentSettingsService
 }
 
-func Mount(r chi.Router, traced connect.ServerInterceptor, s Services, v *jwt.Verifier) {
+func Mount(r chi.Router, traced connect.ServerInterceptor, s Services, callers connect.ServerInterceptor) {
 	r.Group(func(r chi.Router) {
 		r.Use(cors.AllowAll().Handler)
-		server := connect.NewServer(traced, userInterceptor(v), apierr.Validation())
-		paymentsv1connect.RegisterPaymentIntentServiceHandler(server, &intents{s.Intents})
-		paymentsv1connect.RegisterCheckoutSessionServiceHandler(server, &sessions{s.Sessions})
-		paymentsv1connect.RegisterPaymentLinkServiceHandler(server, &links{s.Links})
-		paymentsv1connect.RegisterPaymentMethodDomainServiceHandler(server, &domains{s.Domains})
-		paymentsv1connect.RegisterPaymentSettingsServiceHandler(server, &settings{s.Settings})
+		server := connect.NewServer(traced, callers, apierr.Validation())
+		Register(server, s)
 		rpc.Mount(r, server)
 	})
 }
 
-func userInterceptor(v *jwt.Verifier) connect.ServerInterceptor {
+func Register(server *connect.Server, s Services) []string {
+	paymentsv1connect.RegisterPaymentIntentServiceHandler(server, &intents{s.Intents})
+	paymentsv1connect.RegisterCheckoutSessionServiceHandler(server, &sessions{s.Sessions})
+	paymentsv1connect.RegisterPaymentLinkServiceHandler(server, &links{s.Links})
+	paymentsv1connect.RegisterPaymentMethodDomainServiceHandler(server, &domains{s.Domains})
+	paymentsv1connect.RegisterPaymentSettingsServiceHandler(server, &settings{s.Settings})
+	return []string{
+		paymentsv1connect.PaymentIntentServiceName,
+		paymentsv1connect.CheckoutSessionServiceName,
+		paymentsv1connect.PaymentLinkServiceName,
+		paymentsv1connect.PaymentMethodDomainServiceName,
+		paymentsv1connect.PaymentSettingsServiceName,
+	}
+}
+
+func RequireAPIKey() connect.ServerInterceptor {
 	return func(next connect.ServerFunc) connect.ServerFunc {
 		return func(ctx context.Context, spec connect.Spec, stream connect.ServerStream) error {
-			login, err := rpc.LoginFrom(ctx, v)
-			if err != nil {
-				log.Ctx(ctx).Info().Err(err).Msg("refused a payments call without a valid credential")
-				return apierr.New(ctx, connect.CodeUnauthenticated, reason.LoginRequired)
-			}
-			return next(payments.WithCaller(ctx, payments.User{UserID: login.UserID}), spec, stream)
+			return apierr.New(ctx, connect.CodeUnauthenticated, reason.APIKeyRequired)
 		}
 	}
 }

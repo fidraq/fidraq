@@ -25,18 +25,19 @@ type Config struct {
 	SMTPUsername   string `mapstructure:"SMTP_USERNAME"`
 	SMTPPassword   string `mapstructure:"SMTP_PASSWORD"`
 	DashboardURL   string `mapstructure:"DASHBOARD_URL"`
-	JWTPrivateKey  string `mapstructure:"JWT_PRIVATE_KEY"`
 	TrustedProxies string `mapstructure:"TRUSTED_PROXIES"`
 	CheckoutURL    string `mapstructure:"CHECKOUT_URL"`
 	APIURL         string `mapstructure:"API_URL"`
 	AlertWebhook   string `mapstructure:"ALERT_WEBHOOK_URL"`
 	CheckoutLimit  int    `mapstructure:"CHECKOUT_CALLS_PER_MINUTE"`
 	LinkOpenLimit  int    `mapstructure:"LINK_OPENS_PER_MINUTE"`
+	SignInLimit    int    `mapstructure:"SIGN_IN_EMAILS_PER_MINUTE"`
 }
 
 const (
 	defaultCheckoutLimit = 30
 	defaultLinkOpenLimit = 10
+	defaultSignInLimit   = 10
 	defaultAdminAddr     = "127.0.0.1:9464"
 )
 
@@ -54,6 +55,7 @@ func LoadConfig() (*Config, error) {
 	viper.AutomaticEnv()
 	viper.SetDefault("CHECKOUT_CALLS_PER_MINUTE", defaultCheckoutLimit)
 	viper.SetDefault("LINK_OPENS_PER_MINUTE", defaultLinkOpenLimit)
+	viper.SetDefault("SIGN_IN_EMAILS_PER_MINUTE", defaultSignInLimit)
 	viper.SetDefault("ADMIN_ADDR", defaultAdminAddr)
 
 	var cfg Config
@@ -72,8 +74,8 @@ func (c *Config) Validate() error {
 	if c.DatabaseURL == "" {
 		return errors.New("DATABASE_URL is required")
 	}
-	if c.DashboardURL == "" {
-		return errors.New("DASHBOARD_URL is required")
+	if _, err := hostOf("DASHBOARD_URL", c.DashboardURL); err != nil {
+		return err
 	}
 	if _, err := hostOf("CHECKOUT_URL", c.CheckoutURL); err != nil {
 		return err
@@ -91,6 +93,9 @@ func (c *Config) Validate() error {
 	}
 	if c.LinkOpenLimit < 1 {
 		return errors.New("LINK_OPENS_PER_MINUTE must be at least 1")
+	}
+	if c.SignInLimit < 1 {
+		return errors.New("SIGN_IN_EMAILS_PER_MINUTE must be at least 1")
 	}
 	if c.Port == 0 {
 		return errors.New("PORT is required")
@@ -114,14 +119,28 @@ func (c *Config) Validate() error {
 	return nil
 }
 
-func (c *Config) Hosts() (api, checkout string, err error) {
-	if api, err = hostOf("API_URL", c.APIURL); err != nil {
-		return "", "", err
+type Hosts struct {
+	API             string
+	Checkout        string
+	Dashboard       string
+	DashboardOrigin string
+}
+
+func (c *Config) Hosts() (Hosts, error) {
+	var h Hosts
+	var err error
+	if h.API, err = hostOf("API_URL", c.APIURL); err != nil {
+		return Hosts{}, err
 	}
-	if checkout, err = hostOf("CHECKOUT_URL", c.CheckoutURL); err != nil {
-		return "", "", err
+	if h.Checkout, err = hostOf("CHECKOUT_URL", c.CheckoutURL); err != nil {
+		return Hosts{}, err
 	}
-	return api, checkout, nil
+	if h.Dashboard, err = hostOf("DASHBOARD_URL", c.DashboardURL); err != nil {
+		return Hosts{}, err
+	}
+	u, _ := url.Parse(c.DashboardURL)
+	h.DashboardOrigin = strings.ToLower(u.Scheme) + "://" + h.Dashboard
+	return h, nil
 }
 
 func hostOf(name, raw string) (string, error) {
@@ -132,7 +151,9 @@ func hostOf(name, raw string) (string, error) {
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return "", fmt.Errorf("%s must be an http or https URL with a host, like https://api.example.com", name)
 	}
-	return strings.ToLower(u.Host), nil
+	host := strings.ToLower(u.Host)
+	defaultPort := map[string]string{"http": ":80", "https": ":443"}[strings.ToLower(u.Scheme)]
+	return strings.TrimSuffix(host, defaultPort), nil
 }
 
 func (c *Config) ParseTrustedProxies() ([]netip.Prefix, error) {

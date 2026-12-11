@@ -42,11 +42,19 @@ func New(perMinute, maxKeys int, now func() time.Time) *Limiter {
 }
 
 func IPKey(ip netip.Addr) string {
+	network := Network(ip)
+	if network.IsSingleIP() {
+		return network.Addr().String()
+	}
+	return network.String()
+}
+
+func Network(ip netip.Addr) netip.Prefix {
 	ip = ip.Unmap()
 	if ip.Is4() {
-		return ip.String()
+		return netip.PrefixFrom(ip, ip.BitLen())
 	}
-	return netip.PrefixFrom(ip, ipv6Network).Masked().String()
+	return netip.PrefixFrom(ip, ipv6Network).Masked()
 }
 
 func (l *Limiter) Allow(key string) bool {

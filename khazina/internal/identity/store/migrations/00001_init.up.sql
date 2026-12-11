@@ -44,25 +44,51 @@ CREATE TABLE users (
     deleted_at TIMESTAMPTZ
 );
 
-CREATE TABLE user_sessions (
+CREATE TABLE sessions (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
 
-    current_jti_hash BYTEA NOT NULL,
+    secret_hash BYTEA UNIQUE NOT NULL,
+    last_used_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    idle_expires_at TIMESTAMPTZ NOT NULL,
     expires_at TIMESTAMPTZ NOT NULL,
 
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE auth_intents (
+CREATE INDEX sessions_user_id_idx ON sessions (user_id);
+
+CREATE TABLE email_sign_ins (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
 
-    email VARCHAR(320) UNIQUE NOT NULL,
-    token_hash BYTEA UNIQUE NOT NULL,
+    browser_hash BYTEA UNIQUE NOT NULL,
+    email VARCHAR(320) NOT NULL,
+    code_hash BYTEA NOT NULL,
+    wrong_codes SMALLINT NOT NULL DEFAULT 0,
     expires_at TIMESTAMPTZ NOT NULL,
 
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+CREATE TABLE sign_in_emails (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+
+    email VARCHAR(320) NOT NULL,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX sign_in_emails_email_idx ON sign_in_emails (email, created_at);
+
+CREATE TABLE sign_in_wrong_codes (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+
+    network CIDR NOT NULL,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX sign_in_wrong_codes_network_idx ON sign_in_wrong_codes (network, created_at);
 
 CREATE TABLE organization_members (
     organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,

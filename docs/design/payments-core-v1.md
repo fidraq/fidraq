@@ -372,7 +372,7 @@ The hosted checkout is server-rendered (templ) with small scripts and no build s
 - `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `X-Frame-Options` where it agrees with `frame-ancestors` (5.13), and a `Permissions-Policy` that turns off the camera, microphone and location.
 - Language: `?lang=` beats `Accept-Language`; the page links to the other language. Copy lives in `transport/checkout/pages/locales/{en,ar}.toml`; tests keep both files on the same keys and placeholders, require text for every failure code, render every page in both languages and fail on any text a page asks for that the files lack, and fail on a text nothing uses. In production a missing text is logged as an error and the page shows the key. The script has no strings of its own: the page hands it its copy as JSON.
 - The script never creates a second attempt by accident. Its `request_id` belongs to the exact request the server fingerprints (card token, take-over, customer details): a Pay click after an unclear failure (the network dropped, the server erred) sends the same request with the same id, so the server returns the attempt it may already have made; a changed field is a new request with a new id. Every call about an attempt goes through one guard that drops its answer, or its error, once the page has moved to another attempt (canceled, paid here, started again), and cancel disables the buttons it would race with.
-- The client IP the limits and the payer's IP use comes from one place: the `ClientIP` middleware resolves it through `TRUSTED_PROXIES` and puts it, typed, in the request context, and both the pages and the Connect handlers read it from there. A request whose address cannot be read is refused, never guessed.
+- The client IP the limits and the payer's IP use comes from one place: the `ClientIP` middleware resolves it through `TRUSTED_PROXIES` and puts it, typed, in the request context, and both the pages and the Connect handlers read it from there. A request whose address cannot be read is refused, never guessed. The dashboard's calls reach khazina through two proxies, the cluster's ingress and diwan's Caddy, which forwards `/api` to `KHAZINA_URL` (Vite does the same in development). Caddy trusts `X-Forwarded-For` only from private ranges (`trusted_proxies static private_ranges`) and khazina's `TRUSTED_PROXIES` must list both diwan's pods and the ingress, because Caddy appends the ingress hop to `X-Forwarded-For`; otherwise every visitor shares the ingress's address, one per-IP email budget and one wrong-code pause.
 
 ### 5.13 UI modes and fidraq.js
 
@@ -479,7 +479,7 @@ Every call has a caller. The transport turns the request's credential into a `Ca
 type Caller interface{ isCaller() }
 
 type Customer struct{ SessionID uuid.UUID } // the checkout, holding a session
-type User     struct{ UserID uuid.UUID }    // a dashboard login
+type User     struct{ UserID uuid.UUID }    // a dashboard session
 type Visitor  struct{}                      // the link page, holding only a link id
 type APIKey   struct{ AccountID uuid.UUID } // a merchant's server (later)
 ```
@@ -652,14 +652,15 @@ Our own stable codes, part of the public API: few, snake_case, and only ever add
   | Namespace | Called by | Credential | Contents |
   |---|---|---|---|
   | `fidraq.checkout.v1` | the payment element, from the checkout origin only (5.10) | the session's client secret | the checkout view, preparing a method, and creating, reading, continuing and canceling attempts |
-  | `fidraq.payments.v1` | the dashboard; merchants' servers later | dashboard login; API key later | intents, sessions, links, payment method domains: create, read, list, cancel |
-  | `fidraq.dashboard.*` | the dashboard only | dashboard login | login, workspaces, projects, gateways (6.10). Private: may change at any time. |
+  | `fidraq.payments.v1` | the dashboard; merchants' servers later | dashboard session cookie; API key later | intents, sessions, links, payment method domains: create, read, list, cancel |
+  | `fidraq.dashboard.*` | the dashboard only | dashboard session cookie | sign-in, workspaces, projects, gateways (6.10). Private: may change at any time. |
 
   The dashboard uses the same payments API that merchants' servers will, so the two can never drift apart. A read both sides need (an intent) is two thin handlers on the same door.
 - The handlers use connect-go v2 (`connectrpc.com/connect/v2`): handlers take and return plain messages, interceptors wrap the whole call, and each API is one `connect.Server` with its own interceptors, mounted on the one chi router at `/<package>.<Service>/`. One HTTP server serves everything. Every API runs `protovalidate` on requests (ids' shapes, required fields); the rules that need the database or the money package stay in the services, so they are written once.
 - Every service carries `google.api.http` annotations from the start, the private dashboard ones too (the `buf.build/googleapis/googleapis` dependency provides them) (for example `get: "/v1/paymentIntents/{payment_intent_id}"`), which keeps the design resource-oriented. Connect ignores them; later, [Vanguard](https://github.com/connectrpc/vanguard-go) serves the same handlers as REST from them, and an OpenAPI spec is generated from the protos. Secret API keys and their rate limits, `buf breaking` in CI and the public docs come with the launch, after v0.1. The checkout's own limits ship in v0.1 (5.11). Until then the protos may change.
-- Every credential is a bearer token ([RFC 6750](https://www.rfc-editor.org/rfc/rfc6750#section-1.2): "any party in possession of the token ... can use the token") in `Authorization: Bearer <token>`. Its shape says what it is: `cs_..._secret_...` is a session's client secret (a `Customer`, 5.10), a JWT is a dashboard login (a `User`, as today), and later `sk_...` is an API key (an `APIKey`; only its hash is stored, and it is looked up by that hash). Prefixes make tokens identifiable, which also lets secret scanners catch leaked keys ([GitHub](https://github.blog/engineering/platform-security/behind-githubs-new-authentication-token-formats/)). Credentials never go in request messages.
-- Each API has its own interceptor. It checks only that the credential is real (a signature, or a lookup) and builds the `Caller` (6.1); whether that caller may touch a row is decided in payments, which owns the rows.
+- The dashboard signs in with an emailed 6-digit code and holds an opaque `__Host-fidraq_session` cookie (HttpOnly, Secure, SameSite=Strict, `Path=/`). Only the cookie's SHA-256 is stored; a session ends after 7 days unused or 30 days at most, every sign-in makes a new one, and signing out deletes it. There are no JWTs or refresh tokens. The code is tied to the browser that asked for it by a second cookie, `__Host-fidraq_sign_in`, for 10 minutes: only its hash is stored, and the code is stored as an HMAC keyed by that cookie's secret. A code allows 5 tries; the page offers a new code after a 30-second countdown (`resend_time`), a guard against double clicks only; the server's limits are the ones that follow; an address gets at most 10 emails an hour, so at most 50 guesses an hour however many browsers ask; a network (an IPv4 address or an IPv6 /64) gets at most 30 wrong codes an hour, after which even a right code from it waits (counted per network, never per address, so a stranger's guessing does not pause the owner; a stranger can still use up an address's 10 emails an hour, which the owner then waits out); each client IP gets `SIGN_IN_EMAILS_PER_MINUTE` emails a minute. The same answer comes back for known and unknown addresses; the first sign-in creates the user. The dashboard interceptor refuses any request whose `Origin` is present and is not the dashboard's (`DASHBOARD_ONLY`), on top of SameSite=Strict.
+- Every other credential is a bearer token ([RFC 6750](https://www.rfc-editor.org/rfc/rfc6750#section-1.2): "any party in possession of the token ... can use the token") in `Authorization: Bearer <token>`. Its shape says what it is: `cs_..._secret_...` is a session's client secret (a `Customer`, 5.10), and later `sk_...` is an API key (an `APIKey`; only its hash is stored, and it is looked up by that hash). Prefixes make tokens identifiable, which also lets secret scanners catch leaked keys ([GitHub](https://github.blog/engineering/platform-security/behind-githubs-new-authentication-token-formats/)). Credentials never go in request messages.
+- Each API has its own interceptor. It checks only that the credential is real (a lookup by its hash, or the client secret's check) and builds the `Caller` (6.1); whether that caller may touch a row is decided in payments, which owns the rows.
 - The payment element is the checkout API's only browser client (5.13). It gets the session's client secret from fidraq.js and sends it as the bearer token:
 
   ```
@@ -668,7 +669,7 @@ Our own stable codes, part of the public API: few, snake_case, and only ever add
   {"paymentIntentId": "pi_...", "requestId": "6f1c3a52-6a0e-4c35-9a59-2d1f0b7e8c41", "card": {"token": "SESSION0002..."}, "browser": {...}}
   ```
 
-  The element calls the API on its own domain (`CHECKOUT_URL`), so Fidraq sends no CORS headers on the checkout API, browsers block other websites' scripts from calling it, and a browser call with any other `Origin` is refused (5.10). The payments API answers CORS for any origin: it takes a bearer token, never a cookie, so another website gains nothing from calling it. Anyone can still call it outside a browser; the client secret opens one session and only the limited powers in 5.10, which is what keeps that safe. The link page (`/l/plink_...`) needs no credential; it is HTML served by the checkout transport.
+  The element calls the API on its own domain (`CHECKOUT_URL`), so Fidraq sends no CORS headers on the checkout API, browsers block other websites' scripts from calling it, and a browser call with any other `Origin` is refused (5.10). The payments API on `API_URL` answers CORS for any origin: it takes a bearer token, never a cookie, so another website gains nothing from calling it. Until API keys arrive it refuses every call with `API_KEY_REQUIRED`; the dashboard reaches the same services on its own origin under `/api` with its session cookie. Anyone can still call it outside a browser; the client secret opens one session and only the limited powers in 5.10, which is what keeps that safe. The link page (`/l/plink_...`) needs no credential; it is HTML served by the checkout transport.
 - Attempt requests:
 
   ```proto
@@ -696,7 +697,7 @@ Our own stable codes, part of the public API: few, snake_case, and only ever add
   ```
 
   The token is opaque to payments: only the gateway's adapter and its card form understand it, and the core passes it on as `StartInput`. `source` is a `oneof` with one member from the start, so raw card fields can join it if Fidraq is ever PCI DSS certified to receive them, as Stripe's `card` takes either card fields or a token ([PaymentMethod](https://docs.stripe.com/api/payment_methods/create)). Turning a plain field into a `oneof` later would keep the wire format but break generated client code. `ContinueAttempt` carries only the attempt id: the adapter reads the result from the gateway itself.
-- Each host serves only its own side. `CHECKOUT_URL` (for example `checkout.fidraq.com`) serves the checkout pages, fidraq.js and `fidraq.checkout.v1`; `API_URL` (for example `api.fidraq.com`) serves `fidraq.payments.v1` and `fidraq.dashboard.*`. A request for the other side's path, or from any other host, is 404, so a checkout page can never be framed or scripted into calling a merchant endpoint on its own origin. When both settings name the same host (development on `localhost:8080`, or a self-hoster on one domain), that host serves both. `/health` answers on any host, because Kubernetes probes the pod by IP.
+- Each host serves only its own side. `CHECKOUT_URL` (for example `checkout.fidraq.com`) serves the checkout pages, fidraq.js and `fidraq.checkout.v1`; `API_URL` (for example `api.fidraq.com`) serves `fidraq.payments.v1` for merchants' servers; `DASHBOARD_URL` (for example `dashboard.fidraq.com`) serves the dashboard's pages, and khazina serves `fidraq.dashboard.*` and `fidraq.payments.v1` for it under `/api` on that host (Caddy in production and Vite in development pass `/api` through), so the session cookie stays first-party and needs no CORS. A request for another side's path, or from any other host, is 404, so a checkout page can never be framed or scripted into calling a merchant endpoint on its own origin. When settings name the same host (development on `localhost:8080`, or a self-hoster on one domain), that host serves each side; when all three name one host, khazina serves everything on any `Host`, so the host check no longer separates the sides. `/health` answers on any host, because Kubernetes probes the pod by IP.
 - Checkout pages live at `/c/cs_...` and `/l/plink_...` on the checkout host. The old per-merchant custom domains (the tenant-by-host middleware) are removed in v1. Because sessions and links are found by their global ids, custom domains can return later as a mapping from host to account, without changing URLs or ids; the README no longer advertises them.
 - Session and attempt ids are keys (5.10), which only works because they are random UUIDs (version 4, from `gen_random_uuid()`). They must never become time-ordered UUIDs (version 7), which would make URLs guessable.
 - Public ids are a prefix plus the UUID encoded in base62 (22 characters), for example `pi_7n42DGM5Tflk9n8mt7Fhc7`: `pi_` (intents), `cs_` (sessions), `plink_` (links), `att_` (attempts), `gw_` (gateways), `greq_` (gateway requests), `pmd_` (payment method domains), `acct_` (accounts) and `org_` (organizations). Accounts have prefixed ids too, so dashboard URLs (`/acct_…/payments`) and every API speak the same id. The database stores plain UUIDs; encoding and decoding happen only at the edges. They are fixed before checkout URLs ship, because URLs cannot change afterwards.
@@ -812,20 +813,20 @@ Transport is split by who calls it, one folder per audience, with no business lo
 
 ```
 internal/transport/
-  dashboard/   Connect: fidraq.dashboard.* (login, workspaces, projects, gateways). Dashboard login only.
-  paymentsapi/ Connect: fidraq.payments.v1. Dashboard login now, API keys later. (Not `payments/`, which would shadow the payments package.)
+  dashboard/   Connect: fidraq.dashboard.* (sign-in, workspaces, projects, gateways) under /api on the dashboard host, and its cookies. Session cookie only.
+  paymentsapi/ Connect: fidraq.payments.v1. The dashboard's session cookie under /api; API keys later on API_URL. (Not `payments/`, which would shadow the payments package.)
   checkout/    everything the customer touches: fidraq.checkout.v1 and its limits, the hosted pages and the 3-D Secure return URL (5.12). Session id.
     pages/     the templ components, the Arabic and English copy, the script and style sheet
   apierr/      service errors to Connect errors with reasons and localized messages, and request validation (6.9), shared by every API
   rpc/         shared Connect plumbing: mounting a server, the bearer token, the peer IP, id and enum mapping, page tokens, update masks
   proto/       Go generated from the protos by mise run gen:proto; never edited by hand
   ratelimit/   the in-memory per-key limiter (5.11)
-  middleware/  shared HTTP plumbing (CORS, logging, the client IP, the caller's language); not an API.
+  middleware/  shared HTTP plumbing (logging, the client IP, the caller's language); not an API.
 ```
 
 Two small packages serve every context: `internal/pkg/reason` holds every error reason code, and `internal/i18n` holds the Arabic and English messages for them (6.9).
 
-Each folder's interceptor accepts only its own credentials (6.4), so a session id can never reach a merchant endpoint and a dashboard login never creates attempts.
+Each folder's interceptor accepts only its own credentials (6.4), so a session id can never reach a merchant endpoint and a dashboard session never creates attempts.
 
 ### 6.7 MPGS capture mapping
 
@@ -953,7 +954,7 @@ Nothing internal leaks: the reason and its values are chosen by the code that re
 
 A failed gateway check is stored as its reason code (`check_error` holds `GATEWAY_CREDENTIALS_REFUSED`, not a sentence), so the dashboard shows it in each viewer's language: `Gateway` returns `check_failure_reason` and `check_failure_message`.
 
-The sign-in email is localized the same way: Arabic (right to left) or English from the request's language, with an HTML and a plain-text part, and the link's lifetime said with the right plural.
+The sign-in email is localized the same way: Arabic (right to left) or English from the request's language, with an HTML and a plain-text part, the code in the subject, and the code's lifetime said with the right plural.
 
 Two errors carry a detail, so a client acts without another call: the active-attempt conflict carries the attempt (`fidraq.checkout.v1.ActiveAttempt`), and a failed gateway check carries the saved gateway and the reason to show (`fidraq.dashboard.gateway.v1.GatewayCheckFailed`, 6.10). A test checks that every stored status and enum has an API value, so adding one without its mapping fails `mise run check`.
 
@@ -999,6 +1000,7 @@ Payments gets an insert-only River client, which it uses to queue jobs; the serv
 | `payments.attempts_recheck_capture` | an hour after a sent capture ends `failed`, queued in the same transaction; then once more a day after the failure | reads the capture again; alerts `capture_after_end` once if it turned up, never changes the attempt (6.7) |
 | `payments.expiry_due` | every minute | queues `payments.sessions_expire`, `payments.attempts_expire` and `payments.attempts_fail_stuck` for the sessions and attempts past their time (5.6) |
 | `payments.gateways_refresh_due` | daily at 03:00 UTC, so deploys neither repeat nor delay it | queues `payments.gateways_refresh` for each gateway with routes, which runs the same check as the dashboard's refresh button (6.10) |
+| `identity.cleanup` | hourly and at start, on `identity` | deletes ended sessions, expired sign-ins, and sign-in emails and wrong codes older than an hour, in one transaction |
 | `alerts.deliver` | when an alert is raised, on `alerts` | POSTs the alert to `ALERT_WEBHOOK_URL` (6.9); only registered when that setting is set |
 
 A job queued per row is unique by its arguments while it is waiting, running or retrying, so a sweep that runs again before the last one finished queues nothing twice, and a job that finished or used up its tries is queued again by the next sweep if its row is still due. Sweeps page through every due row (by time, then id), so rows that cannot move yet never hide newer ones. Every job only acts through the same core functions and locked unit of work as the services, and checks the row again under its locks, so a job that runs late, twice, or after a customer already acted changes nothing. A row gone before its job ran (a deleted gateway) ends the job quietly. Gateway calls run on `payments_gateway`, with few workers, so a backlog never floods the bank.

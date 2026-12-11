@@ -1,4 +1,4 @@
-FROM golang:1.27.4 AS base
+FROM golang:1.27.5 AS base
 WORKDIR /khazina
 COPY go.mod go.sum ./
 RUN go mod download

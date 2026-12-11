@@ -1,5 +1,6 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router"
-import { useSessionStore } from "@/core/session/store"
+import { workspaceQuery } from "@/core/api/queries"
+import { isSignedOut } from "@/core/session/session"
 import { Wordmark } from "@/components/app/Logo"
 import { ThemePicker } from "@/components/app/ThemePicker"
 import { Button } from "@/components/ui/button"
@@ -7,8 +8,14 @@ import { useLanguage } from "@/components/LanguageProvider"
 import { m } from "@/paraglide/messages"
 
 export const Route = createFileRoute("/_auth")({
-  beforeLoad: () => {
-    if (useSessionStore.getState().isAuthenticated) throw redirect({ to: "/" })
+  beforeLoad: async ({ context }) => {
+    try {
+      await context.queryClient.ensureQueryData(workspaceQuery())
+    } catch (err) {
+      if (isSignedOut(err)) return
+      throw err
+    }
+    throw redirect({ to: "/" })
   },
   component: AuthLayout,
 })

@@ -4,7 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import { PostgreSqlContainer } from '@testcontainers/postgresql';
 import { GenericContainer, Network, Wait } from 'testcontainers';
-import { DB_CONFIG, generateTestEncryptionKey, generateTestJWTKey } from './fixtures/config';
+import { DB_CONFIG, generateTestEncryptionKey } from './fixtures/config';
 import { connectSandboxGateway } from './fixtures/sandbox';
 import { startEdge } from './fixtures/edge';
 import { startTunnel } from './fixtures/tunnel';
@@ -13,7 +13,6 @@ import { startTunnel } from './fixtures/tunnel';
 async function globalSetup() {
   console.log('🔑 Generating test secrets...');
   const encryptionKey = generateTestEncryptionKey();
-  const jwtKey = generateTestJWTKey();
 
   console.log('🛜 Starting shared network...');
   const sharedNetwork = await new Network().start();
@@ -59,7 +58,6 @@ async function globalSetup() {
   const logFile = path.resolve(__dirname, 'logs', 'khazina.log');
   fs.mkdirSync(path.dirname(logFile), { recursive: true });
   fs.writeFileSync(logFile, '');
-  fs.rmSync(`${logFile}.sign-in.lock`, { force: true });
   const payContainer = await payImage
     .withLogConsumer((stream) => {
       stream.on('data', (line) => {
@@ -73,13 +71,13 @@ async function globalSetup() {
       DATABASE_URL: containerDatabaseUrl,
       PORT: payPort.toString(),
       ENCRYPTION_KEY: encryptionKey,
-      JWT_PRIVATE_KEY: jwtKey,
       EMAILER: 'stdout',
-      DASHBOARD_URL: 'http://localhost:5173',
+      DASHBOARD_URL: `http://localhost:${edgeAddress.port}`,
       CHECKOUT_URL: baseUrl,
       API_URL: `http://127.0.0.1:${edgeAddress.port}`,
       TRUSTED_PROXIES: '10.0.0.0/8,172.16.0.0/12,192.168.0.0/16',
       CHECKOUT_CALLS_PER_MINUTE: '600',
+      SIGN_IN_EMAILS_PER_MINUTE: '600',
     })
     .withExposedPorts(payPort)
     .withWaitStrategy(Wait.forHttp('/health', payPort))
@@ -92,6 +90,7 @@ async function globalSetup() {
   process.env.KHAZINA_TEST_DATABASE_URL = databaseUrl;
   process.env.KHAZINA_TEST_BASE_URL = baseUrl;
   process.env.KHAZINA_TEST_API_URL = `http://127.0.0.1:${edgeAddress.port}`;
+  process.env.KHAZINA_TEST_DASHBOARD_URL = `http://localhost:${edgeAddress.port}`;
   process.env.KHAZINA_TEST_LOG = logFile;
 
   console.log('💳 Connecting the sandbox merchant to the MPGS sandbox...');

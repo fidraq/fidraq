@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 
-const api = process.env.VITE_API_URL ?? 'http://localhost:8080';
+const dashboard = `${process.env.DASHBOARD_URL ?? 'http://localhost:5173'}/api`;
 const mailpit = process.env.MAILPIT_URL ?? 'http://localhost:8025';
 const email = process.env.DEV_EMAIL ?? 'dev@fidraq.test';
 const shopPort = Number(process.env.DEV_SHOP_PORT ?? '4242');
@@ -15,13 +15,30 @@ class CallError extends Error {
   }
 }
 
-async function call<T>(method: string, body: object, token?: string): Promise<T> {
+const sessionCookie = '__Host-fidraq_session';
+const signInCookie = '__Host-fidraq_sign_in';
+
+async function send(method: string, body: object, cookies: Record<string, string>): Promise<Response> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  if (token) headers.Authorization = `Bearer ${token}`;
-  const res = await fetch(new URL(`/${method}`, api), { method: 'POST', headers, body: JSON.stringify(body) });
+  const pairs = Object.entries(cookies).map(([name, value]) => `${name}=${value}`);
+  if (pairs.length > 0) headers.Cookie = pairs.join('; ');
+  return fetch(`${dashboard}/${method}`, { method: 'POST', headers, body: JSON.stringify(body) });
+}
+
+async function call<T>(method: string, body: object, session?: string): Promise<T> {
+  const res = await send(method, body, session ? { [sessionCookie]: session } : {});
   const text = await res.text();
   if (res.status !== 200) throw new CallError(method, res.status, text);
   return JSON.parse(text) as T;
+}
+
+function cookieFrom(res: Response, name: string): string {
+  for (const line of res.headers.getSetCookie()) {
+    const [pair] = line.split(';');
+    const at = pair.indexOf('=');
+    if (pair.slice(0, at) === name && at + 1 < pair.length) return pair.slice(at + 1);
+  }
+  throw new Error(`${dashboard} set no ${name} cookie; is diwan running on DASHBOARD_URL with its /api proxy?`);
 }
 
 async function mailpitGet<T>(path: string): Promise<T> {
@@ -30,23 +47,26 @@ async function mailpitGet<T>(path: string): Promise<T> {
   return (await res.json()) as T;
 }
 
-async function mailFor(after: number): Promise<string | undefined> {
-  const found = await mailpitGet<{ messages: { ID: string; Created: string }[] }>(`/api/v1/search?query=${encodeURIComponent(`to:${email}`)}&limit=1`);
+async function codeFor(after: number): Promise<string | undefined> {
+  const found = await mailpitGet<{ messages: { Subject: string; Created: string }[] }>(`/api/v1/search?query=${encodeURIComponent(`to:${email}`)}&limit=1`);
   const latest = found.messages[0];
   if (!latest || Date.parse(latest.Created) < after) return undefined;
-  const message = await mailpitGet<{ Text: string }>(`/api/v1/message/${latest.ID}`);
-  return message.Text.match(/token=([0-9a-f-]{36})/)?.[1];
+  return latest.Subject.match(/([0-9]{6})/)?.[1];
 }
 
 async function signIn(): Promise<Merchant> {
   const started = Date.now() - 1000;
-  await call('fidraq.dashboard.auth.v1.AuthService/InitiateAuth', { email });
+  const res = await send('fidraq.dashboard.auth.v1.AuthService/StartEmailSignIn', { email }, {});
+  if (res.status !== 200) throw new CallError('StartEmailSignIn', res.status, await res.text());
+  const browser = cookieFrom(res, signInCookie);
   for (let i = 0; i < 50; i++) {
-    const token = await mailFor(started);
-    if (token) {
-      const { accessToken } = await call<{ accessToken: string }>('fidraq.dashboard.auth.v1.AuthService/CompleteAuth', { token });
-      const workspace = await call<{ organizations: { accounts: { id: string }[] }[] }>('fidraq.dashboard.workspace.v1.WorkspaceService/GetWorkspace', {}, accessToken);
-      return { token: accessToken, accountId: workspace.organizations[0].accounts[0].id };
+    const code = await codeFor(started);
+    if (code) {
+      const verified = await send('fidraq.dashboard.auth.v1.AuthService/VerifyEmailCode', { code }, { [signInCookie]: browser });
+      if (verified.status !== 200) throw new CallError('VerifyEmailCode', verified.status, await verified.text());
+      const token = cookieFrom(verified, sessionCookie);
+      const workspace = await call<{ organizations: { accounts: { id: string }[] }[] }>('fidraq.dashboard.workspace.v1.WorkspaceService/GetWorkspace', {}, token);
+      return { token, accountId: workspace.organizations[0].accounts[0].id };
     }
     await new Promise((resolve) => setTimeout(resolve, 200));
   }
@@ -104,7 +124,7 @@ async function session(m: Merchant, mode: Mode, description: string, amount: str
 }
 
 const sharedCheckout = path.resolve(import.meta.dir, '.checkout-url');
-const checkoutBase = fs.existsSync(sharedCheckout) ? fs.readFileSync(sharedCheckout, 'utf8').trim() : (process.env.CHECKOUT_URL ?? api);
+const checkoutBase = fs.existsSync(sharedCheckout) ? fs.readFileSync(sharedCheckout, 'utf8').trim() : (process.env.CHECKOUT_URL ?? process.env.API_URL ?? 'http://localhost:8080');
 const publicCheckout = checkoutBase.startsWith('https://');
 const challengeLine = publicCheckout
   ? '  5123 4500 0000 0008  01/39  asks for 3-D Secure, then pays'

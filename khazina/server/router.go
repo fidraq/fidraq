@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 
+	"connectrpc.com/connect/v2"
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
@@ -12,6 +13,8 @@ import (
 	fidraqmiddleware "github.com/fidraq/fidraq/khazina/internal/transport/middleware"
 	"github.com/fidraq/fidraq/khazina/internal/transport/paymentsapi"
 )
+
+const dashboardAPIPath = "/api"
 
 func BuildRouter(deps *dependencies) *chi.Mux {
 	r := chi.NewRouter()
@@ -31,24 +34,33 @@ func BuildRouter(deps *dependencies) *chi.Mux {
 		w.WriteHeader(http.StatusOK)
 	})
 
-	if deps.apiHost == deps.checkoutHost {
-		r.Group(func(r chi.Router) {
-			mountAPI(r, deps)
-			mountCheckout(r, deps)
-		})
+	routers := byHost{}
+	on := func(host string) chi.Router {
+		if existing, ok := routers[host]; ok {
+			return existing
+		}
+		router := chi.NewRouter()
+		routers[host] = router
+		return router
+	}
+	mountAPI(on(deps.hosts.API), deps)
+	mountCheckout(on(deps.hosts.Checkout), deps)
+	mountDashboard(on(deps.hosts.Dashboard), deps)
+
+	if len(routers) == 1 {
+		r.Mount("/", routers[deps.hosts.API])
 		return r
 	}
-
-	api, pages := chi.NewRouter(), chi.NewRouter()
-	mountAPI(api, deps)
-	mountCheckout(pages, deps)
-	r.Mount("/", byHost{deps.apiHost: api, deps.checkoutHost: pages})
+	r.Mount("/", routers)
 	return r
 }
 
+func paymentServices(deps *dependencies) paymentsapi.Services {
+	return paymentsapi.Services{Intents: deps.payments.Intents, Sessions: deps.payments.Sessions, Links: deps.payments.Links, Domains: deps.payments.Domains, Settings: deps.payments.Settings}
+}
+
 func mountAPI(r chi.Router, deps *dependencies) {
-	dashboard.Mount(r, deps.rpcTracing, deps.dashboard)
-	paymentsapi.Mount(r, deps.rpcTracing, paymentsapi.Services{Intents: deps.payments.Intents, Sessions: deps.payments.Sessions, Links: deps.payments.Links, Domains: deps.payments.Domains, Settings: deps.payments.Settings}, deps.jwtVerifier)
+	paymentsapi.Mount(r, deps.rpcTracing, paymentServices(deps), paymentsapi.RequireAPIKey())
 }
 
 func mountCheckout(r chi.Router, deps *dependencies) {
@@ -56,7 +68,15 @@ func mountCheckout(r chi.Router, deps *dependencies) {
 	deps.checkoutPages.Mount(r)
 }
 
-type byHost map[string]http.Handler
+func mountDashboard(r chi.Router, deps *dependencies) {
+	api := chi.NewRouter()
+	dashboard.Mount(api, deps.rpcTracing, deps.dashboard, func(server *connect.Server) []string {
+		return paymentsapi.Register(server, paymentServices(deps))
+	})
+	r.Mount(dashboardAPIPath, http.StripPrefix(dashboardAPIPath, api))
+}
+
+type byHost map[string]chi.Router
 
 func (h byHost) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	next, ok := h[strings.ToLower(r.Host)]

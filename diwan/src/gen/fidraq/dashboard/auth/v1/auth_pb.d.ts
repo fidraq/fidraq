@@ -4,6 +4,7 @@
 
 import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import type { Message } from "@bufbuild/protobuf";
+import type { Timestamp } from "@bufbuild/protobuf/wkt";
 
 /**
  * Describes the file fidraq/dashboard/auth/v1/auth.proto.
@@ -11,13 +12,13 @@ import type { Message } from "@bufbuild/protobuf";
 export declare const file_fidraq_dashboard_auth_v1_auth: GenFile;
 
 /**
- * The request for InitiateAuth.
+ * The request for StartEmailSignIn.
  *
- * @generated from message fidraq.dashboard.auth.v1.InitiateAuthRequest
+ * @generated from message fidraq.dashboard.auth.v1.StartEmailSignInRequest
  */
-export declare type InitiateAuthRequest = Message<"fidraq.dashboard.auth.v1.InitiateAuthRequest"> & {
+export declare type StartEmailSignInRequest = Message<"fidraq.dashboard.auth.v1.StartEmailSignInRequest"> & {
   /**
-   * Where to send the sign-in link.
+   * Where to send the code.
    *
    * @generated from field: string email = 1;
    */
@@ -25,196 +26,142 @@ export declare type InitiateAuthRequest = Message<"fidraq.dashboard.auth.v1.Init
 };
 
 /**
- * Describes the message fidraq.dashboard.auth.v1.InitiateAuthRequest.
- * Use `create(InitiateAuthRequestSchema)` to create a new message.
+ * Describes the message fidraq.dashboard.auth.v1.StartEmailSignInRequest.
+ * Use `create(StartEmailSignInRequestSchema)` to create a new message.
  */
-export declare const InitiateAuthRequestSchema: GenMessage<InitiateAuthRequest>;
+export declare const StartEmailSignInRequestSchema: GenMessage<StartEmailSignInRequest>;
 
 /**
- * The response for InitiateAuth.
+ * The response for StartEmailSignIn.
  *
- * @generated from message fidraq.dashboard.auth.v1.InitiateAuthResponse
+ * @generated from message fidraq.dashboard.auth.v1.StartEmailSignInResponse
  */
-export declare type InitiateAuthResponse = Message<"fidraq.dashboard.auth.v1.InitiateAuthResponse"> & {
-};
-
-/**
- * Describes the message fidraq.dashboard.auth.v1.InitiateAuthResponse.
- * Use `create(InitiateAuthResponseSchema)` to create a new message.
- */
-export declare const InitiateAuthResponseSchema: GenMessage<InitiateAuthResponse>;
-
-/**
- * The request for CompleteAuth.
- *
- * @generated from message fidraq.dashboard.auth.v1.CompleteAuthRequest
- */
-export declare type CompleteAuthRequest = Message<"fidraq.dashboard.auth.v1.CompleteAuthRequest"> & {
+export declare type StartEmailSignInResponse = Message<"fidraq.dashboard.auth.v1.StartEmailSignInResponse"> & {
   /**
-   * The token from the sign-in link.
+   * When a new code may be asked for.
    *
-   * @generated from field: string token = 1;
+   * @generated from field: google.protobuf.Timestamp resend_time = 1;
    */
-  token: string;
-};
-
-/**
- * Describes the message fidraq.dashboard.auth.v1.CompleteAuthRequest.
- * Use `create(CompleteAuthRequestSchema)` to create a new message.
- */
-export declare const CompleteAuthRequestSchema: GenMessage<CompleteAuthRequest>;
-
-/**
- * The response for CompleteAuth.
- *
- * @generated from message fidraq.dashboard.auth.v1.CompleteAuthResponse
- */
-export declare type CompleteAuthResponse = Message<"fidraq.dashboard.auth.v1.CompleteAuthResponse"> & {
-  /**
-   * A short-lived token to send as the bearer token.
-   *
-   * @generated from field: string access_token = 1;
-   */
-  accessToken: string;
+  resendTime?: Timestamp | undefined;
 
   /**
-   * A token for RefreshToken.
+   * When the code stops working.
    *
-   * @generated from field: string refresh_token = 2;
+   * @generated from field: google.protobuf.Timestamp expire_time = 2;
    */
-  refreshToken: string;
+  expireTime?: Timestamp | undefined;
 };
 
 /**
- * Describes the message fidraq.dashboard.auth.v1.CompleteAuthResponse.
- * Use `create(CompleteAuthResponseSchema)` to create a new message.
+ * Describes the message fidraq.dashboard.auth.v1.StartEmailSignInResponse.
+ * Use `create(StartEmailSignInResponseSchema)` to create a new message.
  */
-export declare const CompleteAuthResponseSchema: GenMessage<CompleteAuthResponse>;
+export declare const StartEmailSignInResponseSchema: GenMessage<StartEmailSignInResponse>;
 
 /**
- * The request for RefreshToken.
+ * The request for VerifyEmailCode.
  *
- * @generated from message fidraq.dashboard.auth.v1.RefreshTokenRequest
+ * @generated from message fidraq.dashboard.auth.v1.VerifyEmailCodeRequest
  */
-export declare type RefreshTokenRequest = Message<"fidraq.dashboard.auth.v1.RefreshTokenRequest"> & {
+export declare type VerifyEmailCodeRequest = Message<"fidraq.dashboard.auth.v1.VerifyEmailCodeRequest"> & {
   /**
-   * The refresh token from the latest login.
+   * The 6-digit code from the email.
    *
-   * @generated from field: string refresh_token = 1;
+   * @generated from field: string code = 1;
    */
-  refreshToken: string;
+  code: string;
 };
 
 /**
- * Describes the message fidraq.dashboard.auth.v1.RefreshTokenRequest.
- * Use `create(RefreshTokenRequestSchema)` to create a new message.
+ * Describes the message fidraq.dashboard.auth.v1.VerifyEmailCodeRequest.
+ * Use `create(VerifyEmailCodeRequestSchema)` to create a new message.
  */
-export declare const RefreshTokenRequestSchema: GenMessage<RefreshTokenRequest>;
+export declare const VerifyEmailCodeRequestSchema: GenMessage<VerifyEmailCodeRequest>;
 
 /**
- * The response for RefreshToken.
+ * The response for VerifyEmailCode.
  *
- * @generated from message fidraq.dashboard.auth.v1.RefreshTokenResponse
+ * @generated from message fidraq.dashboard.auth.v1.VerifyEmailCodeResponse
  */
-export declare type RefreshTokenResponse = Message<"fidraq.dashboard.auth.v1.RefreshTokenResponse"> & {
-  /**
-   * A short-lived token to send as the bearer token.
-   *
-   * @generated from field: string access_token = 1;
-   */
-  accessToken: string;
-
-  /**
-   * A token for the next RefreshToken.
-   *
-   * @generated from field: string refresh_token = 2;
-   */
-  refreshToken: string;
+export declare type VerifyEmailCodeResponse = Message<"fidraq.dashboard.auth.v1.VerifyEmailCodeResponse"> & {
 };
 
 /**
- * Describes the message fidraq.dashboard.auth.v1.RefreshTokenResponse.
- * Use `create(RefreshTokenResponseSchema)` to create a new message.
+ * Describes the message fidraq.dashboard.auth.v1.VerifyEmailCodeResponse.
+ * Use `create(VerifyEmailCodeResponseSchema)` to create a new message.
  */
-export declare const RefreshTokenResponseSchema: GenMessage<RefreshTokenResponse>;
+export declare const VerifyEmailCodeResponseSchema: GenMessage<VerifyEmailCodeResponse>;
 
 /**
- * The request for Logout.
+ * The request for SignOut.
  *
- * @generated from message fidraq.dashboard.auth.v1.LogoutRequest
+ * @generated from message fidraq.dashboard.auth.v1.SignOutRequest
  */
-export declare type LogoutRequest = Message<"fidraq.dashboard.auth.v1.LogoutRequest"> & {
+export declare type SignOutRequest = Message<"fidraq.dashboard.auth.v1.SignOutRequest"> & {
 };
 
 /**
- * Describes the message fidraq.dashboard.auth.v1.LogoutRequest.
- * Use `create(LogoutRequestSchema)` to create a new message.
+ * Describes the message fidraq.dashboard.auth.v1.SignOutRequest.
+ * Use `create(SignOutRequestSchema)` to create a new message.
  */
-export declare const LogoutRequestSchema: GenMessage<LogoutRequest>;
+export declare const SignOutRequestSchema: GenMessage<SignOutRequest>;
 
 /**
- * The response for Logout.
+ * The response for SignOut.
  *
- * @generated from message fidraq.dashboard.auth.v1.LogoutResponse
+ * @generated from message fidraq.dashboard.auth.v1.SignOutResponse
  */
-export declare type LogoutResponse = Message<"fidraq.dashboard.auth.v1.LogoutResponse"> & {
+export declare type SignOutResponse = Message<"fidraq.dashboard.auth.v1.SignOutResponse"> & {
 };
 
 /**
- * Describes the message fidraq.dashboard.auth.v1.LogoutResponse.
- * Use `create(LogoutResponseSchema)` to create a new message.
+ * Describes the message fidraq.dashboard.auth.v1.SignOutResponse.
+ * Use `create(SignOutResponseSchema)` to create a new message.
  */
-export declare const LogoutResponseSchema: GenMessage<LogoutResponse>;
+export declare const SignOutResponseSchema: GenMessage<SignOutResponse>;
 
 /**
- * Signs dashboard users in with emailed links.
+ * Signs dashboard users in with a code sent by email. A signed-in browser
+ * holds its session in an HttpOnly cookie that scripts cannot read.
  *
  * @generated from service fidraq.dashboard.auth.v1.AuthService
  */
 export declare const AuthService: GenService<{
   /**
-   * Emails a sign-in link. It answers the same whether or not the email has an
-   * account, so it never tells who uses Fidraq.
+   * Emails a 6-digit code and ties it to this browser with a cookie. It
+   * answers the same whether or not the email has an account, so it never
+   * tells who uses Fidraq.
+   * (-- api-linter: core::0136::prepositions=disabled
+   *     aip.dev/not-precedent: "sign in" is the word dashboard users know. --)
    *
-   * @generated from rpc fidraq.dashboard.auth.v1.AuthService.InitiateAuth
+   * @generated from rpc fidraq.dashboard.auth.v1.AuthService.StartEmailSignIn
    */
-  initiateAuth: {
+  startEmailSignIn: {
     methodKind: "unary";
-    input: typeof InitiateAuthRequestSchema;
-    output: typeof InitiateAuthResponseSchema;
+    input: typeof StartEmailSignInRequestSchema;
+    output: typeof StartEmailSignInResponseSchema;
   },
   /**
-   * Trades the token from a sign-in link for a login.
+   * Checks the code from the email. The cookie set by StartEmailSignIn says
+   * which sign-in it belongs to. On success the browser gets its session
+   * cookie.
    *
-   * @generated from rpc fidraq.dashboard.auth.v1.AuthService.CompleteAuth
+   * @generated from rpc fidraq.dashboard.auth.v1.AuthService.VerifyEmailCode
    */
-  completeAuth: {
+  verifyEmailCode: {
     methodKind: "unary";
-    input: typeof CompleteAuthRequestSchema;
-    output: typeof CompleteAuthResponseSchema;
+    input: typeof VerifyEmailCodeRequestSchema;
+    output: typeof VerifyEmailCodeResponseSchema;
   },
   /**
-   * Trades a refresh token for a new login. Each refresh token works once;
-   * presenting a used one signs the whole session out.
+   * Ends this browser's session and clears its cookie.
    *
-   * @generated from rpc fidraq.dashboard.auth.v1.AuthService.RefreshToken
+   * @generated from rpc fidraq.dashboard.auth.v1.AuthService.SignOut
    */
-  refreshToken: {
+  signOut: {
     methodKind: "unary";
-    input: typeof RefreshTokenRequestSchema;
-    output: typeof RefreshTokenResponseSchema;
-  },
-  /**
-   * Signs the current session out.
-   * (-- api-linter: core::0136::verb-noun=disabled
-   *     aip.dev/not-precedent: Logout is the word dashboard users know. --)
-   *
-   * @generated from rpc fidraq.dashboard.auth.v1.AuthService.Logout
-   */
-  logout: {
-    methodKind: "unary";
-    input: typeof LogoutRequestSchema;
-    output: typeof LogoutResponseSchema;
+    input: typeof SignOutRequestSchema;
+    output: typeof SignOutResponseSchema;
   },
 }>;
 

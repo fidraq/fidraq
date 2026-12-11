@@ -7,6 +7,7 @@ package store
 import (
 	"database/sql/driver"
 	"fmt"
+	"net/netip"
 	"time"
 
 	"github.com/google/uuid"
@@ -82,12 +83,14 @@ type Account struct {
 	DeletedAt      *time.Time
 }
 
-type AuthIntent struct {
-	ID        uuid.UUID
-	Email     string
-	TokenHash []byte
-	ExpiresAt time.Time
-	CreatedAt time.Time
+type EmailSignIn struct {
+	ID          uuid.UUID
+	BrowserHash []byte
+	Email       string
+	CodeHash    []byte
+	WrongCodes  int16
+	ExpiresAt   time.Time
+	CreatedAt   time.Time
 }
 
 type Organization struct {
@@ -105,6 +108,28 @@ type OrganizationMember struct {
 	CreatedAt      time.Time
 }
 
+type Session struct {
+	ID            uuid.UUID
+	UserID        uuid.UUID
+	SecretHash    []byte
+	LastUsedAt    time.Time
+	IdleExpiresAt time.Time
+	ExpiresAt     time.Time
+	CreatedAt     time.Time
+}
+
+type SignInEmail struct {
+	ID        int64
+	Email     string
+	CreatedAt time.Time
+}
+
+type SignInWrongCode struct {
+	ID        int64
+	Network   netip.Prefix
+	CreatedAt time.Time
+}
+
 type User struct {
 	ID        uuid.UUID
 	Name      string
@@ -112,12 +137,4 @@ type User struct {
 	CreatedAt time.Time
 	UpdatedAt time.Time
 	DeletedAt *time.Time
-}
-
-type UserSession struct {
-	ID             uuid.UUID
-	UserID         uuid.UUID
-	CurrentJtiHash []byte
-	ExpiresAt      time.Time
-	CreatedAt      time.Time
 }

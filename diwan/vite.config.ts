@@ -19,6 +19,11 @@ export default defineConfig({
     }),
     react(),
   ],
+  server: {
+    proxy: {
+      "/api": { target: process.env.KHAZINA_URL ?? "http://localhost:8080", changeOrigin: false },
+    },
+  },
   resolve: {
     alias: {
       "@": `${import.meta.dirname}/src`,

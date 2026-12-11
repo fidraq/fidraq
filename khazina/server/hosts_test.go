@@ -7,11 +7,13 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/fidraq/fidraq/khazina/internal/config"
 )
 
 func (a *api) split() http.Handler {
 	deps := *a.deps
-	deps.apiHost, deps.checkoutHost = "api.fidraq.test", "checkout.fidraq.test"
+	deps.hosts = config.Hosts{API: "api.fidraq.test", Checkout: "checkout.fidraq.test", Dashboard: "dashboard.fidraq.test", DashboardOrigin: dashboardOrigin}
 	return BuildRouter(&deps)
 }
 
@@ -40,6 +42,7 @@ func TestEachHostServesOnlyItsOwnSide(t *testing.T) {
 		payments  = "/fidraq.payments.v1.PaymentIntentService/ListPaymentIntents"
 		dashboard = "/fidraq.dashboard.workspace.v1.WorkspaceService/GetWorkspace"
 	)
+	onDashboard := func(path string) string { return "/api" + path }
 
 	require.Equal(t, http.StatusOK, status(t, h, http.MethodGet, "checkout.fidraq.test", script))
 	require.Equal(t, http.StatusUnauthorized, status(t, h, http.MethodPost, "checkout.fidraq.test", checkout))
@@ -47,7 +50,14 @@ func TestEachHostServesOnlyItsOwnSide(t *testing.T) {
 	require.Equal(t, http.StatusNotFound, status(t, h, http.MethodPost, "checkout.fidraq.test", dashboard))
 
 	require.Equal(t, http.StatusUnauthorized, status(t, h, http.MethodPost, "api.fidraq.test", payments))
-	require.Equal(t, http.StatusUnauthorized, status(t, h, http.MethodPost, "API.Fidraq.test", dashboard))
+	require.Equal(t, http.StatusNotFound, status(t, h, http.MethodPost, "API.Fidraq.test", dashboard))
+	require.Equal(t, http.StatusNotFound, status(t, h, http.MethodPost, "api.fidraq.test", onDashboard(dashboard)))
+
+	require.Equal(t, http.StatusUnauthorized, status(t, h, http.MethodPost, "Dashboard.fidraq.test", onDashboard(dashboard)))
+	require.Equal(t, http.StatusUnauthorized, status(t, h, http.MethodPost, "dashboard.fidraq.test", onDashboard(payments)))
+	require.Equal(t, http.StatusNotFound, status(t, h, http.MethodPost, "dashboard.fidraq.test", dashboard))
+	require.Equal(t, http.StatusNotFound, status(t, h, http.MethodPost, "dashboard.fidraq.test", payments))
+	require.Equal(t, http.StatusNotFound, status(t, h, http.MethodPost, "dashboard.fidraq.test", onDashboard(checkout)))
 	require.Equal(t, http.StatusNotFound, status(t, h, http.MethodGet, "api.fidraq.test", script))
 	require.Equal(t, http.StatusNotFound, status(t, h, http.MethodPost, "api.fidraq.test", checkout))
 

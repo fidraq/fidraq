@@ -1,11 +1,20 @@
+{
+	servers {
+		trusted_proxies static private_ranges
+	}
+}
+
 :80 {
 	root * /srv
 
-	# Runtime config, so one image works with any API URL.
+	handle /api/* {
+		reverse_proxy {$KHAZINA_URL}
+	}
+
 	handle /config.js {
 		header Content-Type "text/javascript; charset=utf-8"
 		header Cache-Control "no-store"
-		respond `window.__FIDRAQ_CONFIG__ = { apiUrl: "{$API_URL}", checkoutUrl: "{$CHECKOUT_URL}" };` 200
+		respond `window.__FIDRAQ_CONFIG__ = { checkoutUrl: "{$CHECKOUT_URL}" };` 200
 	}
 
 	handle {

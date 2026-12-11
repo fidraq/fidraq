@@ -5,92 +5,78 @@ package fidraq.dashboard.auth.v1;
 import "buf/validate/validate.proto";
 import "google/api/annotations.proto";
 import "google/api/field_behavior.proto";
+import "google/protobuf/timestamp.proto";
 
-// Signs dashboard users in with emailed links.
+// Signs dashboard users in with a code sent by email. A signed-in browser
+// holds its session in an HttpOnly cookie that scripts cannot read.
 service AuthService {
-  // Emails a sign-in link. It answers the same whether or not the email has an
-  // account, so it never tells who uses Fidraq.
-  rpc InitiateAuth(InitiateAuthRequest) returns (InitiateAuthResponse) {
+  // Emails a 6-digit code and ties it to this browser with a cookie. It
+  // answers the same whether or not the email has an account, so it never
+  // tells who uses Fidraq.
+  // (-- api-linter: core::0136::prepositions=disabled
+  //     aip.dev/not-precedent: "sign in" is the word dashboard users know. --)
+  rpc StartEmailSignIn(StartEmailSignInRequest) returns (StartEmailSignInResponse) {
     option (google.api.http) = {
-      post: "/dashboard/v1/auth:initiate"
+      post: "/dashboard/v1/auth:startEmailSignIn"
       body: "*"
     };
   }
 
-  // Trades the token from a sign-in link for a login.
-  rpc CompleteAuth(CompleteAuthRequest) returns (CompleteAuthResponse) {
+  // Checks the code from the email. The cookie set by StartEmailSignIn says
+  // which sign-in it belongs to. On success the browser gets its session
+  // cookie.
+  rpc VerifyEmailCode(VerifyEmailCodeRequest) returns (VerifyEmailCodeResponse) {
     option (google.api.http) = {
-      post: "/dashboard/v1/auth:complete"
+      post: "/dashboard/v1/auth:verifyEmailCode"
       body: "*"
     };
   }
 
-  // Trades a refresh token for a new login. Each refresh token works once;
-  // presenting a used one signs the whole session out.
-  rpc RefreshToken(RefreshTokenRequest) returns (RefreshTokenResponse) {
+  // Ends this browser's session and clears its cookie.
+  rpc SignOut(SignOutRequest) returns (SignOutResponse) {
     option (google.api.http) = {
-      post: "/dashboard/v1/auth:refresh"
-      body: "*"
-    };
-  }
-
-  // Signs the current session out.
-  // (-- api-linter: core::0136::verb-noun=disabled
-  //     aip.dev/not-precedent: Logout is the word dashboard users know. --)
-  rpc Logout(LogoutRequest) returns (LogoutResponse) {
-    option (google.api.http) = {
-      post: "/dashboard/v1/auth:logout"
+      post: "/dashboard/v1/auth:signOut"
       body: "*"
     };
   }
 }
 
-// The request for InitiateAuth.
-message InitiateAuthRequest {
-  // Where to send the sign-in link.
+// The request for StartEmailSignIn.
+message StartEmailSignInRequest {
+  // Where to send the code.
   string email = 1 [
     (google.api.field_behavior) = REQUIRED,
     (buf.validate.field).cel = {
-      id: "init_auth.email"
+      id: "start_email_sign_in.email"
       message: "email must be a valid email address"
-      expression: "this.isEmail()"
+      expression: "size(this) <= 320 && this.isEmail()"
     }
   ];
 }
 
-// The response for InitiateAuth.
-message InitiateAuthResponse {}
+// The response for StartEmailSignIn.
+message StartEmailSignInResponse {
+  // When a new code may be asked for.
+  google.protobuf.Timestamp resend_time = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 
-// The request for CompleteAuth.
-message CompleteAuthRequest {
-  // The token from the sign-in link.
-  string token = 1 [(google.api.field_behavior) = REQUIRED];
+  // When the code stops working.
+  google.protobuf.Timestamp expire_time = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
-// The response for CompleteAuth.
-message CompleteAuthResponse {
-  // A short-lived token to send as the bearer token.
-  string access_token = 1;
-  // A token for RefreshToken.
-  string refresh_token = 2;
+// The request for VerifyEmailCode.
+message VerifyEmailCodeRequest {
+  // The 6-digit code from the email.
+  string code = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.pattern = "^[0-9]{6}$"
+  ];
 }
 
-// The request for RefreshToken.
-message RefreshTokenRequest {
-  // The refresh token from the latest login.
-  string refresh_token = 1 [(google.api.field_behavior) = REQUIRED];
-}
+// The response for VerifyEmailCode.
+message VerifyEmailCodeResponse {}
 
-// The response for RefreshToken.
-message RefreshTokenResponse {
-  // A short-lived token to send as the bearer token.
-  string access_token = 1;
-  // A token for the next RefreshToken.
-  string refresh_token = 2;
-}
+// The request for SignOut.
+message SignOutRequest {}
 
-// The request for Logout.
-message LogoutRequest {}
-
-// The response for Logout.
-message LogoutResponse {}
+// The response for SignOut.
+message SignOutResponse {}

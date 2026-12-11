@@ -26,3 +26,7 @@ export function formatShortDateTime(at: Timestamp | undefined, now: Date): strin
   const year = dayOf(date).year === dayOf(now).year ? undefined : "numeric"
   return new Intl.DateTimeFormat(getLocale(), { year, month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: currentTimeZone() }).format(date)
 }
+
+export function formatTime(at: Date): string {
+  return new Intl.DateTimeFormat(getLocale(), { hour: "numeric", minute: "2-digit", timeZone: currentTimeZone() }).format(at)
+}

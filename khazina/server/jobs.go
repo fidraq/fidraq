@@ -19,6 +19,7 @@ import (
 
 	"github.com/fidraq/fidraq/khazina/internal/alerts"
 	"github.com/fidraq/fidraq/khazina/internal/database"
+	"github.com/fidraq/fidraq/khazina/internal/identity"
 	"github.com/fidraq/fidraq/khazina/internal/payments"
 )
 
@@ -37,12 +38,16 @@ func newInserter(pool *pgxpool.Pool) (*river.Client[pgx.Tx], error) {
 	return client, nil
 }
 
-func newRunner(pool *pgxpool.Pool, pay *payments.Payments, alertWebhook string, sender alerts.Sender) (*river.Client[pgx.Tx], error) {
+func newRunner(pool *pgxpool.Pool, pay *payments.Payments, id *identity.Identity, alertWebhook string, sender alerts.Sender) (*river.Client[pgx.Tx], error) {
 	workers := river.NewWorkers()
 	if err := pay.Jobs.Register(workers); err != nil {
 		return nil, err
 	}
+	if err := id.RegisterJobs(workers); err != nil {
+		return nil, err
+	}
 	queues := pay.Jobs.Queues(gatewayWorkers)
+	queues[identity.Queue] = river.QueueConfig{MaxWorkers: 1}
 	if alertWebhook != "" {
 		if err := river.AddWorkerSafely(workers, alerts.NewDeliverWorker(alertWebhook, &http.Client{})); err != nil {
 			return nil, fmt.Errorf("register the alert delivery job: %w", err)
@@ -54,7 +59,7 @@ func newRunner(pool *pgxpool.Pool, pay *payments.Payments, alertWebhook string, 
 		Logger:               riverLogger(),
 		Queues:               queues,
 		Workers:              workers,
-		PeriodicJobs:         pay.Jobs.Periodic(),
+		PeriodicJobs:         append(pay.Jobs.Periodic(), id.PeriodicJobs()...),
 		SoftStopTimeout:      jobSoftStop,
 		RescueStuckJobsAfter: jobRescueAfter,
 		Middleware:           []rivertype.Middleware{jobTracing(), &jobContext{sender: sender}},

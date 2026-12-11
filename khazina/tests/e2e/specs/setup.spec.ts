@@ -7,18 +7,32 @@ test('khazina serves on a database migrated by its own step', async ({ request }
   const health = await request.get('/health', { headers: tunnelHeaders() });
   expect(health.status()).toBe(200);
 
-  const login = await request.post(new URL('/fidraq.dashboard.auth.v1.AuthService/InitiateAuth', process.env.KHAZINA_TEST_API_URL).href, {
+  const login = await request.post(`${process.env.KHAZINA_TEST_DASHBOARD_URL}/api/fidraq.dashboard.auth.v1.AuthService/StartEmailSignIn`, {
     headers: tunnelHeaders(),
     data: { email: 'e2e@example.com' },
   });
   expect(login.status()).toBe(200);
 });
 
+test('the public API host serves no dashboard calls and takes no dashboard session', async ({ request }) => {
+  const dashboard = await request.post(new URL('/api/fidraq.dashboard.workspace.v1.WorkspaceService/GetWorkspace', process.env.KHAZINA_TEST_API_URL).href, { headers: tunnelHeaders(), data: {} });
+  expect(dashboard.status()).toBe(404);
+
+  const { token } = await sandboxMerchant();
+  const payments = await fetch(new URL('/fidraq.payments.v1.PaymentIntentService/ListPaymentIntents', process.env.KHAZINA_TEST_API_URL), {
+    method: 'POST',
+    headers: { ...tunnelHeaders(), 'Content-Type': 'application/json', Cookie: `__Host-fidraq_session=${token}` },
+    body: '{}',
+  });
+  expect(payments.status).toBe(401);
+  expect(await payments.text()).toContain('API_KEY_REQUIRED');
+});
+
 test('the checkout host serves the checkout and nothing of the API', async ({ request }) => {
   const script = await request.get('/assets/v1/fidraq.js', { headers: tunnelHeaders() });
   expect(script.status()).toBe(200);
 
-  for (const method of ['fidraq.dashboard.auth.v1.AuthService/InitiateAuth', 'fidraq.payments.v1.PaymentIntentService/ListPaymentIntents']) {
+  for (const method of ['api/fidraq.dashboard.auth.v1.AuthService/StartEmailSignIn', 'fidraq.dashboard.auth.v1.AuthService/StartEmailSignIn', 'fidraq.payments.v1.PaymentIntentService/ListPaymentIntents']) {
     const res = await request.post(`/${method}`, { headers: tunnelHeaders(), data: {} });
     expect(res.status(), method).toBe(404);
   }
@@ -45,14 +59,14 @@ test('the browser reaches khazina as a public payer, so MPGS does not block it',
 
 test('a stranger who knows the tunnel address reaches nothing', async () => {
   const edgeLog = path.resolve(__dirname, '..', 'logs', 'edge.log');
-  const denials = () => fs.readFileSync(edgeLog, 'utf8').split('\n').filter((l) => l.includes(' deny POST /fidraq.dashboard.auth.v1.AuthService/InitiateAuth')).length;
+  const denials = () => fs.readFileSync(edgeLog, 'utf8').split('\n').filter((l) => l.includes(' deny POST /api/fidraq.dashboard.auth.v1.AuthService/StartEmailSignIn')).length;
   const before = denials();
   const base = process.env.KHAZINA_TEST_BASE_URL!;
   for (const key of [undefined, 'not-the-key']) {
     const headers: Record<string, string> = {};
     if (key) headers['x-fidraq-e2e-key'] = key;
     expect((await fetch(`${base}/health`, { headers })).status).toBe(404);
-    const login = await fetch(`${base}/fidraq.dashboard.auth.v1.AuthService/InitiateAuth`, {
+    const login = await fetch(`${base}/api/fidraq.dashboard.auth.v1.AuthService/StartEmailSignIn`, {
       method: 'POST',
       headers: { ...headers, 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: 'stranger@example.com' }),

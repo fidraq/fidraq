@@ -1,4 +1,4 @@
-FROM oven/bun:1-alpine AS base
+FROM oven/bun:1.4.5-alpine AS base
 WORKDIR /app
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile
@@ -11,7 +11,7 @@ CMD ["bun", "run", "dev", "--host"]
 FROM base AS builder
 RUN bun run build
 
-FROM caddy:2-alpine AS prod
+FROM caddy:2.11.9-alpine AS prod
 COPY --from=builder /app/dist /srv
 COPY Caddyfile /etc/caddy/Caddyfile
 EXPOSE 80

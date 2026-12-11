@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"connectrpc.com/connect/v2"
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/fieldmaskpb"
@@ -271,7 +270,5 @@ func TestFidraqJSHasOneAddressAnySiteCanLoad(t *testing.T) {
 func (a *api) stranger() context.Context {
 	a.t.Helper()
 	_, user := a.seed.AccountWithOwner()
-	tokens, err := a.issuer.IssueTokenPair(user.ID, uuid.New(), uuid.New())
-	require.NoError(a.t, err)
-	return with(a.ctx, map[string]string{"Authorization": "Bearer " + tokens.AccessToken})
+	return a.as(a.signIn(user.Email))
 }

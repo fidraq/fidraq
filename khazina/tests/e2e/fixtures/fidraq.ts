@@ -6,12 +6,23 @@ export const challengeCard = { number: '5123450000000008', month: '01', year: '3
 export const declinedCard = { number: '5123456789012346', month: '05', year: '39', cvc: '100' };
 export const frictionlessCard = { number: '5123456789012346', month: '01', year: '39', cvc: '100' };
 
-export async function call<T>(method: string, body: object, token?: string): Promise<T> {
+const sessionCookie = '__Host-fidraq_session';
+const signInCookie = '__Host-fidraq_sign_in';
+
+function baseFor(method: string, session?: string): string | undefined {
+  if (session || method.startsWith('fidraq.dashboard.')) return `${process.env.KHAZINA_TEST_DASHBOARD_URL}/api`;
+  return process.env.KHAZINA_TEST_API_URL;
+}
+
+async function send(method: string, body: object, cookies: Record<string, string>, session?: string): Promise<Response> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json', ...tunnelHeaders() };
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
-  }
-  const res = await fetch(new URL(`/${method}`, process.env.KHAZINA_TEST_API_URL), { method: 'POST', headers, body: JSON.stringify(body) });
+  const pairs = Object.entries(cookies).map(([name, value]) => `${name}=${value}`);
+  if (pairs.length > 0) headers.Cookie = pairs.join('; ');
+  return fetch(`${baseFor(method, session)}/${method}`, { method: 'POST', headers, body: JSON.stringify(body) });
+}
+
+export async function call<T>(method: string, body: object, session?: string): Promise<T> {
+  const res = await send(method, body, session ? { [sessionCookie]: session } : {}, session);
   const text = await res.text();
   if (res.status !== 200) {
     throw new Error(`${method} answered ${res.status}: ${text}`);
@@ -19,44 +30,33 @@ export async function call<T>(method: string, body: object, token?: string): Pro
   return JSON.parse(text) as T;
 }
 
-const sandboxMerchantEmail = 'sandbox-merchant@example.com';
-
-async function oneAtATime<T>(lock: string, work: () => Promise<T>): Promise<T> {
-  const deadline = Date.now() + 60000;
-  for (;;) {
-    try {
-      fs.closeSync(fs.openSync(lock, 'wx'));
-      break;
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
-      if (Date.now() > deadline) throw new Error(`another worker held ${lock} for a minute`);
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    }
+function cookieFrom(res: Response, name: string): string {
+  for (const line of res.headers.getSetCookie()) {
+    const [pair] = line.split(';');
+    const at = pair.indexOf('=');
+    if (pair.slice(0, at) === name && at + 1 < pair.length) return pair.slice(at + 1);
   }
-  try {
-    return await work();
-  } finally {
-    fs.rmSync(lock, { force: true });
-  }
+  throw new Error(`the answer set no ${name} cookie`);
 }
 
-async function signIn(email: string): Promise<string> {
+const sandboxMerchantEmail = 'sandbox-merchant@example.com';
+
+export async function signIn(email: string): Promise<string> {
   const logFile = process.env.KHAZINA_TEST_LOG;
   if (!logFile) {
     throw new Error('KHAZINA_TEST_LOG is not set: global setup writes the backend log there');
   }
-  return oneAtATime(`${logFile}.sign-in.lock`, () => signInAlone(logFile, email));
-}
-
-async function signInAlone(logFile: string, email: string): Promise<string> {
   const before = fs.statSync(logFile).size;
-  await call('fidraq.dashboard.auth.v1.AuthService/InitiateAuth', { email });
-  const pattern = new RegExp(`to '${email.replace(/[.+]/g, '\\$&')}'[\\s\\S]*?token=([0-9a-f-]{36})`);
+  const started = await send('fidraq.dashboard.auth.v1.AuthService/StartEmailSignIn', { email }, {});
+  if (started.status !== 200) throw new Error(`StartEmailSignIn answered ${started.status}: ${await started.text()}`);
+  const browser = cookieFrom(started, signInCookie);
+  const pattern = new RegExp(`to '${email.replace(/[.+]/g, '\\$&')}', with subject: '[^']*?([0-9]{6})'`);
   for (let i = 0; i < 50; i++) {
     const match = fs.readFileSync(logFile, 'utf-8').slice(before).match(pattern);
     if (match) {
-      const { accessToken } = await call<{ accessToken: string }>('fidraq.dashboard.auth.v1.AuthService/CompleteAuth', { token: match[1] });
-      return accessToken;
+      const verified = await send('fidraq.dashboard.auth.v1.AuthService/VerifyEmailCode', { code: match[1] }, { [signInCookie]: browser });
+      if (verified.status !== 200) throw new Error(`VerifyEmailCode answered ${verified.status}: ${await verified.text()}`);
+      return cookieFrom(verified, sessionCookie);
     }
     await new Promise((resolve) => setTimeout(resolve, 200));
   }
@@ -66,7 +66,8 @@ async function signInAlone(logFile: string, email: string): Promise<string> {
 export type Merchant = { token: string; accountId: string };
 
 export async function sandboxMerchant(): Promise<Merchant> {
-  const token = await signIn(sandboxMerchantEmail);
+  const token = process.env.KHAZINA_TEST_MERCHANT_SESSION ?? (await signIn(sandboxMerchantEmail));
+  process.env.KHAZINA_TEST_MERCHANT_SESSION = token;
   const workspace = await call<{ organizations: { accounts: { id: string }[] }[] }>('fidraq.dashboard.workspace.v1.WorkspaceService/GetWorkspace', {}, token);
   return { token, accountId: workspace.organizations[0].accounts[0].id };
 }

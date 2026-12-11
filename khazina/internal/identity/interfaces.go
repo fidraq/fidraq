@@ -1,12 +1,15 @@
 package identity
 
-import "context"
+import (
+	"context"
+	"net/netip"
+)
 
 type AuthService interface {
-	InitiateAuth(ctx context.Context, r InitiateAuthRequest) (*InitiateAuthResponse, error)
-	CompleteAuth(ctx context.Context, r CompleteAuthRequest) (*CompleteAuthResponse, error)
-	RefreshToken(ctx context.Context, r RefreshTokenRequest) (*RefreshTokenResponse, error)
-	Logout(ctx context.Context, r LogoutRequest) (*LogoutResponse, error)
+	StartEmailSignIn(ctx context.Context, address, previousBrowserSecret string) (*SignInStarted, error)
+	VerifyEmailCode(ctx context.Context, network netip.Prefix, browserSecret, code, previousSessionSecret string) (*SignedIn, error)
+	Authenticate(ctx context.Context, sessionSecret string) (Login, error)
+	SignOut(ctx context.Context, sessionSecret string) error
 }
 
 type OrganizationService interface {

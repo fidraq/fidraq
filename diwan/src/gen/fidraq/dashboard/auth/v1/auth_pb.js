@@ -6,71 +6,59 @@ import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2
 import { file_buf_validate_validate } from "../../../../buf/validate/validate_pb";
 import { file_google_api_annotations } from "../../../../google/api/annotations_pb";
 import { file_google_api_field_behavior } from "../../../../google/api/field_behavior_pb";
+import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 
 /**
  * Describes the file fidraq/dashboard/auth/v1/auth.proto.
  */
 export const file_fidraq_dashboard_auth_v1_auth = /*@__PURE__*/
-  fileDesc("CiNmaWRyYXEvZGFzaGJvYXJkL2F1dGgvdjEvYXV0aC5wcm90bxIYZmlkcmFxLmRhc2hib2FyZC5hdXRoLnYxInYKE0luaXRpYXRlQXV0aFJlcXVlc3QSXwoFZW1haWwYASABKAlCUOJBAQK6SEm6AUYKD2luaXRfYXV0aC5lbWFpbBIjZW1haWwgbXVzdCBiZSBhIHZhbGlkIGVtYWlsIGFkZHJlc3MaDnRoaXMuaXNFbWFpbCgpIhYKFEluaXRpYXRlQXV0aFJlc3BvbnNlIioKE0NvbXBsZXRlQXV0aFJlcXVlc3QSEwoFdG9rZW4YASABKAlCBOJBAQIiQwoUQ29tcGxldGVBdXRoUmVzcG9uc2USFAoMYWNjZXNzX3Rva2VuGAEgASgJEhUKDXJlZnJlc2hfdG9rZW4YAiABKAkiMgoTUmVmcmVzaFRva2VuUmVxdWVzdBIbCg1yZWZyZXNoX3Rva2VuGAEgASgJQgTiQQECIkMKFFJlZnJlc2hUb2tlblJlc3BvbnNlEhQKDGFjY2Vzc190b2tlbhgBIAEoCRIVCg1yZWZyZXNoX3Rva2VuGAIgASgJIg8KDUxvZ291dFJlcXVlc3QiEAoOTG9nb3V0UmVzcG9uc2Uy2AQKC0F1dGhTZXJ2aWNlEpUBCgxJbml0aWF0ZUF1dGgSLS5maWRyYXEuZGFzaGJvYXJkLmF1dGgudjEuSW5pdGlhdGVBdXRoUmVxdWVzdBouLmZpZHJhcS5kYXNoYm9hcmQuYXV0aC52MS5Jbml0aWF0ZUF1dGhSZXNwb25zZSImgtPkkwIgOgEqIhsvZGFzaGJvYXJkL3YxL2F1dGg6aW5pdGlhdGUSlQEKDENvbXBsZXRlQXV0aBItLmZpZHJhcS5kYXNoYm9hcmQuYXV0aC52MS5Db21wbGV0ZUF1dGhSZXF1ZXN0Gi4uZmlkcmFxLmRhc2hib2FyZC5hdXRoLnYxLkNvbXBsZXRlQXV0aFJlc3BvbnNlIiaC0+STAiA6ASoiGy9kYXNoYm9hcmQvdjEvYXV0aDpjb21wbGV0ZRKUAQoMUmVmcmVzaFRva2VuEi0uZmlkcmFxLmRhc2hib2FyZC5hdXRoLnYxLlJlZnJlc2hUb2tlblJlcXVlc3QaLi5maWRyYXEuZGFzaGJvYXJkLmF1dGgudjEuUmVmcmVzaFRva2VuUmVzcG9uc2UiJYLT5JMCHzoBKiIaL2Rhc2hib2FyZC92MS9hdXRoOnJlZnJlc2gSgQEKBkxvZ291dBInLmZpZHJhcS5kYXNoYm9hcmQuYXV0aC52MS5Mb2dvdXRSZXF1ZXN0GiguZmlkcmFxLmRhc2hib2FyZC5hdXRoLnYxLkxvZ291dFJlc3BvbnNlIiSC0+STAh46ASoiGS9kYXNoYm9hcmQvdjEvYXV0aDpsb2dvdXRChwIKHGNvbS5maWRyYXEuZGFzaGJvYXJkLmF1dGgudjFCCUF1dGhQcm90b1ABWllnaXRodWIuY29tL2ZpZHJhcS9maWRyYXEva2hhemluYS9pbnRlcm5hbC90cmFuc3BvcnQvcHJvdG8vZmlkcmFxL2Rhc2hib2FyZC9hdXRoL3YxO2F1dGh2MaICA0ZEQaoCGEZpZHJhcS5EYXNoYm9hcmQuQXV0aC5WMcoCGEZpZHJhcVxEYXNoYm9hcmRcQXV0aFxWMeICJEZpZHJhcVxEYXNoYm9hcmRcQXV0aFxWMVxHUEJNZXRhZGF0YeoCG0ZpZHJhcTo6RGFzaGJvYXJkOjpBdXRoOjpWMWIGcHJvdG8z", [file_buf_validate_validate, file_google_api_annotations, file_google_api_field_behavior]);
+  fileDesc("CiNmaWRyYXEvZGFzaGJvYXJkL2F1dGgvdjEvYXV0aC5wcm90bxIYZmlkcmFxLmRhc2hib2FyZC5hdXRoLnYxIpkBChdTdGFydEVtYWlsU2lnbkluUmVxdWVzdBJ+CgVlbWFpbBgBIAEoCUJv4kEBArpIaLoBZQoZc3RhcnRfZW1haWxfc2lnbl9pbi5lbWFpbBIjZW1haWwgbXVzdCBiZSBhIHZhbGlkIGVtYWlsIGFkZHJlc3MaI3NpemUodGhpcykgPD0gMzIwICYmIHRoaXMuaXNFbWFpbCgpIogBChhTdGFydEVtYWlsU2lnbkluUmVzcG9uc2USNQoLcmVzZW5kX3RpbWUYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wQgTiQQEDEjUKC2V4cGlyZV90aW1lGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEIE4kEBAyI9ChZWZXJpZnlFbWFpbENvZGVSZXF1ZXN0EiMKBGNvZGUYASABKAlCFeJBAQK6SA5yDDIKXlswLTldezZ9JCIZChdWZXJpZnlFbWFpbENvZGVSZXNwb25zZSIQCg5TaWduT3V0UmVxdWVzdCIRCg9TaWduT3V0UmVzcG9uc2Uy6QMKC0F1dGhTZXJ2aWNlEqkBChBTdGFydEVtYWlsU2lnbkluEjEuZmlkcmFxLmRhc2hib2FyZC5hdXRoLnYxLlN0YXJ0RW1haWxTaWduSW5SZXF1ZXN0GjIuZmlkcmFxLmRhc2hib2FyZC5hdXRoLnYxLlN0YXJ0RW1haWxTaWduSW5SZXNwb25zZSIugtPkkwIoOgEqIiMvZGFzaGJvYXJkL3YxL2F1dGg6c3RhcnRFbWFpbFNpZ25JbhKlAQoPVmVyaWZ5RW1haWxDb2RlEjAuZmlkcmFxLmRhc2hib2FyZC5hdXRoLnYxLlZlcmlmeUVtYWlsQ29kZVJlcXVlc3QaMS5maWRyYXEuZGFzaGJvYXJkLmF1dGgudjEuVmVyaWZ5RW1haWxDb2RlUmVzcG9uc2UiLYLT5JMCJzoBKiIiL2Rhc2hib2FyZC92MS9hdXRoOnZlcmlmeUVtYWlsQ29kZRKFAQoHU2lnbk91dBIoLmZpZHJhcS5kYXNoYm9hcmQuYXV0aC52MS5TaWduT3V0UmVxdWVzdBopLmZpZHJhcS5kYXNoYm9hcmQuYXV0aC52MS5TaWduT3V0UmVzcG9uc2UiJYLT5JMCHzoBKiIaL2Rhc2hib2FyZC92MS9hdXRoOnNpZ25PdXRChwIKHGNvbS5maWRyYXEuZGFzaGJvYXJkLmF1dGgudjFCCUF1dGhQcm90b1ABWllnaXRodWIuY29tL2ZpZHJhcS9maWRyYXEva2hhemluYS9pbnRlcm5hbC90cmFuc3BvcnQvcHJvdG8vZmlkcmFxL2Rhc2hib2FyZC9hdXRoL3YxO2F1dGh2MaICA0ZEQaoCGEZpZHJhcS5EYXNoYm9hcmQuQXV0aC5WMcoCGEZpZHJhcVxEYXNoYm9hcmRcQXV0aFxWMeICJEZpZHJhcVxEYXNoYm9hcmRcQXV0aFxWMVxHUEJNZXRhZGF0YeoCG0ZpZHJhcTo6RGFzaGJvYXJkOjpBdXRoOjpWMWIGcHJvdG8z", [file_buf_validate_validate, file_google_api_annotations, file_google_api_field_behavior, file_google_protobuf_timestamp]);
 
 /**
- * Describes the message fidraq.dashboard.auth.v1.InitiateAuthRequest.
- * Use `create(InitiateAuthRequestSchema)` to create a new message.
+ * Describes the message fidraq.dashboard.auth.v1.StartEmailSignInRequest.
+ * Use `create(StartEmailSignInRequestSchema)` to create a new message.
  */
-export const InitiateAuthRequestSchema = /*@__PURE__*/
+export const StartEmailSignInRequestSchema = /*@__PURE__*/
   messageDesc(file_fidraq_dashboard_auth_v1_auth, 0);
 
 /**
- * Describes the message fidraq.dashboard.auth.v1.InitiateAuthResponse.
- * Use `create(InitiateAuthResponseSchema)` to create a new message.
+ * Describes the message fidraq.dashboard.auth.v1.StartEmailSignInResponse.
+ * Use `create(StartEmailSignInResponseSchema)` to create a new message.
  */
-export const InitiateAuthResponseSchema = /*@__PURE__*/
+export const StartEmailSignInResponseSchema = /*@__PURE__*/
   messageDesc(file_fidraq_dashboard_auth_v1_auth, 1);
 
 /**
- * Describes the message fidraq.dashboard.auth.v1.CompleteAuthRequest.
- * Use `create(CompleteAuthRequestSchema)` to create a new message.
+ * Describes the message fidraq.dashboard.auth.v1.VerifyEmailCodeRequest.
+ * Use `create(VerifyEmailCodeRequestSchema)` to create a new message.
  */
-export const CompleteAuthRequestSchema = /*@__PURE__*/
+export const VerifyEmailCodeRequestSchema = /*@__PURE__*/
   messageDesc(file_fidraq_dashboard_auth_v1_auth, 2);
 
 /**
- * Describes the message fidraq.dashboard.auth.v1.CompleteAuthResponse.
- * Use `create(CompleteAuthResponseSchema)` to create a new message.
+ * Describes the message fidraq.dashboard.auth.v1.VerifyEmailCodeResponse.
+ * Use `create(VerifyEmailCodeResponseSchema)` to create a new message.
  */
-export const CompleteAuthResponseSchema = /*@__PURE__*/
+export const VerifyEmailCodeResponseSchema = /*@__PURE__*/
   messageDesc(file_fidraq_dashboard_auth_v1_auth, 3);
 
 /**
- * Describes the message fidraq.dashboard.auth.v1.RefreshTokenRequest.
- * Use `create(RefreshTokenRequestSchema)` to create a new message.
+ * Describes the message fidraq.dashboard.auth.v1.SignOutRequest.
+ * Use `create(SignOutRequestSchema)` to create a new message.
  */
-export const RefreshTokenRequestSchema = /*@__PURE__*/
+export const SignOutRequestSchema = /*@__PURE__*/
   messageDesc(file_fidraq_dashboard_auth_v1_auth, 4);
 
 /**
- * Describes the message fidraq.dashboard.auth.v1.RefreshTokenResponse.
- * Use `create(RefreshTokenResponseSchema)` to create a new message.
+ * Describes the message fidraq.dashboard.auth.v1.SignOutResponse.
+ * Use `create(SignOutResponseSchema)` to create a new message.
  */
-export const RefreshTokenResponseSchema = /*@__PURE__*/
+export const SignOutResponseSchema = /*@__PURE__*/
   messageDesc(file_fidraq_dashboard_auth_v1_auth, 5);
 
 /**
- * Describes the message fidraq.dashboard.auth.v1.LogoutRequest.
- * Use `create(LogoutRequestSchema)` to create a new message.
- */
-export const LogoutRequestSchema = /*@__PURE__*/
-  messageDesc(file_fidraq_dashboard_auth_v1_auth, 6);
-
-/**
- * Describes the message fidraq.dashboard.auth.v1.LogoutResponse.
- * Use `create(LogoutResponseSchema)` to create a new message.
- */
-export const LogoutResponseSchema = /*@__PURE__*/
-  messageDesc(file_fidraq_dashboard_auth_v1_auth, 7);
-
-/**
- * Signs dashboard users in with emailed links.
+ * Signs dashboard users in with a code sent by email. A signed-in browser
+ * holds its session in an HttpOnly cookie that scripts cannot read.
  *
  * @generated from service fidraq.dashboard.auth.v1.AuthService
  */

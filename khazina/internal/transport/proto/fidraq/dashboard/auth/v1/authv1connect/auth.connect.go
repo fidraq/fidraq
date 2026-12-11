@@ -24,61 +24,54 @@ const (
 // reflection-formatted method names, remove the leading slash and convert the remaining slash to a
 // period.
 const (
-	// AuthServiceInitiateAuthProcedure is the procedure name of the AuthService's InitiateAuth RPC.
-	AuthServiceInitiateAuthProcedure = "/fidraq.dashboard.auth.v1.AuthService/InitiateAuth"
-	// AuthServiceCompleteAuthProcedure is the procedure name of the AuthService's CompleteAuth RPC.
-	AuthServiceCompleteAuthProcedure = "/fidraq.dashboard.auth.v1.AuthService/CompleteAuth"
-	// AuthServiceRefreshTokenProcedure is the procedure name of the AuthService's RefreshToken RPC.
-	AuthServiceRefreshTokenProcedure = "/fidraq.dashboard.auth.v1.AuthService/RefreshToken"
-	// AuthServiceLogoutProcedure is the procedure name of the AuthService's Logout RPC.
-	AuthServiceLogoutProcedure = "/fidraq.dashboard.auth.v1.AuthService/Logout"
+	// AuthServiceStartEmailSignInProcedure is the procedure name of the AuthService's StartEmailSignIn
+	// RPC.
+	AuthServiceStartEmailSignInProcedure = "/fidraq.dashboard.auth.v1.AuthService/StartEmailSignIn"
+	// AuthServiceVerifyEmailCodeProcedure is the procedure name of the AuthService's VerifyEmailCode
+	// RPC.
+	AuthServiceVerifyEmailCodeProcedure = "/fidraq.dashboard.auth.v1.AuthService/VerifyEmailCode"
+	// AuthServiceSignOutProcedure is the procedure name of the AuthService's SignOut RPC.
+	AuthServiceSignOutProcedure = "/fidraq.dashboard.auth.v1.AuthService/SignOut"
 )
 
 var (
-	authServiceInitiateAuthSpec = sync.OnceValue(func() connect.Spec {
+	authServiceStartEmailSignInSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_fidraq_dashboard_auth_v1_auth_proto.Services().ByName("AuthService").Methods().ByName("InitiateAuth"),
-			Procedure:  AuthServiceInitiateAuthProcedure,
+			Schema:     v1.File_fidraq_dashboard_auth_v1_auth_proto.Services().ByName("AuthService").Methods().ByName("StartEmailSignIn"),
+			Procedure:  AuthServiceStartEmailSignInProcedure,
 		}
 	})
-	authServiceCompleteAuthSpec = sync.OnceValue(func() connect.Spec {
+	authServiceVerifyEmailCodeSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_fidraq_dashboard_auth_v1_auth_proto.Services().ByName("AuthService").Methods().ByName("CompleteAuth"),
-			Procedure:  AuthServiceCompleteAuthProcedure,
+			Schema:     v1.File_fidraq_dashboard_auth_v1_auth_proto.Services().ByName("AuthService").Methods().ByName("VerifyEmailCode"),
+			Procedure:  AuthServiceVerifyEmailCodeProcedure,
 		}
 	})
-	authServiceRefreshTokenSpec = sync.OnceValue(func() connect.Spec {
+	authServiceSignOutSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_fidraq_dashboard_auth_v1_auth_proto.Services().ByName("AuthService").Methods().ByName("RefreshToken"),
-			Procedure:  AuthServiceRefreshTokenProcedure,
-		}
-	})
-	authServiceLogoutSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_fidraq_dashboard_auth_v1_auth_proto.Services().ByName("AuthService").Methods().ByName("Logout"),
-			Procedure:  AuthServiceLogoutProcedure,
+			Schema:     v1.File_fidraq_dashboard_auth_v1_auth_proto.Services().ByName("AuthService").Methods().ByName("SignOut"),
+			Procedure:  AuthServiceSignOutProcedure,
 		}
 	})
 )
 
 // AuthServiceClient is a client for the fidraq.dashboard.auth.v1.AuthService service.
 type AuthServiceClient interface {
-	// Emails a sign-in link. It answers the same whether or not the email has an
-	// account, so it never tells who uses Fidraq.
-	InitiateAuth(context.Context, *v1.InitiateAuthRequest) (*v1.InitiateAuthResponse, error)
-	// Trades the token from a sign-in link for a login.
-	CompleteAuth(context.Context, *v1.CompleteAuthRequest) (*v1.CompleteAuthResponse, error)
-	// Trades a refresh token for a new login. Each refresh token works once;
-	// presenting a used one signs the whole session out.
-	RefreshToken(context.Context, *v1.RefreshTokenRequest) (*v1.RefreshTokenResponse, error)
-	// Signs the current session out.
-	// (-- api-linter: core::0136::verb-noun=disabled
-	//     aip.dev/not-precedent: Logout is the word dashboard users know. --)
-	Logout(context.Context, *v1.LogoutRequest) (*v1.LogoutResponse, error)
+	// Emails a 6-digit code and ties it to this browser with a cookie. It
+	// answers the same whether or not the email has an account, so it never
+	// tells who uses Fidraq.
+	// (-- api-linter: core::0136::prepositions=disabled
+	//     aip.dev/not-precedent: "sign in" is the word dashboard users know. --)
+	StartEmailSignIn(context.Context, *v1.StartEmailSignInRequest) (*v1.StartEmailSignInResponse, error)
+	// Checks the code from the email. The cookie set by StartEmailSignIn says
+	// which sign-in it belongs to. On success the browser gets its session
+	// cookie.
+	VerifyEmailCode(context.Context, *v1.VerifyEmailCodeRequest) (*v1.VerifyEmailCodeResponse, error)
+	// Ends this browser's session and clears its cookie.
+	SignOut(context.Context, *v1.SignOutRequest) (*v1.SignOutResponse, error)
 }
 
 // NewAuthServiceClient constructs a client for the fidraq.dashboard.auth.v1.AuthService service.
@@ -89,18 +82,18 @@ func NewAuthServiceClient(client *connect.Client) AuthServiceClient {
 
 // AuthServiceHandler is an implementation of the fidraq.dashboard.auth.v1.AuthService service.
 type AuthServiceHandler interface {
-	// Emails a sign-in link. It answers the same whether or not the email has an
-	// account, so it never tells who uses Fidraq.
-	InitiateAuth(context.Context, *v1.InitiateAuthRequest) (*v1.InitiateAuthResponse, error)
-	// Trades the token from a sign-in link for a login.
-	CompleteAuth(context.Context, *v1.CompleteAuthRequest) (*v1.CompleteAuthResponse, error)
-	// Trades a refresh token for a new login. Each refresh token works once;
-	// presenting a used one signs the whole session out.
-	RefreshToken(context.Context, *v1.RefreshTokenRequest) (*v1.RefreshTokenResponse, error)
-	// Signs the current session out.
-	// (-- api-linter: core::0136::verb-noun=disabled
-	//     aip.dev/not-precedent: Logout is the word dashboard users know. --)
-	Logout(context.Context, *v1.LogoutRequest) (*v1.LogoutResponse, error)
+	// Emails a 6-digit code and ties it to this browser with a cookie. It
+	// answers the same whether or not the email has an account, so it never
+	// tells who uses Fidraq.
+	// (-- api-linter: core::0136::prepositions=disabled
+	//     aip.dev/not-precedent: "sign in" is the word dashboard users know. --)
+	StartEmailSignIn(context.Context, *v1.StartEmailSignInRequest) (*v1.StartEmailSignInResponse, error)
+	// Checks the code from the email. The cookie set by StartEmailSignIn says
+	// which sign-in it belongs to. On success the browser gets its session
+	// cookie.
+	VerifyEmailCode(context.Context, *v1.VerifyEmailCodeRequest) (*v1.VerifyEmailCodeResponse, error)
+	// Ends this browser's session and clears its cookie.
+	SignOut(context.Context, *v1.SignOutRequest) (*v1.SignOutResponse, error)
 }
 
 // RegisterAuthServiceHandler registers svc as the fidraq.dashboard.auth.v1.AuthService
@@ -108,63 +101,50 @@ type AuthServiceHandler interface {
 func RegisterAuthServiceHandler(server *connect.Server, svc AuthServiceHandler) {
 	adapter := authServiceHandler{svc: svc}
 	server.Register(
-		connect.Method{Spec: authServiceInitiateAuthSpec(), Handler: adapter.initiateAuth},
-		connect.Method{Spec: authServiceCompleteAuthSpec(), Handler: adapter.completeAuth},
-		connect.Method{Spec: authServiceRefreshTokenSpec(), Handler: adapter.refreshToken},
-		connect.Method{Spec: authServiceLogoutSpec(), Handler: adapter.logout},
+		connect.Method{Spec: authServiceStartEmailSignInSpec(), Handler: adapter.startEmailSignIn},
+		connect.Method{Spec: authServiceVerifyEmailCodeSpec(), Handler: adapter.verifyEmailCode},
+		connect.Method{Spec: authServiceSignOutSpec(), Handler: adapter.signOut},
 	)
 }
 
 // UnimplementedAuthServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedAuthServiceHandler struct{}
 
-func (UnimplementedAuthServiceHandler) InitiateAuth(context.Context, *v1.InitiateAuthRequest) (*v1.InitiateAuthResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "fidraq.dashboard.auth.v1.AuthService.InitiateAuth is not implemented")
+func (UnimplementedAuthServiceHandler) StartEmailSignIn(context.Context, *v1.StartEmailSignInRequest) (*v1.StartEmailSignInResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "fidraq.dashboard.auth.v1.AuthService.StartEmailSignIn is not implemented")
 }
 
-func (UnimplementedAuthServiceHandler) CompleteAuth(context.Context, *v1.CompleteAuthRequest) (*v1.CompleteAuthResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "fidraq.dashboard.auth.v1.AuthService.CompleteAuth is not implemented")
+func (UnimplementedAuthServiceHandler) VerifyEmailCode(context.Context, *v1.VerifyEmailCodeRequest) (*v1.VerifyEmailCodeResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "fidraq.dashboard.auth.v1.AuthService.VerifyEmailCode is not implemented")
 }
 
-func (UnimplementedAuthServiceHandler) RefreshToken(context.Context, *v1.RefreshTokenRequest) (*v1.RefreshTokenResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "fidraq.dashboard.auth.v1.AuthService.RefreshToken is not implemented")
-}
-
-func (UnimplementedAuthServiceHandler) Logout(context.Context, *v1.LogoutRequest) (*v1.LogoutResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "fidraq.dashboard.auth.v1.AuthService.Logout is not implemented")
+func (UnimplementedAuthServiceHandler) SignOut(context.Context, *v1.SignOutRequest) (*v1.SignOutResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "fidraq.dashboard.auth.v1.AuthService.SignOut is not implemented")
 }
 
 type authServiceClient struct {
 	client *connect.Client
 }
 
-func (c *authServiceClient) InitiateAuth(ctx context.Context, req *v1.InitiateAuthRequest) (*v1.InitiateAuthResponse, error) {
-	var res v1.InitiateAuthResponse
-	if err := c.client.CallUnary(ctx, authServiceInitiateAuthSpec(), req, &res); err != nil {
+func (c *authServiceClient) StartEmailSignIn(ctx context.Context, req *v1.StartEmailSignInRequest) (*v1.StartEmailSignInResponse, error) {
+	var res v1.StartEmailSignInResponse
+	if err := c.client.CallUnary(ctx, authServiceStartEmailSignInSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
 }
 
-func (c *authServiceClient) CompleteAuth(ctx context.Context, req *v1.CompleteAuthRequest) (*v1.CompleteAuthResponse, error) {
-	var res v1.CompleteAuthResponse
-	if err := c.client.CallUnary(ctx, authServiceCompleteAuthSpec(), req, &res); err != nil {
+func (c *authServiceClient) VerifyEmailCode(ctx context.Context, req *v1.VerifyEmailCodeRequest) (*v1.VerifyEmailCodeResponse, error) {
+	var res v1.VerifyEmailCodeResponse
+	if err := c.client.CallUnary(ctx, authServiceVerifyEmailCodeSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
 }
 
-func (c *authServiceClient) RefreshToken(ctx context.Context, req *v1.RefreshTokenRequest) (*v1.RefreshTokenResponse, error) {
-	var res v1.RefreshTokenResponse
-	if err := c.client.CallUnary(ctx, authServiceRefreshTokenSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-func (c *authServiceClient) Logout(ctx context.Context, req *v1.LogoutRequest) (*v1.LogoutResponse, error) {
-	var res v1.LogoutResponse
-	if err := c.client.CallUnary(ctx, authServiceLogoutSpec(), req, &res); err != nil {
+func (c *authServiceClient) SignOut(ctx context.Context, req *v1.SignOutRequest) (*v1.SignOutResponse, error) {
+	var res v1.SignOutResponse
+	if err := c.client.CallUnary(ctx, authServiceSignOutSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -172,48 +152,36 @@ func (c *authServiceClient) Logout(ctx context.Context, req *v1.LogoutRequest) (
 
 type authServiceHandler struct{ svc AuthServiceHandler }
 
-func (h authServiceHandler) initiateAuth(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.InitiateAuthRequest
+func (h authServiceHandler) startEmailSignIn(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.StartEmailSignInRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.InitiateAuth(ctx, &req)
+	res, err := h.svc.StartEmailSignIn(ctx, &req)
 	if err != nil {
 		return err
 	}
 	return stream.Send(res)
 }
 
-func (h authServiceHandler) completeAuth(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.CompleteAuthRequest
+func (h authServiceHandler) verifyEmailCode(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.VerifyEmailCodeRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.CompleteAuth(ctx, &req)
+	res, err := h.svc.VerifyEmailCode(ctx, &req)
 	if err != nil {
 		return err
 	}
 	return stream.Send(res)
 }
 
-func (h authServiceHandler) refreshToken(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.RefreshTokenRequest
+func (h authServiceHandler) signOut(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.SignOutRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.RefreshToken(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h authServiceHandler) logout(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.LogoutRequest
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.Logout(ctx, &req)
+	res, err := h.svc.SignOut(ctx, &req)
 	if err != nil {
 		return err
 	}

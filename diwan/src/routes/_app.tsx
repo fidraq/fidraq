@@ -1,11 +1,15 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router"
-import { useSessionStore } from "@/core/session/store"
 import { workspaceQuery } from "@/core/api/queries"
+import { isSignedOut } from "@/core/session/session"
 
 export const Route = createFileRoute("/_app")({
-  beforeLoad: () => {
-    if (!useSessionStore.getState().isAuthenticated) throw redirect({ to: "/sign-in" })
+  beforeLoad: async ({ context }) => {
+    try {
+      await context.queryClient.ensureQueryData(workspaceQuery())
+    } catch (err) {
+      if (isSignedOut(err)) throw redirect({ to: "/sign-in" })
+      throw err
+    }
   },
-  loader: ({ context }) => context.queryClient.ensureQueryData(workspaceQuery()),
   component: Outlet,
 })

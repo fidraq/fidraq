@@ -2,7 +2,7 @@ import { useState, type ComponentType } from "react"
 import { Link, useNavigate, useParams } from "@tanstack/react-router"
 import { useMutation } from "@connectrpc/connect-query"
 import { Bank, CaretUpDown, Clock, CreditCard, Flask, Globe, House, LinkSimple, Moon, SignOut, Sun, Translate, type IconProps } from "@phosphor-icons/react"
-import { logout } from "@/gen/fidraq/dashboard/auth/v1/auth-AuthService_connectquery"
+import { signOut as signOutCall } from "@/gen/fidraq/dashboard/auth/v1/auth-AuthService_connectquery"
 import type { Account, Workspace } from "@/gen/fidraq/dashboard/workspace/v1/workspace_pb"
 import {
   Sidebar,
@@ -33,7 +33,9 @@ import { Switch } from "@/components/ui/switch"
 import { useLanguage } from "@/components/LanguageProvider"
 import { themes, useTheme } from "@/core/theme"
 import { oneOf } from "@/lib/oneOf"
-import { useSessionStore } from "@/core/session/store"
+import { isSignedOut, signedOut } from "@/core/session/session"
+import { toast } from "sonner"
+import { problemOf } from "@/core/errors"
 import { useMode, useSwitchMode } from "@/core/mode"
 import { useTimeZone } from "@/core/timezone"
 import { TimeZoneDialog } from "@/components/app/TimeZoneDialog"
@@ -105,8 +107,7 @@ function AccountSwitcher({ workspace, account }: { workspace: Workspace; account
   const navigate = useNavigate()
   const mode = useMode()
   const switchMode = useSwitchMode()
-  const clear = useSessionStore((s) => s.actions.logout)
-  const signOut = useMutation(logout)
+  const signOut = useMutation(signOutCall)
   const { locale, changeLanguage } = useLanguage()
   const { theme, resolvedTheme, setTheme } = useTheme()
   const ThemeIcon = resolvedTheme === "dark" ? Moon : Sun
@@ -192,10 +193,8 @@ function AccountSwitcher({ workspace, account }: { workspace: Workspace; account
                 signOut.mutate(
                   {},
                   {
-                    onSettled: () => {
-                      clear()
-                      void navigate({ to: "/sign-in" })
-                    },
+                    onSuccess: signedOut,
+                    onError: (err) => (isSignedOut(err) ? signedOut() : toast.error(problemOf(err).message)),
                   },
                 )
               }

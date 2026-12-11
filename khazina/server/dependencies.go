@@ -25,7 +25,6 @@ import (
 	"github.com/fidraq/fidraq/khazina/internal/identity"
 	"github.com/fidraq/fidraq/khazina/internal/payments"
 	"github.com/fidraq/fidraq/khazina/internal/payments/store"
-	"github.com/fidraq/fidraq/khazina/internal/pkg/jwt"
 	"github.com/fidraq/fidraq/khazina/internal/transport/checkout"
 	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard"
 	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard/activityv1"
@@ -39,11 +38,9 @@ type dependencies struct {
 	trustedProxies []netip.Prefix
 	dashboard      dashboard.Handlers
 	payments       *payments.Payments
-	jwtVerifier    *jwt.Verifier
 	checkoutLimits checkout.Limits
 	checkoutPages  *checkout.Pages
-	apiHost        string
-	checkoutHost   string
+	hosts          config.Hosts
 	jobs           *river.Client[pgx.Tx]
 	alerts         alerts.Sender
 	rpcTracing     connect.ServerInterceptor
@@ -62,7 +59,7 @@ func InitDependencies(ctx context.Context, cfg *config.Config) (*dependencies, e
 		return nil, err
 	}
 
-	apiHost, checkoutHost, err := cfg.Hosts()
+	hosts, err := cfg.Hosts()
 	if err != nil {
 		return nil, err
 	}
@@ -77,12 +74,7 @@ func InitDependencies(ctx context.Context, cfg *config.Config) (*dependencies, e
 		return nil, err
 	}
 
-	jwtIssuer, jwtVerifier, err := jwt.ParseJWTPrivateKey(cfg.JWTPrivateKey)
-	if err != nil {
-		return nil, fmt.Errorf("failed to parse jwt private key: %w", err)
-	}
-
-	id := identity.New(dbPool, emailer, email.NewTemplates(cfg.DashboardURL), jwtIssuer, jwtVerifier)
+	id := identity.New(dbPool, emailer, email.NewTemplates())
 
 	encryptionKey, err := cfg.GetEncryptionKey()
 	if err != nil {
@@ -128,7 +120,7 @@ func InitDependencies(ctx context.Context, cfg *config.Config) (*dependencies, e
 	if err != nil {
 		return nil, fmt.Errorf("set up RPC tracing: %w", err)
 	}
-	runner, err := newRunner(dbPool, pay, cfg.AlertWebhook, sender)
+	runner, err := newRunner(dbPool, pay, id, cfg.AlertWebhook, sender)
 	if err != nil {
 		return nil, err
 	}
@@ -137,18 +129,16 @@ func InitDependencies(ctx context.Context, cfg *config.Config) (*dependencies, e
 		dbPool:         dbPool,
 		trustedProxies: trustedProxies,
 		dashboard: dashboard.Handlers{
-			Auth:            authv1.New(id.Auth),
-			Workspace:       workspacev1.New(id.Organizations),
-			Gateway:         gatewayv1.New(pay.Gateways),
-			Activity:        activityv1.New(pay.Activity),
-			AuthInterceptor: dashboard.NewAuthTokenInterceptor(jwtVerifier),
+			Auth:      authv1.New(id.Auth, cfg.SignInLimit, time.Now),
+			Workspace: workspacev1.New(id.Organizations),
+			Gateway:   gatewayv1.New(pay.Gateways),
+			Activity:  activityv1.New(pay.Activity),
+			Sessions:  dashboard.NewSessionInterceptor(id.Auth, hosts.DashboardOrigin),
 		},
 		payments:       pay,
-		jwtVerifier:    jwtVerifier,
 		checkoutLimits: limits,
 		checkoutPages:  checkoutPages,
-		apiHost:        apiHost,
-		checkoutHost:   checkoutHost,
+		hosts:          hosts,
 		jobs:           runner,
 		alerts:         sender,
 		rpcTracing:     rpcTracing,

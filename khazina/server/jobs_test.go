@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/fidraq/fidraq/khazina/internal/alerts"
+	"github.com/fidraq/fidraq/khazina/internal/clients/email"
 	"github.com/fidraq/fidraq/khazina/internal/identity"
 	"github.com/fidraq/fidraq/khazina/internal/payments"
 	"github.com/fidraq/fidraq/khazina/internal/payments/store"
@@ -53,7 +54,7 @@ func TestTheRunnerWorksPaymentJobsScheduledJobsAndDeliversAlerts(t *testing.T) {
 	pay, err := payments.New(db.Pool, identity.NewAccounts(db.Pool), inserter, adapters, payments.Config{CheckoutURL: "https://checkout.fidraq.test", ClientSecretKey: bytes.Repeat([]byte{7}, 32)})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, pay.Close()) })
-	runner, err := newRunner(db.Pool, pay, hook.URL, sender)
+	runner, err := newRunner(db.Pool, pay, identity.New(db.Pool, &mailbox{}, email.NewTemplates()), hook.URL, sender)
 	require.NoError(t, err)
 	completed, cancel := runner.Subscribe(river.EventKindJobCompleted, river.EventKindJobFailed)
 	t.Cleanup(cancel)

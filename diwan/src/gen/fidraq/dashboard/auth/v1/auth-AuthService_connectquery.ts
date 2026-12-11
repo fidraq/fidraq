@@ -5,33 +5,28 @@
 import { AuthService } from "./auth_pb";
 
 /**
- * Emails a sign-in link. It answers the same whether or not the email has an
- * account, so it never tells who uses Fidraq.
+ * Emails a 6-digit code and ties it to this browser with a cookie. It
+ * answers the same whether or not the email has an account, so it never
+ * tells who uses Fidraq.
+ * (-- api-linter: core::0136::prepositions=disabled
+ *     aip.dev/not-precedent: "sign in" is the word dashboard users know. --)
  *
- * @generated from rpc fidraq.dashboard.auth.v1.AuthService.InitiateAuth
+ * @generated from rpc fidraq.dashboard.auth.v1.AuthService.StartEmailSignIn
  */
-export const initiateAuth = AuthService.method.initiateAuth;
+export const startEmailSignIn = AuthService.method.startEmailSignIn;
 
 /**
- * Trades the token from a sign-in link for a login.
+ * Checks the code from the email. The cookie set by StartEmailSignIn says
+ * which sign-in it belongs to. On success the browser gets its session
+ * cookie.
  *
- * @generated from rpc fidraq.dashboard.auth.v1.AuthService.CompleteAuth
+ * @generated from rpc fidraq.dashboard.auth.v1.AuthService.VerifyEmailCode
  */
-export const completeAuth = AuthService.method.completeAuth;
+export const verifyEmailCode = AuthService.method.verifyEmailCode;
 
 /**
- * Trades a refresh token for a new login. Each refresh token works once;
- * presenting a used one signs the whole session out.
+ * Ends this browser's session and clears its cookie.
  *
- * @generated from rpc fidraq.dashboard.auth.v1.AuthService.RefreshToken
+ * @generated from rpc fidraq.dashboard.auth.v1.AuthService.SignOut
  */
-export const refreshToken = AuthService.method.refreshToken;
-
-/**
- * Signs the current session out.
- * (-- api-linter: core::0136::verb-noun=disabled
- *     aip.dev/not-precedent: Logout is the word dashboard users know. --)
- *
- * @generated from rpc fidraq.dashboard.auth.v1.AuthService.Logout
- */
-export const logout = AuthService.method.logout;
+export const signOut = AuthService.method.signOut;

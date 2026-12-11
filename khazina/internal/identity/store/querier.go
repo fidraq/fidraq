@@ -13,19 +13,32 @@ import (
 
 type Querier interface {
 	AddOrganizationMember(ctx context.Context, arg AddOrganizationMemberParams) error
-	ConsumeAuthIntent(ctx context.Context, arg ConsumeAuthIntentParams) (string, error)
+	AddSignInEmail(ctx context.Context, arg AddSignInEmailParams) error
+	AddWrongCode(ctx context.Context, arg AddWrongCodeParams) error
+	CountSignInEmails(ctx context.Context, arg CountSignInEmailsParams) (int64, error)
+	CountWrongCodesFromNetwork(ctx context.Context, arg CountWrongCodesFromNetworkParams) (int64, error)
 	CreateAccount(ctx context.Context, arg CreateAccountParams) (Account, error)
-	CreateAuthIntent(ctx context.Context, arg CreateAuthIntentParams) error
+	CreateEmailSignIn(ctx context.Context, arg CreateEmailSignInParams) error
 	CreateOrganization(ctx context.Context, name string) (Organization, error)
-	CreateUserSession(ctx context.Context, arg CreateUserSessionParams) (UserSession, error)
-	DeleteUserSession(ctx context.Context, arg DeleteUserSessionParams) error
+	CreateSession(ctx context.Context, arg CreateSessionParams) error
+	DeleteEmailSignIn(ctx context.Context, id uuid.UUID) error
+	DeleteEmailSignInByBrowser(ctx context.Context, browserHash []byte) error
+	DeleteExpiredSessions(ctx context.Context, now time.Time) (int64, error)
+	DeleteExpiredSignIns(ctx context.Context, expiresAt time.Time) (int64, error)
+	DeleteOldSignInEmails(ctx context.Context, createdAt time.Time) (int64, error)
+	DeleteOldWrongCodes(ctx context.Context, createdAt time.Time) (int64, error)
+	DeleteSessionBySecret(ctx context.Context, secretHash []byte) error
+	FindEmailSignIn(ctx context.Context, arg FindEmailSignInParams) (EmailSignIn, error)
+	FindSession(ctx context.Context, arg FindSessionParams) (FindSessionRow, error)
 	GetAccount(ctx context.Context, id uuid.UUID) (Account, error)
 	GetUser(ctx context.Context, id uuid.UUID) (User, error)
 	ListAccountRolesForUser(ctx context.Context, userID uuid.UUID) ([]ListAccountRolesForUserRow, error)
 	ListOrganizationsWithAccountsForUser(ctx context.Context, userID uuid.UUID) ([]ListOrganizationsWithAccountsForUserRow, error)
-	LockUserSession(ctx context.Context, arg LockUserSessionParams) (UserSession, error)
+	LockEmailSignIn(ctx context.Context, arg LockEmailSignInParams) (EmailSignIn, error)
+	LockForSignIn(ctx context.Context, key string) error
 	Now(ctx context.Context) (time.Time, error)
-	RotateUserSession(ctx context.Context, arg RotateUserSessionParams) error
+	SetWrongCodes(ctx context.Context, arg SetWrongCodesParams) error
+	TouchSession(ctx context.Context, arg TouchSessionParams) error
 	UpsertUserByEmail(ctx context.Context, arg UpsertUserByEmailParams) (User, error)
 	UserHasOrganization(ctx context.Context, userID uuid.UUID) (bool, error)
 }

@@ -34,7 +34,7 @@ API_URL = "http://localhost:8080"
 EMAILER = "smtp"
 SMTP_ADDR = "localhost:1025"
 MAILPIT_URL = "http://localhost:8025"
-VITE_API_URL = "http://localhost:8080"
+KHAZINA_URL = "http://localhost:8080"
 VITE_CHECKOUT_URL = "http://localhost:8080"
 
 # ---------------------------------------------------------------------------
@@ -58,7 +58,6 @@ ensure() {
 }
 
 ensure ENCRYPTION_KEY "openssl rand -base64 32"
-ensure JWT_PRIVATE_KEY "openssl genrsa 2048 2>/dev/null | base64 | tr -d '\n'"
 ensure RESEND_API_KEY "true" 'Only needed with EMAILER = "resend"'
 ensure KHAZINA_TEST_MPGS_BASE_URL "echo https://credimax.gateway.mastercard.com" "MPGS test merchant, used by the e2e tests"
 ensure KHAZINA_TEST_MPGS_MERCHANT_ID "true"

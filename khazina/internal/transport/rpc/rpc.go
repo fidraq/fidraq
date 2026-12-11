@@ -17,15 +17,12 @@ import (
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	"github.com/fidraq/fidraq/khazina/internal/pkg/jwt"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/publicid"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
 	"github.com/fidraq/fidraq/khazina/internal/transport/apierr"
 )
 
 const maxRequestBytes = 64 << 10
-
-var errNoLogin = errors.New("no valid dashboard login")
 
 func Mount(r chi.Router, server *connect.Server) {
 	mux := http.NewServeMux()
@@ -67,34 +64,6 @@ func PeerIP(ctx context.Context) (netip.Addr, error) {
 }
 
 var errUnknownClientIP = errors.New("the client's IP is unknown: the ClientIP middleware did not run on this request or could not read its address")
-
-type Login struct {
-	UserID    uuid.UUID
-	SessionID uuid.UUID
-}
-
-func LoginFrom(ctx context.Context, v *jwt.Verifier) (Login, error) {
-	token, ok := Bearer(ctx)
-	if !ok {
-		return Login{}, errNoLogin
-	}
-	claims, err := v.Verify(token)
-	if err != nil {
-		return Login{}, fmt.Errorf("%w: %w", errNoLogin, err)
-	}
-	if err := claims.MustBeAccess(); err != nil {
-		return Login{}, fmt.Errorf("%w: %w", errNoLogin, err)
-	}
-	userID, err := uuid.Parse(claims.Subject)
-	if err != nil {
-		return Login{}, fmt.Errorf("%w: subject: %w", errNoLogin, err)
-	}
-	sessionID, err := uuid.Parse(claims.SessionID)
-	if err != nil {
-		return Login{}, fmt.Errorf("%w: session id: %w", errNoLogin, err)
-	}
-	return Login{UserID: userID, SessionID: sessionID}, nil
-}
 
 func Mapped[K, V comparable](m map[K]V, k K) (V, error) {
 	v, ok := m[k]
