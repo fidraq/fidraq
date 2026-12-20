@@ -8,7 +8,7 @@ import { listPaymentIntents } from "@/gen/fidraq/payments/v1/payment_intents-Pay
 import { listPaymentLinks } from "@/gen/fidraq/payments/v1/payment_links-PaymentLinkService_connectquery"
 import { PaymentIntent_State } from "@/gen/fidraq/payments/v1/types_pb"
 import { queryOf } from "@/core/api/queries"
-import { gatewayEnvironment, paymentsEnvironment, segmentOf } from "@/core/mode"
+import { gatewayEnvironment, paymentsEnvironment, segmentOf, useMode, type Mode } from "@/core/mode"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { m } from "@/paraglide/messages"
@@ -25,18 +25,40 @@ export interface SetupStep {
   done: boolean
 }
 
-function useSteps(accountId: string): SetupStep[] | undefined {
-  const testGateways = useQuery(queryOf(listGateways, { accountId, environment: gatewayEnvironment("test"), pageSize: 50 }))
-  const liveGateways = useQuery(queryOf(listGateways, { accountId, environment: gatewayEnvironment("live"), pageSize: 50 }))
-  const paid = useQuery(queryOf(listPaymentIntents, { accountId, environment: paymentsEnvironment("test"), states: [PaymentIntent_State.SUCCEEDED], pageSize: 1 }))
-  const testLinks = useQuery(queryOf(listPaymentLinks, { accountId, environment: paymentsEnvironment("test"), pageSize: 1 }))
-  const liveLinks = useQuery(queryOf(listPaymentLinks, { accountId, environment: paymentsEnvironment("live"), pageSize: 1 }))
-  if (!testGateways.data || !liveGateways.data || !paid.data || !testLinks.data || !liveLinks.data) return undefined
+function useSteps(accountId: string, mode: Mode): SetupStep[] | undefined {
+  const gateways = useQuery(queryOf(listGateways, { accountId, environment: gatewayEnvironment(mode), pageSize: 50 }))
+  const paid = useQuery(queryOf(listPaymentIntents, { accountId, environment: paymentsEnvironment(mode), states: [PaymentIntent_State.SUCCEEDED], pageSize: 1 }))
+  const links = useQuery(queryOf(listPaymentLinks, { accountId, environment: paymentsEnvironment(mode), pageSize: 1 }))
+  if (!gateways.data || !paid.data || !links.data) return undefined
+  const live = mode === "live"
   return [
-    { id: "gateway", title: m.setup_connect_gateway(), body: m.setup_connect_gateway_body(), action: m.setup_connect_gateway_action(), to: "/$accountId/{-$mode}/settings/gateways", live: false, done: testGateways.data.gateways.some((g) => g.routedCurrencyCodes.length > 0) },
-    { id: "payment", title: m.setup_test_payment(), body: m.setup_test_payment_body(), action: m.setup_test_payment_action(), to: "/$accountId/{-$mode}/payments", live: false, done: paid.data.paymentIntents.length > 0 },
-    { id: "link", title: m.setup_create_link(), body: m.setup_create_link_body(), action: m.setup_create_link_action(), to: "/$accountId/{-$mode}/links/new", live: false, done: testLinks.data.paymentLinks.length + liveLinks.data.paymentLinks.length > 0 },
-    { id: "live", title: m.setup_go_live(), body: m.setup_go_live_body(), action: m.setup_go_live_action(), to: "/$accountId/{-$mode}/settings/gateways", live: true, done: liveGateways.data.gateways.some((g) => g.routedCurrencyCodes.length > 0) },
+    {
+      id: "gateway",
+      title: live ? m.setup_live_gateway() : m.setup_connect_gateway(),
+      body: live ? m.setup_go_live_body() : m.setup_connect_gateway_body(),
+      action: live ? m.setup_go_live_action() : m.setup_connect_gateway_action(),
+      to: "/$accountId/{-$mode}/settings/gateways",
+      live,
+      done: gateways.data.gateways.some((g) => g.routedCurrencyCodes.length > 0),
+    },
+    {
+      id: "link",
+      title: m.setup_create_link(),
+      body: live ? m.setup_live_link_body() : m.setup_create_link_body(),
+      action: m.setup_create_link_action(),
+      to: "/$accountId/{-$mode}/links/new",
+      live,
+      done: links.data.paymentLinks.length > 0,
+    },
+    {
+      id: "payment",
+      title: live ? m.setup_live_payment() : m.setup_test_payment(),
+      body: live ? m.setup_live_payment_body() : m.setup_test_payment_body(),
+      action: m.setup_test_payment_action(),
+      to: "/$accountId/{-$mode}/payments",
+      live,
+      done: paid.data.paymentIntents.length > 0,
+    },
   ]
 }
 
@@ -53,7 +75,8 @@ function Ring({ done, total }: { done: number; total: number }) {
 
 export function SetupGuide() {
   const { accountId = "" } = useParams({ strict: false })
-  const steps = useSteps(accountId)
+  const mode = useMode()
+  const steps = useSteps(accountId, mode)
   if (!steps || steps.every((s) => s.done)) return null
   return <SetupGuideView accountId={accountId} steps={steps} />
 }

@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as AuthRouteImport } from './routes/_auth'
+import { Route as WelcomeRouteImport } from './routes/welcome'
 import { Route as AppAccountIdRouteImport } from './routes/_app/$accountId'
 import { Route as AuthSignInRouteImport } from './routes/_auth/sign-in'
 import { Route as DevCatalogueRouteImport } from './routes/dev/catalogue'
@@ -36,6 +37,11 @@ const AppRoute = AppRouteImport.update({
 } as any)
 const AuthRoute = AuthRouteImport.update({
   id: '/_auth',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WelcomeRoute = WelcomeRouteImport.update({
+  id: '/welcome',
+  path: '/welcome',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppAccountIdRoute = AppAccountIdRouteImport.update({
@@ -110,6 +116,7 @@ const AppAccountIdChar123ModeChar125SettingsGatewaysRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/welcome': typeof WelcomeRoute
   '/$accountId': typeof AppAccountIdRouteWithChildren
   '/sign-in': typeof AuthSignInRoute
   '/dev/catalogue': typeof DevCatalogueRoute
@@ -125,6 +132,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/welcome': typeof WelcomeRoute
   '/$accountId': typeof AppAccountIdRouteWithChildren
   '/sign-in': typeof AuthSignInRoute
   '/dev/catalogue': typeof DevCatalogueRoute
@@ -142,6 +150,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/_app': typeof AppRouteWithChildren
   '/_auth': typeof AuthRouteWithChildren
+  '/welcome': typeof WelcomeRoute
   '/_app/$accountId': typeof AppAccountIdRouteWithChildren
   '/_auth/sign-in': typeof AuthSignInRoute
   '/dev/catalogue': typeof DevCatalogueRoute
@@ -159,6 +168,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/welcome'
     | '/$accountId'
     | '/sign-in'
     | '/dev/catalogue'
@@ -174,6 +184,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/welcome'
     | '/$accountId'
     | '/sign-in'
     | '/dev/catalogue'
@@ -190,6 +201,7 @@ export interface FileRouteTypes {
     | '/'
     | '/_app'
     | '/_auth'
+    | '/welcome'
     | '/_app/$accountId'
     | '/_auth/sign-in'
     | '/dev/catalogue'
@@ -208,6 +220,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AppRoute: typeof AppRouteWithChildren
   AuthRoute: typeof AuthRouteWithChildren
+  WelcomeRoute: typeof WelcomeRoute
   DevCatalogueRoute: typeof DevCatalogueRoute
 }
 
@@ -232,6 +245,13 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof AuthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/welcome': {
+      id: '/welcome'
+      path: '/welcome'
+      fullPath: '/welcome'
+      preLoaderRoute: typeof WelcomeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app/$accountId': {
@@ -394,6 +414,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AppRoute: AppRouteWithChildren,
   AuthRoute: AuthRouteWithChildren,
+  WelcomeRoute: WelcomeRoute,
   DevCatalogueRoute: DevCatalogueRoute,
 }
 export const routeTree = rootRouteImport

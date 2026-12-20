@@ -6,7 +6,7 @@ import { TransportProvider } from "@connectrpc/connect-query"
 import { QueryClientProvider } from "@tanstack/react-query"
 import { routeTree } from "./routeTree.gen"
 import { queryClient, transport } from "./core/api/api-client"
-import { PageError, PageNotFound, PagePending } from "./components/app/states"
+import { PageError, PageNotFound } from "./components/app/states"
 
 const router = createRouter({
   routeTree,
@@ -16,7 +16,8 @@ const router = createRouter({
   scrollRestoration: true,
   defaultErrorComponent: PageError,
   defaultNotFoundComponent: PageNotFound,
-  defaultPendingComponent: PagePending,
+  defaultPendingMs: 150,
+  defaultPendingMinMs: 300,
 })
 
 declare module "@tanstack/react-router" {
@@ -26,7 +27,7 @@ declare module "@tanstack/react-router" {
 }
 
 const rootElement = document.getElementById("root")
-if (rootElement && !rootElement.innerHTML) {
+if (rootElement) {
   ReactDOM.createRoot(rootElement).render(
     <StrictMode>
       <TransportProvider transport={transport}>

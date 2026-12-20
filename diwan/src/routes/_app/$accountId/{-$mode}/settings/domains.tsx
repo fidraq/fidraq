@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { createFileRoute } from "@tanstack/react-router"
-import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query"
+import { useQueryClient } from "@tanstack/react-query"
 import { createConnectQueryKey, useMutation } from "@connectrpc/connect-query"
 import { Globe, Plus } from "@phosphor-icons/react"
 import { toast } from "sonner"
@@ -21,11 +21,16 @@ import { formatDateTime } from "@/lib/format"
 import { hostFrom } from "@/lib/host"
 import { m } from "@/paraglide/messages"
 import { useTimeZone } from "@/core/timezone"
+import { Skeletonize } from "@/components/app/Skeletonize"
+import { useLoaded } from "@/hooks/use-loaded"
+import { placeholderDomains } from "@/core/placeholders"
 
 const domainsQuery = (accountId: string, mode: Mode) => queryOf(listPaymentMethodDomains, { accountId, environment: paymentsEnvironment(mode), pageSize: 100 })
 
 export const Route = createFileRoute("/_app/$accountId/{-$mode}/settings/domains")({
-  loader: ({ context, params }) => context.queryClient.ensureQueryData(domainsQuery(params.accountId, context.mode)),
+  loader: ({ context, params }) => {
+    void context.queryClient.prefetchQuery(domainsQuery(params.accountId, context.mode))
+  },
   component: Domains,
 })
 
@@ -38,7 +43,7 @@ function Domains() {
   useTimeZone()
   const { accountId } = Route.useParams()
   const { mode } = Route.useRouteContext()
-  const { data } = useSuspenseQuery(domainsQuery(accountId, mode))
+  const { data, loading } = useLoaded(domainsQuery(accountId, mode), placeholderDomains)
   const [adding, setAdding] = useState(false)
   const add = (
     <Button onClick={() => setAdding(true)}>
@@ -49,13 +54,13 @@ function Domains() {
   const domains = data.paymentMethodDomains
   return (
     <>
-      <PageHeader title={m.nav_domains()} actions={domains.length > 0 ? add : undefined}>
+      <PageHeader title={m.nav_domains()} actions={!loading && domains.length > 0 ? add : undefined}>
         <p className="max-w-2xl text-sm text-muted-foreground">{m.domains_intro()}</p>
       </PageHeader>
-      {domains.length === 0 ? (
+      {!loading && domains.length === 0 ? (
         <EmptyState title={m.domains_empty_title()} body={m.domains_empty_body()} action={add} />
       ) : (
-        <>
+        <Skeletonize loading={loading}>
           <Table className="max-md:hidden">
             <TableHeader>
               <TableRow className="hover:bg-transparent">
@@ -100,7 +105,7 @@ function Domains() {
               </li>
             ))}
           </ul>
-        </>
+        </Skeletonize>
       )}
       <AddDomainDialog open={adding} onOpenChange={setAdding} />
     </>

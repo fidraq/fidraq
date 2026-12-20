@@ -8,7 +8,8 @@ import { queryOf } from "@/core/api/queries"
 import { paymentsEnvironment, type Mode } from "@/core/mode"
 import { EmptyState, PageHeader } from "@/components/app/states"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Skeleton } from "@/components/ui/skeleton"
+import { Skeletonize } from "@/components/app/Skeletonize"
+import { placeholderIntents } from "@/core/placeholders"
 import { problemOf } from "@/core/errors"
 import { PaymentsTable } from "@/components/app/PaymentsTable"
 import { Button } from "@/components/ui/button"
@@ -75,7 +76,9 @@ export const Route = createFileRoute("/_app/$accountId/{-$mode}/payments/")({
     }
   },
   loaderDeps: ({ search }) => search,
-  loader: ({ context, params, deps }) => context.queryClient.prefetchQuery(intentsQuery(params.accountId, context.mode, deps)),
+  loader: ({ context, params, deps }) => {
+    void context.queryClient.prefetchQuery(intentsQuery(params.accountId, context.mode, deps))
+  },
   component: Payments,
 })
 
@@ -92,7 +95,8 @@ function Payments() {
   const filtered = status !== "all" || search.email !== undefined || search.amount !== undefined || search.attention !== undefined
   const refused = query.error && problemOf(query.error).code === Code.InvalidArgument ? problemOf(query.error) : undefined
   if (query.error && !refused) throw query.error
-  const intents = query.data?.paymentIntents ?? []
+  const loading = query.isPending && !refused
+  const intents = query.data?.paymentIntents ?? placeholderIntents(pageSize)
   const next = query.data?.nextPageToken ?? ""
 
   return (
@@ -129,16 +133,12 @@ function Payments() {
           <AlertTitle>{m.payments_filter_refused()}</AlertTitle>
           <AlertDescription>{refused.message}</AlertDescription>
         </Alert>
-      ) : query.isPending ? (
-        <div className="space-y-3" aria-busy>
-          {Array.from({ length: 6 }, (_, i) => (
-            <Skeleton key={i} className="h-11 w-full" />
-          ))}
-        </div>
-      ) : intents.length === 0 ? (
+      ) : !loading && intents.length === 0 ? (
         <EmptyState title={filtered ? m.payments_empty_filtered_title() : m.payments_empty_title()} body={filtered ? m.payments_empty_filtered_body() : m.payments_empty_body()} />
       ) : (
-        <PaymentsTable intents={intents} />
+        <Skeletonize loading={loading}>
+          <PaymentsTable intents={intents} />
+        </Skeletonize>
       )}
       {!refused && (pages.length > 0 || next !== "") && (
         <div className="flex justify-end gap-2 pt-4">

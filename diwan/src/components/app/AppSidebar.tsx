@@ -1,9 +1,9 @@
 import { useState, type ComponentType } from "react"
 import { Link, useNavigate, useParams } from "@tanstack/react-router"
 import { useMutation } from "@connectrpc/connect-query"
-import { Bank, CaretUpDown, Clock, CreditCard, Flask, Globe, House, LinkSimple, Moon, SignOut, Sun, Translate, type IconProps } from "@phosphor-icons/react"
+import { Bank, Buildings, CaretUpDown, Check, Clock, CreditCard, Flask, Globe, House, LinkSimple, Moon, SignOut, Storefront, Sun, Translate, type IconProps } from "@phosphor-icons/react"
 import { signOut as signOutCall } from "@/gen/fidraq/dashboard/auth/v1/auth-AuthService_connectquery"
-import type { Account, Workspace } from "@/gen/fidraq/dashboard/workspace/v1/workspace_pb"
+import { Organization_Role, type Account, type Workspace } from "@/gen/fidraq/dashboard/workspace/v1/workspace_pb"
 import {
   Sidebar,
   SidebarContent,
@@ -19,6 +19,7 @@ import {
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
@@ -39,6 +40,7 @@ import { problemOf } from "@/core/errors"
 import { useMode, useSwitchMode } from "@/core/mode"
 import { useTimeZone } from "@/core/timezone"
 import { TimeZoneDialog } from "@/components/app/TimeZoneDialog"
+import { RenameAccountDialog, RenameOrganizationDialog } from "@/components/app/RenameDialogs"
 import { zoneLabel } from "@/lib/time"
 import { m } from "@/paraglide/messages"
 
@@ -97,7 +99,7 @@ function NavItem({ to, icon: Icon, label, exact }: { to: Destination; icon: Comp
 
 function AccountAvatar({ name, className }: { name: string; className?: string }) {
   return (
-    <span aria-hidden className={`flex shrink-0 items-center justify-center rounded-full bg-primary font-semibold text-primary-foreground ${className ?? ""}`}>
+    <span aria-hidden data-slot="avatar" className={`flex shrink-0 items-center justify-center rounded-full bg-primary font-semibold text-primary-foreground ${className ?? ""}`}>
       {name.slice(0, 1).toUpperCase()}
     </span>
   )
@@ -113,8 +115,10 @@ function AccountSwitcher({ workspace, account }: { workspace: Workspace; account
   const ThemeIcon = resolvedTheme === "dark" ? Moon : Sun
   const { zone } = useTimeZone()
   const [pickingZone, setPickingZone] = useState(false)
+  const [renaming, setRenaming] = useState<"account" | "organization" | null>(null)
   const organization = workspace.organizations.find((o) => o.accounts.some((a) => a.id === account.id))
-  const others = workspace.organizations.flatMap((o) => o.accounts.filter((a) => a.id !== account.id).map((a) => ({ account: a, organization: o })))
+  const switchable = workspace.organizations.flatMap((o) => o.accounts).length > 1
+  const canRename = organization?.role === Organization_Role.OWNER || organization?.role === Organization_Role.ADMIN
   return (
     <SidebarMenu>
       <SidebarMenuItem>
@@ -135,25 +139,43 @@ function AccountSwitcher({ workspace, account }: { workspace: Workspace; account
               <span className="mt-1 text-card-title">{account.displayName}</span>
               <span className="text-sm text-muted-foreground">{organization?.displayName}</span>
             </div>
+            {canRename && (
+              <>
+                <DropdownMenuItem className="h-9 gap-2 px-2" onSelect={() => setRenaming("account")}>
+                  <Storefront className="size-4" />
+                  {m.account_rename()}
+                </DropdownMenuItem>
+                <DropdownMenuItem className="h-9 gap-2 px-2" onSelect={() => setRenaming("organization")}>
+                  <Buildings className="size-4" />
+                  {m.organization_rename()}
+                </DropdownMenuItem>
+              </>
+            )}
             <DropdownMenuItem className="h-9 gap-2 px-2" onSelect={() => switchMode(mode === "test" ? "live" : "test")}>
               <Flask className="size-4" />
               {mode === "test" ? m.account_leave_test() : m.account_enter_test()}
             </DropdownMenuItem>
-            {others.length > 0 && (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuLabel className="px-2 text-xs font-normal text-muted-foreground">{m.account_switch()}</DropdownMenuLabel>
-                {others.map(({ account: a, organization: o }) => (
-                  <DropdownMenuItem key={a.id} className="h-9 gap-2 px-2" onSelect={() => void navigate({ to: "/$accountId/{-$mode}", params: { accountId: a.id, mode: undefined } })}>
-                    <AccountAvatar name={a.displayName} className="size-6 rounded-md bg-muted text-xs text-foreground" />
-                    <span className="grid flex-1 leading-4">
-                      <span className="truncate text-sm">{a.displayName}</span>
-                      <span className="truncate text-xs text-muted-foreground">{o.displayName}</span>
-                    </span>
-                  </DropdownMenuItem>
-                ))}
-              </>
-            )}
+            {switchable &&
+              workspace.organizations.map((o) => (
+                <DropdownMenuGroup key={o.id}>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuLabel className="truncate px-2 text-xs font-normal text-muted-foreground">{o.displayName}</DropdownMenuLabel>
+                  {o.accounts.map((a) => (
+                    <DropdownMenuItem
+                      key={a.id}
+                      className="h-9 gap-2 px-2"
+                      aria-current={a.id === account.id ? "true" : undefined}
+                      onSelect={() => {
+                        if (a.id !== account.id) void navigate({ to: "/$accountId/{-$mode}", params: { accountId: a.id, mode: undefined } })
+                      }}
+                    >
+                      <AccountAvatar name={a.displayName} className="size-6 rounded-md bg-muted text-xs text-foreground" />
+                      <span className="flex-1 truncate text-sm">{a.displayName}</span>
+                      {a.id === account.id && <Check className="size-4" />}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuGroup>
+              ))}
             <DropdownMenuSeparator />
             <DropdownMenuLabel className="grid px-2 font-normal leading-4">
               <span className="truncate text-sm font-medium">{workspace.user?.displayName}</span>
@@ -172,9 +194,9 @@ function AccountSwitcher({ workspace, account }: { workspace: Workspace; account
                     if (next) setTheme(next)
                   }}
                 >
-                  <DropdownMenuRadioItem value="system">{m.theme_system()}</DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="light">{m.theme_light()}</DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="dark">{m.theme_dark()}</DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="system" onSelect={keepOpen}>{m.theme_system()}</DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="light" onSelect={keepOpen}>{m.theme_light()}</DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="dark" onSelect={keepOpen}>{m.theme_dark()}</DropdownMenuRadioItem>
                 </DropdownMenuRadioGroup>
               </DropdownMenuSubContent>
             </DropdownMenuSub>
@@ -205,9 +227,15 @@ function AccountSwitcher({ workspace, account }: { workspace: Workspace; account
           </DropdownMenuContent>
         </DropdownMenu>
         <TimeZoneDialog open={pickingZone} onOpenChange={setPickingZone} />
+        <RenameAccountDialog account={account} open={renaming === "account"} onOpenChange={(open) => setRenaming(open ? "account" : null)} />
+        {organization && <RenameOrganizationDialog organization={organization} open={renaming === "organization"} onOpenChange={(open) => setRenaming(open ? "organization" : null)} />}
       </SidebarMenuItem>
     </SidebarMenu>
   )
+}
+
+function keepOpen(e: Event) {
+  e.preventDefault()
 }
 
 function TestModeSwitch() {

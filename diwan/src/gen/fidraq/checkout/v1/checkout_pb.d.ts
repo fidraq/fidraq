@@ -103,9 +103,9 @@ export declare type CreateAttemptRequest = Message<"fidraq.checkout.v1.CreateAtt
    * A fresh UUID for each new try. Sending it again returns the same attempt;
    * sending it with a different request is refused.
    *
-   * @generated from field: string request_id = 2;
+   * @generated from field: string idempotency_key = 2;
    */
-  requestId: string;
+  idempotencyKey: string;
 
   /**
    * The customer's browser, which 3-D Secure needs.
@@ -1086,7 +1086,7 @@ export declare const CheckoutService: GenService<{
     output: typeof PrepareMethodResponseSchema;
   },
   /**
-   * Starts paying the session's intent. Sending the same request_id again
+   * Starts paying the session's intent. Sending the same idempotency_key again
    * returns the same attempt.
    *
    * @generated from rpc fidraq.checkout.v1.CheckoutService.CreateAttempt

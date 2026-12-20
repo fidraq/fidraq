@@ -19,7 +19,7 @@ export const getCheckout = CheckoutService.method.getCheckout;
 export const prepareMethod = CheckoutService.method.prepareMethod;
 
 /**
- * Starts paying the session's intent. Sending the same request_id again
+ * Starts paying the session's intent. Sending the same idempotency_key again
  * returns the same attempt.
  *
  * @generated from rpc fidraq.checkout.v1.CheckoutService.CreateAttempt

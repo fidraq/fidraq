@@ -130,8 +130,9 @@
   --info-soft: #e8effc;
   --neutral: #56607a;
   --neutral-soft: #eef0f4;
-  --test-frame: #13203a;
-  --test-frame-foreground: #ffffff;
+  --test-frame: #f5b83d;
+  --test-frame-foreground: #2b1d00;
+  --skeleton: #e8eaee;
   --elevation-control: 0 1px 1px rgb(19 32 58 / 0.06), 0 2px 5px rgb(19 32 58 / 0.06);
   --elevation-float: 0 0 0 1px rgb(19 32 58 / 0.06), 0 4px 12px rgb(19 32 58 / 0.08), 0 16px 40px -8px rgb(19 32 58 / 0.18);
   --elevation-frame: 0 0 0 1px rgb(19 32 58 / 0.06), 0 3px 6px rgb(19 32 58 / 0.06), 0 7px 14px rgb(19 32 58 / 0.08);
@@ -187,8 +188,9 @@
   --info-soft: rgb(138 180 248 / 0.12);
   --neutral: #b3b9c4;
   --neutral-soft: rgb(255 255 255 / 0.07);
-  --test-frame: #0a0b0d;
-  --test-frame-foreground: #eceef2;
+  --test-frame: #e3a42f;
+  --test-frame-foreground: #1f1500;
+  --skeleton: #2a2e36;
   --elevation-control: 0 1px 1px rgb(0 0 0 / 0.3);
   --elevation-float: 0 0 0 1px rgb(255 255 255 / 0.08), 0 8px 24px rgb(0 0 0 / 0.45), 0 24px 48px -12px rgb(0 0 0 / 0.5);
   --elevation-frame: 0 0 0 1px rgb(255 255 255 / 0.08), 0 8px 24px rgb(0 0 0 / 0.4);
@@ -252,3 +254,60 @@ html[dir="rtl"] {
     }
   }
 }
+
+@keyframes progress {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+
+[data-skeleton] > * {
+  animation: skeleton-pulse 1.6s ease-in-out infinite;
+  cursor: progress;
+  user-select: none;
+}
+
+[data-skeleton] * {
+  color: transparent !important;
+  text-decoration-line: line-through !important;
+  text-decoration-thickness: 0.8em !important;
+  text-decoration-color: var(--skeleton) !important;
+  text-decoration-skip-ink: none !important;
+  caret-color: transparent !important;
+}
+
+[data-skeleton] :is(svg, img, input, textarea, button, [role="combobox"], [data-slot="badge"], [data-slot="avatar"], [data-slot="switch"], [data-slot="checkbox"]) {
+  background: var(--skeleton) !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  border-radius: var(--radius-md);
+}
+
+[data-skeleton] [aria-hidden]:empty:not(svg *) {
+  background: var(--skeleton) !important;
+}
+
+[data-skeleton] svg * {
+  fill: transparent !important;
+  stroke: transparent !important;
+}
+
+[data-skeleton] img {
+  object-position: -10000px 0;
+}
+
+@keyframes skeleton-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-skeleton] > * {
+    animation: none;
+  }
+}
+

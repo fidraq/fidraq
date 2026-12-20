@@ -4,7 +4,6 @@ import { useQueryErrorResetBoundary } from "@tanstack/react-query"
 import { useEffect } from "react"
 import { WarningCircle } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
-import { Skeleton } from "@/components/ui/skeleton"
 import { problemOf } from "@/core/errors"
 import { m } from "@/paraglide/messages"
 
@@ -34,16 +33,6 @@ export function PageNotFound() {
         <Link to="/">{m.not_found_home()}</Link>
       </Button>
     </Centered>
-  )
-}
-
-export function PagePending() {
-  return (
-    <div className="space-y-4 p-6">
-      <Skeleton className="h-8 w-48" />
-      <Skeleton className="h-4 w-80" />
-      <Skeleton className="h-64 w-full" />
-    </div>
   )
 }
 

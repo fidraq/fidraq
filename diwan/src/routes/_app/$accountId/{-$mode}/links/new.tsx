@@ -30,6 +30,7 @@ import { getLocale } from "@/paraglide/runtime"
 import { m } from "@/paraglide/messages"
 import { useTimeZone } from "@/core/timezone"
 import { liveValidation, visibleError } from "@/components/form/validation"
+import { useCurrentAccount } from "@/core/workspace/current"
 
 export const Route = createFileRoute("/_app/$accountId/{-$mode}/links/new")({
   component: NewLink,
@@ -40,7 +41,8 @@ const maxDescription = 500
 function NewLink() {
   useTimeZone()
   const { accountId, mode: segment } = Route.useParams()
-  const { mode, account } = Route.useRouteContext()
+  const { mode } = Route.useRouteContext()
+  const { account } = useCurrentAccount()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const create = useMutation(createPaymentLink)

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react"
 import { createFileRoute } from "@tanstack/react-router"
-import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query"
+import { useQueryClient } from "@tanstack/react-query"
 import { createConnectQueryKey, useMutation } from "@connectrpc/connect-query"
 import { ConnectError } from "@connectrpc/connect"
 import { Bank, Check, CircleNotch, DotsThree, Plus, WarningCircle } from "@phosphor-icons/react"
@@ -40,13 +40,18 @@ import { brandName } from "@/lib/payments"
 import { hostFrom, isHost } from "@/lib/host"
 import { m } from "@/paraglide/messages"
 import { useTimeZone } from "@/core/timezone"
+import { Skeletonize } from "@/components/app/Skeletonize"
+import { useLoaded } from "@/hooks/use-loaded"
+import { placeholderGateways } from "@/core/placeholders"
 import { CardBrand } from "@/components/app/CardBrand"
 import { CurrencyFlag } from "@/components/app/CurrencyFlag"
 
 const gatewaysQuery = (accountId: string, mode: Mode) => queryOf(listGateways, { accountId, environment: gatewayEnvironment(mode), pageSize: 50 })
 
 export const Route = createFileRoute("/_app/$accountId/{-$mode}/settings/gateways")({
-  loader: ({ context, params }) => context.queryClient.ensureQueryData(gatewaysQuery(params.accountId, context.mode)),
+  loader: ({ context, params }) => {
+    void context.queryClient.prefetchQuery(gatewaysQuery(params.accountId, context.mode))
+  },
   component: Gateways,
 })
 
@@ -64,7 +69,7 @@ function Gateways() {
   useTimeZone()
   const { accountId } = Route.useParams()
   const { mode } = Route.useRouteContext()
-  const { data } = useSuspenseQuery(gatewaysQuery(accountId, mode))
+  const { data, loading } = useLoaded(gatewaysQuery(accountId, mode), placeholderGateways)
   const [connecting, setConnecting] = useState(false)
   const connect = (
     <Button onClick={() => setConnecting(true)}>
@@ -74,18 +79,20 @@ function Gateways() {
   )
   return (
     <>
-      <PageHeader title={m.nav_gateways()} actions={data.gateways.length > 0 ? connect : undefined}>
+      <PageHeader title={m.nav_gateways()} actions={!loading && data.gateways.length > 0 ? connect : undefined}>
         <p className="max-w-2xl text-sm text-muted-foreground">{mode === "test" ? m.gateways_intro_test() : m.gateways_intro_live()}</p>
       </PageHeader>
-      {data.gateways.length > 0 && <DefaultCurrency accountId={accountId} mode={mode} />}
-      {data.gateways.length === 0 ? (
+      {!loading && data.gateways.length > 0 && <DefaultCurrency accountId={accountId} mode={mode} />}
+      {!loading && data.gateways.length === 0 ? (
         <EmptyState title={m.gateways_empty_title()} body={m.gateways_empty_body()} action={connect} />
       ) : (
-        <ul className="flex flex-col gap-4">
-          {data.gateways.map((gateway) => (
-            <GatewayCard key={gateway.id} gateway={gateway} others={data.gateways.filter((g) => g.id !== gateway.id)} />
-          ))}
-        </ul>
+        <Skeletonize loading={loading}>
+          <ul className="flex flex-col gap-4">
+            {data.gateways.map((gateway) => (
+              <GatewayCard key={gateway.id} gateway={gateway} others={data.gateways.filter((g) => g.id !== gateway.id)} />
+            ))}
+          </ul>
+        </Skeletonize>
       )}
       <ConnectSheet open={connecting} onOpenChange={setConnecting} />
     </>

@@ -1,6 +1,5 @@
 import { useState } from "react"
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
-import { useSuspenseQuery } from "@tanstack/react-query"
 import { listPaymentLinks } from "@/gen/fidraq/payments/v1/payment_links-PaymentLinkService_connectquery"
 import type { PaymentLink } from "@/gen/fidraq/payments/v1/types_pb"
 import { queryOf } from "@/core/api/queries"
@@ -13,6 +12,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { formatShortDateTime, formatMoney } from "@/lib/format"
 import { Plus } from "@phosphor-icons/react"
 import { m } from "@/paraglide/messages"
+import { Skeletonize } from "@/components/app/Skeletonize"
+import { useLoaded } from "@/hooks/use-loaded"
+import { placeholderLinkList } from "@/core/placeholders"
 import { useTimeZone } from "@/core/timezone"
 
 const pageSize = 25
@@ -28,7 +30,9 @@ export const Route = createFileRoute("/_app/$accountId/{-$mode}/links/")({
     return { pages: pages.length > 0 ? pages : undefined }
   },
   loaderDeps: ({ search }) => search,
-  loader: ({ context, params, deps }) => context.queryClient.ensureQueryData(linksQuery(params.accountId, context.mode, deps)),
+  loader: ({ context, params, deps }) => {
+    void context.queryClient.prefetchQuery(linksQuery(params.accountId, context.mode, deps))
+  },
   component: Links,
 })
 
@@ -38,7 +42,7 @@ function Links() {
   const { mode } = Route.useRouteContext()
   const search = Route.useSearch()
   const navigate = useNavigate({ from: Route.fullPath })
-  const { data } = useSuspenseQuery(linksQuery(accountId, mode, search))
+  const { data, loading } = useLoaded(linksQuery(accountId, mode, search), () => placeholderLinkList(8))
   const pages = search.pages ?? []
   return (
     <>
@@ -67,8 +71,10 @@ function Links() {
         />
       ) : (
         <>
-          <LinksTable links={data.paymentLinks} />
-          {(pages.length > 0 || data.nextPageToken) && (
+          <Skeletonize loading={loading}>
+            <LinksTable links={data.paymentLinks} />
+          </Skeletonize>
+          {!loading && (pages.length > 0 || data.nextPageToken) && (
             <div className="flex justify-end gap-2 pt-4">
               <Button variant="outline" disabled={pages.length === 0} onClick={() => void navigate({ search: { pages: pages.length > 1 ? pages.slice(0, -1) : undefined } })}>
                 {m.common_previous()}

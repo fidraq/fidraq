@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react"
 import { createFileRoute, Link, notFound } from "@tanstack/react-router"
-import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query"
+import { useQueryClient } from "@tanstack/react-query"
 import { createConnectQueryKey, useMutation } from "@connectrpc/connect-query"
 import { CaretRight, CheckCircle, CircleDashed, CreditCard, Prohibit, XCircle } from "@phosphor-icons/react"
 import { cancelPaymentIntent, getPaymentIntent, listAttempts, listGatewayRequests } from "@/gen/fidraq/payments/v1/payment_intents-PaymentIntentService_connectquery"
@@ -11,7 +11,10 @@ import { Attempt_State, CheckoutSession_State, PaymentIntent_State, type Attempt
 import type { Timestamp } from "@bufbuild/protobuf/wkt"
 import { timestampMs } from "@bufbuild/protobuf/wkt"
 import { queryOf } from "@/core/api/queries"
-import { isNotFound, problemOf } from "@/core/errors"
+import { problemOf } from "@/core/errors"
+import { Skeletonize } from "@/components/app/Skeletonize"
+import { useLoaded } from "@/hooks/use-loaded"
+import { placeholderAttempts, placeholderIntent, placeholderRequests, placeholderSessions } from "@/core/placeholders"
 import { paymentsEnvironment } from "@/core/mode"
 import { PageHeader } from "@/components/app/states"
 import { IntentState } from "@/components/app/IntentState"
@@ -31,20 +34,11 @@ const requestsQuery = (paymentIntentId: string) => queryOf(listGatewayRequests, 
 const sessionQuery = (accountId: string, environment: Environment, paymentIntentId: string) => queryOf(listCheckoutSessions, { accountId, environment, paymentIntentId, pageSize: 1 })
 
 export const Route = createFileRoute("/_app/$accountId/{-$mode}/payments/$paymentId")({
-  loader: async ({ context, params }) => {
-    try {
-      const [intent] = await Promise.all([
-        context.queryClient.ensureQueryData(intentQuery(params.paymentId)),
-        context.queryClient.ensureQueryData(attemptsQuery(params.paymentId)),
-        context.queryClient.ensureQueryData(requestsQuery(params.paymentId)),
-        context.queryClient.ensureQueryData(sessionQuery(params.accountId, paymentsEnvironment(context.mode), params.paymentId)),
-      ])
-      if (intent.accountId !== params.accountId || intent.environment !== paymentsEnvironment(context.mode)) throw notFound()
-      return intent
-    } catch (err) {
-      if (isNotFound(err)) throw notFound()
-      throw err
-    }
+  loader: ({ context, params }) => {
+    void context.queryClient.prefetchQuery(intentQuery(params.paymentId))
+    void context.queryClient.prefetchQuery(attemptsQuery(params.paymentId))
+    void context.queryClient.prefetchQuery(requestsQuery(params.paymentId))
+    void context.queryClient.prefetchQuery(sessionQuery(params.accountId, paymentsEnvironment(context.mode), params.paymentId))
   },
   component: Payment,
 })
@@ -54,18 +48,25 @@ const cancelable = new Set([PaymentIntent_State.REQUIRES_PAYMENT_METHOD, Payment
 function Payment() {
   useTimeZone()
   const { paymentId } = Route.useParams()
-  const { data: intent } = useSuspenseQuery(intentQuery(paymentId))
-  const { data: attempts } = useSuspenseQuery(attemptsQuery(paymentId))
-  const { data: requests } = useSuspenseQuery(requestsQuery(paymentId))
   const { accountId, mode: modeSegment } = Route.useParams()
   const { mode } = Route.useRouteContext()
-  const { data: sessions } = useSuspenseQuery(sessionQuery(accountId, paymentsEnvironment(mode), paymentId))
+  const intentLoad = useLoaded(intentQuery(paymentId), placeholderIntent)
+  const attemptsLoad = useLoaded(attemptsQuery(paymentId), placeholderAttempts)
+  const requestsLoad = useLoaded(requestsQuery(paymentId), placeholderRequests)
+  const sessionsLoad = useLoaded(sessionQuery(accountId, paymentsEnvironment(mode), paymentId), placeholderSessions)
+  const intent = intentLoad.data
+  const attempts = attemptsLoad.data
+  const requests = requestsLoad.data
+  const sessions = sessionsLoad.data
+  const loading = intentLoad.loading || attemptsLoad.loading || requestsLoad.loading || sessionsLoad.loading
+  if (!intentLoad.loading && (intent.accountId !== accountId || intent.environment !== paymentsEnvironment(mode))) throw notFound()
   const session = sessions.checkoutSessions.at(0)
   const canCancel = cancelable.has(intent.state) && (!session || session.state === CheckoutSession_State.OPEN)
   const latest = attempts.attempts.at(0)
   const card = cardOf(latest)
 
   return (
+    <Skeletonize loading={loading}>
     <div className="flex flex-col gap-10">
       <div>
         <p className="flex items-center gap-1.5 pt-2 text-sm text-muted-foreground">
@@ -139,6 +140,7 @@ function Payment() {
         {requests.gatewayRequests.length === 0 ? <p className="text-sm text-muted-foreground">{m.payment_no_requests()}</p> : <Requests requests={requests.gatewayRequests} />}
       </Section>
     </div>
+    </Skeletonize>
   )
 }
 

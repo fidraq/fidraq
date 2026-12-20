@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react"
 import { createFileRoute, Link, notFound, useNavigate } from "@tanstack/react-router"
-import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query"
+import { useQueryClient } from "@tanstack/react-query"
 import { createConnectQueryKey, useMutation } from "@connectrpc/connect-query"
 import { timestampDate, timestampFromDate } from "@bufbuild/protobuf/wkt"
 import { ArrowSquareOut, LinkSimple } from "@phosphor-icons/react"
@@ -10,7 +10,7 @@ import { PaymentLinkService } from "@/gen/fidraq/payments/v1/payment_links_pb"
 import { listCheckoutSessions } from "@/gen/fidraq/payments/v1/checkout_sessions-CheckoutSessionService_connectquery"
 import type { CheckoutSession, PaymentLink } from "@/gen/fidraq/payments/v1/types_pb"
 import { queryOf } from "@/core/api/queries"
-import { isNotFound, problemOf } from "@/core/errors"
+import { problemOf } from "@/core/errors"
 import { paymentsEnvironment } from "@/core/mode"
 import { PageHeader } from "@/components/app/states"
 import { LinkState } from "@/components/app/LinkState"
@@ -25,6 +25,9 @@ import { formatShortDateTime, formatDateTime, formatMoney } from "@/lib/format"
 import { m } from "@/paraglide/messages"
 import { useTimeZone } from "@/core/timezone"
 import { ExpiryNote } from "@/components/app/ExpiryNote"
+import { Skeletonize } from "@/components/app/Skeletonize"
+import { useLoaded } from "@/hooks/use-loaded"
+import { placeholderLink, placeholderSessionList } from "@/core/placeholders"
 
 const linkQuery = (paymentLinkId: string) => queryOf(getPaymentLink, { paymentLinkId })
 type Search = { pages?: string[] }
@@ -38,19 +41,9 @@ export const Route = createFileRoute("/_app/$accountId/{-$mode}/links/$linkId")(
     return { pages: pages.length > 0 ? pages : undefined }
   },
   loaderDeps: ({ search }) => search,
-  loader: async ({ context, params, deps }) => {
-    const environment = paymentsEnvironment(context.mode)
-    try {
-      const [link] = await Promise.all([
-        context.queryClient.ensureQueryData(linkQuery(params.linkId)),
-        context.queryClient.ensureQueryData(sessionsQuery(params.accountId, environment, params.linkId, deps)),
-      ])
-      if (link.accountId !== params.accountId || link.environment !== environment) throw notFound()
-      return link
-    } catch (err) {
-      if (isNotFound(err)) throw notFound()
-      throw err
-    }
+  loader: ({ context, params, deps }) => {
+    void context.queryClient.prefetchQuery(linkQuery(params.linkId))
+    void context.queryClient.prefetchQuery(sessionsQuery(params.accountId, paymentsEnvironment(context.mode), params.linkId, deps))
   },
   component: PaymentLinkPage,
 })
@@ -64,11 +57,12 @@ function PaymentLinkPage() {
   useTimeZone()
   const { accountId, linkId } = Route.useParams()
   const { mode } = Route.useRouteContext()
-  const { data: link } = useSuspenseQuery(linkQuery(linkId))
+  const { data: link, loading } = useLoaded(linkQuery(linkId), placeholderLink)
+  if (!loading && (link.accountId !== accountId || link.environment !== paymentsEnvironment(mode))) throw notFound()
   const search = Route.useSearch()
   const pages = search.pages ?? []
   const navigate = useNavigate({ from: Route.fullPath })
-  const { data: sessions } = useSuspenseQuery(sessionsQuery(accountId, paymentsEnvironment(mode), linkId, search))
+  const { data: sessions, loading: sessionsLoading } = useLoaded(sessionsQuery(accountId, paymentsEnvironment(mode), linkId, search), () => placeholderSessionList(3))
   const refresh = useRefreshLink()
   const update = useMutation(updatePaymentLink)
   const [editingExpiry, setEditingExpiry] = useState(false)
@@ -86,6 +80,7 @@ function PaymentLinkPage() {
     )
 
   return (
+    <Skeletonize loading={loading}>
     <div className="flex flex-col gap-10">
       <div>
         <p className="flex items-center gap-1.5 pt-2 text-sm text-muted-foreground">
@@ -151,8 +146,14 @@ function PaymentLinkPage() {
       </Section>
 
       <Section title={m.nav_payments()}>
-        {sessions.checkoutSessions.length === 0 ? <p className="text-sm text-muted-foreground">{m.link_no_payments()}</p> : <Sessions sessions={sessions.checkoutSessions} />}
-        {(pages.length > 0 || sessions.nextPageToken) && (
+        {sessions.checkoutSessions.length === 0 ? (
+          <p className="text-sm text-muted-foreground">{m.link_no_payments()}</p>
+        ) : (
+          <Skeletonize loading={sessionsLoading}>
+            <Sessions sessions={sessions.checkoutSessions} />
+          </Skeletonize>
+        )}
+        {!sessionsLoading && (pages.length > 0 || sessions.nextPageToken) && (
           <div className="flex justify-end gap-2">
             <Button variant="outline" disabled={pages.length === 0} onClick={() => void navigate({ search: { pages: pages.length > 1 ? pages.slice(0, -1) : undefined } })}>
               {m.common_previous()}
@@ -166,6 +167,7 @@ function PaymentLinkPage() {
 
       <ExpiryDialog key={link.expireTime ? String(link.expireTime.seconds) : "never"} link={link} open={editingExpiry} onOpenChange={setEditingExpiry} />
     </div>
+    </Skeletonize>
   )
 }
 

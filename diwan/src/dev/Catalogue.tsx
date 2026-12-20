@@ -20,6 +20,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuShortcut, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { TestFrame } from "@/components/app/TestFrame"
+import { Skeletonize } from "@/components/app/Skeletonize"
 import { StatusBadge } from "@/components/app/StatusBadge"
 import { IntentState } from "@/components/app/IntentState"
 import { SetupGuideView } from "@/components/app/SetupGuide"
@@ -33,6 +34,7 @@ import { m } from "@/paraglide/messages"
 
 export default function Catalogue() {
   const { locale, changeLanguage } = useLanguage()
+  const [loading, setLoading] = useState(true)
 
   return (
     <div className="min-h-svh bg-background">
@@ -213,7 +215,20 @@ export default function Catalogue() {
         </Section>
 
         <Section title={m.catalogue_table()}>
-          <Table>
+          <div className="flex items-center gap-2">
+            <Switch id="catalogue-loading" checked={loading} onCheckedChange={setLoading} />
+            <Label htmlFor="catalogue-loading">{m.catalogue_loading()}</Label>
+          </div>
+          <Skeletonize loading={loading}>
+            <div className="flex flex-wrap items-center gap-3">
+              <Button>
+                <Plus weight="bold" />
+                {m.payment_new_title()}
+              </Button>
+              <Button variant="outline">{m.common_next()}</Button>
+              <IntentState state={PaymentIntent_State.SUCCEEDED} />
+            </div>
+            <Table>
             <TableHeader>
               <TableRow>
                 <TableHead>{m.payments_amount()}</TableHead>
@@ -236,7 +251,8 @@ export default function Catalogue() {
                 </TableRow>
               ))}
             </TableBody>
-          </Table>
+            </Table>
+          </Skeletonize>
         </Section>
 
         <Section title={m.catalogue_surfaces()}>
@@ -274,7 +290,7 @@ export default function Catalogue() {
                   { id: "gateway", title: m.setup_connect_gateway(), body: m.setup_connect_gateway_body(), action: m.setup_connect_gateway_action(), to: "/$accountId/{-$mode}/settings/gateways", live: false, done: true },
                   { id: "payment", title: m.setup_test_payment(), body: m.setup_test_payment_body(), action: m.setup_test_payment_action(), to: "/$accountId/{-$mode}/payments", live: false, done: false },
                   { id: "link", title: m.setup_create_link(), body: m.setup_create_link_body(), action: m.setup_create_link_action(), to: "/$accountId/{-$mode}/links/new", live: false, done: false },
-                  { id: "live", title: m.setup_go_live(), body: m.setup_go_live_body(), action: m.setup_go_live_action(), to: "/$accountId/{-$mode}/settings/gateways", live: true, done: false },
+                  { id: "live", title: m.setup_live_gateway(), body: m.setup_go_live_body(), action: m.setup_go_live_action(), to: "/$accountId/{-$mode}/settings/gateways", live: true, done: false },
                 ]}
               />
             </div>

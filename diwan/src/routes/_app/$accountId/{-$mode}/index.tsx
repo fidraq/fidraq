@@ -1,6 +1,5 @@
 import { useState } from "react"
 import { createFileRoute, Link } from "@tanstack/react-router"
-import { useSuspenseQuery } from "@tanstack/react-query"
 import { ArrowRight, CheckCircle, Clock, CurrencyCircleDollar, WarningCircle } from "@phosphor-icons/react"
 import { getActivitySummary } from "@/gen/fidraq/dashboard/activity/v1/activity-ActivityService_connectquery"
 import { Environment as ActivityEnvironment } from "@/gen/fidraq/dashboard/activity/v1/activity_pb"
@@ -20,14 +19,20 @@ import { hourOf, zoneLabel } from "@/lib/time"
 import { paymentSettingsQuery, useCurrencies } from "@/hooks/use-currencies"
 import { m } from "@/paraglide/messages"
 import { CurrencyFlag } from "@/components/app/CurrencyFlag"
+import { Skeletonize } from "@/components/app/Skeletonize"
+import { useLoaded } from "@/hooks/use-loaded"
+import { placeholderIntentList, placeholderSummary } from "@/core/placeholders"
 
 const summaryQuery = (accountId: string, mode: Mode, timeZone: string) =>
   queryOf(getActivitySummary, { accountId, environment: mode === "test" ? ActivityEnvironment.TEST : ActivityEnvironment.LIVE, timeZone })
 const recentQuery = (accountId: string, mode: Mode) => queryOf(listPaymentIntents, { accountId, environment: paymentsEnvironment(mode), pageSize: 6 })
 
 export const Route = createFileRoute("/_app/$accountId/{-$mode}/")({
-  loader: ({ context, params }) =>
-    Promise.all([context.queryClient.ensureQueryData(summaryQuery(params.accountId, context.mode, currentTimeZone())), context.queryClient.ensureQueryData(recentQuery(params.accountId, context.mode)), context.queryClient.ensureQueryData(paymentSettingsQuery(params.accountId, context.mode))]),
+  loader: ({ context, params }) => {
+    void context.queryClient.prefetchQuery(summaryQuery(params.accountId, context.mode, currentTimeZone()))
+    void context.queryClient.prefetchQuery(recentQuery(params.accountId, context.mode))
+    void context.queryClient.prefetchQuery(paymentSettingsQuery(params.accountId, context.mode))
+  },
   component: Home,
 })
 
@@ -35,14 +40,14 @@ function Home() {
   const { accountId, mode: segment } = Route.useParams()
   const { mode } = Route.useRouteContext()
   const { zone } = useTimeZone()
-  const { data: summary, dataUpdatedAt } = useSuspenseQuery({ ...summaryQuery(accountId, mode, zone), refetchInterval: 60_000 })
-  const { data: recent } = useSuspenseQuery(recentQuery(accountId, mode))
   const [picked, setPicked] = useState<string | undefined>(undefined)
   const [pickingZone, setPickingZone] = useState(false)
   const { currencies, defaultCurrency } = useCurrencies(accountId, mode)
+  const { data: summary, loading: summaryLoading, updatedAt } = useLoaded(summaryQuery(accountId, mode, zone), () => placeholderSummary(zone, defaultCurrency), { refetchInterval: 60_000 })
+  const { data: recent, loading: recentLoading } = useLoaded(recentQuery(accountId, mode), () => placeholderIntentList(6))
   const currency = summary.currencies.find((c) => c.currencyCode === picked) ?? summary.currencies.find((c) => c.currencyCode === defaultCurrency) ?? summary.currencies.at(0)
   const chartCurrency = currency?.currencyCode ?? defaultCurrency
-  const currentHour = hourOf(new Date(dataUpdatedAt), zone)
+  const currentHour = hourOf(new Date(updatedAt), zone)
   const flat = Array.from({ length: 24 }, () => "0")
 
   return (
@@ -70,6 +75,7 @@ function Home() {
             <span dir="ltr">{zoneLabel(summary.timeZone)}</span>
           </Button>
         </div>
+        <Skeletonize loading={summaryLoading}>
         <div className="grid gap-8 border-y border-border-subtle py-6 lg:grid-cols-[minmax(0,1fr)_17rem] lg:gap-0">
           <div className="min-w-0 lg:border-e lg:border-border-subtle lg:pe-8">
             <div className="flex flex-wrap items-start gap-x-10 gap-y-4">
@@ -136,11 +142,12 @@ function Home() {
             </div>
           </dl>
         </div>
+        </Skeletonize>
       </section>
       <section aria-labelledby="recent" className="mt-10 flex flex-col gap-4">
         <div className="flex items-center justify-between">
           <h2 id="recent" className="text-section">{m.home_recent()}</h2>
-          {recent.paymentIntents.length > 0 && (
+          {!recentLoading && recent.paymentIntents.length > 0 && (
             <Button asChild variant="ghost" size="sm" className="text-primary">
               <Link to="/$accountId/{-$mode}/payments" params={{ accountId, mode: segment }}>
                 {m.home_view_all()}
@@ -148,7 +155,13 @@ function Home() {
             </Button>
           )}
         </div>
-        {recent.paymentIntents.length > 0 ? <PaymentsTable intents={recent.paymentIntents} /> : <p className="text-sm text-muted-foreground">{m.home_no_recent()}</p>}
+        {recent.paymentIntents.length > 0 ? (
+          <Skeletonize loading={recentLoading}>
+            <PaymentsTable intents={recent.paymentIntents} />
+          </Skeletonize>
+        ) : (
+          <p className="text-sm text-muted-foreground">{m.home_no_recent()}</p>
+        )}
       </section>
       <TimeZoneDialog open={pickingZone} onOpenChange={setPickingZone} />
     </>
