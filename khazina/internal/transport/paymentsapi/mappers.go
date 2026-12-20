@@ -329,13 +329,30 @@ func toDomain(d payments.PaymentMethodDomain) (*paymentspbv1.PaymentMethodDomain
 	}, nil
 }
 
-func keyOf(ctx context.Context, raw string) (*uuid.UUID, error) {
-	if raw == "" {
-		return nil, nil
+const IdempotencyHeader = "Idempotency-Key"
+
+func keyOf(ctx context.Context, field string) (string, error) {
+	normalized := ""
+	if field != "" {
+		id, ok := idempotency.Key(field)
+		if !ok {
+			return "", apierr.New(ctx, connect.CodeInvalidArgument, reason.IdempotencyKeyInvalid)
+		}
+		normalized = id.String()
 	}
-	key, ok := idempotency.Key(raw)
-	if !ok {
-		return nil, apierr.New(ctx, connect.CodeInvalidArgument, reason.IdempotencyKeyInvalid)
+	headers := rpc.HeaderValues(ctx, IdempotencyHeader)
+	switch {
+	case len(headers) == 0:
+		return normalized, nil
+	case len(headers) > 1 || !payments.ValidKey(headers[0]):
+		return "", apierr.New(ctx, connect.CodeInvalidArgument, reason.IdempotencyHeaderInvalid)
 	}
-	return &key, nil
+	header := headers[0]
+	if id, ok := idempotency.Key(header); ok {
+		header = id.String()
+	}
+	if field != "" && header != normalized {
+		return "", apierr.New(ctx, connect.CodeInvalidArgument, reason.IdempotencyKeysDiffer)
+	}
+	return header, nil
 }

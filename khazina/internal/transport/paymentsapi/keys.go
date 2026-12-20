@@ -44,7 +44,7 @@ var keyEnvironments = map[identitystore.Environment]store.Environment{
 func Keys(keys KeyAuthenticator, limits KeyLimits) connect.ServerInterceptor {
 	return func(next connect.ServerFunc) connect.ServerFunc {
 		return func(ctx context.Context, spec connect.Spec, stream connect.ServerStream) error {
-			secret, ok := rpc.Bearer(ctx)
+			secret, ok := rpc.SecretKey(ctx)
 			if !ok || !strings.HasPrefix(secret, "sk_") {
 				return apierr.New(ctx, connect.CodeUnauthenticated, reason.APIKeyRequired)
 			}

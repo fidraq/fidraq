@@ -1,0 +1,20 @@
+openapi: 3.1.0
+info:
+  title: Fidraq API
+  version: v1
+  description: The Fidraq payments API. Send your secret key as a bearer token, or as the username of basic auth with an empty password. Test keys start with sk_test_ and live keys with sk_live_. Send an Idempotency-Key header (any printable ASCII, up to 255 characters, kept 24 hours) on a create to retry it safely.
+servers:
+  - url: https://api.fidraq.com
+components:
+  securitySchemes:
+    secretKey:
+      type: http
+      scheme: bearer
+      description: Your secret key, such as sk_test_….
+    secretKeyAsUsername:
+      type: http
+      scheme: basic
+      description: "Your secret key as the username and an empty password, as in curl -u sk_test_…:"
+security:
+  - secretKey: []
+  - secretKeyAsUsername: []

@@ -773,8 +773,6 @@ type CheckoutSession struct {
 	Status          CheckoutSessionStatus
 	UiMode          CheckoutUiMode
 	ReturnUrl       *string
-	IdempotencyKey  *uuid.UUID
-	RequestHash     []byte
 	CustomerEmail   *string
 	CustomerName    *string
 	CustomerPhone   *string
@@ -846,6 +844,17 @@ type GatewayRoute struct {
 	CreatedAt       time.Time
 }
 
+type IdempotencyKey struct {
+	AccountID   uuid.UUID
+	Environment Environment
+	Key         string
+	Operation   string
+	RequestHash []byte
+	ResourceID  uuid.UUID
+	CreatedAt   time.Time
+	ExpiresAt   time.Time
+}
+
 type PaymentAttempt struct {
 	ID                   uuid.UUID
 	AccountID            uuid.UUID
@@ -898,19 +907,17 @@ type PaymentIntent struct {
 }
 
 type PaymentLink struct {
-	ID             uuid.UUID
-	AccountID      uuid.UUID
-	Environment    Environment
-	AmountMinor    money.MinorAmount
-	Currency       money.Currency
-	Description    string
-	Metadata       metadata.Metadata
-	IsActive       bool
-	ExpiresAt      *time.Time
-	IdempotencyKey *uuid.UUID
-	RequestHash    []byte
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	ID          uuid.UUID
+	AccountID   uuid.UUID
+	Environment Environment
+	AmountMinor money.MinorAmount
+	Currency    money.Currency
+	Description string
+	Metadata    metadata.Metadata
+	IsActive    bool
+	ExpiresAt   *time.Time
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
 }
 
 type PaymentMethodDomain struct {

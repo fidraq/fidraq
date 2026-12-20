@@ -22,18 +22,20 @@ type Querier interface {
 	CreateCheckoutSession(ctx context.Context, arg CreateCheckoutSessionParams) (CheckoutSession, error)
 	CreateEvent(ctx context.Context, arg CreateEventParams) (Event, error)
 	CreateGateway(ctx context.Context, arg CreateGatewayParams) (Gateway, error)
+	CreateIdempotencyKey(ctx context.Context, arg CreateIdempotencyKeyParams) error
 	CreatePaymentIntent(ctx context.Context, arg CreatePaymentIntentParams) (PaymentIntent, error)
 	CreatePaymentLink(ctx context.Context, arg CreatePaymentLinkParams) (PaymentLink, error)
 	CreatePaymentMethodDomain(ctx context.Context, arg CreatePaymentMethodDomainParams) (PaymentMethodDomain, error)
 	CreateWebhookDelivery(ctx context.Context, arg CreateWebhookDeliveryParams) (uuid.UUID, error)
 	CreateWebhookEndpoint(ctx context.Context, arg CreateWebhookEndpointParams) (WebhookEndpoint, error)
 	DeleteEventsBefore(ctx context.Context, before time.Time) (int64, error)
+	DeleteExpiredIdempotencyKey(ctx context.Context, arg DeleteExpiredIdempotencyKeyParams) error
 	DeleteGateway(ctx context.Context, id uuid.UUID) error
+	DeleteIdempotencyKeysExpiredBy(ctx context.Context, now time.Time) (int64, error)
 	DeleteWebhookEndpoint(ctx context.Context, id uuid.UUID) (int64, error)
 	DisableEndpoint(ctx context.Context, arg DisableEndpointParams) error
 	FailPendingDeliveries(ctx context.Context, endpointID uuid.UUID) error
-	FindCheckoutSessionByIdempotencyKey(ctx context.Context, arg FindCheckoutSessionByIdempotencyKeyParams) (CheckoutSession, error)
-	FindPaymentLinkByIdempotencyKey(ctx context.Context, arg FindPaymentLinkByIdempotencyKeyParams) (PaymentLink, error)
+	FindIdempotencyKey(ctx context.Context, arg FindIdempotencyKeyParams) (IdempotencyKey, error)
 	FinishGatewayRequest(ctx context.Context, arg FinishGatewayRequestParams) error
 	FirstSucceededCaptureAfter(ctx context.Context, arg FirstSucceededCaptureAfterParams) (*time.Time, error)
 	GatewayTakesCurrency(ctx context.Context, arg GatewayTakesCurrencyParams) (bool, error)

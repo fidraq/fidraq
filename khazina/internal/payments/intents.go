@@ -35,8 +35,6 @@ const (
 	maxColorDepth     = 64
 	maxTimeZoneOffset = 14 * 60
 	idempotencyIndex  = "payment_attempts_idempotency_key"
-	sessionKeyIndex   = "idx_checkout_sessions_idempotency"
-	linkKeyIndex      = "idx_payment_links_idempotency"
 )
 
 var (

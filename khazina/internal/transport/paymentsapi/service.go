@@ -2,6 +2,7 @@ package paymentsapi
 
 import (
 	"context"
+	"net/http"
 	"time"
 
 	"connectrpc.com/connect/v2"
@@ -28,12 +29,28 @@ type Services struct {
 	Events   payments.EventService
 }
 
-func Mount(r chi.Router, traced connect.ServerInterceptor, s Services, callers connect.ServerInterceptor) {
+const RESTPrefix = "/v1"
+
+type API struct {
+	server *connect.Server
+	rest   http.Handler
+}
+
+func New(traced connect.ServerInterceptor, s Services, callers connect.ServerInterceptor) (*API, error) {
+	server := rpc.NewServer(traced, callers, apierr.Validation())
+	Register(server, s)
+	rest, err := rpc.REST(server, rpc.MaxRequestBytes)
+	if err != nil {
+		return nil, err
+	}
+	return &API{server: server, rest: rest}, nil
+}
+
+func (a *API) Mount(r chi.Router) {
 	r.Group(func(r chi.Router) {
 		r.Use(cors.AllowAll().Handler)
-		server := connect.NewServer(traced, callers, apierr.Validation())
-		Register(server, s)
-		rpc.Mount(r, server)
+		rpc.MountStrict(r, a.server)
+		r.Mount(RESTPrefix, a.rest)
 	})
 }
 

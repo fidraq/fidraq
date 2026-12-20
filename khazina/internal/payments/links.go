@@ -1,15 +1,12 @@
 package payments
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/fidraq/fidraq/khazina/internal/identity"
 	"github.com/fidraq/fidraq/khazina/internal/payments/store"
@@ -26,7 +23,7 @@ type (
 		Description string
 		ExpiresAt   *time.Time
 		Metadata    map[string]string
-		Key         *uuid.UUID
+		Key         string
 	}
 	GetPaymentLinkRequest struct {
 		ID uuid.UUID
@@ -66,74 +63,105 @@ func (l *Links) Create(ctx context.Context, r CreatePaymentLinkRequest) (*Paymen
 	if err := validEnvironment(r.Environment); err != nil {
 		return nil, err
 	}
-	amount, currency, err := r.Money.parse()
+	in, err := r.clean()
 	if err != nil {
 		return nil, err
 	}
-	description, err := validLines("description", r.Description, maxDescription)
+	hash, err := in.fingerprint()
 	if err != nil {
 		return nil, err
 	}
-	if description == "" {
-		return nil, invalid(reason.DescriptionRequired)
-	}
-	meta, err := validMetadata(r.Metadata)
+	key, err := newIdempotent(r.Key, opCreateLink, hash)
 	if err != nil {
 		return nil, err
 	}
-	hash, err := fingerprint(struct {
-		Amount      money.MinorAmount `json:"amount"`
-		Currency    money.Currency    `json:"currency"`
-		Description string            `json:"description"`
-		ExpiresAt   *time.Time        `json:"expires_at,omitempty"`
-		Metadata    metadata.Metadata `json:"metadata,omitempty"`
-	}{amount, currency, description, r.ExpiresAt, meta})
+	now, err := l.c.now(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if r.Key != nil {
-		if earlier, err := l.byKey(ctx, r.AccountID, r.Environment, *r.Key, hash); !errors.Is(err, ErrNotFound) {
+	if key != nil {
+		if earlier, err := l.byKey(ctx, r.AccountID, r.Environment, *key, now); !errors.Is(err, ErrNotFound) {
 			return earlier, err
 		}
 	}
 	if err := l.c.futureExpiry(ctx, r.ExpiresAt); err != nil {
 		return nil, err
 	}
-	if _, err := l.c.routedGateway(ctx, r.AccountID, r.Environment, currency); err != nil {
+	if _, err := l.c.routedGateway(ctx, r.AccountID, r.Environment, in.Currency); err != nil {
 		return nil, err
 	}
-	row, err := l.c.queries.CreatePaymentLink(ctx, store.CreatePaymentLinkParams{
-		AccountID:      r.AccountID,
-		Environment:    r.Environment,
-		AmountMinor:    amount,
-		Currency:       currency,
-		Description:    description,
-		Metadata:       meta,
-		ExpiresAt:      r.ExpiresAt,
-		IdempotencyKey: r.Key,
-		RequestHash:    keyed(r.Key, hash),
+	var row store.PaymentLink
+	err = l.c.inTx(ctx, func(q *store.Queries) error {
+		var err error
+		row, err = q.CreatePaymentLink(ctx, store.CreatePaymentLinkParams{
+			AccountID:   r.AccountID,
+			Environment: r.Environment,
+			AmountMinor: in.Amount,
+			Currency:    in.Currency,
+			Description: in.Description,
+			Metadata:    in.Metadata,
+			ExpiresAt:   r.ExpiresAt,
+		})
+		if err != nil {
+			return fmt.Errorf("create link: %w", err)
+		}
+		if key == nil {
+			return nil
+		}
+		return l.c.claim(ctx, q, r.AccountID, r.Environment, *key, row.ID, now)
 	})
-	var pgErr *pgconn.PgError
-	if r.Key != nil && errors.As(err, &pgErr) && pgErr.Code == uniqueViolation && pgErr.ConstraintName == linkKeyIndex {
-		return l.byKey(ctx, r.AccountID, r.Environment, *r.Key, hash)
+	if key != nil && keyTaken(err) {
+		return l.byKey(ctx, r.AccountID, r.Environment, *key, now)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("create link: %w", err)
+		return nil, err
 	}
 	link := l.c.toLink(row)
 	return &link, nil
 }
 
-func (l *Links) byKey(ctx context.Context, accountID uuid.UUID, env store.Environment, key uuid.UUID, hash []byte) (*PaymentLink, error) {
-	row, err := l.c.queries.FindPaymentLinkByIdempotencyKey(ctx, store.FindPaymentLinkByIdempotencyKeyParams{AccountID: accountID, Environment: env, IdempotencyKey: &key})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, ErrNotFound
+type linkInput struct {
+	Amount      money.MinorAmount
+	Currency    money.Currency
+	Description string
+	ExpiresAt   *time.Time
+	Metadata    metadata.Metadata
+}
+
+func (r CreatePaymentLinkRequest) clean() (linkInput, error) {
+	in := linkInput{ExpiresAt: r.ExpiresAt}
+	var err error
+	if in.Amount, in.Currency, err = r.Money.parse(); err != nil {
+		return in, err
 	}
+	if in.Description, err = validLines("description", r.Description, maxDescription); err != nil {
+		return in, err
+	}
+	if in.Description == "" {
+		return in, invalid(reason.DescriptionRequired)
+	}
+	in.Metadata, err = validMetadata(r.Metadata)
+	return in, err
+}
+
+func (in linkInput) fingerprint() ([]byte, error) {
+	return fingerprint(struct {
+		Amount      money.MinorAmount `json:"amount"`
+		Currency    money.Currency    `json:"currency"`
+		Description string            `json:"description"`
+		ExpiresAt   *time.Time        `json:"expires_at,omitempty"`
+		Metadata    metadata.Metadata `json:"metadata,omitempty"`
+	}{in.Amount, in.Currency, in.Description, in.ExpiresAt, in.Metadata})
+}
+
+func (l *Links) byKey(ctx context.Context, accountID uuid.UUID, env store.Environment, key idempotent, now time.Time) (*PaymentLink, error) {
+	id, err := l.c.earlier(ctx, accountID, env, key, now)
 	if err != nil {
-		return nil, fmt.Errorf("find the link made with this idempotency key: %w", err)
+		return nil, err
 	}
-	if !bytes.Equal(row.RequestHash, hash) {
-		return nil, newError(ErrIdempotencyMismatch, reason.IdempotencyKeyReused)
+	row, err := l.c.queries.GetPaymentLink(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("load the link made with this idempotency key: %w", err)
 	}
 	link := l.c.toLink(row)
 	return &link, nil

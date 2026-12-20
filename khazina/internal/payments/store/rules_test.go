@@ -193,18 +193,26 @@ func TestFramedSessionsNeedAReturnURL(t *testing.T) {
 	require.NoError(t, err, "a hosted page may send the customer back to the shop")
 }
 
-func TestAnIdempotencyKeyIsAlwaysStoredWithItsRequest(t *testing.T) {
+func TestAnIdempotencyKeyIsPrintableAndExpiresAfterItIsMade(t *testing.T) {
 	w := newWorld(t)
-	key := uuid.New()
-	_, err := w.q.CreateCheckoutSession(w.ctx, store.CreateCheckoutSessionParams{
-		AccountID:       w.account.ID,
-		Environment:     w.intent.Environment,
-		PaymentIntentID: w.intent.ID,
-		ExpiresAt:       w.now.Add(time.Hour),
-		UiMode:          store.CheckoutUiModeHostedPage,
-		IdempotencyKey:  &key,
-	})
-	requireRefused(t, err, "checkout_sessions_idempotency")
+	keep := func(key string, lifetime time.Duration) error {
+		return w.q.CreateIdempotencyKey(w.ctx, store.CreateIdempotencyKeyParams{
+			AccountID:   w.account.ID,
+			Environment: w.intent.Environment,
+			Key:         key,
+			Operation:   "checkout_session.create",
+			RequestHash: make([]byte, 32),
+			ResourceID:  uuid.New(),
+			CreatedAt:   w.now,
+			ExpiresAt:   w.now.Add(lifetime),
+		})
+	}
+
+	requireRefused(t, keep(" order-1001", time.Hour), "idempotency_keys_printable")
+	requireRefused(t, keep("order\n1001", time.Hour), "idempotency_keys_printable")
+	requireRefused(t, keep("طلب-1001", time.Hour), "idempotency_keys_printable")
+	requireRefused(t, keep("order-1001", 0), "idempotency_keys_expire_after_create")
+	require.NoError(t, keep("order 1001", time.Hour))
 }
 
 func TestPaymentMethodDomainsAreLowercaseAndLocalhostStaysInTestMode(t *testing.T) {

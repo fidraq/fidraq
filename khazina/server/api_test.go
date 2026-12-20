@@ -173,12 +173,12 @@ func build(t *testing.T, perMinute int, options ...payments.Option) *api {
 		},
 		payments:       pay,
 		checkoutLimits: limits,
-		keyLimits:      paymentsapi.NewKeyLimits(perMinute, perMinute, time.Now),
-		apiKeys:        id.APIKeys,
 		checkoutPages:  checkoutPages,
 		rpcTracing:     rpcTracing,
 	}
 	deps.gatewayNotices, err = gatewayapi.New(rpcTracing, pay.Notices, gatewayapi.NewLimits(time.Now))
+	require.NoError(t, err)
+	deps.paymentsAPI, err = paymentsapi.New(rpcTracing, servicesOf(pay), paymentsapi.Keys(id.APIKeys, paymentsapi.NewKeyLimits(perMinute, perMinute, time.Now)))
 	require.NoError(t, err)
 	srv := httptest.NewServer(BuildRouter(deps))
 	t.Cleanup(srv.Close)

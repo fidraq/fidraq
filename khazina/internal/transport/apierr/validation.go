@@ -3,6 +3,8 @@ package apierr
 import (
 	"context"
 	"errors"
+	"io"
+	"regexp"
 	"strings"
 
 	"buf.build/go/protovalidate"
@@ -57,7 +59,7 @@ type validatedStream struct {
 
 func (s *validatedStream) Receive(msg any) error {
 	if err := s.ServerStream.Receive(msg); err != nil {
-		return err
+		return unreadable(s.ctx, err)
 	}
 	m, ok := msg.(proto.Message)
 	if !ok {
@@ -72,6 +74,36 @@ func (s *validatedStream) Receive(msg any) error {
 		return From(s.ctx, err)
 	}
 	return badRequest(s.ctx, invalid)
+}
+
+var unknownField = regexp.MustCompile(`^(?:(?:decode request|unmarshal message): proto:[ \x{a0}]\(line \d+:\d+\): unknown field "([^"\\]{1,100})"|decode request: query parameter "([^"\\]{1,100})": unknown field in field path "[^"\\]{1,100}": element "[^"\\]{1,100}" does not correspond to any field of type [A-Za-z0-9_.]+)$`)
+
+func unreadable(ctx context.Context, err error) error {
+	var cerr *connect.Error
+	if errors.Is(err, io.EOF) || !errors.As(err, &cerr) || described(cerr) {
+		return err
+	}
+	switch cerr.Code() {
+	case connect.CodeResourceExhausted:
+		return New(ctx, connect.CodeInvalidArgument, reason.RequestTooLarge).WithCause(err)
+	case connect.CodeInvalidArgument:
+		if m := unknownField.FindStringSubmatch(cerr.Message()); m != nil {
+			return New(ctx, connect.CodeInvalidArgument, reason.FieldUnknown, reason.Params{"field": m[1] + m[2]}).WithCause(err)
+		}
+		return New(ctx, connect.CodeInvalidArgument, reason.RequestMalformed).WithCause(err)
+	}
+	return From(ctx, err)
+}
+
+func described(cerr *connect.Error) bool {
+	for _, d := range cerr.Details() {
+		if detail, err := connectproto.UnmarshalErrorDetail(d); err == nil {
+			if _, ok := detail.(*errdetails.ErrorInfo); ok {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func badRequest(ctx context.Context, invalid *protovalidate.ValidationError) *connect.Error {

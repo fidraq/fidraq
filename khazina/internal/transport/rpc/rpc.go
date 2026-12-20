@@ -2,6 +2,7 @@ package rpc
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"net/http"
@@ -22,11 +23,19 @@ import (
 	"github.com/fidraq/fidraq/khazina/internal/transport/apierr"
 )
 
-const maxRequestBytes = 64 << 10
+const MaxRequestBytes = 64 << 10
 
 func Mount(r chi.Router, server *connect.Server) {
+	mount(r, server, connecthttp.WithReadMaxBytes(MaxRequestBytes))
+}
+
+func MountStrict(r chi.Router, server *connect.Server) {
+	mount(r, server, connecthttp.WithReadMaxBytes(MaxRequestBytes), connecthttp.WithCodecs(strictCodecs()...))
+}
+
+func mount(r chi.Router, server *connect.Server, options ...connecthttp.Option) {
 	mux := http.NewServeMux()
-	connecthttp.Mount(mux, server, connecthttp.WithReadMaxBytes(maxRequestBytes))
+	connecthttp.Mount(mux, server, options...)
 	services := map[string]bool{}
 	for spec := range server.Specs() {
 		if i := strings.LastIndexByte(spec.Procedure, '/'); i > 0 {
@@ -45,6 +54,39 @@ func Bearer(ctx context.Context) (string, bool) {
 	}
 	token, found := strings.CutPrefix(info.RequestHeader().Get("Authorization"), "Bearer ")
 	return token, found && token != ""
+}
+
+func SecretKey(ctx context.Context) (string, bool) {
+	info, ok := connect.CallInfoForServerContext(ctx)
+	if !ok {
+		return "", false
+	}
+	values := info.RequestHeader().Values("Authorization")
+	if len(values) != 1 {
+		return "", false
+	}
+	scheme, credential, _ := strings.Cut(values[0], " ")
+	if strings.EqualFold(scheme, "Bearer") {
+		return credential, credential != ""
+	}
+	if !strings.EqualFold(scheme, "Basic") {
+		return "", false
+	}
+	encoded := credential
+	decoded, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil {
+		return "", false
+	}
+	user, password, found := strings.Cut(string(decoded), ":")
+	return user, found && user != "" && password == ""
+}
+
+func HeaderValues(ctx context.Context, name string) []string {
+	info, ok := connect.CallInfoForServerContext(ctx)
+	if !ok {
+		return nil
+	}
+	return info.RequestHeader().Values(name)
 }
 
 func Header(ctx context.Context, name string) string {

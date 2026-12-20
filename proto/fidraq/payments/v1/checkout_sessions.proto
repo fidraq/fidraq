@@ -5,6 +5,7 @@ package fidraq.payments.v1;
 import "buf/validate/validate.proto";
 import "fidraq/validate/v1/metadata.proto";
 import "fidraq/payments/v1/types.proto";
+import "gnostic/openapi/v3/annotations.proto";
 import "google/api/annotations.proto";
 import "google/api/field_behavior.proto";
 import "google/api/field_info.proto";
@@ -17,6 +18,21 @@ service CheckoutSessionService {
     option (google.api.http) = {
       post: "/v1/checkoutSessions"
       body: "*"
+    };
+    option (gnostic.openapi.v3.operation) = {
+      parameters: [
+        {
+          parameter: {
+            name: "Idempotency-Key"
+            in: "header"
+            description: "A key to retry this create safely, instead of idempotency_key in the body: 1 to 255 printable ASCII characters, kept 24 hours. The same key with the same request returns what the first one made; with a different request it is refused. A UUID key matches in any case."
+            required: false
+            schema: {
+              schema: {type: "string", min_length: 1, max_length: 255}
+            }
+          }
+        }
+      ]
     };
   }
 

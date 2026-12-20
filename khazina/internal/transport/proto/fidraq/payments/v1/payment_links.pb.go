@@ -9,6 +9,7 @@ package paymentsv1
 import (
 	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	_ "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/validate/v1"
+	_ "github.com/fidraq/fidraq/khazina/internal/transport/proto/gnostic/openapi/v3"
 	_ "google.golang.org/genproto/googleapis/api/annotations"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
@@ -387,7 +388,7 @@ var File_fidraq_payments_v1_payment_links_proto protoreflect.FileDescriptor
 
 const file_fidraq_payments_v1_payment_links_proto_rawDesc = "" +
 	"\n" +
-	"&fidraq/payments/v1/payment_links.proto\x12\x12fidraq.payments.v1\x1a\x1bbuf/validate/validate.proto\x1a!fidraq/validate/v1/metadata.proto\x1a\x1efidraq/payments/v1/types.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/api/field_info.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xcb\x04\n" +
+	"&fidraq/payments/v1/payment_links.proto\x12\x12fidraq.payments.v1\x1a\x1bbuf/validate/validate.proto\x1a!fidraq/validate/v1/metadata.proto\x1a\x1efidraq/payments/v1/types.proto\x1a$gnostic/openapi/v3/annotations.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/api/field_info.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xcb\x04\n" +
 	"\x18CreatePaymentLinkRequest\x12C\n" +
 	"\n" +
 	"account_id\x18\x01 \x01(\tB$\xe2A\x01\x01\xbaH\x1d\xd8\x01\x01r\x182\x16^acct_[0-9A-Za-z]{22}$R\taccountId\x12O\n" +
@@ -418,9 +419,12 @@ const file_fidraq_payments_v1_payment_links_proto_rawDesc = "" +
 	"\x0fpayment_link_id\x18\x01 \x01(\tB\"\xe2A\x01\x02\xbaH\x1br\x192\x17^plink_[0-9A-Za-z]{22}$R\rpaymentLinkId\x12H\n" +
 	"\fpayment_link\x18\x02 \x01(\v2\x1f.fidraq.payments.v1.PaymentLinkB\x04\xe2A\x01\x02R\vpaymentLink\x12A\n" +
 	"\vupdate_mask\x18\x03 \x01(\v2\x1a.google.protobuf.FieldMaskB\x04\xe2A\x01\x01R\n" +
-	"updateMask2\xc9\x04\n" +
-	"\x12PaymentLinkService\x12\x7f\n" +
-	"\x11CreatePaymentLink\x12,.fidraq.payments.v1.CreatePaymentLinkRequest\x1a\x1f.fidraq.payments.v1.PaymentLink\"\x1b\x82\xd3\xe4\x93\x02\x15:\x01*\"\x10/v1/paymentLinks\x12\x88\x01\n" +
+	"updateMask2\x8e\a\n" +
+	"\x12PaymentLinkService\x12\xc3\x03\n" +
+	"\x11CreatePaymentLink\x12,.fidraq.payments.v1.CreatePaymentLinkRequest\x1a\x1f.fidraq.payments.v1.PaymentLink\"\xde\x02\xbaG\xbf\x022\xbc\x02\n" +
+	"\xb9\x02\n" +
+	"\x0fIdempotency-Key\x12\x06header\x1a\x8a\x02A key to retry this create safely, instead of idempotency_key in the body: 1 to 255 printable ASCII characters, kept 24 hours. The same key with the same request returns what the first one made; with a different request it is refused. A UUID key matches in any case.R\x11\n" +
+	"\x0fx\xff\x01\x80\x01\x01\xca\x01\x06string\x82\xd3\xe4\x93\x02\x15:\x01*\"\x10/v1/paymentLinks\x12\x88\x01\n" +
 	"\x0eGetPaymentLink\x12).fidraq.payments.v1.GetPaymentLinkRequest\x1a\x1f.fidraq.payments.v1.PaymentLink\"*\x82\xd3\xe4\x93\x02$\x12\"/v1/paymentLinks/{payment_link_id}\x12\x87\x01\n" +
 	"\x10ListPaymentLinks\x12+.fidraq.payments.v1.ListPaymentLinksRequest\x1a,.fidraq.payments.v1.ListPaymentLinksResponse\"\x18\x82\xd3\xe4\x93\x02\x12\x12\x10/v1/paymentLinks\x12\x9c\x01\n" +
 	"\x11UpdatePaymentLink\x12,.fidraq.payments.v1.UpdatePaymentLinkRequest\x1a\x1f.fidraq.payments.v1.PaymentLink\"8\x82\xd3\xe4\x93\x022:\fpayment_link2\"/v1/paymentLinks/{payment_link_id}B\xee\x01\n" +

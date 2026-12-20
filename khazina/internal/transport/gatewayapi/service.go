@@ -2,12 +2,10 @@ package gatewayapi
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"time"
 
 	"connectrpc.com/connect/v2"
-	"connectrpc.com/vanguard"
 	"github.com/rs/zerolog/log"
 	"google.golang.org/protobuf/types/known/emptypb"
 
@@ -26,7 +24,7 @@ const (
 	trackedIPs         = 100_000
 	perIPMinute        = 20_000
 	perGatewayIPMinute = 600
-	Prefix             = "/v1/gateways/"
+	Pattern            = "/v1/gateways/{gateway_id}/notifications"
 )
 
 type Limits struct {
@@ -59,13 +57,9 @@ func (l Limits) interceptor() connect.ServerInterceptor {
 }
 
 func New(traced connect.ServerInterceptor, s payments.GatewayNotificationService, limits Limits) (http.Handler, error) {
-	server := connect.NewServer(traced, limits.interceptor(), apierr.Validation())
+	server := rpc.NewServer(traced, limits.interceptor(), apierr.Validation())
 	gatewayv1connect.RegisterGatewayNotificationServiceHandler(server, &handler{s: s, limits: limits})
-	mux := http.NewServeMux()
-	if err := vanguard.Mount(mux, server, vanguard.WithMaxReadBytes(payments.MaxNotificationBody)); err != nil {
-		return nil, fmt.Errorf("serve gateway notifications over REST: %w", err)
-	}
-	return mux, nil
+	return rpc.REST(server, payments.MaxNotificationBody)
 }
 
 type handler struct {

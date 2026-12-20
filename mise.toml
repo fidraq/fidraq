@@ -22,6 +22,7 @@ hurl = "8.1.0"
 "go:github.com/googleapis/api-linter/v2/cmd/api-linter" = "2.4.1"
 "go:google.golang.org/protobuf/cmd/protoc-gen-go" = "1.36.12" # must match google.golang.org/protobuf in khazina/go.mod
 "go:connectrpc.com/connect/v2/cmd/protoc-gen-connect-go" = "2.0.2" # must match connectrpc.com/connect/v2 in khazina/go.mod
+"go:connectrpc.com/protoc-gen-connect-openapi" = "0.31.0"
 cloudflared = "2026.11.1"
 
 # Dev defaults only. Production sets the same variables in its own environment.
@@ -220,12 +221,14 @@ run = [
 ]
 
 [tasks."gen:proto"]
-description = "Generate Go + TS from protos (buf, with the plugins pinned here and in diwan)"
+description = "Generate Go + TS from protos, and the public API's OpenAPI file in docs/openapi (buf, with the plugins pinned here and in diwan)"
 depends = ["install:diwan"]
 dir = "proto"
 run = [
   "buf generate",
   "buf generate \"buf.build/googleapis/googleapis:$(awk '/name: buf.build\\/googleapis\\/googleapis/{f=1} f&&/commit:/{print $2; exit}' buf.lock)\" --path google/rpc/error_details.proto --template buf.gen.errors.yaml",
+  "buf generate \"buf.build/gnostic/gnostic:$(awk '/name: buf.build\\/gnostic\\/gnostic/{f=1} f&&/commit:/{print $2; exit}' buf.lock)\" --path gnostic/openapi/v3 --template buf.gen.gnostic.yaml",
+  "buf generate --template buf.gen.openapi.yaml --path fidraq/payments/v1",
 ]
 
 [tasks.gen]
@@ -305,17 +308,38 @@ description = "Fail if khazina's go.mod or go.sum needs go mod tidy"
 dir = "khazina"
 run = "go mod tidy -diff"
 
+[tasks."lint:breaking"]
+description = "Fail when the public API would break a client of the v0.1.0 release: buf breaking on the protos, and every REST route of v0.1.0 still served. Until the v0.1.0 tag exists nothing is frozen"
+dir = "proto"
+run = '''
+release=v0.1.0
+if ! git rev-parse -q --verify "refs/tags/$release" >/dev/null; then
+  echo "no $release tag yet, so the API is not frozen: breaking changes are allowed until the release"
+  exit 0
+fi
+old=$(mktemp -d -t fidraq-release.XXXXXX)
+trap 'rm -rf "$old"' EXIT
+git -C .. archive "$release" proto docs/openapi | tar -x -C "$old"
+buf breaking --against "$old/proto"
+routes() { awk '/^  \/v1/{p=$1; gsub(/\{[^}]*\}/, "{}", p)} /^    (get|post|patch|put|delete):/{print $1, p}' "$1" | sort; }
+routes "$old/docs/openapi/payments-v1.yaml" > "$old/before"
+routes ../docs/openapi/payments-v1.yaml > "$old/after"
+[ -s "$old/before" ] || { echo "$release has no REST routes in docs/openapi/payments-v1.yaml to compare with" >&2; exit 1; }
+gone=$(comm -23 "$old/before" "$old/after")
+[ -z "$gone" ] || { printf 'These REST routes of %s are gone, so clients calling them would break:\n%s\n' "$release" "$gone" >&2; exit 1; }
+'''
+
 [tasks.lint]
 description = "Lint everything"
-depends = ["lint:khazina", "lint:checkout", "lint:diwan", "lint:proto", "lint:comments", "lint:alerts", "lint:vulns", "lint:versions", "lint:tidy"]
+depends = ["lint:khazina", "lint:checkout", "lint:diwan", "lint:proto", "lint:breaking", "lint:comments", "lint:alerts", "lint:vulns", "lint:versions", "lint:tidy"]
 
 [tasks."check:gen"]
 description = "Fail if mise run gen changes any file, so committed generated code is never stale"
 run = '''
-snapshot() { git status --porcelain -- khazina diwan proto; git diff -- khazina diwan proto; }
+snapshot() { git status --porcelain -- khazina diwan proto docs/openapi; git diff -- khazina diwan proto docs/openapi; }
 before=$(snapshot | shasum)
 mise run gen
-[ "$before" = "$(snapshot | shasum)" ] || { git status --short -- khazina diwan proto; echo "generated code was stale: mise run gen updated it, commit the result" >&2; exit 1; }
+[ "$before" = "$(snapshot | shasum)" ] || { git status --short -- khazina diwan proto docs/openapi; echo "generated code was stale: mise run gen updated it, commit the result" >&2; exit 1; }
 '''
 
 [tasks.check]

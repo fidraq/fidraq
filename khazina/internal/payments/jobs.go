@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/rivertype"
+	"github.com/rs/zerolog/log"
 
 	"github.com/fidraq/fidraq/khazina/internal/alerts"
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
@@ -76,6 +77,7 @@ type (
 	RefreshGatewayArgs struct {
 		GatewayID uuid.UUID `json:"gateway_id"`
 	}
+	ForgetKeysArgs struct{}
 )
 
 func (ReconcileDueArgs) Kind() string   { return "payments.attempts_reconcile_due" }
@@ -89,6 +91,7 @@ func (ExpireAttemptArgs) Kind() string  { return "payments.attempts_expire" }
 func (FailStuckArgs) Kind() string      { return "payments.attempts_fail_stuck" }
 func (RefreshDueArgs) Kind() string     { return "payments.gateways_refresh_due" }
 func (RefreshGatewayArgs) Kind() string { return "payments.gateways_refresh" }
+func (ForgetKeysArgs) Kind() string     { return "payments.idempotency_keys_forget" }
 
 func (ReconcileDueArgs) InsertOpts() river.InsertOpts { return river.InsertOpts{Queue: QueueDefault} }
 func (ReconcileArgs) InsertOpts() river.InsertOpts {
@@ -116,6 +119,7 @@ func (FailStuckArgs) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{Queue: QueueDefault, UniqueOpts: whileOpen()}
 }
 func (RefreshDueArgs) InsertOpts() river.InsertOpts { return river.InsertOpts{Queue: QueueDefault} }
+func (ForgetKeysArgs) InsertOpts() river.InsertOpts { return river.InsertOpts{Queue: QueueDefault} }
 func (RefreshGatewayArgs) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{Queue: QueueGateway, MaxAttempts: gatewayAttempts, UniqueOpts: whileOpen()}
 }
@@ -138,6 +142,7 @@ func (j *Jobs) Register(workers *river.Workers) error {
 		func() error { return river.AddWorkerSafely(workers, &failStuck{c: j.c}) },
 		func() error { return river.AddWorkerSafely(workers, &refreshDue{c: j.c}) },
 		func() error { return river.AddWorkerSafely(workers, &refreshGateway{g: j.gateways}) },
+		func() error { return river.AddWorkerSafely(workers, &forgetKeys{c: j.c}) },
 	} {
 		if err := add(); err != nil {
 			return fmt.Errorf("register a payments job: %w", err)
@@ -157,6 +162,7 @@ func (j *Jobs) Periodic() []*river.PeriodicJob {
 		periodic(river.PeriodicInterval(sweepEvery), ReconcileDueArgs{}, true),
 		periodic(river.PeriodicInterval(sweepEvery), ExpiryDueArgs{}, true),
 		periodic(dailyAt{hour: refreshHourUTC}, RefreshDueArgs{}, false),
+		periodic(river.PeriodicInterval(time.Hour), ForgetKeysArgs{}, true),
 	}
 }
 
@@ -417,6 +423,24 @@ func (w *refreshDue) Work(ctx context.Context, _ *river.Job[RefreshDueArgs]) err
 		args[i] = RefreshGatewayArgs{GatewayID: r.ID}
 	}
 	return w.c.queueAll(ctx, args)
+}
+
+type forgetKeys struct {
+	river.WorkerDefaults[ForgetKeysArgs]
+	c *core
+}
+
+func (w *forgetKeys) Work(ctx context.Context, _ *river.Job[ForgetKeysArgs]) error {
+	now, err := w.c.now(ctx)
+	if err != nil {
+		return err
+	}
+	n, err := w.c.queries.DeleteIdempotencyKeysExpiredBy(ctx, now)
+	if err != nil {
+		return fmt.Errorf("forget expired idempotency keys: %w", err)
+	}
+	log.Ctx(ctx).Info().Int64("keys", n).Msg("forgot expired idempotency keys")
+	return nil
 }
 
 type refreshGateway struct {

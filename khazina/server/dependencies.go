@@ -43,14 +43,13 @@ type dependencies struct {
 	dashboard      dashboard.Handlers
 	payments       *payments.Payments
 	checkoutLimits checkout.Limits
-	keyLimits      paymentsapi.KeyLimits
-	apiKeys        paymentsapi.KeyAuthenticator
 	checkoutPages  *checkout.Pages
 	hosts          config.Hosts
 	jobs           *river.Client[pgx.Tx]
 	alerts         alerts.Sender
 	rpcTracing     connect.ServerInterceptor
 	gatewayNotices http.Handler
+	paymentsAPI    *paymentsapi.API
 }
 
 func (d *dependencies) Cleanup() {
@@ -136,6 +135,11 @@ func InitDependencies(ctx context.Context, cfg *config.Config) (*dependencies, e
 	if err != nil {
 		return nil, err
 	}
+	keyLimits := paymentsapi.NewKeyLimits(cfg.APIKeyLimit, cfg.APIKeyFailures, time.Now)
+	paymentsAPI, err := paymentsapi.New(rpcTracing, servicesOf(pay), paymentsapi.Keys(id.APIKeys, keyLimits))
+	if err != nil {
+		return nil, err
+	}
 
 	return &dependencies{
 		dbPool:         dbPool,
@@ -151,8 +155,7 @@ func InitDependencies(ctx context.Context, cfg *config.Config) (*dependencies, e
 		},
 		payments:       pay,
 		checkoutLimits: limits,
-		keyLimits:      paymentsapi.NewKeyLimits(cfg.APIKeyLimit, cfg.APIKeyFailures, time.Now),
-		apiKeys:        id.APIKeys,
+		paymentsAPI:    paymentsAPI,
 		checkoutPages:  checkoutPages,
 		hosts:          hosts,
 		jobs:           runner,

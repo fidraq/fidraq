@@ -282,7 +282,7 @@ func TestTheRefreshRunsDailyAtAFixedHourWhateverTheDeploys(t *testing.T) {
 	require.Equal(t, time.Date(2026, 12, 6, 3, 0, 0, 0, time.UTC), d.Next(time.Date(2026, 12, 6, 2, 59, 0, 0, time.UTC)))
 	require.Equal(t, time.Date(2026, 12, 7, 3, 0, 0, 0, time.UTC), d.Next(time.Date(2026, 12, 6, 3, 0, 0, 0, time.UTC)))
 	require.Equal(t, time.Date(2026, 12, 7, 3, 0, 0, 0, time.UTC), d.Next(time.Date(2026, 12, 6, 23, 30, 0, 0, riyadh)))
-	require.Len(t, (&Jobs{}).Periodic(), 3)
+	require.Len(t, (&Jobs{}).Periodic(), 4)
 	require.Equal(t, 4, (&Jobs{}).Queues(4)[QueueGateway].MaxWorkers)
 }
 
@@ -389,4 +389,25 @@ func TestFidraqLooksAtAPaymentStillAtTheBankBeforeItExpires(t *testing.T) {
 	require.NoError(t, work(t, w.ctx, &checkAttempt{c: w.core}, CheckAttemptArgs{AttemptID: a.ID}))
 	require.Equal(t, succeeded, w.attempt(a.ID).Status, "the customer passed 3-D Secure and closed the page, with no gateway updates set up")
 	require.Equal(t, requiresAction, w.attempt(notYet.ID).Status)
+}
+
+func TestTheHourlyJobForgetsOnlyExpiredIdempotencyKeys(t *testing.T) {
+	w := newWorld(t)
+	now := w.now()
+	keep := func(key string, made time.Time) {
+		require.NoError(t, w.q.CreateIdempotencyKey(w.ctx, store.CreateIdempotencyKeyParams{
+			AccountID: w.account.ID, Environment: store.EnvironmentTest, Key: key, Operation: opCreateSession,
+			RequestHash: make([]byte, 32), ResourceID: uuid.New(), CreatedAt: made, ExpiresAt: made.Add(KeyKept),
+		}))
+	}
+	keep("order-1001", now.Add(-KeyKept-time.Minute))
+	keep("order-1002", now.Add(-KeyKept+time.Minute))
+
+	require.NoError(t, (&forgetKeys{c: w.core}).Work(w.ctx, &river.Job[ForgetKeysArgs]{}))
+
+	_, err := w.q.FindIdempotencyKey(w.ctx, store.FindIdempotencyKeyParams{AccountID: w.account.ID, Environment: store.EnvironmentTest, Key: "order-1002", Now: now})
+	require.NoError(t, err, "a key younger than 24 hours is kept")
+	var left int
+	require.NoError(t, w.db.Pool.QueryRow(w.ctx, "SELECT count(*) FROM idempotency_keys").Scan(&left))
+	require.Equal(t, 1, left, "the key older than 24 hours is gone")
 }

@@ -3,6 +3,7 @@ DROP TABLE IF EXISTS webhook_endpoints;
 DROP TABLE IF EXISTS events;
 DROP TABLE IF EXISTS gateway_requests;
 DROP TABLE IF EXISTS payment_attempts;
+DROP TABLE IF EXISTS idempotency_keys;
 DROP TABLE IF EXISTS checkout_sessions;
 DROP TABLE IF EXISTS account_settings;
 DROP TABLE IF EXISTS gateway_routes;

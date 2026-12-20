@@ -1,0 +1,10 @@
+version: v2
+managed:
+  enabled: true
+  override:
+    - file_option: go_package_prefix
+      value: github.com/fidraq/fidraq/khazina/internal/transport/proto
+plugins:
+  - local: protoc-gen-go
+    out: ../khazina/internal/transport/proto
+    opt: module=github.com/fidraq/fidraq/khazina/internal/transport/proto

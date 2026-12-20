@@ -142,13 +142,6 @@ func fingerprint(request any) ([]byte, error) {
 	return sum[:], nil
 }
 
-func keyed(key *uuid.UUID, hash []byte) []byte {
-	if key == nil {
-		return nil
-	}
-	return hash
-}
-
 func validText(name, value string, limit int) (string, error) {
 	if !plainText(value, false) {
 		return "", invalid(reason.TextNotOneLine, reason.Params{"field": name})
@@ -241,8 +234,6 @@ type newCheckout struct {
 	UIMode      store.CheckoutUiMode
 	ReturnURL   *string
 	Metadata    metadata.Metadata
-	Key         *uuid.UUID
-	RequestHash []byte
 }
 
 func (c *core) createCheckout(ctx context.Context, q *store.Queries, n newCheckout) (CheckoutSession, error) {
@@ -269,8 +260,6 @@ func (c *core) createCheckout(ctx context.Context, q *store.Queries, n newChecko
 		ExpiresAt:       n.ExpiresAt,
 		UiMode:          n.UIMode,
 		ReturnUrl:       n.ReturnURL,
-		IdempotencyKey:  n.Key,
-		RequestHash:     n.RequestHash,
 	})
 	if err != nil {
 		return CheckoutSession{}, fmt.Errorf("create session: %w", err)

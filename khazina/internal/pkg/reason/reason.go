@@ -27,6 +27,12 @@ const (
 
 	StatusUnknown             Reason = "STATUS_UNKNOWN"
 	IdempotencyKeyInvalid     Reason = "IDEMPOTENCY_KEY_INVALID"
+	IdempotencyHeaderInvalid  Reason = "IDEMPOTENCY_HEADER_INVALID"
+	IdempotencyKeysDiffer     Reason = "IDEMPOTENCY_KEYS_DIFFER"
+	RequestMalformed          Reason = "REQUEST_MALFORMED"
+	RequestTooLarge           Reason = "REQUEST_TOO_LARGE"
+	FieldUnknown              Reason = "FIELD_UNKNOWN"
+	MethodNotAllowed          Reason = "METHOD_NOT_ALLOWED"
 	PaymentMethodNotOffered   Reason = "PAYMENT_METHOD_NOT_OFFERED"
 	CardTokenRequired         Reason = "CARD_TOKEN_REQUIRED"
 	CardTokenRefused          Reason = "CARD_TOKEN_REFUSED"

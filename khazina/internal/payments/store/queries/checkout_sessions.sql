@@ -2,14 +2,11 @@
 INSERT INTO checkout_sessions (
   account_id, environment, payment_intent_id, payment_link_id,
   customer_name, customer_phone, customer_email, expires_at,
-  ui_mode, return_url, idempotency_key, request_hash
+  ui_mode, return_url
 ) VALUES (
-  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12
+  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10
 )
 RETURNING *;
-
--- name: FindCheckoutSessionByIdempotencyKey :one
-SELECT * FROM checkout_sessions WHERE account_id = $1 AND environment = $2 AND idempotency_key = $3;
 
 -- name: GetCheckoutSession :one
 SELECT * FROM checkout_sessions WHERE id = $1;

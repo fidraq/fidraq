@@ -1,0 +1,15 @@
+version: v2
+clean: true
+plugins:
+  - local: protoc-gen-connect-openapi
+    out: ../docs/openapi
+    strategy: all
+    opt:
+      - path=payments-v1.yaml
+      - features=google.api.http
+      - services=fidraq.payments.v1.*
+      - base=openapi.base.yaml
+      - short-service-tags
+      - short-operation-ids
+      - with-google-error-detail
+      - trim-unused-types

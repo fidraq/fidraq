@@ -9,6 +9,7 @@ package paymentsv1
 import (
 	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	_ "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/validate/v1"
+	_ "github.com/fidraq/fidraq/khazina/internal/transport/proto/gnostic/openapi/v3"
 	_ "google.golang.org/genproto/googleapis/api/annotations"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
@@ -427,7 +428,7 @@ var File_fidraq_payments_v1_checkout_sessions_proto protoreflect.FileDescriptor
 
 const file_fidraq_payments_v1_checkout_sessions_proto_rawDesc = "" +
 	"\n" +
-	"*fidraq/payments/v1/checkout_sessions.proto\x12\x12fidraq.payments.v1\x1a\x1bbuf/validate/validate.proto\x1a!fidraq/validate/v1/metadata.proto\x1a\x1efidraq/payments/v1/types.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/api/field_info.proto\x1a\x1egoogle/protobuf/duration.proto\"\x9a\x06\n" +
+	"*fidraq/payments/v1/checkout_sessions.proto\x12\x12fidraq.payments.v1\x1a\x1bbuf/validate/validate.proto\x1a!fidraq/validate/v1/metadata.proto\x1a\x1efidraq/payments/v1/types.proto\x1a$gnostic/openapi/v3/annotations.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/api/field_info.proto\x1a\x1egoogle/protobuf/duration.proto\"\x9a\x06\n" +
 	"\x1cCreateCheckoutSessionRequest\x12C\n" +
 	"\n" +
 	"account_id\x18\x01 \x01(\tB$\xe2A\x01\x01\xbaH\x1d\xd8\x01\x01r\x182\x16^acct_[0-9A-Za-z]{22}$R\taccountId\x12O\n" +
@@ -465,9 +466,12 @@ const file_fidraq_payments_v1_checkout_sessions_proto_rawDesc = "" +
 	"\x12_payment_intent_id\"\x98\x01\n" +
 	"\x1cListCheckoutSessionsResponse\x12P\n" +
 	"\x11checkout_sessions\x18\x01 \x03(\v2#.fidraq.payments.v1.CheckoutSessionR\x10checkoutSessions\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken2\x92\x05\n" +
-	"\x16CheckoutSessionService\x12\x8f\x01\n" +
-	"\x15CreateCheckoutSession\x120.fidraq.payments.v1.CreateCheckoutSessionRequest\x1a#.fidraq.payments.v1.CheckoutSession\"\x1f\x82\xd3\xe4\x93\x02\x19:\x01*\"\x14/v1/checkoutSessions\x12\x9c\x01\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken2\xd6\a\n" +
+	"\x16CheckoutSessionService\x12\xd3\x03\n" +
+	"\x15CreateCheckoutSession\x120.fidraq.payments.v1.CreateCheckoutSessionRequest\x1a#.fidraq.payments.v1.CheckoutSession\"\xe2\x02\xbaG\xbf\x022\xbc\x02\n" +
+	"\xb9\x02\n" +
+	"\x0fIdempotency-Key\x12\x06header\x1a\x8a\x02A key to retry this create safely, instead of idempotency_key in the body: 1 to 255 printable ASCII characters, kept 24 hours. The same key with the same request returns what the first one made; with a different request it is refused. A UUID key matches in any case.R\x11\n" +
+	"\x0fx\xff\x01\x80\x01\x01\xca\x01\x06string\x82\xd3\xe4\x93\x02\x19:\x01*\"\x14/v1/checkoutSessions\x12\x9c\x01\n" +
 	"\x12GetCheckoutSession\x12-.fidraq.payments.v1.GetCheckoutSessionRequest\x1a#.fidraq.payments.v1.CheckoutSession\"2\x82\xd3\xe4\x93\x02,\x12*/v1/checkoutSessions/{checkout_session_id}\x12\xac\x01\n" +
 	"\x15CancelCheckoutSession\x120.fidraq.payments.v1.CancelCheckoutSessionRequest\x1a#.fidraq.payments.v1.CheckoutSession\"<\x82\xd3\xe4\x93\x026:\x01*\"1/v1/checkoutSessions/{checkout_session_id}:cancel\x12\x97\x01\n" +
 	"\x14ListCheckoutSessions\x12/.fidraq.payments.v1.ListCheckoutSessionsRequest\x1a0.fidraq.payments.v1.ListCheckoutSessionsResponse\"\x1c\x82\xd3\xe4\x93\x02\x16\x12\x14/v1/checkoutSessionsB\xf2\x01\n" +

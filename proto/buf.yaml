@@ -5,6 +5,7 @@ modules:
 deps:
   - buf.build/bufbuild/protovalidate:511051f7f4374c3ca873b53ae68a9288
   - buf.build/googleapis/googleapis:8ac61b9e502343289c8c42b17aa5b245
+  - buf.build/gnostic/gnostic:087bc8072ce44e339f213209e4d57bf0
 lint:
   use:
     - STANDARD
@@ -16,3 +17,8 @@ lint:
 breaking:
   use:
     - FILE
+  # Only diwan calls the dashboard API and only the payment element calls the
+  # checkout API, and both ship with khazina.
+  ignore:
+    - fidraq/dashboard
+    - fidraq/checkout

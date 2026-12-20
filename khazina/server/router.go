@@ -8,6 +8,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
+	"github.com/fidraq/fidraq/khazina/internal/payments"
 	"github.com/fidraq/fidraq/khazina/internal/transport/checkout"
 	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard"
 	"github.com/fidraq/fidraq/khazina/internal/transport/gatewayapi"
@@ -56,13 +57,13 @@ func BuildRouter(deps *dependencies) *chi.Mux {
 	return r
 }
 
-func paymentServices(deps *dependencies) paymentsapi.Services {
-	return paymentsapi.Services{Intents: deps.payments.Intents, Sessions: deps.payments.Sessions, Links: deps.payments.Links, Domains: deps.payments.Domains, Settings: deps.payments.Settings, Events: deps.payments.Events}
+func servicesOf(pay *payments.Payments) paymentsapi.Services {
+	return paymentsapi.Services{Intents: pay.Intents, Sessions: pay.Sessions, Links: pay.Links, Domains: pay.Domains, Settings: pay.Settings, Events: pay.Events}
 }
 
 func mountAPI(r chi.Router, deps *dependencies) {
-	paymentsapi.Mount(r, deps.rpcTracing, paymentServices(deps), paymentsapi.Keys(deps.apiKeys, deps.keyLimits))
-	r.Mount(gatewayapi.Prefix, deps.gatewayNotices)
+	deps.paymentsAPI.Mount(r)
+	r.Handle(gatewayapi.Pattern, deps.gatewayNotices)
 }
 
 func mountCheckout(r chi.Router, deps *dependencies) {
@@ -73,7 +74,7 @@ func mountCheckout(r chi.Router, deps *dependencies) {
 func mountDashboard(r chi.Router, deps *dependencies) {
 	api := chi.NewRouter()
 	dashboard.Mount(api, deps.rpcTracing, deps.dashboard, func(server *connect.Server) []string {
-		return paymentsapi.Register(server, paymentServices(deps))
+		return paymentsapi.Register(server, servicesOf(deps.payments))
 	})
 	r.Mount(dashboardAPIPath, http.StripPrefix(dashboardAPIPath, api))
 }

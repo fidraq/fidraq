@@ -1,7 +1,6 @@
 package payments
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -10,7 +9,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/fidraq/fidraq/khazina/internal/identity"
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
@@ -32,7 +30,7 @@ type (
 		UIMode      store.CheckoutUiMode
 		ReturnURL   string
 		Metadata    map[string]string
-		Key         *uuid.UUID
+		Key         string
 	}
 	GetCheckoutSessionRequest struct {
 		ID uuid.UUID
@@ -79,16 +77,20 @@ func (s *Sessions) Create(ctx context.Context, r CreateCheckoutSessionRequest) (
 	if err != nil {
 		return nil, err
 	}
-	if r.Key != nil {
-		if earlier, err := s.byKey(ctx, r.AccountID, r.Environment, *r.Key, hash); !errors.Is(err, ErrNotFound) {
-			return earlier, err
-		}
-	}
-	if _, err := s.c.routedGateway(ctx, r.AccountID, r.Environment, in.Currency); err != nil {
+	key, err := newIdempotent(r.Key, opCreateSession, hash)
+	if err != nil {
 		return nil, err
 	}
 	now, err := s.c.now(ctx)
 	if err != nil {
+		return nil, err
+	}
+	if key != nil {
+		if earlier, err := s.byKey(ctx, r.AccountID, r.Environment, *key, now); !errors.Is(err, ErrNotFound) {
+			return earlier, err
+		}
+	}
+	if _, err := s.c.routedGateway(ctx, r.AccountID, r.Environment, in.Currency); err != nil {
 		return nil, err
 	}
 	var session CheckoutSession
@@ -106,14 +108,14 @@ func (s *Sessions) Create(ctx context.Context, r CreateCheckoutSessionRequest) (
 			UIMode:      in.UIMode,
 			ReturnURL:   in.ReturnURL,
 			Metadata:    in.Metadata,
-			Key:         r.Key,
-			RequestHash: keyed(r.Key, hash),
 		})
-		return err
+		if err != nil || key == nil {
+			return err
+		}
+		return s.c.claim(ctx, q, r.AccountID, r.Environment, *key, session.ID, now)
 	})
-	var pgErr *pgconn.PgError
-	if r.Key != nil && errors.As(err, &pgErr) && pgErr.Code == uniqueViolation && pgErr.ConstraintName == sessionKeyIndex {
-		return s.byKey(ctx, r.AccountID, r.Environment, *r.Key, hash)
+	if key != nil && keyTaken(err) {
+		return s.byKey(ctx, r.AccountID, r.Environment, *key, now)
 	}
 	if err != nil {
 		return nil, err
@@ -179,18 +181,12 @@ func (r CreateCheckoutSessionRequest) clean() (sessionInput, error) {
 	return in, err
 }
 
-func (s *Sessions) byKey(ctx context.Context, accountID uuid.UUID, env store.Environment, key uuid.UUID, hash []byte) (*CheckoutSession, error) {
-	row, err := s.c.queries.FindCheckoutSessionByIdempotencyKey(ctx, store.FindCheckoutSessionByIdempotencyKeyParams{AccountID: accountID, Environment: env, IdempotencyKey: &key})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, ErrNotFound
-	}
+func (s *Sessions) byKey(ctx context.Context, accountID uuid.UUID, env store.Environment, key idempotent, now time.Time) (*CheckoutSession, error) {
+	id, err := s.c.earlier(ctx, accountID, env, key, now)
 	if err != nil {
-		return nil, fmt.Errorf("find the session made with this idempotency key: %w", err)
+		return nil, err
 	}
-	if !bytes.Equal(row.RequestHash, hash) {
-		return nil, newError(ErrIdempotencyMismatch, reason.IdempotencyKeyReused)
-	}
-	session, err := s.c.loadSession(ctx, row.ID)
+	session, err := s.c.loadSession(ctx, id)
 	if err != nil {
 		return nil, err
 	}
