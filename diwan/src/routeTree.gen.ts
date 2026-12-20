@@ -26,6 +26,8 @@ import { Route as AppAccountIdChar123ModeChar125PaymentsIndexRouteImport } from 
 import { Route as AppAccountIdChar123ModeChar125PaymentsPaymentIdRouteImport } from './routes/_app/$accountId/{-$mode}/payments/$paymentId'
 import { Route as AppAccountIdChar123ModeChar125SettingsDomainsRouteImport } from './routes/_app/$accountId/{-$mode}/settings/domains'
 import { Route as AppAccountIdChar123ModeChar125SettingsGatewaysRouteImport } from './routes/_app/$accountId/{-$mode}/settings/gateways'
+import { Route as AppAccountIdChar123ModeChar125DevelopersWebhooksIndexRouteImport } from './routes/_app/$accountId/{-$mode}/developers/webhooks/index'
+import { Route as AppAccountIdChar123ModeChar125DevelopersWebhooksEndpointIdRouteImport } from './routes/_app/$accountId/{-$mode}/developers/webhooks/$endpointId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -120,6 +122,18 @@ const AppAccountIdChar123ModeChar125SettingsGatewaysRoute =
     path: '/settings/gateways',
     getParentRoute: () => AppAccountIdChar123ModeChar125Route,
   } as any)
+const AppAccountIdChar123ModeChar125DevelopersWebhooksIndexRoute =
+  AppAccountIdChar123ModeChar125DevelopersWebhooksIndexRouteImport.update({
+    id: '/developers/webhooks/',
+    path: '/developers/webhooks/',
+    getParentRoute: () => AppAccountIdChar123ModeChar125Route,
+  } as any)
+const AppAccountIdChar123ModeChar125DevelopersWebhooksEndpointIdRoute =
+  AppAccountIdChar123ModeChar125DevelopersWebhooksEndpointIdRouteImport.update({
+    id: '/developers/webhooks/$endpointId',
+    path: '/developers/webhooks/$endpointId',
+    getParentRoute: () => AppAccountIdChar123ModeChar125Route,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -137,6 +151,8 @@ export interface FileRoutesByFullPath {
   '/$accountId/{-$mode}/settings/gateways': typeof AppAccountIdChar123ModeChar125SettingsGatewaysRoute
   '/$accountId/{-$mode}/links/': typeof AppAccountIdChar123ModeChar125LinksIndexRoute
   '/$accountId/{-$mode}/payments/': typeof AppAccountIdChar123ModeChar125PaymentsIndexRoute
+  '/$accountId/{-$mode}/developers/webhooks/$endpointId': typeof AppAccountIdChar123ModeChar125DevelopersWebhooksEndpointIdRoute
+  '/$accountId/{-$mode}/developers/webhooks/': typeof AppAccountIdChar123ModeChar125DevelopersWebhooksIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -153,6 +169,8 @@ export interface FileRoutesByTo {
   '/$accountId/{-$mode}/settings/gateways': typeof AppAccountIdChar123ModeChar125SettingsGatewaysRoute
   '/$accountId/{-$mode}/links': typeof AppAccountIdChar123ModeChar125LinksIndexRoute
   '/$accountId/{-$mode}/payments': typeof AppAccountIdChar123ModeChar125PaymentsIndexRoute
+  '/$accountId/{-$mode}/developers/webhooks/$endpointId': typeof AppAccountIdChar123ModeChar125DevelopersWebhooksEndpointIdRoute
+  '/$accountId/{-$mode}/developers/webhooks': typeof AppAccountIdChar123ModeChar125DevelopersWebhooksIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -173,6 +191,8 @@ export interface FileRoutesById {
   '/_app/$accountId/{-$mode}/settings/gateways': typeof AppAccountIdChar123ModeChar125SettingsGatewaysRoute
   '/_app/$accountId/{-$mode}/links/': typeof AppAccountIdChar123ModeChar125LinksIndexRoute
   '/_app/$accountId/{-$mode}/payments/': typeof AppAccountIdChar123ModeChar125PaymentsIndexRoute
+  '/_app/$accountId/{-$mode}/developers/webhooks/$endpointId': typeof AppAccountIdChar123ModeChar125DevelopersWebhooksEndpointIdRoute
+  '/_app/$accountId/{-$mode}/developers/webhooks/': typeof AppAccountIdChar123ModeChar125DevelopersWebhooksIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -192,6 +212,8 @@ export interface FileRouteTypes {
     | '/$accountId/{-$mode}/settings/gateways'
     | '/$accountId/{-$mode}/links/'
     | '/$accountId/{-$mode}/payments/'
+    | '/$accountId/{-$mode}/developers/webhooks/$endpointId'
+    | '/$accountId/{-$mode}/developers/webhooks/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -208,6 +230,8 @@ export interface FileRouteTypes {
     | '/$accountId/{-$mode}/settings/gateways'
     | '/$accountId/{-$mode}/links'
     | '/$accountId/{-$mode}/payments'
+    | '/$accountId/{-$mode}/developers/webhooks/$endpointId'
+    | '/$accountId/{-$mode}/developers/webhooks'
   id:
     | '__root__'
     | '/'
@@ -227,6 +251,8 @@ export interface FileRouteTypes {
     | '/_app/$accountId/{-$mode}/settings/gateways'
     | '/_app/$accountId/{-$mode}/links/'
     | '/_app/$accountId/{-$mode}/payments/'
+    | '/_app/$accountId/{-$mode}/developers/webhooks/$endpointId'
+    | '/_app/$accountId/{-$mode}/developers/webhooks/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -358,6 +384,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAccountIdChar123ModeChar125SettingsGatewaysRouteImport
       parentRoute: typeof AppAccountIdChar123ModeChar125Route
     }
+    '/_app/$accountId/{-$mode}/developers/webhooks/': {
+      id: '/_app/$accountId/{-$mode}/developers/webhooks/'
+      path: '/developers/webhooks'
+      fullPath: '/$accountId/{-$mode}/developers/webhooks/'
+      preLoaderRoute: typeof AppAccountIdChar123ModeChar125DevelopersWebhooksIndexRouteImport
+      parentRoute: typeof AppAccountIdChar123ModeChar125Route
+    }
+    '/_app/$accountId/{-$mode}/developers/webhooks/$endpointId': {
+      id: '/_app/$accountId/{-$mode}/developers/webhooks/$endpointId'
+      path: '/developers/webhooks/$endpointId'
+      fullPath: '/$accountId/{-$mode}/developers/webhooks/$endpointId'
+      preLoaderRoute: typeof AppAccountIdChar123ModeChar125DevelopersWebhooksEndpointIdRouteImport
+      parentRoute: typeof AppAccountIdChar123ModeChar125Route
+    }
   }
 }
 
@@ -371,6 +411,8 @@ interface AppAccountIdChar123ModeChar125RouteChildren {
   AppAccountIdChar123ModeChar125SettingsGatewaysRoute: typeof AppAccountIdChar123ModeChar125SettingsGatewaysRoute
   AppAccountIdChar123ModeChar125LinksIndexRoute: typeof AppAccountIdChar123ModeChar125LinksIndexRoute
   AppAccountIdChar123ModeChar125PaymentsIndexRoute: typeof AppAccountIdChar123ModeChar125PaymentsIndexRoute
+  AppAccountIdChar123ModeChar125DevelopersWebhooksEndpointIdRoute: typeof AppAccountIdChar123ModeChar125DevelopersWebhooksEndpointIdRoute
+  AppAccountIdChar123ModeChar125DevelopersWebhooksIndexRoute: typeof AppAccountIdChar123ModeChar125DevelopersWebhooksIndexRoute
 }
 
 const AppAccountIdChar123ModeChar125RouteChildren: AppAccountIdChar123ModeChar125RouteChildren =
@@ -393,6 +435,10 @@ const AppAccountIdChar123ModeChar125RouteChildren: AppAccountIdChar123ModeChar12
       AppAccountIdChar123ModeChar125LinksIndexRoute,
     AppAccountIdChar123ModeChar125PaymentsIndexRoute:
       AppAccountIdChar123ModeChar125PaymentsIndexRoute,
+    AppAccountIdChar123ModeChar125DevelopersWebhooksEndpointIdRoute:
+      AppAccountIdChar123ModeChar125DevelopersWebhooksEndpointIdRoute,
+    AppAccountIdChar123ModeChar125DevelopersWebhooksIndexRoute:
+      AppAccountIdChar123ModeChar125DevelopersWebhooksIndexRoute,
   }
 
 const AppAccountIdChar123ModeChar125RouteWithChildren =

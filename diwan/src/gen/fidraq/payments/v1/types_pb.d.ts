@@ -1162,6 +1162,80 @@ export declare type GatewayRequest = Message<"fidraq.payments.v1.GatewayRequest"
 export declare const GatewayRequestSchema: GenMessage<GatewayRequest>;
 
 /**
+ * Something that happened to a payment intent or a checkout session. Webhooks
+ * send it, and ListEvents returns it. The object is a copy taken at the moment
+ * it happened, so a late delivery never shows newer state.
+ *
+ * @generated from message fidraq.payments.v1.Event
+ */
+export declare type Event = Message<"fidraq.payments.v1.Event"> & {
+  /**
+   * The event's id, starting with evt_. The webhook-id header carries the same
+   * value, including on retries and resends, so use it to skip duplicates.
+   *
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * What happened, like payment_intent.succeeded.
+   *
+   * @generated from field: string type = 2;
+   */
+  type: string;
+
+  /**
+   * The account it happened in.
+   *
+   * @generated from field: string account_id = 3;
+   */
+  accountId: string;
+
+  /**
+   * The environment it happened in.
+   *
+   * @generated from field: fidraq.payments.v1.Environment environment = 4;
+   */
+  environment: Environment;
+
+  /**
+   * When it happened.
+   *
+   * @generated from field: google.protobuf.Timestamp create_time = 5;
+   */
+  createTime?: Timestamp | undefined;
+
+  /**
+   * The object the event is about, as it was at create_time.
+   *
+   * @generated from oneof fidraq.payments.v1.Event.object
+   */
+  object: {
+    /**
+     * Set for payment_intent.* events.
+     *
+     * @generated from field: fidraq.payments.v1.PaymentIntent payment_intent = 6;
+     */
+    value: PaymentIntent;
+    case: "paymentIntent";
+  } | {
+    /**
+     * Set for checkout_session.* events. Its client_secret is left out.
+     *
+     * @generated from field: fidraq.payments.v1.CheckoutSession checkout_session = 7;
+     */
+    value: CheckoutSession;
+    case: "checkoutSession";
+  } | { case: undefined; value?: undefined };
+};
+
+/**
+ * Describes the message fidraq.payments.v1.Event.
+ * Use `create(EventSchema)` to create a new message.
+ */
+export declare const EventSchema: GenMessage<Event>;
+
+/**
  * Where a resource lives. Test resources never move real money, and the two
  * environments never share gateways, intents or links.
  *

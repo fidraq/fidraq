@@ -8,6 +8,14 @@ import { Organization_Role, WorkspaceSchema, type Workspace } from "@/gen/fidraq
 import { Gateway_Type, ListGatewaysResponseSchema, type ListGatewaysResponse } from "@/gen/fidraq/dashboard/gateway/v1/gateway_pb"
 import { ListApiKeysResponseSchema, type ListApiKeysResponse } from "@/gen/fidraq/dashboard/developer/v1/api_keys_pb"
 import {
+  ListWebhookDeliveriesResponseSchema,
+  ListWebhookEndpointsResponseSchema,
+  WebhookEndpointSchema,
+  type ListWebhookDeliveriesResponse,
+  type ListWebhookEndpointsResponse,
+  type WebhookEndpoint,
+} from "@/gen/fidraq/dashboard/developer/v1/webhooks_pb"
+import {
   ListAttemptsResponseSchema,
   ListGatewayRequestsResponseSchema,
   ListPaymentIntentsResponseSchema,
@@ -129,5 +137,21 @@ export function placeholderWorkspace(): Workspace {
   return create(WorkspaceSchema, {
     user: { displayName: "Your name", email: "you@example.com" },
     organizations: [{ id: "placeholder", displayName: "Your organization", role: Organization_Role.OWNER, accounts: [{ id: "placeholder", displayName: "Your business" }] }],
+  })
+}
+
+export function placeholderWebhookEndpoints(): ListWebhookEndpointsResponse {
+  return create(ListWebhookEndpointsResponseSchema, {
+    webhookEndpoints: ["https://shop.example/webhooks/fidraq", "https://orders.example/hooks"].map((url, i) => ({ id: `placeholder_${i}`, url, enabled: true, eventTypes: ["payment_intent.succeeded", "checkout_session.completed"], createTime: timestampNow() })),
+  })
+}
+
+export function placeholderWebhookEndpoint(): WebhookEndpoint {
+  return create(WebhookEndpointSchema, { id: "placeholder", url: "https://shop.example/webhooks/fidraq", enabled: true, eventTypes: ["payment_intent.succeeded", "checkout_session.completed"], createTime: timestampNow() })
+}
+
+export function placeholderWebhookDeliveries(): ListWebhookDeliveriesResponse {
+  return create(ListWebhookDeliveriesResponseSchema, {
+    webhookDeliveries: [0, 1, 2].map((i) => ({ eventId: `placeholder_${i}`, eventType: "payment_intent.succeeded", responseStatus: 200, attemptCount: 1, lastAttemptTime: timestampNow(), createTime: timestampNow() })),
   })
 }

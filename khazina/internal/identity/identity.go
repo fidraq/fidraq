@@ -12,6 +12,7 @@ type Identity struct {
 	Organizations *Organizations
 	Accounts      *Accounts
 	APIKeys       *APIKeys
+	Notices       *Notices
 }
 
 func New(db *pgxpool.Pool, emailer email.Emailer, templates email.Templates) *Identity {
@@ -21,5 +22,6 @@ func New(db *pgxpool.Pool, emailer email.Emailer, templates email.Templates) *Id
 		Organizations: &Organizations{db: db, queries: queries},
 		Accounts:      NewAccounts(db),
 		APIKeys:       &APIKeys{db: db, queries: queries},
+		Notices:       &Notices{queries: queries, emailer: emailer, templates: templates},
 	}
 }

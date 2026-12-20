@@ -354,6 +354,30 @@ message GatewayRequest {
   google.protobuf.Timestamp finish_time = 12 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
+// Something that happened to a payment intent or a checkout session. Webhooks
+// send it, and ListEvents returns it. The object is a copy taken at the moment
+// it happened, so a late delivery never shows newer state.
+message Event {
+  // The event's id, starting with evt_. The webhook-id header carries the same
+  // value, including on retries and resends, so use it to skip duplicates.
+  string id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // What happened, like payment_intent.succeeded.
+  string type = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The account it happened in.
+  string account_id = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The environment it happened in.
+  Environment environment = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // When it happened.
+  google.protobuf.Timestamp create_time = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The object the event is about, as it was at create_time.
+  oneof object {
+    // Set for payment_intent.* events.
+    PaymentIntent payment_intent = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+    // Set for checkout_session.* events. Its client_secret is left out.
+    CheckoutSession checkout_session = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  }
+}
+
 // Where a resource lives. Test resources never move real money, and the two
 // environments never share gateways, intents or links.
 enum Environment {

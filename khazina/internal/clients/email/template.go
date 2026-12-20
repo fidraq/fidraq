@@ -30,6 +30,7 @@ type Template struct {
 
 type Templates interface {
 	SignInCode(lang language.Tag, code string, validFor time.Duration) (*Template, error)
+	WebhookTurnedOff(n WebhookTurnedOff) (*Template, error)
 }
 
 type signInCodeCopy struct {

@@ -35,6 +35,7 @@ type core struct {
 	gateways    GatewayResolver
 	checkoutURL string
 	secrets     clientSecrets
+	events      EventRenderer
 }
 
 type locked struct {
@@ -50,12 +51,16 @@ type locked struct {
 }
 
 func (c *core) inTx(ctx context.Context, fn func(q *store.Queries) error) error {
+	return c.inTxWith(ctx, func(_ pgx.Tx, q *store.Queries) error { return fn(q) })
+}
+
+func (c *core) inTxWith(ctx context.Context, fn func(tx pgx.Tx, q *store.Queries) error) error {
 	tx, err := c.db.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin: %w", err)
 	}
 	defer tx.Rollback(ctx)
-	if err := fn(c.queries.WithTx(tx)); err != nil {
+	if err := fn(tx, c.queries.WithTx(tx)); err != nil {
 		return err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -102,7 +107,11 @@ func (c *core) inIntent(ctx context.Context, intentID uuid.UUID, fn func(l *lock
 		return fmt.Errorf("lock attempts: %w", err)
 	}
 
+	was := l.snapshot()
 	if err := fn(l); err != nil {
+		return err
+	}
+	if err := c.publish(ctx, l, was); err != nil {
 		return err
 	}
 	if err := tx.Commit(ctx); err != nil {

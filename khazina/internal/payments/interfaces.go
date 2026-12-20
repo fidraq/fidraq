@@ -7,6 +7,7 @@ import (
 
 	"github.com/fidraq/fidraq/khazina/internal/identity"
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
+	"github.com/fidraq/fidraq/khazina/internal/payments/store"
 )
 
 type PaymentIntentService interface {
@@ -77,4 +78,20 @@ type Accounts interface {
 type PaymentSettingsService interface {
 	Get(ctx context.Context, r GetPaymentSettingsRequest) (*PaymentSettings, error)
 	Update(ctx context.Context, r UpdatePaymentSettingsRequest) (*PaymentSettings, error)
+}
+
+type EventService interface {
+	Get(ctx context.Context, r GetEventRequest) (store.Event, error)
+	List(ctx context.Context, r ListEventsRequest) (EventPage, error)
+}
+
+type WebhookEndpointService interface {
+	Create(ctx context.Context, r CreateWebhookEndpointRequest) (*WebhookEndpoint, error)
+	List(ctx context.Context, accountID uuid.UUID, env store.Environment) ([]WebhookEndpoint, error)
+	Get(ctx context.Context, id uuid.UUID) (*WebhookEndpoint, error)
+	Update(ctx context.Context, r UpdateWebhookEndpointRequest) (*WebhookEndpoint, error)
+	Delete(ctx context.Context, id uuid.UUID) error
+	RevealSecret(ctx context.Context, id uuid.UUID) (string, error)
+	Deliveries(ctx context.Context, r ListWebhookDeliveriesRequest) (List[WebhookDelivery], error)
+	Resend(ctx context.Context, endpointID, eventID uuid.UUID) (*WebhookDelivery, error)
 }

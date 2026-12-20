@@ -56,6 +56,17 @@ func (q *Queries) GetAccount(ctx context.Context, id uuid.UUID) (Account, error)
 	return i, err
 }
 
+const getAccountName = `-- name: GetAccountName :one
+SELECT name FROM accounts WHERE id = $1 AND deleted_at IS NULL
+`
+
+func (q *Queries) GetAccountName(ctx context.Context, id uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, getAccountName, id)
+	var name string
+	err := row.Scan(&name)
+	return name, err
+}
+
 const getAccountRole = `-- name: GetAccountRole :one
 SELECT m.role FROM accounts a
 JOIN organizations o ON o.id = a.organization_id
@@ -73,6 +84,40 @@ func (q *Queries) GetAccountRole(ctx context.Context, arg GetAccountRoleParams) 
 	var role OrganizationRole
 	err := row.Scan(&role)
 	return role, err
+}
+
+const listAccountMemberEmails = `-- name: ListAccountMemberEmails :many
+SELECT u.email FROM accounts a
+JOIN organizations o ON o.id = a.organization_id AND o.deleted_at IS NULL
+JOIN organization_members m ON m.organization_id = a.organization_id AND m.role = ANY($1::organization_role[])
+JOIN users u ON u.id = m.user_id AND u.deleted_at IS NULL
+WHERE a.id = $2 AND a.deleted_at IS NULL
+ORDER BY u.email
+`
+
+type ListAccountMemberEmailsParams struct {
+	Roles     []OrganizationRole
+	AccountID uuid.UUID
+}
+
+func (q *Queries) ListAccountMemberEmails(ctx context.Context, arg ListAccountMemberEmailsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, listAccountMemberEmails, arg.Roles, arg.AccountID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var email string
+		if err := rows.Scan(&email); err != nil {
+			return nil, err
+		}
+		items = append(items, email)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listAccountRolesForUser = `-- name: ListAccountRolesForUser :many

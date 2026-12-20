@@ -1,6 +1,7 @@
 package payments
 
 import (
+	"errors"
 	"fmt"
 	"net/url"
 	"strings"
@@ -15,6 +16,7 @@ import (
 type Config struct {
 	CheckoutURL     string
 	ClientSecretKey []byte
+	Events          EventRenderer
 }
 
 type Payments struct {
@@ -26,6 +28,8 @@ type Payments struct {
 	Jobs     *Jobs
 	Activity *Activity
 	Settings *Settings
+	Events   *Events
+	Webhooks *WebhookEndpoints
 	watching metric.Registration
 }
 
@@ -48,7 +52,10 @@ func New(db *pgxpool.Pool, accounts Accounts, jobs JobQueue, adapters *Adapters,
 	if err != nil {
 		return nil, err
 	}
-	c := &core{db: db, queries: store.New(db), accounts: accounts, jobs: jobs, gateways: adapters, checkoutURL: checkoutURL, secrets: secrets}
+	if cfg.Events == nil {
+		return nil, errors.New(errNoRendererMessage)
+	}
+	c := &core{db: db, queries: store.New(db), accounts: accounts, jobs: jobs, gateways: adapters, checkoutURL: checkoutURL, secrets: secrets, events: cfg.Events}
 	for _, option := range options {
 		option(c)
 	}
@@ -66,6 +73,8 @@ func New(db *pgxpool.Pool, accounts Accounts, jobs JobQueue, adapters *Adapters,
 		Jobs:     &Jobs{c: c, gateways: gateways},
 		Activity: &Activity{c: c, now: c.queries.Now},
 		Settings: &Settings{c: c},
+		Events:   &Events{c: c},
+		Webhooks: &WebhookEndpoints{c: c, secrets: adapters.WebhookSecrets()},
 		watching: watching,
 	}, nil
 }

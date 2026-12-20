@@ -28,6 +28,7 @@ CREATE TYPE payment_intent_cancellation_reason AS ENUM ('merchant_canceled', 'ex
 CREATE TYPE payment_attempt_cancellation_reason AS ENUM ('merchant_canceled', 'customer_canceled');
 CREATE TYPE authentication_method AS ENUM ('three_d_secure', 'device', 'none');
 CREATE TYPE authentication_status AS ENUM ('authenticated', 'attempted', 'failed', 'unavailable');
+CREATE TYPE webhook_delivery_status AS ENUM ('pending', 'succeeded', 'failed');
 
 -- ============================================================================
 -- GATEWAYS
@@ -368,3 +369,76 @@ CREATE INDEX idx_checkout_sessions_customer_email ON checkout_sessions (account_
     WHERE customer_email IS NOT NULL;
 CREATE INDEX idx_payment_attempts_customer_email ON payment_attempts (account_id, environment, lower(customer_email))
     WHERE customer_email IS NOT NULL;
+
+-- What happened, written in the same transaction as the change itself. data is the object as the API returned it at that moment, so a late delivery never shows newer state.
+CREATE TABLE events (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    account_id UUID NOT NULL REFERENCES identity.accounts(id),
+    environment environment NOT NULL,
+    type TEXT NOT NULL CHECK (type ~ '^[a-z_]+\.[a-z_]+$'),
+    data JSONB NOT NULL CHECK (jsonb_typeof(data) = 'object'),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    -- Catch-up reads events in (xact_id, seq) order, and only those whose transaction is older than the reader's snapshot xmin. Every such transaction has finished, so nothing can later appear behind the reader's place.
+    seq BIGINT NOT NULL GENERATED ALWAYS AS IDENTITY,
+    xact_id XID8 NOT NULL DEFAULT pg_current_xact_id(),
+
+    UNIQUE (id, account_id, environment)
+);
+
+CREATE INDEX idx_events_account ON events (account_id, environment, xact_id, seq);
+CREATE INDEX idx_events_created ON events (created_at);
+
+CREATE TABLE webhook_endpoints (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    account_id UUID NOT NULL REFERENCES identity.accounts(id),
+    environment environment NOT NULL,
+
+    url TEXT NOT NULL CHECK (url LIKE 'https://%' AND length(url) <= 2048),
+    description TEXT NOT NULL DEFAULT '' CHECK (length(description) <= 500),
+    event_types TEXT[] NOT NULL CHECK (cardinality(event_types) > 0),
+    -- The whsec_ secret, encrypted like gateway passwords: a key version byte, then the sealed bytes bound to the endpoint id.
+    secret BYTEA NOT NULL,
+
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    -- Set when deliveries start failing and cleared by the next success; three days of it turns the endpoint off.
+    failing_since TIMESTAMPTZ,
+    disabled_at TIMESTAMPTZ,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT webhook_endpoints_disabled CHECK (disabled_at IS NULL OR NOT enabled),
+    UNIQUE (id, account_id, environment)
+);
+
+CREATE INDEX idx_webhook_endpoints_account ON webhook_endpoints (account_id, environment, created_at);
+
+-- One row per event and endpoint; a resend reuses it, so the webhook-id stays the same.
+CREATE TABLE webhook_deliveries (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    event_id UUID NOT NULL,
+    endpoint_id UUID NOT NULL,
+    account_id UUID NOT NULL,
+    environment environment NOT NULL,
+
+    status webhook_delivery_status NOT NULL DEFAULT 'pending',
+    attempts SMALLINT NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+    -- A resend starts a new generation; jobs of an older one stop without sending or recording.
+    generation INTEGER NOT NULL DEFAULT 0 CHECK (generation >= 0),
+    last_attempt_at TIMESTAMPTZ,
+    next_attempt_at TIMESTAMPTZ,
+    -- What the merchant's server answered last time; NULL with error set when no answer came.
+    response_status SMALLINT,
+    response_body TEXT CHECK (length(response_body) <= 1024),
+    error TEXT CHECK (error IN ('timeout', 'dns', 'tls', 'refused', 'not_public', 'connection', 'not_https')),
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    UNIQUE (event_id, endpoint_id),
+    FOREIGN KEY (event_id, account_id, environment)
+        REFERENCES events(id, account_id, environment) ON DELETE CASCADE,
+    FOREIGN KEY (endpoint_id, account_id, environment)
+        REFERENCES webhook_endpoints(id, account_id, environment) ON DELETE CASCADE
+);
+
+CREATE INDEX idx_webhook_deliveries_endpoint ON webhook_deliveries (endpoint_id, created_at DESC, id DESC);

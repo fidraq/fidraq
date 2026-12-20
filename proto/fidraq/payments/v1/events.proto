@@ -1,0 +1,91 @@
+syntax = "proto3";
+
+package fidraq.payments.v1;
+
+import "buf/validate/validate.proto";
+import "fidraq/payments/v1/types.proto";
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+
+// Reads the events of the last 30 days, the same ones webhooks send. Use it to
+// catch up after your server was unreachable for longer than webhooks retry.
+service EventService {
+  // Gets one event.
+  rpc GetEvent(GetEventRequest) returns (Event) {
+    option (google.api.http) = {get: "/v1/events/{event_id}"};
+  }
+
+  // Lists events oldest first, starting after the last one you have.
+  rpc ListEvents(ListEventsRequest) returns (ListEventsResponse) {
+    option (google.api.http) = {get: "/v1/events"};
+  }
+}
+
+// The request for GetEvent.
+message GetEventRequest {
+  // The event's id, starting with evt_.
+  string event_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.pattern = "^evt_[0-9A-Za-z]{22}$"
+  ];
+  // The account the event belongs to.
+  // Leave it out when calling with an API key: the key decides.
+  string account_id = 2 [
+    (google.api.field_behavior) = OPTIONAL,
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.pattern = "^acct_[0-9A-Za-z]{22}$"
+  ];
+  // The environment the event belongs to.
+  // Leave it out when calling with an API key: the key decides.
+  Environment environment = 3 [
+    (google.api.field_behavior) = OPTIONAL,
+    (buf.validate.field).enum.defined_only = true
+  ];
+}
+
+// The request for ListEvents. Unlike other lists it pages by event id rather
+// than a page token, so you can store the last id you handled and continue
+// from it any time within 30 days.
+// (-- api-linter: core::0158::request-page-token-field=disabled
+//     aip.dev/not-precedent: catch-up continues from the last event a
+//     merchant handled, which they already store; a token would be a second
+//     cursor to keep. --)
+message ListEventsRequest {
+  // The account whose events to list.
+  // Leave it out when calling with an API key: the key decides.
+  string account_id = 1 [
+    (google.api.field_behavior) = OPTIONAL,
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.pattern = "^acct_[0-9A-Za-z]{22}$"
+  ];
+  // The environment to list.
+  // Leave it out when calling with an API key: the key decides.
+  Environment environment = 2 [
+    (google.api.field_behavior) = OPTIONAL,
+    (buf.validate.field).enum.defined_only = true
+  ];
+  // The last event you have. Unset starts from the oldest event kept. An id
+  // older than 30 days is refused, because the events after it may be gone.
+  // (-- api-linter: core::0140::prepositions=disabled
+  //     aip.dev/not-precedent: it names the cursor's meaning, like Stripe's
+  //     starting_after. --)
+  string after_event_id = 3 [
+    (google.api.field_behavior) = OPTIONAL,
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.pattern = "^evt_[0-9A-Za-z]{22}$"
+  ];
+  // The most events to return, 1 to 100. Unset returns 25.
+  int32 page_size = 4 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// The response for ListEvents.
+// (-- api-linter: core::0158::response-next-page-token-field=disabled
+//     api-linter: core::0132::response-unknown-fields=disabled
+//     aip.dev/not-precedent: the next page starts after the last event
+//     returned, so has_more is all a caller needs. --)
+message ListEventsResponse {
+  // Events oldest first.
+  repeated Event events = 1;
+  // True when more events follow; ask again with the last event's id.
+  bool has_more = 2;
+}

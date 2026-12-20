@@ -22,6 +22,8 @@ const (
 	Account  Prefix = "acct_"
 	Org      Prefix = "org_"
 	APIKey   Prefix = "key_"
+	Event    Prefix = "evt_"
+	Endpoint Prefix = "we_"
 	encoded         = 22
 	alphabet        = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 )

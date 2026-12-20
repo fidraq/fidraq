@@ -31,6 +31,8 @@ type server struct {
 	links    paymentsv1connect.PaymentLinkServiceClient
 	domains  paymentsv1connect.PaymentMethodDomainServiceClient
 	settings paymentsv1connect.PaymentSettingsServiceClient
+	events   paymentsv1connect.EventServiceClient
+	webhooks developerv1connect.WebhookEndpointServiceClient
 }
 
 func (a *api) server() server {
@@ -43,6 +45,8 @@ func (a *api) server() server {
 		links:    paymentsv1connect.NewPaymentLinkServiceClient(public),
 		domains:  paymentsv1connect.NewPaymentMethodDomainServiceClient(public),
 		settings: paymentsv1connect.NewPaymentSettingsServiceClient(public),
+		events:   paymentsv1connect.NewEventServiceClient(public),
+		webhooks: developerv1connect.NewWebhookEndpointServiceClient(dash),
 	}
 }
 

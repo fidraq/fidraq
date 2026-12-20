@@ -56,7 +56,7 @@ func BuildRouter(deps *dependencies) *chi.Mux {
 }
 
 func paymentServices(deps *dependencies) paymentsapi.Services {
-	return paymentsapi.Services{Intents: deps.payments.Intents, Sessions: deps.payments.Sessions, Links: deps.payments.Links, Domains: deps.payments.Domains, Settings: deps.payments.Settings}
+	return paymentsapi.Services{Intents: deps.payments.Intents, Sessions: deps.payments.Sessions, Links: deps.payments.Links, Domains: deps.payments.Domains, Settings: deps.payments.Settings, Events: deps.payments.Events}
 }
 
 func mountAPI(r chi.Router, deps *dependencies) {

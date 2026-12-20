@@ -1,7 +1,7 @@
 import { useState, type ComponentType } from "react"
 import { Link, useNavigate, useParams } from "@tanstack/react-router"
 import { useMutation } from "@connectrpc/connect-query"
-import { Bank, Buildings, CaretUpDown, Check, Clock, CreditCard, Flask, Globe, House, Key, LinkSimple, Moon, SignOut, Storefront, Sun, Translate, type IconProps } from "@phosphor-icons/react"
+import { Bank, Buildings, CaretUpDown, Check, Clock, CreditCard, Flask, Globe, House, Key, LinkSimple, Moon, SignOut, Storefront, Sun, Translate, WebhooksLogo, type IconProps } from "@phosphor-icons/react"
 import { signOut as signOutCall } from "@/gen/fidraq/dashboard/auth/v1/auth-AuthService_connectquery"
 import { type Account, type Workspace } from "@/gen/fidraq/dashboard/workspace/v1/workspace_pb"
 import {
@@ -45,7 +45,7 @@ import { RenameAccountDialog, RenameOrganizationDialog } from "@/components/app/
 import { zoneLabel } from "@/lib/time"
 import { m } from "@/paraglide/messages"
 
-type Destination = "/$accountId/{-$mode}" | "/$accountId/{-$mode}/payments" | "/$accountId/{-$mode}/links" | "/$accountId/{-$mode}/settings/gateways" | "/$accountId/{-$mode}/settings/domains" | "/$accountId/{-$mode}/developers/api-keys"
+type Destination = "/$accountId/{-$mode}" | "/$accountId/{-$mode}/payments" | "/$accountId/{-$mode}/links" | "/$accountId/{-$mode}/settings/gateways" | "/$accountId/{-$mode}/settings/domains" | "/$accountId/{-$mode}/developers/api-keys" | "/$accountId/{-$mode}/developers/webhooks"
 
 export function AppSidebar({ workspace, account, className }: { workspace: Workspace; account: Account; className?: string }) {
   const { dir } = useLanguage()
@@ -80,6 +80,7 @@ export function AppSidebar({ workspace, account, className }: { workspace: Works
             <SidebarGroupContent>
               <SidebarMenu className="gap-0.5">
                 <NavItem to="/$accountId/{-$mode}/developers/api-keys" icon={Key} label={m.nav_api_keys()} />
+                <NavItem to="/$accountId/{-$mode}/developers/webhooks" icon={WebhooksLogo} label={m.nav_webhooks()} />
               </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>

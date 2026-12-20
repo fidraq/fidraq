@@ -13,6 +13,7 @@ import (
 	"github.com/fidraq/fidraq/khazina/internal/pkg/metadata"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/money"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type AuthenticationMethod string
@@ -695,6 +696,67 @@ func AllPaymentMethodTypeValues() []PaymentMethodType {
 	}
 }
 
+type WebhookDeliveryStatus string
+
+const (
+	WebhookDeliveryStatusPending   WebhookDeliveryStatus = "pending"
+	WebhookDeliveryStatusSucceeded WebhookDeliveryStatus = "succeeded"
+	WebhookDeliveryStatusFailed    WebhookDeliveryStatus = "failed"
+)
+
+func (e *WebhookDeliveryStatus) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = WebhookDeliveryStatus(s)
+	case string:
+		*e = WebhookDeliveryStatus(s)
+	default:
+		return fmt.Errorf("unsupported scan type for WebhookDeliveryStatus: %T", src)
+	}
+	return nil
+}
+
+type NullWebhookDeliveryStatus struct {
+	WebhookDeliveryStatus WebhookDeliveryStatus
+	Valid                 bool // Valid is true if WebhookDeliveryStatus is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullWebhookDeliveryStatus) Scan(value interface{}) error {
+	if value == nil {
+		ns.WebhookDeliveryStatus, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.WebhookDeliveryStatus.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullWebhookDeliveryStatus) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.WebhookDeliveryStatus), nil
+}
+
+func (e WebhookDeliveryStatus) Valid() bool {
+	switch e {
+	case WebhookDeliveryStatusPending,
+		WebhookDeliveryStatusSucceeded,
+		WebhookDeliveryStatusFailed:
+		return true
+	}
+	return false
+}
+
+func AllWebhookDeliveryStatusValues() []WebhookDeliveryStatus {
+	return []WebhookDeliveryStatus{
+		WebhookDeliveryStatusPending,
+		WebhookDeliveryStatusSucceeded,
+		WebhookDeliveryStatusFailed,
+	}
+}
+
 type AccountSetting struct {
 	AccountID       uuid.UUID
 	Environment     Environment
@@ -721,6 +783,17 @@ type CheckoutSession struct {
 	CanceledAt      *time.Time
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+}
+
+type Event struct {
+	ID          uuid.UUID
+	AccountID   uuid.UUID
+	Environment Environment
+	Type        string
+	Data        []byte
+	CreatedAt   time.Time
+	Seq         int64
+	XactID      pgtype.Uint64
 }
 
 type Gateway struct {
@@ -844,4 +917,36 @@ type PaymentMethodDomain struct {
 	Enabled     bool
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+}
+
+type WebhookDelivery struct {
+	ID             uuid.UUID
+	EventID        uuid.UUID
+	EndpointID     uuid.UUID
+	AccountID      uuid.UUID
+	Environment    Environment
+	Status         WebhookDeliveryStatus
+	Attempts       int16
+	Generation     int32
+	LastAttemptAt  *time.Time
+	NextAttemptAt  *time.Time
+	ResponseStatus *int16
+	ResponseBody   *string
+	Error          *string
+	CreatedAt      time.Time
+}
+
+type WebhookEndpoint struct {
+	ID           uuid.UUID
+	AccountID    uuid.UUID
+	Environment  Environment
+	URL          string
+	Description  string
+	EventTypes   []string
+	Secret       []byte
+	Enabled      bool
+	FailingSince *time.Time
+	DisabledAt   *time.Time
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
 }

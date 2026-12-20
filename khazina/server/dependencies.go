@@ -101,7 +101,7 @@ func InitDependencies(ctx context.Context, cfg *config.Config) (*dependencies, e
 	if cfg.AlertWebhook != "" {
 		sender = alerts.NewSender(inserter)
 	}
-	pay, err := payments.New(dbPool, id.Accounts, inserter, adapters, payments.Config{CheckoutURL: cfg.CheckoutURL, ClientSecretKey: clientSecretKey})
+	pay, err := payments.New(dbPool, id.Accounts, inserter, adapters, payments.Config{CheckoutURL: cfg.CheckoutURL, ClientSecretKey: clientSecretKey, Events: paymentsapi.EventRenderer{}})
 	if err != nil {
 		return nil, fmt.Errorf("set up payments: %w", err)
 	}
@@ -124,7 +124,7 @@ func InitDependencies(ctx context.Context, cfg *config.Config) (*dependencies, e
 	if err != nil {
 		return nil, fmt.Errorf("set up RPC tracing: %w", err)
 	}
-	runner, err := newRunner(dbPool, pay, id, cfg.AlertWebhook, sender)
+	runner, err := newRunner(dbPool, pay, id, runnerConfig{alertWebhook: cfg.AlertWebhook, dashboardOrigin: hosts.DashboardOrigin, webhookSecrets: adapters.WebhookSecrets()}, sender)
 	if err != nil {
 		return nil, err
 	}
@@ -138,6 +138,7 @@ func InitDependencies(ctx context.Context, cfg *config.Config) (*dependencies, e
 			Gateway:   gatewayv1.New(pay.Gateways),
 			Activity:  activityv1.New(pay.Activity),
 			Developer: developerv1.New(id.APIKeys),
+			Webhooks:  developerv1.NewWebhooks(pay.Webhooks),
 			Sessions:  dashboard.NewSessionInterceptor(id.Auth, hosts.DashboardOrigin),
 		},
 		payments:       pay,

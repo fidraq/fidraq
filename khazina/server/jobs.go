@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -21,6 +23,9 @@ import (
 	"github.com/fidraq/fidraq/khazina/internal/database"
 	"github.com/fidraq/fidraq/khazina/internal/identity"
 	"github.com/fidraq/fidraq/khazina/internal/payments"
+	paystore "github.com/fidraq/fidraq/khazina/internal/payments/store"
+	"github.com/fidraq/fidraq/khazina/internal/pkg/publicid"
+	"github.com/fidraq/fidraq/khazina/internal/webhooks"
 )
 
 const (
@@ -38,9 +43,19 @@ func newInserter(pool *pgxpool.Pool) (*river.Client[pgx.Tx], error) {
 	return client, nil
 }
 
-func newRunner(pool *pgxpool.Pool, pay *payments.Payments, id *identity.Identity, alertWebhook string, sender alerts.Sender) (*river.Client[pgx.Tx], error) {
+type runnerConfig struct {
+	alertWebhook    string
+	dashboardOrigin string
+	webhookSecrets  webhooks.Secrets
+}
+
+func newRunner(pool *pgxpool.Pool, pay *payments.Payments, id *identity.Identity, cfg runnerConfig, sender alerts.Sender) (*river.Client[pgx.Tx], error) {
+	alertWebhook := cfg.alertWebhook
 	workers := river.NewWorkers()
 	if err := pay.Jobs.Register(workers); err != nil {
+		return nil, err
+	}
+	if err := webhooks.Register(workers, webhooks.Config{DB: pool, Secrets: cfg.webhookSecrets, Notify: turnedOff{notices: id.Notices, dashboardOrigin: cfg.dashboardOrigin}, Keep: payments.EventsKept}); err != nil {
 		return nil, err
 	}
 	if err := id.RegisterJobs(workers); err != nil {
@@ -48,6 +63,7 @@ func newRunner(pool *pgxpool.Pool, pay *payments.Payments, id *identity.Identity
 	}
 	queues := pay.Jobs.Queues(gatewayWorkers)
 	queues[identity.Queue] = river.QueueConfig{MaxWorkers: 1}
+	maps.Copy(queues, webhooks.Queues())
 	if alertWebhook != "" {
 		if err := river.AddWorkerSafely(workers, alerts.NewDeliverWorker(alertWebhook, &http.Client{})); err != nil {
 			return nil, fmt.Errorf("register the alert delivery job: %w", err)
@@ -59,7 +75,7 @@ func newRunner(pool *pgxpool.Pool, pay *payments.Payments, id *identity.Identity
 		Logger:               riverLogger(),
 		Queues:               queues,
 		Workers:              workers,
-		PeriodicJobs:         append(pay.Jobs.Periodic(), id.PeriodicJobs()...),
+		PeriodicJobs:         slices.Concat(pay.Jobs.Periodic(), id.PeriodicJobs(), webhooks.Periodic()),
 		SoftStopTimeout:      jobSoftStop,
 		RescueStuckJobsAfter: jobRescueAfter,
 		Middleware:           []rivertype.Middleware{jobTracing(), &jobContext{sender: sender}},
@@ -105,4 +121,22 @@ func withAlerts(sender alerts.Sender) func(http.Handler) http.Handler {
 			next.ServeHTTP(w, r.WithContext(alerts.WithSender(r.Context(), sender)))
 		})
 	}
+}
+
+type turnedOff struct {
+	notices         *identity.Notices
+	dashboardOrigin string
+}
+
+func (t turnedOff) Recipients(ctx context.Context, e paystore.WebhookEndpoint) ([]string, error) {
+	return t.notices.WebhookRecipients(ctx, e.AccountID)
+}
+
+func (t turnedOff) Send(ctx context.Context, e paystore.WebhookEndpoint, to string) error {
+	mode := "/test"
+	if e.Environment == paystore.EnvironmentLive {
+		mode = ""
+	}
+	link := t.dashboardOrigin + "/" + publicid.Encode(publicid.Account, e.AccountID) + mode + "/developers/webhooks/" + publicid.Encode(publicid.Endpoint, e.ID)
+	return t.notices.WebhookTurnedOff(ctx, identity.WebhookTurnedOff{AccountID: e.AccountID, Live: e.Environment == paystore.EnvironmentLive, URL: e.URL, Link: link}, to)
 }

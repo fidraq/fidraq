@@ -139,7 +139,7 @@ func build(t *testing.T, perMinute int, options ...payments.Option) *api {
 	require.NoError(t, err)
 	adapters, err := payments.NewAdapters(payments.AdaptersConfig{EncryptionKey: secret, RequestLog: payments.NewRequestLog(q)})
 	require.NoError(t, err)
-	pay, err := payments.New(db.Pool, identity.NewAccounts(db.Pool), testutil.Jobs(t, db.Pool), adapters, payments.Config{CheckoutURL: "https://checkout.fidraq.test", ClientSecretKey: bytes.Repeat([]byte{7}, 32)}, options...)
+	pay, err := payments.New(db.Pool, identity.NewAccounts(db.Pool), testutil.Jobs(t, db.Pool), adapters, payments.Config{CheckoutURL: "https://checkout.fidraq.test", ClientSecretKey: bytes.Repeat([]byte{7}, 32), Events: paymentsapi.EventRenderer{}}, options...)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, pay.Close()) })
 	mail := &mailbox{}
@@ -167,6 +167,7 @@ func build(t *testing.T, perMinute int, options ...payments.Option) *api {
 			Gateway:   gatewayv1.New(pay.Gateways),
 			Activity:  activityv1.New(pay.Activity),
 			Developer: developerv1.New(id.APIKeys),
+			Webhooks:  developerv1.NewWebhooks(pay.Webhooks),
 			Sessions:  dashboard.NewSessionInterceptor(id.Auth, dashboardOrigin),
 		},
 		payments:       pay,

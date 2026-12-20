@@ -16,11 +16,12 @@ const (
 	ManageGateways
 	ManageDomains
 	ViewGatewayRequests
+	ManageWebhooks
 )
 
 var rolePermissions = map[store.OrganizationRole][]Permission{
-	store.OrganizationRoleOwner:  {ViewPayments, ManagePayments, ManageGateways, ManageDomains, ViewGatewayRequests},
-	store.OrganizationRoleAdmin:  {ViewPayments, ManagePayments, ManageGateways, ManageDomains, ViewGatewayRequests},
+	store.OrganizationRoleOwner:  {ViewPayments, ManagePayments, ManageGateways, ManageDomains, ViewGatewayRequests, ManageWebhooks},
+	store.OrganizationRoleAdmin:  {ViewPayments, ManagePayments, ManageGateways, ManageDomains, ViewGatewayRequests, ManageWebhooks},
 	store.OrganizationRoleMember: {ViewPayments, ManagePayments},
 }
 
@@ -52,4 +53,14 @@ func (s Scope) Has(accountID uuid.UUID) bool {
 
 func (s Scope) Can(accountID uuid.UUID, p Permission) bool {
 	return slices.Contains(s.grants[accountID], p)
+}
+
+func RolesWith(p Permission) []store.OrganizationRole {
+	var roles []store.OrganizationRole
+	for _, role := range store.AllOrganizationRoleValues() {
+		if slices.Contains(rolePermissions[role], p) {
+			roles = append(roles, role)
+		}
+	}
+	return roles
 }

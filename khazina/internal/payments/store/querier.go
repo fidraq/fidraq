@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type Querier interface {
@@ -16,12 +17,20 @@ type Querier interface {
 	CountPaymentAttempts(ctx context.Context, paymentIntentID uuid.UUID) (int64, error)
 	CountPaymentIntentsNeedingAttention(ctx context.Context, arg CountPaymentIntentsNeedingAttentionParams) (int64, error)
 	CountUnresolvedCaptures(ctx context.Context, capturedBefore time.Time) ([]CountUnresolvedCapturesRow, error)
+	CountWebhookEndpoints(ctx context.Context, arg CountWebhookEndpointsParams) (int64, error)
 	CreateCheckoutSession(ctx context.Context, arg CreateCheckoutSessionParams) (CheckoutSession, error)
+	CreateEvent(ctx context.Context, arg CreateEventParams) (Event, error)
 	CreateGateway(ctx context.Context, arg CreateGatewayParams) (Gateway, error)
 	CreatePaymentIntent(ctx context.Context, arg CreatePaymentIntentParams) (PaymentIntent, error)
 	CreatePaymentLink(ctx context.Context, arg CreatePaymentLinkParams) (PaymentLink, error)
 	CreatePaymentMethodDomain(ctx context.Context, arg CreatePaymentMethodDomainParams) (PaymentMethodDomain, error)
+	CreateWebhookDelivery(ctx context.Context, arg CreateWebhookDeliveryParams) (uuid.UUID, error)
+	CreateWebhookEndpoint(ctx context.Context, arg CreateWebhookEndpointParams) (WebhookEndpoint, error)
+	DeleteEventsBefore(ctx context.Context, before time.Time) (int64, error)
 	DeleteGateway(ctx context.Context, id uuid.UUID) error
+	DeleteWebhookEndpoint(ctx context.Context, id uuid.UUID) (int64, error)
+	DisableEndpoint(ctx context.Context, arg DisableEndpointParams) error
+	FailPendingDeliveries(ctx context.Context, endpointID uuid.UUID) error
 	FindCheckoutSessionByIdempotencyKey(ctx context.Context, arg FindCheckoutSessionByIdempotencyKeyParams) (CheckoutSession, error)
 	FindPaymentLinkByIdempotencyKey(ctx context.Context, arg FindPaymentLinkByIdempotencyKeyParams) (PaymentLink, error)
 	FinishGatewayRequest(ctx context.Context, arg FinishGatewayRequestParams) error
@@ -31,6 +40,8 @@ type Querier interface {
 	GetCheckoutSession(ctx context.Context, id uuid.UUID) (CheckoutSession, error)
 	GetCheckoutSessionByPaymentIntent(ctx context.Context, paymentIntentID uuid.UUID) (CheckoutSession, error)
 	GetCheckoutSessionInScope(ctx context.Context, arg GetCheckoutSessionInScopeParams) (CheckoutSession, error)
+	GetDeliveryForSend(ctx context.Context, id uuid.UUID) (GetDeliveryForSendRow, error)
+	GetEventInScope(ctx context.Context, arg GetEventInScopeParams) (Event, error)
 	GetGateway(ctx context.Context, id uuid.UUID) (Gateway, error)
 	GetGatewayInScope(ctx context.Context, arg GetGatewayInScopeParams) (Gateway, error)
 	GetPaymentAttempt(ctx context.Context, id uuid.UUID) (PaymentAttempt, error)
@@ -42,12 +53,17 @@ type Querier interface {
 	GetPaymentMethodDomainInScope(ctx context.Context, arg GetPaymentMethodDomainInScopeParams) (PaymentMethodDomain, error)
 	GetRoutableGateway(ctx context.Context, id uuid.UUID) (Gateway, error)
 	GetRoutedGateway(ctx context.Context, arg GetRoutedGatewayParams) (Gateway, error)
+	GetWebhookDeliveryWithType(ctx context.Context, id uuid.UUID) (GetWebhookDeliveryWithTypeRow, error)
+	GetWebhookEndpoint(ctx context.Context, id uuid.UUID) (WebhookEndpoint, error)
+	GetWebhookEndpointInScope(ctx context.Context, arg GetWebhookEndpointInScopeParams) (WebhookEndpoint, error)
 	InsertPaymentAttempt(ctx context.Context, arg InsertPaymentAttemptParams) (PaymentAttempt, error)
 	ListCheckoutSessionsByPaymentIntentIDs(ctx context.Context, ids []uuid.UUID) ([]CheckoutSession, error)
 	ListCheckoutSessionsForIntentInScope(ctx context.Context, arg ListCheckoutSessionsForIntentInScopeParams) ([]CheckoutSession, error)
 	ListCheckoutSessionsInScope(ctx context.Context, arg ListCheckoutSessionsInScopeParams) ([]CheckoutSession, error)
 	ListCheckoutSessionsToExpire(ctx context.Context, arg ListCheckoutSessionsToExpireParams) ([]ListCheckoutSessionsToExpireRow, error)
 	ListEnabledPaymentMethodDomains(ctx context.Context, arg ListEnabledPaymentMethodDomainsParams) ([]string, error)
+	ListEndpointsForEvent(ctx context.Context, arg ListEndpointsForEventParams) ([]uuid.UUID, error)
+	ListEventsAfter(ctx context.Context, arg ListEventsAfterParams) ([]Event, error)
 	ListExpiredPaymentAttempts(ctx context.Context, arg ListExpiredPaymentAttemptsParams) ([]ListExpiredPaymentAttemptsRow, error)
 	ListGatewayRequestsForGateway(ctx context.Context, arg ListGatewayRequestsForGatewayParams) ([]GatewayRequest, error)
 	ListGatewayRequestsForPaymentIntent(ctx context.Context, arg ListGatewayRequestsForPaymentIntentParams) ([]GatewayRequest, error)
@@ -64,23 +80,33 @@ type Querier interface {
 	ListRoutedGateways(ctx context.Context) ([]Gateway, error)
 	ListRoutesOfGateways(ctx context.Context, ids []uuid.UUID) ([]GatewayRoute, error)
 	ListStuckPaymentAttempts(ctx context.Context, arg ListStuckPaymentAttemptsParams) ([]ListStuckPaymentAttemptsRow, error)
+	ListWebhookDeliveries(ctx context.Context, arg ListWebhookDeliveriesParams) ([]ListWebhookDeliveriesRow, error)
+	ListWebhookEndpoints(ctx context.Context, arg ListWebhookEndpointsParams) ([]WebhookEndpoint, error)
 	LockAccountGateways(ctx context.Context, arg LockAccountGatewaysParams) error
+	LockAccountWebhooks(ctx context.Context, key int64) error
 	LockCheckoutSessionByPaymentIntent(ctx context.Context, paymentIntentID uuid.UUID) (CheckoutSession, error)
+	LockDelivery(ctx context.Context, id uuid.UUID) (WebhookDelivery, error)
+	LockDeliveryOf(ctx context.Context, arg LockDeliveryOfParams) (WebhookDelivery, error)
 	LockPaymentAttempts(ctx context.Context, paymentIntentID uuid.UUID) ([]PaymentAttempt, error)
 	LockPaymentIntent(ctx context.Context, id uuid.UUID) (PaymentIntent, error)
 	LockPaymentLink(ctx context.Context, id uuid.UUID) (PaymentLink, error)
+	LockWebhookEndpoint(ctx context.Context, id uuid.UUID) (WebhookEndpoint, error)
 	MarkPaymentAttemptStarted(ctx context.Context, arg MarkPaymentAttemptStartedParams) (PaymentAttempt, error)
 	Now(ctx context.Context) (time.Time, error)
+	RecordDeliveryAttempt(ctx context.Context, arg RecordDeliveryAttemptParams) error
 	RenameGateway(ctx context.Context, arg RenameGatewayParams) (Gateway, error)
+	RestartDelivery(ctx context.Context, arg RestartDeliveryParams) error
 	RotateGatewaySecret(ctx context.Context, arg RotateGatewaySecretParams) (Gateway, error)
 	RouteCurrencies(ctx context.Context, arg RouteCurrenciesParams) ([]GatewayRoute, error)
 	RouteFreeCurrencies(ctx context.Context, arg RouteFreeCurrenciesParams) ([]GatewayRoute, error)
 	SetDefaultCurrency(ctx context.Context, arg SetDefaultCurrencyParams) (AccountSetting, error)
+	SetEndpointFailing(ctx context.Context, arg SetEndpointFailingParams) error
 	SetGatewayCapabilities(ctx context.Context, arg SetGatewayCapabilitiesParams) (Gateway, error)
 	SetGatewayCheckFailed(ctx context.Context, arg SetGatewayCheckFailedParams) (Gateway, error)
 	SetPaymentMethodDomainEnabled(ctx context.Context, arg SetPaymentMethodDomainEnabledParams) (PaymentMethodDomain, error)
 	ShareLockGateway(ctx context.Context, id uuid.UUID) (Gateway, error)
 	ShareLockPaymentLink(ctx context.Context, id uuid.UUID) (PaymentLink, error)
+	SnapshotXmin(ctx context.Context) (pgtype.Uint64, error)
 	StartGatewayRequest(ctx context.Context, arg StartGatewayRequestParams) (uuid.UUID, error)
 	SumSucceededByQuarterHour(ctx context.Context, arg SumSucceededByQuarterHourParams) ([]SumSucceededByQuarterHourRow, error)
 	TouchGateways(ctx context.Context, ids []uuid.UUID) error
@@ -90,6 +116,7 @@ type Querier interface {
 	UpdatePaymentAttempt(ctx context.Context, arg UpdatePaymentAttemptParams) (PaymentAttempt, error)
 	UpdatePaymentIntentStatus(ctx context.Context, arg UpdatePaymentIntentStatusParams) (PaymentIntent, error)
 	UpdatePaymentLink(ctx context.Context, arg UpdatePaymentLinkParams) (PaymentLink, error)
+	UpdateWebhookEndpoint(ctx context.Context, arg UpdateWebhookEndpointParams) (WebhookEndpoint, error)
 }
 
 var _ Querier = (*Queries)(nil)

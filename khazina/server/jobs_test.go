@@ -23,6 +23,7 @@ import (
 	"github.com/fidraq/fidraq/khazina/internal/payments/store"
 	"github.com/fidraq/fidraq/khazina/internal/testutil"
 	"github.com/fidraq/fidraq/khazina/internal/testutil/seed"
+	"github.com/fidraq/fidraq/khazina/internal/transport/paymentsapi"
 )
 
 func TestTheRunnerWorksPaymentJobsScheduledJobsAndDeliversAlerts(t *testing.T) {
@@ -51,10 +52,10 @@ func TestTheRunnerWorksPaymentJobsScheduledJobsAndDeliversAlerts(t *testing.T) {
 	sender := alerts.NewSender(inserter)
 	adapters, err := payments.NewAdapters(payments.AdaptersConfig{EncryptionKey: bytes.Repeat([]byte{1}, 32), RequestLog: payments.NewRequestLog(q)})
 	require.NoError(t, err)
-	pay, err := payments.New(db.Pool, identity.NewAccounts(db.Pool), inserter, adapters, payments.Config{CheckoutURL: "https://checkout.fidraq.test", ClientSecretKey: bytes.Repeat([]byte{7}, 32)})
+	pay, err := payments.New(db.Pool, identity.NewAccounts(db.Pool), inserter, adapters, payments.Config{CheckoutURL: "https://checkout.fidraq.test", ClientSecretKey: bytes.Repeat([]byte{7}, 32), Events: paymentsapi.EventRenderer{}})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, pay.Close()) })
-	runner, err := newRunner(db.Pool, pay, identity.New(db.Pool, &mailbox{}, email.NewTemplates()), hook.URL, sender)
+	runner, err := newRunner(db.Pool, pay, identity.New(db.Pool, &mailbox{}, email.NewTemplates()), runnerConfig{alertWebhook: hook.URL, dashboardOrigin: "https://dashboard.fidraq.test", webhookSecrets: adapters.WebhookSecrets()}, sender)
 	require.NoError(t, err)
 	completed, cancel := runner.Subscribe(river.EventKindJobCompleted, river.EventKindJobFailed)
 	t.Cleanup(cancel)

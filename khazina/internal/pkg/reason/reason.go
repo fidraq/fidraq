@@ -117,4 +117,11 @@ const (
 	TimeInvalid             Reason = "TIME_INVALID"
 	PageTokenInvalid        Reason = "PAGE_TOKEN_INVALID"
 	UpdateMaskInvalid       Reason = "UPDATE_MASK_INVALID"
+
+	WebhookEndpointsExhausted Reason = "WEBHOOK_ENDPOINTS_EXHAUSTED"
+	WebhookURLInvalid         Reason = "WEBHOOK_URL_INVALID"
+	WebhookURLNotPublic       Reason = "WEBHOOK_URL_NOT_PUBLIC"
+	WebhookEventTypeUnknown   Reason = "WEBHOOK_EVENT_TYPE_UNKNOWN"
+	WebhookEndpointOff        Reason = "WEBHOOK_ENDPOINT_OFF"
+	EventTooOld               Reason = "EVENT_TOO_OLD"
 )

@@ -25,6 +25,7 @@ type Services struct {
 	Links    payments.PaymentLinkService
 	Domains  payments.PaymentMethodDomainService
 	Settings payments.PaymentSettingsService
+	Events   payments.EventService
 }
 
 func Mount(r chi.Router, traced connect.ServerInterceptor, s Services, callers connect.ServerInterceptor) {
@@ -42,12 +43,14 @@ func Register(server *connect.Server, s Services) []string {
 	paymentsv1connect.RegisterPaymentLinkServiceHandler(server, &links{s.Links})
 	paymentsv1connect.RegisterPaymentMethodDomainServiceHandler(server, &domains{s.Domains})
 	paymentsv1connect.RegisterPaymentSettingsServiceHandler(server, &settings{s.Settings})
+	paymentsv1connect.RegisterEventServiceHandler(server, &events{s.Events})
 	return []string{
 		paymentsv1connect.PaymentIntentServiceName,
 		paymentsv1connect.CheckoutSessionServiceName,
 		paymentsv1connect.PaymentLinkServiceName,
 		paymentsv1connect.PaymentMethodDomainServiceName,
 		paymentsv1connect.PaymentSettingsServiceName,
+		paymentsv1connect.EventServiceName,
 	}
 }
 

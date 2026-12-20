@@ -53,9 +53,9 @@ func newSandboxWorld(t *testing.T) *sandboxWorld {
 	account, user := s.AccountWithOwner()
 	w := &sandboxWorld{
 		t: t, ctx: context.Background(), q: q, seed: s, adapters: adapters, account: account, user: user,
-		core: &core{db: db.Pool, queries: q, accounts: identity.NewAccounts(db.Pool), jobs: testutil.Jobs(t, db.Pool), gateways: adapters, secrets: testSecrets},
+		core: &core{db: db.Pool, queries: q, accounts: identity.NewAccounts(db.Pool), jobs: testutil.Jobs(t, db.Pool), gateways: adapters, secrets: testSecrets, events: testEvents{}},
 	}
-	w.payments, err = New(db.Pool, identity.NewAccounts(db.Pool), testutil.Jobs(t, db.Pool), adapters, Config{CheckoutURL: "https://checkout.fidraq.test", ClientSecretKey: testSecretKey})
+	w.payments, err = New(db.Pool, identity.NewAccounts(db.Pool), testutil.Jobs(t, db.Pool), adapters, Config{CheckoutURL: "https://checkout.fidraq.test", ClientSecretKey: testSecretKey, Events: testEvents{}})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, w.payments.Close()) })
 	w.ctx = WithCaller(w.ctx, User{UserID: user.ID})

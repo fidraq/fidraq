@@ -1,0 +1,11 @@
+{{range .Sections}}{{.Heading}}
+{{range .Paragraphs}}
+{{.}}
+{{end}}
+{{.Detail}}
+
+{{.Action}}: {{.Link}}
+
+{{.SignOff}}
+
+{{end}}

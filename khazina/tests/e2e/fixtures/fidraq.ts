@@ -97,7 +97,7 @@ export async function server<T>(m: Merchant, method: string, body: object): Prom
   return JSON.parse(text) as T;
 }
 
-export type Session = { id: string; url: string; clientSecret: string };
+export type Session = { id: string; url: string; clientSecret: string; paymentIntent: { id: string } };
 export type Mode = 'UI_MODE_HOSTED_PAGE' | 'UI_MODE_EMBEDDED_PAGE' | 'UI_MODE_ELEMENTS';
 
 export async function checkoutSession(m: Merchant, amount: string, description: string, mode: Mode = 'UI_MODE_HOSTED_PAGE', returnUrl = ''): Promise<Session> {

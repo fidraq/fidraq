@@ -205,3 +205,34 @@ func (o originOnly) RoundTrip(req *http.Request) (*http.Response, error) {
 	trace.SpanFromContext(req.Context()).SetAttributes(semconv.URLFull(req.URL.Scheme + "://" + req.URL.Host))
 	return o.next.RoundTrip(req)
 }
+
+type WebhookSecrets struct{ a *Adapters }
+
+func (a *Adapters) WebhookSecrets() WebhookSecrets { return WebhookSecrets{a: a} }
+
+func webhookBound(version byte, endpointID uuid.UUID) []byte {
+	return append(append([]byte{version}, "webhook_endpoint:"...), endpointID[:]...)
+}
+
+func (w WebhookSecrets) Seal(endpointID uuid.UUID, secret string) ([]byte, error) {
+	sealed, err := crypto.EncryptBound([]byte(secret), w.a.keys[currentKeyVersion], webhookBound(currentKeyVersion, endpointID))
+	if err != nil {
+		return nil, err
+	}
+	return append([]byte{currentKeyVersion}, sealed...), nil
+}
+
+func (w WebhookSecrets) Open(endpointID uuid.UUID, sealed []byte) (string, error) {
+	if len(sealed) < 2 {
+		return "", errors.New("stored webhook secret is too short to hold a key version")
+	}
+	key, ok := w.a.keys[sealed[0]]
+	if !ok {
+		return "", fmt.Errorf("stored webhook secret uses key version %d, which this server does not have", sealed[0])
+	}
+	plain, err := crypto.DecryptBound(sealed[1:], key, webhookBound(sealed[0], endpointID))
+	if err != nil {
+		return "", err
+	}
+	return string(plain), nil
+}
