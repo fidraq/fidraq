@@ -132,6 +132,20 @@ function Payment() {
         </Details>
       </Section>
 
+      {Object.keys(intent.metadata).length > 0 && (
+        <Section title={m.payment_metadata()}>
+          <Details>
+            {Object.entries(intent.metadata)
+              .toSorted(([a], [b]) => a.localeCompare(b))
+              .map(([key, value]) => (
+                <Row key={key} label={key}>
+                  <span dir="auto">{value || "—"}</span>
+                </Row>
+              ))}
+          </Details>
+        </Section>
+      )}
+
       <Section title={m.payment_attempts()}>
         {attempts.attempts.length === 0 ? <p className="text-sm text-muted-foreground">{m.payment_no_attempts()}</p> : <Attempts attempts={attempts.attempts} />}
       </Section>

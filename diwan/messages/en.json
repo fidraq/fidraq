@@ -453,5 +453,6 @@
   "api_key_revoke_label": "Revoke {name}",
   "api_key_revoke_title": "Revoke {name}?",
   "api_key_revoke_body": "Calls made with this key will fail at once. This can't be undone.",
-  "api_key_revoked": "Revoked {name}"
+  "api_key_revoked": "Revoked {name}",
+  "payment_metadata": "Metadata"
 }

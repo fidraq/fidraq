@@ -179,6 +179,10 @@ func (h *sessions) CreateCheckoutSession(ctx context.Context, r *paymentspbv1.Cr
 			return nil, err
 		}
 	}
+	key, err := keyOf(ctx, r.IdempotencyKey)
+	if err != nil {
+		return nil, err
+	}
 	cs, err := h.s.Create(ctx, payments.CreateCheckoutSessionRequest{
 		UIMode:      mode,
 		ReturnURL:   r.ReturnUrl,
@@ -189,6 +193,8 @@ func (h *sessions) CreateCheckoutSession(ctx context.Context, r *paymentspbv1.Cr
 		ExternalID:  r.ExternalId,
 		Customer:    customerOf(r.Customer),
 		ExpiresIn:   lifetime,
+		Metadata:    r.Metadata,
+		Key:         key,
 	})
 	if err != nil {
 		return nil, apierr.From(ctx, err)
@@ -274,11 +280,17 @@ func (h *links) CreatePaymentLink(ctx context.Context, r *paymentspbv1.CreatePay
 	if err != nil {
 		return nil, err
 	}
+	key, err := keyOf(ctx, r.IdempotencyKey)
+	if err != nil {
+		return nil, err
+	}
 	in := payments.CreatePaymentLinkRequest{
 		AccountID:   accountID,
 		Environment: env,
 		Money:       payments.Money{Amount: r.Amount, Currency: r.CurrencyCode},
 		Description: r.Description,
+		Metadata:    r.Metadata,
+		Key:         key,
 	}
 	if r.ExpireTime != nil {
 		at, err := timeOf(ctx, r.ExpireTime.CheckValid(), r.ExpireTime.AsTime())

@@ -1,5 +1,6 @@
 other_language = "العربية"
 pay_merchant = "Pay {merchant}"
+back_to_merchant = "Back to {merchant}"
 test_mode = "Test mode"
 secure_note = "Your card details go securely to the bank and are never stored here."
 noscript = "Turn on JavaScript in your browser, then reload this page. It's needed to take your card details securely."

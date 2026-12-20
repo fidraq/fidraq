@@ -453,5 +453,6 @@
   "api_key_revoke_label": "إلغاء {name}",
   "api_key_revoke_title": "إلغاء {name}؟",
   "api_key_revoke_body": "ستفشل الطلبات المرسلة بهذا المفتاح فورًا، ولا يمكن التراجع عن ذلك.",
-  "api_key_revoked": "أُلغي {name}"
+  "api_key_revoked": "أُلغي {name}",
+  "payment_metadata": "البيانات الوصفية"
 }

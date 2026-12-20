@@ -1,6 +1,6 @@
 -- name: CreatePaymentIntent :one
-INSERT INTO payment_intents (account_id, environment, amount_minor, currency, description, external_id)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO payment_intents (account_id, environment, amount_minor, currency, description, external_id, metadata)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 RETURNING *;
 
 -- name: GetPaymentIntent :one

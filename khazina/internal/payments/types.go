@@ -10,6 +10,7 @@ import (
 
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
 	"github.com/fidraq/fidraq/khazina/internal/payments/store"
+	"github.com/fidraq/fidraq/khazina/internal/pkg/metadata"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/money"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/ptr"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/publicid"
@@ -26,6 +27,7 @@ type PaymentIntent struct {
 	CancellationReason store.PaymentIntentCancellationReason
 	Description        string
 	ExternalID         string
+	Metadata           metadata.Metadata
 	Payer              CustomerDetails
 	SucceededAt        *time.Time
 	CanceledAt         *time.Time
@@ -65,6 +67,7 @@ type PaymentLink struct {
 	Amount      money.MinorAmount
 	Currency    money.Currency
 	Description string
+	Metadata    metadata.Metadata
 	IsActive    bool
 	URL         string
 	ExpiresAt   *time.Time
@@ -226,6 +229,7 @@ func toIntent(r store.PaymentIntent) PaymentIntent {
 		CancellationReason: ptr.Deref(r.CancellationReason),
 		Description:        ptr.Deref(r.Description),
 		ExternalID:         ptr.Deref(r.ExternalID),
+		Metadata:           r.Metadata,
 		SucceededAt:        r.SucceededAt,
 		CanceledAt:         r.CanceledAt,
 		CreatedAt:          r.CreatedAt,
@@ -265,6 +269,7 @@ func (c *core) toLink(r store.PaymentLink) PaymentLink {
 		Amount:      r.AmountMinor,
 		Currency:    r.Currency,
 		Description: r.Description,
+		Metadata:    r.Metadata,
 		IsActive:    r.IsActive,
 		URL:         c.checkoutURL + "/l/" + publicid.Encode(publicid.Link, r.ID),
 		ExpiresAt:   r.ExpiresAt,

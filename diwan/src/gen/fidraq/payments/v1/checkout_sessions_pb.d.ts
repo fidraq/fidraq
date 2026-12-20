@@ -79,8 +79,11 @@ export declare type CreateCheckoutSessionRequest = Message<"fidraq.payments.v1.C
 
   /**
    * Where to send the customer after paying, an https address on your site.
-   * Required for UI_MODE_EMBEDDED_PAGE and UI_MODE_ELEMENTS, not allowed for
-   * UI_MODE_HOSTED_PAGE.
+   * {CHECKOUT_SESSION_ID} in it is replaced with the session's id, so your
+   * page can look the session up and check that it is paid. Required for
+   * UI_MODE_EMBEDDED_PAGE and UI_MODE_ELEMENTS. Optional for
+   * UI_MODE_HOSTED_PAGE, which then also links back to it; without it the
+   * hosted page shows its own paid screen.
    *
    * @generated from field: string return_url = 9;
    */
@@ -93,6 +96,24 @@ export declare type CreateCheckoutSessionRequest = Message<"fidraq.payments.v1.C
    * @generated from field: google.protobuf.Duration ttl = 10;
    */
   ttl?: Duration | undefined;
+
+  /**
+   * Your own key-value pairs, saved on the session's payment intent and sent
+   * with its webhooks. At most 20 keys of up to 40 characters, and values of
+   * up to 500.
+   *
+   * @generated from field: map<string, string> metadata = 11;
+   */
+  metadata: { [key: string]: string };
+
+  /**
+   * A fresh UUID for each new session. Sending it again with the same request
+   * returns the session it created; with a different request it is refused.
+   * Keys are kept per account and environment.
+   *
+   * @generated from field: string idempotency_key = 12;
+   */
+  idempotencyKey: string;
 };
 
 /**

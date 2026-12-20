@@ -9,14 +9,15 @@ import (
 	"context"
 	"time"
 
+	"github.com/fidraq/fidraq/khazina/internal/pkg/metadata"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/money"
 	"github.com/google/uuid"
 )
 
 const createPaymentIntent = `-- name: CreatePaymentIntent :one
-INSERT INTO payment_intents (account_id, environment, amount_minor, currency, description, external_id)
-VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, account_id, environment, amount_minor, currency, status, cancellation_reason, description, external_id, succeeded_at, canceled_at, created_at, updated_at
+INSERT INTO payment_intents (account_id, environment, amount_minor, currency, description, external_id, metadata)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+RETURNING id, account_id, environment, amount_minor, currency, status, cancellation_reason, description, external_id, metadata, succeeded_at, canceled_at, created_at, updated_at
 `
 
 type CreatePaymentIntentParams struct {
@@ -26,6 +27,7 @@ type CreatePaymentIntentParams struct {
 	Currency    money.Currency
 	Description *string
 	ExternalID  *string
+	Metadata    metadata.Metadata
 }
 
 func (q *Queries) CreatePaymentIntent(ctx context.Context, arg CreatePaymentIntentParams) (PaymentIntent, error) {
@@ -36,6 +38,7 @@ func (q *Queries) CreatePaymentIntent(ctx context.Context, arg CreatePaymentInte
 		arg.Currency,
 		arg.Description,
 		arg.ExternalID,
+		arg.Metadata,
 	)
 	var i PaymentIntent
 	err := row.Scan(
@@ -48,6 +51,7 @@ func (q *Queries) CreatePaymentIntent(ctx context.Context, arg CreatePaymentInte
 		&i.CancellationReason,
 		&i.Description,
 		&i.ExternalID,
+		&i.Metadata,
 		&i.SucceededAt,
 		&i.CanceledAt,
 		&i.CreatedAt,
@@ -57,7 +61,7 @@ func (q *Queries) CreatePaymentIntent(ctx context.Context, arg CreatePaymentInte
 }
 
 const getPaymentIntent = `-- name: GetPaymentIntent :one
-SELECT id, account_id, environment, amount_minor, currency, status, cancellation_reason, description, external_id, succeeded_at, canceled_at, created_at, updated_at FROM payment_intents WHERE id = $1
+SELECT id, account_id, environment, amount_minor, currency, status, cancellation_reason, description, external_id, metadata, succeeded_at, canceled_at, created_at, updated_at FROM payment_intents WHERE id = $1
 `
 
 func (q *Queries) GetPaymentIntent(ctx context.Context, id uuid.UUID) (PaymentIntent, error) {
@@ -73,6 +77,7 @@ func (q *Queries) GetPaymentIntent(ctx context.Context, id uuid.UUID) (PaymentIn
 		&i.CancellationReason,
 		&i.Description,
 		&i.ExternalID,
+		&i.Metadata,
 		&i.SucceededAt,
 		&i.CanceledAt,
 		&i.CreatedAt,
@@ -82,7 +87,7 @@ func (q *Queries) GetPaymentIntent(ctx context.Context, id uuid.UUID) (PaymentIn
 }
 
 const getPaymentIntentInScope = `-- name: GetPaymentIntentInScope :one
-SELECT pi.id, pi.account_id, pi.environment, pi.amount_minor, pi.currency, pi.status, pi.cancellation_reason, pi.description, pi.external_id, pi.succeeded_at, pi.canceled_at, pi.created_at, pi.updated_at FROM payment_intents pi
+SELECT pi.id, pi.account_id, pi.environment, pi.amount_minor, pi.currency, pi.status, pi.cancellation_reason, pi.description, pi.external_id, pi.metadata, pi.succeeded_at, pi.canceled_at, pi.created_at, pi.updated_at FROM payment_intents pi
 WHERE pi.id = $1
   AND pi.account_id = ANY($2::uuid[])
 `
@@ -105,6 +110,7 @@ func (q *Queries) GetPaymentIntentInScope(ctx context.Context, arg GetPaymentInt
 		&i.CancellationReason,
 		&i.Description,
 		&i.ExternalID,
+		&i.Metadata,
 		&i.SucceededAt,
 		&i.CanceledAt,
 		&i.CreatedAt,
@@ -114,7 +120,7 @@ func (q *Queries) GetPaymentIntentInScope(ctx context.Context, arg GetPaymentInt
 }
 
 const listPaymentIntentsByIDs = `-- name: ListPaymentIntentsByIDs :many
-SELECT id, account_id, environment, amount_minor, currency, status, cancellation_reason, description, external_id, succeeded_at, canceled_at, created_at, updated_at FROM payment_intents WHERE id = ANY($1::uuid[])
+SELECT id, account_id, environment, amount_minor, currency, status, cancellation_reason, description, external_id, metadata, succeeded_at, canceled_at, created_at, updated_at FROM payment_intents WHERE id = ANY($1::uuid[])
 `
 
 func (q *Queries) ListPaymentIntentsByIDs(ctx context.Context, ids []uuid.UUID) ([]PaymentIntent, error) {
@@ -136,6 +142,7 @@ func (q *Queries) ListPaymentIntentsByIDs(ctx context.Context, ids []uuid.UUID) 
 			&i.CancellationReason,
 			&i.Description,
 			&i.ExternalID,
+			&i.Metadata,
 			&i.SucceededAt,
 			&i.CanceledAt,
 			&i.CreatedAt,
@@ -152,7 +159,7 @@ func (q *Queries) ListPaymentIntentsByIDs(ctx context.Context, ids []uuid.UUID) 
 }
 
 const listPaymentIntentsInScope = `-- name: ListPaymentIntentsInScope :many
-SELECT pi.id, pi.account_id, pi.environment, pi.amount_minor, pi.currency, pi.status, pi.cancellation_reason, pi.description, pi.external_id, pi.succeeded_at, pi.canceled_at, pi.created_at, pi.updated_at FROM payment_intents pi
+SELECT pi.id, pi.account_id, pi.environment, pi.amount_minor, pi.currency, pi.status, pi.cancellation_reason, pi.description, pi.external_id, pi.metadata, pi.succeeded_at, pi.canceled_at, pi.created_at, pi.updated_at FROM payment_intents pi
 WHERE pi.account_id = $1
   AND pi.environment = $2
   AND pi.account_id = ANY($3::uuid[])
@@ -236,6 +243,7 @@ func (q *Queries) ListPaymentIntentsInScope(ctx context.Context, arg ListPayment
 			&i.CancellationReason,
 			&i.Description,
 			&i.ExternalID,
+			&i.Metadata,
 			&i.SucceededAt,
 			&i.CanceledAt,
 			&i.CreatedAt,
@@ -252,7 +260,7 @@ func (q *Queries) ListPaymentIntentsInScope(ctx context.Context, arg ListPayment
 }
 
 const lockPaymentIntent = `-- name: LockPaymentIntent :one
-SELECT id, account_id, environment, amount_minor, currency, status, cancellation_reason, description, external_id, succeeded_at, canceled_at, created_at, updated_at FROM payment_intents WHERE id = $1 FOR UPDATE
+SELECT id, account_id, environment, amount_minor, currency, status, cancellation_reason, description, external_id, metadata, succeeded_at, canceled_at, created_at, updated_at FROM payment_intents WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockPaymentIntent(ctx context.Context, id uuid.UUID) (PaymentIntent, error) {
@@ -268,6 +276,7 @@ func (q *Queries) LockPaymentIntent(ctx context.Context, id uuid.UUID) (PaymentI
 		&i.CancellationReason,
 		&i.Description,
 		&i.ExternalID,
+		&i.Metadata,
 		&i.SucceededAt,
 		&i.CanceledAt,
 		&i.CreatedAt,
@@ -284,7 +293,7 @@ SET status = $1,
     canceled_at = $4,
     updated_at = NOW()
 WHERE id = $5
-RETURNING id, account_id, environment, amount_minor, currency, status, cancellation_reason, description, external_id, succeeded_at, canceled_at, created_at, updated_at
+RETURNING id, account_id, environment, amount_minor, currency, status, cancellation_reason, description, external_id, metadata, succeeded_at, canceled_at, created_at, updated_at
 `
 
 type UpdatePaymentIntentStatusParams struct {
@@ -314,6 +323,7 @@ func (q *Queries) UpdatePaymentIntentStatus(ctx context.Context, arg UpdatePayme
 		&i.CancellationReason,
 		&i.Description,
 		&i.ExternalID,
+		&i.Metadata,
 		&i.SucceededAt,
 		&i.CanceledAt,
 		&i.CreatedAt,

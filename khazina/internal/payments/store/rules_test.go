@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/require"
 
@@ -170,7 +171,7 @@ func TestCompleteSessionWithoutCompletedAtRefused(t *testing.T) {
 	requireRefused(t, err, "checkout_sessions_completed_at")
 }
 
-func TestOnlyFramedSessionsHaveAReturnURL(t *testing.T) {
+func TestFramedSessionsNeedAReturnURL(t *testing.T) {
 	w := newWorld(t)
 	returnURL := "https://shop.example/thanks"
 	params := func(mode store.CheckoutUiMode, url *string) store.CreateCheckoutSessionParams {
@@ -184,10 +185,26 @@ func TestOnlyFramedSessionsHaveAReturnURL(t *testing.T) {
 		}
 	}
 
-	_, err := w.q.CreateCheckoutSession(w.ctx, params(store.CheckoutUiModeHostedPage, &returnURL))
+	_, err := w.q.CreateCheckoutSession(w.ctx, params(store.CheckoutUiModeElements, nil))
 	requireRefused(t, err, "checkout_sessions_return_url")
-	_, err = w.q.CreateCheckoutSession(w.ctx, params(store.CheckoutUiModeElements, nil))
+	_, err = w.q.CreateCheckoutSession(w.ctx, params(store.CheckoutUiModeEmbeddedPage, nil))
 	requireRefused(t, err, "checkout_sessions_return_url")
+	_, err = w.q.CreateCheckoutSession(w.ctx, params(store.CheckoutUiModeHostedPage, &returnURL))
+	require.NoError(t, err, "a hosted page may send the customer back to the shop")
+}
+
+func TestAnIdempotencyKeyIsAlwaysStoredWithItsRequest(t *testing.T) {
+	w := newWorld(t)
+	key := uuid.New()
+	_, err := w.q.CreateCheckoutSession(w.ctx, store.CreateCheckoutSessionParams{
+		AccountID:       w.account.ID,
+		Environment:     w.intent.Environment,
+		PaymentIntentID: w.intent.ID,
+		ExpiresAt:       w.now.Add(time.Hour),
+		UiMode:          store.CheckoutUiModeHostedPage,
+		IdempotencyKey:  &key,
+	})
+	requireRefused(t, err, "checkout_sessions_idempotency")
 }
 
 func TestPaymentMethodDomainsAreLowercaseAndLocalhostStaysInTestMode(t *testing.T) {

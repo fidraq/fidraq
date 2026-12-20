@@ -46,6 +46,7 @@ function NewLink() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const create = useMutation(createPaymentLink)
+  const keys = useRef(new Map<string, string>())
   const { loaded, currencies, defaultCurrency } = useCurrencies(accountId, mode)
   const [created, setCreated] = useState(false)
   const [today] = useState(() => calendarDate(dayOf(new Date())))
@@ -74,14 +75,18 @@ function NewLink() {
     onSubmit: async ({ value, formApi }) => {
       setServerError(undefined)
       try {
-        const link = await create.mutateAsync({
+        const request = {
           accountId,
           environment: paymentsEnvironment(mode),
           description: value.description.trim(),
           amount: value.amount.trim(),
           currencyCode: value.currency || defaultCurrency,
           expireTime: value.expires && value.expireDay ? timestampFromDate(endOfDayIn(dayFromCalendar(value.expireDay))) : undefined,
-        })
+        }
+        const sent = JSON.stringify({ ...request, expireTime: request.expireTime?.seconds.toString() })
+        const idempotencyKey = keys.current.get(sent) ?? crypto.randomUUID()
+        keys.current.set(sent, idempotencyKey)
+        const link = await create.mutateAsync({ ...request, idempotencyKey })
         setCreated(true)
         await queryClient.invalidateQueries({ queryKey: createConnectQueryKey({ schema: PaymentLinkService, cardinality: undefined }) })
         toast.success(m.link_created_toast())

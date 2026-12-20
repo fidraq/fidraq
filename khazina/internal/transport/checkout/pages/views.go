@@ -41,6 +41,7 @@ type Summary struct {
 	TestMode      bool
 	OtherLanguage string
 	Preview       bool
+	BackURL       string
 }
 
 type Checkout struct {

@@ -150,6 +150,14 @@ export declare type PaymentIntent = Message<"fidraq.payments.v1.PaymentIntent"> 
    * @generated from field: google.protobuf.Timestamp update_time = 14;
    */
   updateTime?: Timestamp | undefined;
+
+  /**
+   * The merchant's own key-value pairs, set when the session or link that made
+   * the intent was created.
+   *
+   * @generated from field: map<string, string> metadata = 15;
+   */
+  metadata: { [key: string]: string };
 };
 
 /**
@@ -570,6 +578,14 @@ export declare type PaymentLink = Message<"fidraq.payments.v1.PaymentLink"> & {
    * @generated from field: google.protobuf.Timestamp update_time = 11;
    */
   updateTime?: Timestamp | undefined;
+
+  /**
+   * The merchant's own key-value pairs, copied onto every payment intent the
+   * link makes.
+   *
+   * @generated from field: map<string, string> metadata = 12;
+   */
+  metadata: { [key: string]: string };
 };
 
 /**

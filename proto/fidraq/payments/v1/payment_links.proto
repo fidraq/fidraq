@@ -3,9 +3,11 @@ syntax = "proto3";
 package fidraq.payments.v1;
 
 import "buf/validate/validate.proto";
+import "fidraq/validate/v1/metadata.proto";
 import "fidraq/payments/v1/types.proto";
 import "google/api/annotations.proto";
 import "google/api/field_behavior.proto";
+import "google/api/field_info.proto";
 import "google/protobuf/field_mask.proto";
 import "google/protobuf/timestamp.proto";
 
@@ -61,6 +63,21 @@ message CreatePaymentLinkRequest {
   string description = 5 [(google.api.field_behavior) = REQUIRED];
   // When the link stops opening checkout sessions. Unset means never.
   google.protobuf.Timestamp expire_time = 6 [(google.api.field_behavior) = OPTIONAL];
+  // Your own key-value pairs, copied onto every payment intent the link
+  // makes. At most 20 keys of up to 40 characters, and values of up to 500.
+  map<string, string> metadata = 7 [
+    (google.api.field_behavior) = OPTIONAL,
+    (buf.validate.field).map.(fidraq.validate.v1.metadata) = true
+  ];
+  // A fresh UUID for each new link. Sending it again with the same request
+  // returns the link it created; with a different request it is refused.
+  // Keys are kept per account and environment.
+  string idempotency_key = 8 [
+    (google.api.field_behavior) = OPTIONAL,
+    (google.api.field_info).format = UUID4,
+    (buf.validate.field).string.uuid = true,
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE
+  ];
 }
 
 // The request for GetPaymentLink.

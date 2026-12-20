@@ -190,6 +190,31 @@ h2 {
   color: var(--fidraq-color-primary);
 }
 
+.business-name.back {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--space) * 1.5);
+  border-radius: 4px;
+  text-decoration: none;
+}
+
+.business-name.back::before {
+  content: "←";
+}
+
+[dir="rtl"] .business-name.back::before {
+  content: "→";
+}
+
+.business-name.back:hover {
+  text-decoration: underline;
+}
+
+.business-name.back:focus-visible {
+  outline: 2px solid var(--fidraq-color-primary);
+  outline-offset: 2px;
+}
+
 .badge {
   padding: 1px calc(var(--space) * 1.5);
   border-radius: 4px;

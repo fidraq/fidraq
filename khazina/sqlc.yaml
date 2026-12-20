@@ -79,6 +79,16 @@ sql:
               type: "Time"
               pointer: true
 
+          - column: "payment_intents.metadata"
+            go_type:
+              import: "github.com/fidraq/fidraq/khazina/internal/pkg/metadata"
+              type: "Metadata"
+
+          - column: "payment_links.metadata"
+            go_type:
+              import: "github.com/fidraq/fidraq/khazina/internal/pkg/metadata"
+              type: "Metadata"
+
           - column: "payment_intents.amount_minor"
             go_type:
               import: "github.com/fidraq/fidraq/khazina/internal/pkg/money"

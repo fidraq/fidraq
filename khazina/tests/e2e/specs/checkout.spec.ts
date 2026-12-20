@@ -212,3 +212,31 @@ test('a correct card typed fast never flashes red while the bank checks the numb
 
   expect(await page.evaluate(() => (window as unknown as { sawRed: boolean }).sawRed), 'the number never turned red on its way to a successful payment').toBe(false);
 });
+
+test('after paying on the hosted page the customer lands back on the shop with the session id', async ({ page }) => {
+  const merchant = await sandboxMerchant();
+  const session = await checkoutSession(merchant, '1.250', 'Order 4004', 'UI_MODE_HOSTED_PAGE', 'https://shop.example/orders/{CHECKOUT_SESSION_ID}');
+  const landing = `https://shop.example/orders/${session.id}`;
+  await page.route('https://shop.example/**', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Order 4004</title><p>Thank you</p>' }));
+
+  await page.goto(session.url);
+  await expect(page.getByRole('link', { name: /^Back to .?Sandbox Merchant.?$/ })).toHaveAttribute('href', landing);
+  await cardFormReady(page);
+  await fillCard(paymentElement(page), frictionlessCard);
+  await page.locator('[data-pay]').click();
+
+  await page.waitForURL(landing, { timeout: 60000 });
+  await expect(page.getByText('Thank you')).toBeVisible();
+  const paid = await checkoutStatus(merchant, session.id);
+  expect(paid.paymentIntent.state, 'the shop checks the session with its key before trusting the visit').toBe('STATE_SUCCEEDED');
+
+  await page.goBack();
+  await expect(page, 'Back leaves the shop instead of bouncing through the checkout again').not.toHaveURL(landing);
+  await expect(page).not.toHaveURL(session.url);
+
+  await page.goto(session.url);
+  await expect(page.locator('[data-screen="paid"]')).toBeVisible();
+  await page.waitForTimeout(3000);
+  await expect(page, 'a paid checkout opened later stays put and offers the way back').toHaveURL(session.url);
+  await expect(page.getByRole('link', { name: /^Back to .?Sandbox Merchant.?$/ })).toHaveAttribute('href', landing);
+});

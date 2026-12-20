@@ -9,23 +9,27 @@ import (
 	"context"
 	"time"
 
+	"github.com/fidraq/fidraq/khazina/internal/pkg/metadata"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/money"
 	"github.com/google/uuid"
 )
 
 const createPaymentLink = `-- name: CreatePaymentLink :one
-INSERT INTO payment_links (account_id, environment, amount_minor, currency, description, expires_at)
-VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, account_id, environment, amount_minor, currency, description, is_active, expires_at, created_at, updated_at
+INSERT INTO payment_links (account_id, environment, amount_minor, currency, description, metadata, expires_at, idempotency_key, request_hash)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+RETURNING id, account_id, environment, amount_minor, currency, description, metadata, is_active, expires_at, idempotency_key, request_hash, created_at, updated_at
 `
 
 type CreatePaymentLinkParams struct {
-	AccountID   uuid.UUID
-	Environment Environment
-	AmountMinor money.MinorAmount
-	Currency    money.Currency
-	Description string
-	ExpiresAt   *time.Time
+	AccountID      uuid.UUID
+	Environment    Environment
+	AmountMinor    money.MinorAmount
+	Currency       money.Currency
+	Description    string
+	Metadata       metadata.Metadata
+	ExpiresAt      *time.Time
+	IdempotencyKey *uuid.UUID
+	RequestHash    []byte
 }
 
 func (q *Queries) CreatePaymentLink(ctx context.Context, arg CreatePaymentLinkParams) (PaymentLink, error) {
@@ -35,7 +39,10 @@ func (q *Queries) CreatePaymentLink(ctx context.Context, arg CreatePaymentLinkPa
 		arg.AmountMinor,
 		arg.Currency,
 		arg.Description,
+		arg.Metadata,
 		arg.ExpiresAt,
+		arg.IdempotencyKey,
+		arg.RequestHash,
 	)
 	var i PaymentLink
 	err := row.Scan(
@@ -45,8 +52,42 @@ func (q *Queries) CreatePaymentLink(ctx context.Context, arg CreatePaymentLinkPa
 		&i.AmountMinor,
 		&i.Currency,
 		&i.Description,
+		&i.Metadata,
 		&i.IsActive,
 		&i.ExpiresAt,
+		&i.IdempotencyKey,
+		&i.RequestHash,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const findPaymentLinkByIdempotencyKey = `-- name: FindPaymentLinkByIdempotencyKey :one
+SELECT id, account_id, environment, amount_minor, currency, description, metadata, is_active, expires_at, idempotency_key, request_hash, created_at, updated_at FROM payment_links WHERE account_id = $1 AND environment = $2 AND idempotency_key = $3
+`
+
+type FindPaymentLinkByIdempotencyKeyParams struct {
+	AccountID      uuid.UUID
+	Environment    Environment
+	IdempotencyKey *uuid.UUID
+}
+
+func (q *Queries) FindPaymentLinkByIdempotencyKey(ctx context.Context, arg FindPaymentLinkByIdempotencyKeyParams) (PaymentLink, error) {
+	row := q.db.QueryRow(ctx, findPaymentLinkByIdempotencyKey, arg.AccountID, arg.Environment, arg.IdempotencyKey)
+	var i PaymentLink
+	err := row.Scan(
+		&i.ID,
+		&i.AccountID,
+		&i.Environment,
+		&i.AmountMinor,
+		&i.Currency,
+		&i.Description,
+		&i.Metadata,
+		&i.IsActive,
+		&i.ExpiresAt,
+		&i.IdempotencyKey,
+		&i.RequestHash,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -54,7 +95,7 @@ func (q *Queries) CreatePaymentLink(ctx context.Context, arg CreatePaymentLinkPa
 }
 
 const getPaymentLink = `-- name: GetPaymentLink :one
-SELECT id, account_id, environment, amount_minor, currency, description, is_active, expires_at, created_at, updated_at FROM payment_links WHERE id = $1
+SELECT id, account_id, environment, amount_minor, currency, description, metadata, is_active, expires_at, idempotency_key, request_hash, created_at, updated_at FROM payment_links WHERE id = $1
 `
 
 func (q *Queries) GetPaymentLink(ctx context.Context, id uuid.UUID) (PaymentLink, error) {
@@ -67,8 +108,11 @@ func (q *Queries) GetPaymentLink(ctx context.Context, id uuid.UUID) (PaymentLink
 		&i.AmountMinor,
 		&i.Currency,
 		&i.Description,
+		&i.Metadata,
 		&i.IsActive,
 		&i.ExpiresAt,
+		&i.IdempotencyKey,
+		&i.RequestHash,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -76,7 +120,7 @@ func (q *Queries) GetPaymentLink(ctx context.Context, id uuid.UUID) (PaymentLink
 }
 
 const getPaymentLinkInScope = `-- name: GetPaymentLinkInScope :one
-SELECT l.id, l.account_id, l.environment, l.amount_minor, l.currency, l.description, l.is_active, l.expires_at, l.created_at, l.updated_at FROM payment_links l
+SELECT l.id, l.account_id, l.environment, l.amount_minor, l.currency, l.description, l.metadata, l.is_active, l.expires_at, l.idempotency_key, l.request_hash, l.created_at, l.updated_at FROM payment_links l
 WHERE l.id = $1
   AND l.account_id = ANY($2::uuid[])
 `
@@ -96,8 +140,11 @@ func (q *Queries) GetPaymentLinkInScope(ctx context.Context, arg GetPaymentLinkI
 		&i.AmountMinor,
 		&i.Currency,
 		&i.Description,
+		&i.Metadata,
 		&i.IsActive,
 		&i.ExpiresAt,
+		&i.IdempotencyKey,
+		&i.RequestHash,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -105,7 +152,7 @@ func (q *Queries) GetPaymentLinkInScope(ctx context.Context, arg GetPaymentLinkI
 }
 
 const listPaymentLinksInScope = `-- name: ListPaymentLinksInScope :many
-SELECT l.id, l.account_id, l.environment, l.amount_minor, l.currency, l.description, l.is_active, l.expires_at, l.created_at, l.updated_at FROM payment_links l
+SELECT l.id, l.account_id, l.environment, l.amount_minor, l.currency, l.description, l.metadata, l.is_active, l.expires_at, l.idempotency_key, l.request_hash, l.created_at, l.updated_at FROM payment_links l
 WHERE l.account_id = $1
   AND l.environment = $2
   AND l.account_id = ANY($3::uuid[])
@@ -146,8 +193,11 @@ func (q *Queries) ListPaymentLinksInScope(ctx context.Context, arg ListPaymentLi
 			&i.AmountMinor,
 			&i.Currency,
 			&i.Description,
+			&i.Metadata,
 			&i.IsActive,
 			&i.ExpiresAt,
+			&i.IdempotencyKey,
+			&i.RequestHash,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
@@ -162,7 +212,7 @@ func (q *Queries) ListPaymentLinksInScope(ctx context.Context, arg ListPaymentLi
 }
 
 const lockPaymentLink = `-- name: LockPaymentLink :one
-SELECT id, account_id, environment, amount_minor, currency, description, is_active, expires_at, created_at, updated_at FROM payment_links WHERE id = $1 FOR UPDATE
+SELECT id, account_id, environment, amount_minor, currency, description, metadata, is_active, expires_at, idempotency_key, request_hash, created_at, updated_at FROM payment_links WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockPaymentLink(ctx context.Context, id uuid.UUID) (PaymentLink, error) {
@@ -175,8 +225,11 @@ func (q *Queries) LockPaymentLink(ctx context.Context, id uuid.UUID) (PaymentLin
 		&i.AmountMinor,
 		&i.Currency,
 		&i.Description,
+		&i.Metadata,
 		&i.IsActive,
 		&i.ExpiresAt,
+		&i.IdempotencyKey,
+		&i.RequestHash,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -184,7 +237,7 @@ func (q *Queries) LockPaymentLink(ctx context.Context, id uuid.UUID) (PaymentLin
 }
 
 const shareLockPaymentLink = `-- name: ShareLockPaymentLink :one
-SELECT id, account_id, environment, amount_minor, currency, description, is_active, expires_at, created_at, updated_at FROM payment_links WHERE id = $1 FOR SHARE
+SELECT id, account_id, environment, amount_minor, currency, description, metadata, is_active, expires_at, idempotency_key, request_hash, created_at, updated_at FROM payment_links WHERE id = $1 FOR SHARE
 `
 
 func (q *Queries) ShareLockPaymentLink(ctx context.Context, id uuid.UUID) (PaymentLink, error) {
@@ -197,8 +250,11 @@ func (q *Queries) ShareLockPaymentLink(ctx context.Context, id uuid.UUID) (Payme
 		&i.AmountMinor,
 		&i.Currency,
 		&i.Description,
+		&i.Metadata,
 		&i.IsActive,
 		&i.ExpiresAt,
+		&i.IdempotencyKey,
+		&i.RequestHash,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -209,7 +265,7 @@ const updatePaymentLink = `-- name: UpdatePaymentLink :one
 UPDATE payment_links
 SET is_active = $2, expires_at = $3, updated_at = NOW()
 WHERE id = $1
-RETURNING id, account_id, environment, amount_minor, currency, description, is_active, expires_at, created_at, updated_at
+RETURNING id, account_id, environment, amount_minor, currency, description, metadata, is_active, expires_at, idempotency_key, request_hash, created_at, updated_at
 `
 
 type UpdatePaymentLinkParams struct {
@@ -228,8 +284,11 @@ func (q *Queries) UpdatePaymentLink(ctx context.Context, arg UpdatePaymentLinkPa
 		&i.AmountMinor,
 		&i.Currency,
 		&i.Description,
+		&i.Metadata,
 		&i.IsActive,
 		&i.ExpiresAt,
+		&i.IdempotencyKey,
+		&i.RequestHash,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)

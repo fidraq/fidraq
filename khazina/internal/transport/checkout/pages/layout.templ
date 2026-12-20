@@ -21,7 +21,11 @@ templ payLayout(c Copy, assets Assets, s Summary, body templ.Attributes) {
 		<div class="app">
 			<aside class="overview">
 				<div class="business">
-					<span class="business-name" data-field="merchant">{ s.Merchant }</span>
+					if s.BackURL != "" {
+						<a class="business-name back" href={ templ.URL(s.BackURL) } data-field="merchant" aria-label={ c.F("back_to_merchant", map[string]string{"merchant": s.Merchant}) }>{ s.Merchant }</a>
+					} else {
+						<span class="business-name" data-field="merchant">{ s.Merchant }</span>
+					}
 					if s.TestMode || s.Preview {
 						<span class="badge" data-field="test-mode" hidden?={ !s.TestMode }>{ c.T("test_mode") }</span>
 					}

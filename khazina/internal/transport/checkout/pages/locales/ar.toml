@@ -1,5 +1,6 @@
 other_language = "English"
 pay_merchant = "الدفع إلى {merchant}"
+back_to_merchant = "العودة إلى {merchant}"
 test_mode = "وضع الاختبار"
 secure_note = "تُرسَل بيانات بطاقتك إلى البنك مباشرة وبأمان، ولا تُحفظ هنا أبدًا."
 noscript = "فعّل JavaScript في متصفحك ثم أعد تحميل الصفحة، فهو مطلوب لإدخال بيانات البطاقة بأمان."

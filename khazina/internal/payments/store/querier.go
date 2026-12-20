@@ -22,6 +22,8 @@ type Querier interface {
 	CreatePaymentLink(ctx context.Context, arg CreatePaymentLinkParams) (PaymentLink, error)
 	CreatePaymentMethodDomain(ctx context.Context, arg CreatePaymentMethodDomainParams) (PaymentMethodDomain, error)
 	DeleteGateway(ctx context.Context, id uuid.UUID) error
+	FindCheckoutSessionByIdempotencyKey(ctx context.Context, arg FindCheckoutSessionByIdempotencyKeyParams) (CheckoutSession, error)
+	FindPaymentLinkByIdempotencyKey(ctx context.Context, arg FindPaymentLinkByIdempotencyKeyParams) (PaymentLink, error)
 	FinishGatewayRequest(ctx context.Context, arg FinishGatewayRequestParams) error
 	GatewayTakesCurrency(ctx context.Context, arg GatewayTakesCurrencyParams) (bool, error)
 	GetAccountSettings(ctx context.Context, arg GetAccountSettingsParams) (AccountSetting, error)

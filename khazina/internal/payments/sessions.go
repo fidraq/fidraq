@@ -1,6 +1,7 @@
 package payments
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -9,10 +10,13 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/fidraq/fidraq/khazina/internal/identity"
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
 	"github.com/fidraq/fidraq/khazina/internal/payments/store"
+	"github.com/fidraq/fidraq/khazina/internal/pkg/metadata"
+	"github.com/fidraq/fidraq/khazina/internal/pkg/money"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
 )
 
@@ -27,6 +31,8 @@ type (
 		ExpiresIn   time.Duration
 		UIMode      store.CheckoutUiMode
 		ReturnURL   string
+		Metadata    map[string]string
+		Key         *uuid.UUID
 	}
 	GetCheckoutSessionRequest struct {
 		ID uuid.UUID
@@ -65,34 +71,20 @@ func (s *Sessions) Create(ctx context.Context, r CreateCheckoutSessionRequest) (
 	if err := validEnvironment(r.Environment); err != nil {
 		return nil, err
 	}
-	amount, currency, err := r.Money.parse()
+	in, err := r.clean()
 	if err != nil {
 		return nil, err
 	}
-	description, err := validLines("description", r.Description, maxDescription)
+	hash, err := in.fingerprint()
 	if err != nil {
 		return nil, err
 	}
-	externalID, err := validText("external_id", r.ExternalID, maxExternalID)
-	if err != nil {
-		return nil, err
+	if r.Key != nil {
+		if earlier, err := s.byKey(ctx, r.AccountID, r.Environment, *r.Key, hash); !errors.Is(err, ErrNotFound) {
+			return earlier, err
+		}
 	}
-	customer, err := r.Customer.clean()
-	if err != nil {
-		return nil, err
-	}
-	mode, returnURL, err := validUIMode(r.UIMode, r.ReturnURL)
-	if err != nil {
-		return nil, err
-	}
-	lifetime := r.ExpiresIn
-	if lifetime == 0 {
-		lifetime = sessionLifetime
-	}
-	if lifetime < minSessionLifetime || lifetime > maxSessionLifetime {
-		return nil, invalid(reason.SessionLifetimeOutOfRange, reason.Params{"min_minutes": strconv.Itoa(int(minSessionLifetime.Minutes())), "max_days": strconv.Itoa(int(maxSessionLifetime.Hours() / 24))})
-	}
-	if _, err := s.c.routedGateway(ctx, r.AccountID, r.Environment, currency); err != nil {
+	if _, err := s.c.routedGateway(ctx, r.AccountID, r.Environment, in.Currency); err != nil {
 		return nil, err
 	}
 	now, err := s.c.now(ctx)
@@ -105,22 +97,105 @@ func (s *Sessions) Create(ctx context.Context, r CreateCheckoutSessionRequest) (
 		session, err = s.c.createCheckout(ctx, q, newCheckout{
 			AccountID:   r.AccountID,
 			Environment: r.Environment,
-			Amount:      amount,
-			Currency:    currency,
-			Description: description,
-			ExternalID:  externalID,
-			Customer:    customer,
-			ExpiresAt:   now.Add(lifetime),
-			UIMode:      mode,
-			ReturnURL:   returnURL,
+			Amount:      in.Amount,
+			Currency:    in.Currency,
+			Description: in.Description,
+			ExternalID:  in.ExternalID,
+			Customer:    in.Customer,
+			ExpiresAt:   now.Add(in.Lifetime),
+			UIMode:      in.UIMode,
+			ReturnURL:   in.ReturnURL,
+			Metadata:    in.Metadata,
+			Key:         r.Key,
+			RequestHash: keyed(r.Key, hash),
 		})
 		return err
 	})
+	var pgErr *pgconn.PgError
+	if r.Key != nil && errors.As(err, &pgErr) && pgErr.Code == uniqueViolation && pgErr.ConstraintName == sessionKeyIndex {
+		return s.byKey(ctx, r.AccountID, r.Environment, *r.Key, hash)
+	}
 	if err != nil {
 		return nil, err
 	}
 	session.Intent.Payer = session.Customer
 	return &session, nil
+}
+
+type sessionInput struct {
+	Amount      money.MinorAmount
+	Currency    money.Currency
+	Description string
+	ExternalID  string
+	Customer    CustomerDetails
+	Lifetime    time.Duration
+	UIMode      store.CheckoutUiMode
+	ReturnURL   *string
+	Metadata    metadata.Metadata
+}
+
+func (in sessionInput) fingerprint() ([]byte, error) {
+	return fingerprint(struct {
+		Amount        money.MinorAmount    `json:"amount"`
+		Currency      money.Currency       `json:"currency"`
+		Description   string               `json:"description,omitempty"`
+		ExternalID    string               `json:"external_id,omitempty"`
+		CustomerName  string               `json:"customer_name,omitempty"`
+		CustomerPhone string               `json:"customer_phone,omitempty"`
+		CustomerEmail string               `json:"customer_email,omitempty"`
+		Lifetime      time.Duration        `json:"lifetime"`
+		UIMode        store.CheckoutUiMode `json:"ui_mode"`
+		ReturnURL     *string              `json:"return_url,omitempty"`
+		Metadata      metadata.Metadata    `json:"metadata,omitempty"`
+	}{in.Amount, in.Currency, in.Description, in.ExternalID, in.Customer.Name, in.Customer.Phone, in.Customer.Email, in.Lifetime, in.UIMode, in.ReturnURL, in.Metadata})
+}
+
+func (r CreateCheckoutSessionRequest) clean() (sessionInput, error) {
+	var in sessionInput
+	var err error
+	if in.Amount, in.Currency, err = r.Money.parse(); err != nil {
+		return in, err
+	}
+	if in.Description, err = validLines("description", r.Description, maxDescription); err != nil {
+		return in, err
+	}
+	if in.ExternalID, err = validText("external_id", r.ExternalID, maxExternalID); err != nil {
+		return in, err
+	}
+	if in.Customer, err = r.Customer.clean(); err != nil {
+		return in, err
+	}
+	if in.UIMode, in.ReturnURL, err = validUIMode(r.UIMode, r.ReturnURL); err != nil {
+		return in, err
+	}
+	in.Lifetime = r.ExpiresIn
+	if in.Lifetime == 0 {
+		in.Lifetime = sessionLifetime
+	}
+	if in.Lifetime < minSessionLifetime || in.Lifetime > maxSessionLifetime {
+		return in, invalid(reason.SessionLifetimeOutOfRange, reason.Params{"min_minutes": strconv.Itoa(int(minSessionLifetime.Minutes())), "max_days": strconv.Itoa(int(maxSessionLifetime.Hours() / 24))})
+	}
+	in.Metadata, err = validMetadata(r.Metadata)
+	return in, err
+}
+
+func (s *Sessions) byKey(ctx context.Context, accountID uuid.UUID, env store.Environment, key uuid.UUID, hash []byte) (*CheckoutSession, error) {
+	row, err := s.c.queries.FindCheckoutSessionByIdempotencyKey(ctx, store.FindCheckoutSessionByIdempotencyKeyParams{AccountID: accountID, Environment: env, IdempotencyKey: &key})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("find the session made with this idempotency key: %w", err)
+	}
+	if !bytes.Equal(row.RequestHash, hash) {
+		return nil, newError(ErrIdempotencyMismatch, reason.IdempotencyKeyReused)
+	}
+	session, err := s.c.loadSession(ctx, row.ID)
+	if err != nil {
+		return nil, err
+	}
+	session.Intent.Payer = session.Customer
+	return session, nil
 }
 
 func (s *Sessions) Authenticate(clientSecret string) (uuid.UUID, bool) {

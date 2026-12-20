@@ -37,6 +37,9 @@ var ruleReasons = map[string]ruleReason{
 	"display_name.required":     {reason: reason.FieldRequired},
 	"display_name.too_long":     {reason: reason.TextTooLong, params: reason.Params{"count": "100"}},
 	"display_name.one_line":     {reason: reason.TextNotOneLine},
+	"metadata.too_many":         {reason: reason.MetadataTooMany},
+	"metadata.key":              {reason: reason.MetadataKeyInvalid},
+	"metadata.value":            {reason: reason.MetadataValueInvalid},
 }
 
 func Validation() connect.ServerInterceptor {

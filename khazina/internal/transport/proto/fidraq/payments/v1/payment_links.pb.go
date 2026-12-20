@@ -8,6 +8,7 @@ package paymentsv1
 
 import (
 	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
+	_ "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/validate/v1"
 	_ "google.golang.org/genproto/googleapis/api/annotations"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
@@ -41,9 +42,16 @@ type CreatePaymentLinkRequest struct {
 	// What the customer is paying for, shown on the checkout page.
 	Description string `protobuf:"bytes,5,opt,name=description,proto3" json:"description,omitempty"`
 	// When the link stops opening checkout sessions. Unset means never.
-	ExpireTime    *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=expire_time,json=expireTime,proto3" json:"expire_time,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	ExpireTime *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=expire_time,json=expireTime,proto3" json:"expire_time,omitempty"`
+	// Your own key-value pairs, copied onto every payment intent the link
+	// makes. At most 20 keys of up to 40 characters, and values of up to 500.
+	Metadata map[string]string `protobuf:"bytes,7,rep,name=metadata,proto3" json:"metadata,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// A fresh UUID for each new link. Sending it again with the same request
+	// returns the link it created; with a different request it is refused.
+	// Keys are kept per account and environment.
+	IdempotencyKey string `protobuf:"bytes,8,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *CreatePaymentLinkRequest) Reset() {
@@ -116,6 +124,20 @@ func (x *CreatePaymentLinkRequest) GetExpireTime() *timestamppb.Timestamp {
 		return x.ExpireTime
 	}
 	return nil
+}
+
+func (x *CreatePaymentLinkRequest) GetMetadata() map[string]string {
+	if x != nil {
+		return x.Metadata
+	}
+	return nil
+}
+
+func (x *CreatePaymentLinkRequest) GetIdempotencyKey() string {
+	if x != nil {
+		return x.IdempotencyKey
+	}
+	return ""
 }
 
 // The request for GetPaymentLink.
@@ -365,7 +387,7 @@ var File_fidraq_payments_v1_payment_links_proto protoreflect.FileDescriptor
 
 const file_fidraq_payments_v1_payment_links_proto_rawDesc = "" +
 	"\n" +
-	"&fidraq/payments/v1/payment_links.proto\x12\x12fidraq.payments.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1efidraq/payments/v1/types.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xe4\x02\n" +
+	"&fidraq/payments/v1/payment_links.proto\x12\x12fidraq.payments.v1\x1a\x1bbuf/validate/validate.proto\x1a!fidraq/validate/v1/metadata.proto\x1a\x1efidraq/payments/v1/types.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/api/field_info.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xcb\x04\n" +
 	"\x18CreatePaymentLinkRequest\x12C\n" +
 	"\n" +
 	"account_id\x18\x01 \x01(\tB$\xe2A\x01\x01\xbaH\x1d\xd8\x01\x01r\x182\x16^acct_[0-9A-Za-z]{22}$R\taccountId\x12O\n" +
@@ -374,7 +396,12 @@ const file_fidraq_payments_v1_payment_links_proto_rawDesc = "" +
 	"\rcurrency_code\x18\x04 \x01(\tB\x04\xe2A\x01\x02R\fcurrencyCode\x12&\n" +
 	"\vdescription\x18\x05 \x01(\tB\x04\xe2A\x01\x02R\vdescription\x12A\n" +
 	"\vexpire_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x01R\n" +
-	"expireTime\"c\n" +
+	"expireTime\x12f\n" +
+	"\bmetadata\x18\a \x03(\v2:.fidraq.payments.v1.CreatePaymentLinkRequest.MetadataEntryB\x0e\xe2A\x01\x01\xbaH\a\x9a\x01\x04\xa8\xf00\x01R\bmetadata\x12@\n" +
+	"\x0fidempotency_key\x18\b \x01(\tB\x17\xe2A\x01\x01\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01\xe2\x8c\xcf\xd7\b\x02\b\x01R\x0eidempotencyKey\x1a;\n" +
+	"\rMetadataEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"c\n" +
 	"\x15GetPaymentLinkRequest\x12J\n" +
 	"\x0fpayment_link_id\x18\x01 \x01(\tB\"\xe2A\x01\x02\xbaH\x1br\x192\x17^plink_[0-9A-Za-z]{22}$R\rpaymentLinkId\"\xf7\x01\n" +
 	"\x17ListPaymentLinksRequest\x12C\n" +
@@ -411,38 +438,40 @@ func file_fidraq_payments_v1_payment_links_proto_rawDescGZIP() []byte {
 	return file_fidraq_payments_v1_payment_links_proto_rawDescData
 }
 
-var file_fidraq_payments_v1_payment_links_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_fidraq_payments_v1_payment_links_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_fidraq_payments_v1_payment_links_proto_goTypes = []any{
 	(*CreatePaymentLinkRequest)(nil), // 0: fidraq.payments.v1.CreatePaymentLinkRequest
 	(*GetPaymentLinkRequest)(nil),    // 1: fidraq.payments.v1.GetPaymentLinkRequest
 	(*ListPaymentLinksRequest)(nil),  // 2: fidraq.payments.v1.ListPaymentLinksRequest
 	(*ListPaymentLinksResponse)(nil), // 3: fidraq.payments.v1.ListPaymentLinksResponse
 	(*UpdatePaymentLinkRequest)(nil), // 4: fidraq.payments.v1.UpdatePaymentLinkRequest
-	(Environment)(0),                 // 5: fidraq.payments.v1.Environment
-	(*timestamppb.Timestamp)(nil),    // 6: google.protobuf.Timestamp
-	(*PaymentLink)(nil),              // 7: fidraq.payments.v1.PaymentLink
-	(*fieldmaskpb.FieldMask)(nil),    // 8: google.protobuf.FieldMask
+	nil,                              // 5: fidraq.payments.v1.CreatePaymentLinkRequest.MetadataEntry
+	(Environment)(0),                 // 6: fidraq.payments.v1.Environment
+	(*timestamppb.Timestamp)(nil),    // 7: google.protobuf.Timestamp
+	(*PaymentLink)(nil),              // 8: fidraq.payments.v1.PaymentLink
+	(*fieldmaskpb.FieldMask)(nil),    // 9: google.protobuf.FieldMask
 }
 var file_fidraq_payments_v1_payment_links_proto_depIdxs = []int32{
-	5,  // 0: fidraq.payments.v1.CreatePaymentLinkRequest.environment:type_name -> fidraq.payments.v1.Environment
-	6,  // 1: fidraq.payments.v1.CreatePaymentLinkRequest.expire_time:type_name -> google.protobuf.Timestamp
-	5,  // 2: fidraq.payments.v1.ListPaymentLinksRequest.environment:type_name -> fidraq.payments.v1.Environment
-	7,  // 3: fidraq.payments.v1.ListPaymentLinksResponse.payment_links:type_name -> fidraq.payments.v1.PaymentLink
-	7,  // 4: fidraq.payments.v1.UpdatePaymentLinkRequest.payment_link:type_name -> fidraq.payments.v1.PaymentLink
-	8,  // 5: fidraq.payments.v1.UpdatePaymentLinkRequest.update_mask:type_name -> google.protobuf.FieldMask
-	0,  // 6: fidraq.payments.v1.PaymentLinkService.CreatePaymentLink:input_type -> fidraq.payments.v1.CreatePaymentLinkRequest
-	1,  // 7: fidraq.payments.v1.PaymentLinkService.GetPaymentLink:input_type -> fidraq.payments.v1.GetPaymentLinkRequest
-	2,  // 8: fidraq.payments.v1.PaymentLinkService.ListPaymentLinks:input_type -> fidraq.payments.v1.ListPaymentLinksRequest
-	4,  // 9: fidraq.payments.v1.PaymentLinkService.UpdatePaymentLink:input_type -> fidraq.payments.v1.UpdatePaymentLinkRequest
-	7,  // 10: fidraq.payments.v1.PaymentLinkService.CreatePaymentLink:output_type -> fidraq.payments.v1.PaymentLink
-	7,  // 11: fidraq.payments.v1.PaymentLinkService.GetPaymentLink:output_type -> fidraq.payments.v1.PaymentLink
-	3,  // 12: fidraq.payments.v1.PaymentLinkService.ListPaymentLinks:output_type -> fidraq.payments.v1.ListPaymentLinksResponse
-	7,  // 13: fidraq.payments.v1.PaymentLinkService.UpdatePaymentLink:output_type -> fidraq.payments.v1.PaymentLink
-	10, // [10:14] is the sub-list for method output_type
-	6,  // [6:10] is the sub-list for method input_type
-	6,  // [6:6] is the sub-list for extension type_name
-	6,  // [6:6] is the sub-list for extension extendee
-	0,  // [0:6] is the sub-list for field type_name
+	6,  // 0: fidraq.payments.v1.CreatePaymentLinkRequest.environment:type_name -> fidraq.payments.v1.Environment
+	7,  // 1: fidraq.payments.v1.CreatePaymentLinkRequest.expire_time:type_name -> google.protobuf.Timestamp
+	5,  // 2: fidraq.payments.v1.CreatePaymentLinkRequest.metadata:type_name -> fidraq.payments.v1.CreatePaymentLinkRequest.MetadataEntry
+	6,  // 3: fidraq.payments.v1.ListPaymentLinksRequest.environment:type_name -> fidraq.payments.v1.Environment
+	8,  // 4: fidraq.payments.v1.ListPaymentLinksResponse.payment_links:type_name -> fidraq.payments.v1.PaymentLink
+	8,  // 5: fidraq.payments.v1.UpdatePaymentLinkRequest.payment_link:type_name -> fidraq.payments.v1.PaymentLink
+	9,  // 6: fidraq.payments.v1.UpdatePaymentLinkRequest.update_mask:type_name -> google.protobuf.FieldMask
+	0,  // 7: fidraq.payments.v1.PaymentLinkService.CreatePaymentLink:input_type -> fidraq.payments.v1.CreatePaymentLinkRequest
+	1,  // 8: fidraq.payments.v1.PaymentLinkService.GetPaymentLink:input_type -> fidraq.payments.v1.GetPaymentLinkRequest
+	2,  // 9: fidraq.payments.v1.PaymentLinkService.ListPaymentLinks:input_type -> fidraq.payments.v1.ListPaymentLinksRequest
+	4,  // 10: fidraq.payments.v1.PaymentLinkService.UpdatePaymentLink:input_type -> fidraq.payments.v1.UpdatePaymentLinkRequest
+	8,  // 11: fidraq.payments.v1.PaymentLinkService.CreatePaymentLink:output_type -> fidraq.payments.v1.PaymentLink
+	8,  // 12: fidraq.payments.v1.PaymentLinkService.GetPaymentLink:output_type -> fidraq.payments.v1.PaymentLink
+	3,  // 13: fidraq.payments.v1.PaymentLinkService.ListPaymentLinks:output_type -> fidraq.payments.v1.ListPaymentLinksResponse
+	8,  // 14: fidraq.payments.v1.PaymentLinkService.UpdatePaymentLink:output_type -> fidraq.payments.v1.PaymentLink
+	11, // [11:15] is the sub-list for method output_type
+	7,  // [7:11] is the sub-list for method input_type
+	7,  // [7:7] is the sub-list for extension type_name
+	7,  // [7:7] is the sub-list for extension extendee
+	0,  // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_fidraq_payments_v1_payment_links_proto_init() }
@@ -457,7 +486,7 @@ func file_fidraq_payments_v1_payment_links_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_fidraq_payments_v1_payment_links_proto_rawDesc), len(file_fidraq_payments_v1_payment_links_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   5,
+			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

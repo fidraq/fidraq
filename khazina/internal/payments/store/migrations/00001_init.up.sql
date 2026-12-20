@@ -115,6 +115,7 @@ CREATE TABLE payment_intents (
 
     description TEXT,
     external_id VARCHAR(255),
+    metadata JSONB NOT NULL DEFAULT '{}' CHECK (jsonb_typeof(metadata) = 'object'),
 
     succeeded_at TIMESTAMPTZ,
     canceled_at TIMESTAMPTZ,
@@ -152,16 +153,24 @@ CREATE TABLE payment_links (
     amount_minor BIGINT NOT NULL CHECK (amount_minor > 0),
     currency VARCHAR(3) NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
     description TEXT NOT NULL,
+    -- Copied onto every payment intent the link makes.
+    metadata JSONB NOT NULL DEFAULT '{}' CHECK (jsonb_typeof(metadata) = 'object'),
 
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
     expires_at TIMESTAMPTZ,
 
+    idempotency_key UUID,
+    request_hash BYTEA,
+
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
+    CONSTRAINT payment_links_idempotency CHECK ((idempotency_key IS NULL) = (request_hash IS NULL)),
     UNIQUE (id, account_id, environment)
 );
 
+CREATE UNIQUE INDEX idx_payment_links_idempotency ON payment_links (account_id, environment, idempotency_key)
+    WHERE idempotency_key IS NOT NULL;
 CREATE INDEX idx_payment_links_list ON payment_links (account_id, environment, created_at DESC, id DESC);
 
 -- ============================================================================
@@ -196,6 +205,9 @@ CREATE TABLE checkout_sessions (
     ui_mode checkout_ui_mode NOT NULL DEFAULT 'hosted_page',
     return_url TEXT,
 
+    idempotency_key UUID,
+    request_hash BYTEA,
+
     -- Set by the merchant or by the link page before the session exists, and locked for the customer.
     customer_email VARCHAR(320),
     customer_name VARCHAR(100),
@@ -212,7 +224,8 @@ CREATE TABLE checkout_sessions (
 
     CONSTRAINT checkout_sessions_completed_at CHECK (status != 'complete' OR completed_at IS NOT NULL),
     CONSTRAINT checkout_sessions_canceled_at CHECK (status != 'canceled' OR canceled_at IS NOT NULL),
-    CONSTRAINT checkout_sessions_return_url CHECK ((ui_mode = 'hosted_page') = (return_url IS NULL)),
+    CONSTRAINT checkout_sessions_return_url CHECK (ui_mode = 'hosted_page' OR return_url IS NOT NULL),
+    CONSTRAINT checkout_sessions_idempotency CHECK ((idempotency_key IS NULL) = (request_hash IS NULL)),
 
     FOREIGN KEY (payment_intent_id, account_id, environment)
         REFERENCES payment_intents(id, account_id, environment),
@@ -220,6 +233,8 @@ CREATE TABLE checkout_sessions (
         REFERENCES payment_links(id, account_id, environment)
 );
 
+CREATE UNIQUE INDEX idx_checkout_sessions_idempotency ON checkout_sessions (account_id, environment, idempotency_key)
+    WHERE idempotency_key IS NOT NULL;
 CREATE INDEX idx_checkout_sessions_payment_link ON checkout_sessions (payment_link_id)
     WHERE payment_link_id IS NOT NULL;
 CREATE INDEX idx_checkout_sessions_list ON checkout_sessions (account_id, environment, created_at DESC, id DESC);

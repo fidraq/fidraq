@@ -187,10 +187,15 @@ func (p *Pages) page(w http.ResponseWriter, r *http.Request, ctx context.Context
 		return
 	}
 	screen := screenOf(view)
+	returnURL, back := view.ReturnURL, ""
+	if !embedded && view.ReturnURL != "" {
+		returnURL = returnTarget(view.ReturnURL, view.SessionID)
+		back = returnURL
+	}
 	data := pageData{
 		SessionID: publicid.Encode(publicid.Session, view.SessionID),
 		Embedded:  embedded,
-		ReturnURL: view.ReturnURL,
+		ReturnURL: returnURL,
 		Lang:      c.Lang.String(),
 		Screen:    screen,
 		Text:      c.Texts(),
@@ -207,6 +212,7 @@ func (p *Pages) page(w http.ResponseWriter, r *http.Request, ctx context.Context
 			Amount:        amount,
 			TestMode:      view.TestMode,
 			OtherLanguage: withLanguage(r.URL, c.Other()),
+			BackURL:       back,
 		},
 		Screen:   screen,
 		Customer: customerFields(view.Customer, view.Entered),
@@ -343,7 +349,7 @@ func (p *Pages) returned(w http.ResponseWriter, r *http.Request) {
 		}
 		target = u.String()
 	default:
-		target = strings.ReplaceAll(view.ReturnURL, "{CHECKOUT_SESSION_ID}", publicid.Encode(publicid.Session, sessionID))
+		target = returnTarget(view.ReturnURL, sessionID)
 	}
 	p.render(w, ctx, http.StatusOK, nil, frameAncestors(view), pages.ReturnPage(pages.Return{
 		Copy:      c,
@@ -603,4 +609,8 @@ func reportMissingText(lang language.Tag, key string, found bool) {
 	if !found {
 		log.Error().Str("lang", lang.String()).Str("key", key).Msg("a checkout page asked for a text its copy does not have; the page shows the key instead")
 	}
+}
+
+func returnTarget(returnURL string, sessionID uuid.UUID) string {
+	return strings.ReplaceAll(returnURL, "{CHECKOUT_SESSION_ID}", publicid.Encode(publicid.Session, sessionID))
 }

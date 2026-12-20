@@ -73,6 +73,9 @@ message PaymentIntent {
   google.protobuf.Timestamp create_time = 13 [(google.api.field_behavior) = OUTPUT_ONLY];
   // When the intent last changed.
   google.protobuf.Timestamp update_time = 14 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The merchant's own key-value pairs, set when the session or link that made
+  // the intent was created.
+  map<string, string> metadata = 15 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 // A checkout for one payment intent: a Fidraq page, a Fidraq page inside the
@@ -179,6 +182,9 @@ message PaymentLink {
   google.protobuf.Timestamp create_time = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
   // When the link last changed.
   google.protobuf.Timestamp update_time = 11 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The merchant's own key-value pairs, copied onto every payment intent the
+  // link makes.
+  map<string, string> metadata = 12 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 // One try at paying an intent through a gateway.

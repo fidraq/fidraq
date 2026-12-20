@@ -10,6 +10,7 @@ import (
 	"github.com/fidraq/fidraq/khazina/internal/payments"
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
 	"github.com/fidraq/fidraq/khazina/internal/payments/store"
+	"github.com/fidraq/fidraq/khazina/internal/pkg/idempotency"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/publicid"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
 	"github.com/fidraq/fidraq/khazina/internal/transport/apierr"
@@ -148,6 +149,7 @@ func toIntent(p payments.PaymentIntent) (*paymentspbv1.PaymentIntent, error) {
 		CurrencyCode:       string(p.Currency),
 		State:              state,
 		CancellationReason: reason,
+		Metadata:           p.Metadata,
 		Description:        p.Description,
 		ExternalId:         p.ExternalID,
 		Payer:              toCustomer(p.Payer),
@@ -216,6 +218,7 @@ func toLink(l payments.PaymentLink) (*paymentspbv1.PaymentLink, error) {
 		Amount:       amount,
 		CurrencyCode: string(l.Currency),
 		Description:  l.Description,
+		Metadata:     l.Metadata,
 		Active:       l.IsActive,
 		Url:          l.URL,
 		ExpireTime:   rpc.Timestamp(l.ExpiresAt),
@@ -324,4 +327,15 @@ func toDomain(d payments.PaymentMethodDomain) (*paymentspbv1.PaymentMethodDomain
 		CreateTime:  timestamppb.New(d.CreatedAt),
 		UpdateTime:  timestamppb.New(d.UpdatedAt),
 	}, nil
+}
+
+func keyOf(ctx context.Context, raw string) (*uuid.UUID, error) {
+	if raw == "" {
+		return nil, nil
+	}
+	key, ok := idempotency.Key(raw)
+	if !ok {
+		return nil, apierr.New(ctx, connect.CodeInvalidArgument, reason.IdempotencyKeyInvalid)
+	}
+	return &key, nil
 }

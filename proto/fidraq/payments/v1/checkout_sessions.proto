@@ -3,9 +3,11 @@ syntax = "proto3";
 package fidraq.payments.v1;
 
 import "buf/validate/validate.proto";
+import "fidraq/validate/v1/metadata.proto";
 import "fidraq/payments/v1/types.proto";
 import "google/api/annotations.proto";
 import "google/api/field_behavior.proto";
+import "google/api/field_info.proto";
 import "google/protobuf/duration.proto";
 
 // Creates hosted checkout pages. Each session creates its own payment intent.
@@ -70,14 +72,33 @@ message CreateCheckoutSessionRequest {
   // Customer details to fix on the page; the customer cannot change them.
   CustomerDetails customer = 8 [(google.api.field_behavior) = OPTIONAL];
   // Where to send the customer after paying, an https address on your site.
-  // Required for UI_MODE_EMBEDDED_PAGE and UI_MODE_ELEMENTS, not allowed for
-  // UI_MODE_HOSTED_PAGE.
+  // {CHECKOUT_SESSION_ID} in it is replaced with the session's id, so your
+  // page can look the session up and check that it is paid. Required for
+  // UI_MODE_EMBEDDED_PAGE and UI_MODE_ELEMENTS. Optional for
+  // UI_MODE_HOSTED_PAGE, which then also links back to it; without it the
+  // hosted page shows its own paid screen.
   string return_url = 9 [(google.api.field_behavior) = OPTIONAL];
   // How long the session stays open, from 15 minutes to 30 days. Unset means
   // 24 hours.
   google.protobuf.Duration ttl = 10 [
     (google.api.field_behavior) = OPTIONAL,
     (google.api.field_behavior) = INPUT_ONLY
+  ];
+  // Your own key-value pairs, saved on the session's payment intent and sent
+  // with its webhooks. At most 20 keys of up to 40 characters, and values of
+  // up to 500.
+  map<string, string> metadata = 11 [
+    (google.api.field_behavior) = OPTIONAL,
+    (buf.validate.field).map.(fidraq.validate.v1.metadata) = true
+  ];
+  // A fresh UUID for each new session. Sending it again with the same request
+  // returns the session it created; with a different request it is refused.
+  // Keys are kept per account and environment.
+  string idempotency_key = 12 [
+    (google.api.field_behavior) = OPTIONAL,
+    (google.api.field_info).format = UUID4,
+    (buf.validate.field).string.uuid = true,
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE
   ];
 }
 

@@ -2,6 +2,7 @@ package payments
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
 	"github.com/fidraq/fidraq/khazina/internal/payments/store"
+	"github.com/fidraq/fidraq/khazina/internal/pkg/metadata"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/money"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
 )
@@ -28,6 +30,9 @@ const (
 	maxSessionLifetime = 30 * 24 * time.Hour
 	maxDescription     = 500
 	maxExternalID      = 255
+	maxMetadataKeys    = 20
+	maxMetadataKey     = 40
+	maxMetadataValue   = 500
 	maxCustomerName    = 100
 	maxCustomerEmail   = 320
 	maxReturnURL       = 2048
@@ -72,10 +77,13 @@ func validUIMode(mode store.CheckoutUiMode, returnURL string) (store.CheckoutUiM
 	}
 	switch mode {
 	case store.CheckoutUiModeHostedPage:
-		if returnURL != "" {
-			return "", nil, invalid(reason.ReturnURLNotAllowed)
+		if returnURL == "" {
+			return mode, nil, nil
 		}
-		return mode, nil, nil
+		if !validReturnURL(returnURL) {
+			return "", nil, invalid(reason.ReturnURLInvalid)
+		}
+		return mode, &returnURL, nil
 	case store.CheckoutUiModeEmbeddedPage, store.CheckoutUiModeElements:
 		if returnURL == "" {
 			return "", nil, invalid(reason.ReturnURLRequired, reason.Params{"ui_mode": string(mode)})
@@ -106,6 +114,39 @@ func validReturnURL(raw string) bool {
 	default:
 		return false
 	}
+}
+
+func validMetadata(given map[string]string) (metadata.Metadata, error) {
+	if len(given) > maxMetadataKeys {
+		return nil, invalid(reason.MetadataTooMany)
+	}
+	clean := metadata.Metadata{}
+	for key, value := range given {
+		if n := utf8.RuneCountInString(key); n < 1 || n > maxMetadataKey || !plainText(key, false) {
+			return nil, invalid(reason.MetadataKeyInvalid)
+		}
+		if utf8.RuneCountInString(value) > maxMetadataValue || !plainText(value, false) {
+			return nil, invalid(reason.MetadataValueInvalid)
+		}
+		clean[key] = value
+	}
+	return clean, nil
+}
+
+func fingerprint(request any) ([]byte, error) {
+	raw, err := json.Marshal(request)
+	if err != nil {
+		return nil, fmt.Errorf("fingerprint the request: %w", err)
+	}
+	sum := sha256.Sum256(raw)
+	return sum[:], nil
+}
+
+func keyed(key *uuid.UUID, hash []byte) []byte {
+	if key == nil {
+		return nil
+	}
+	return hash
 }
 
 func validText(name, value string, limit int) (string, error) {
@@ -199,6 +240,9 @@ type newCheckout struct {
 	ExpiresAt   time.Time
 	UIMode      store.CheckoutUiMode
 	ReturnURL   *string
+	Metadata    metadata.Metadata
+	Key         *uuid.UUID
+	RequestHash []byte
 }
 
 func (c *core) createCheckout(ctx context.Context, q *store.Queries, n newCheckout) (CheckoutSession, error) {
@@ -209,6 +253,7 @@ func (c *core) createCheckout(ctx context.Context, q *store.Queries, n newChecko
 		Currency:    n.Currency,
 		Description: orNil(n.Description),
 		ExternalID:  orNil(n.ExternalID),
+		Metadata:    n.Metadata,
 	})
 	if err != nil {
 		return CheckoutSession{}, fmt.Errorf("create intent: %w", err)
@@ -224,6 +269,8 @@ func (c *core) createCheckout(ctx context.Context, q *store.Queries, n newChecko
 		ExpiresAt:       n.ExpiresAt,
 		UiMode:          n.UIMode,
 		ReturnUrl:       n.ReturnURL,
+		IdempotencyKey:  n.Key,
+		RequestHash:     n.RequestHash,
 	})
 	if err != nil {
 		return CheckoutSession{}, fmt.Errorf("create session: %w", err)

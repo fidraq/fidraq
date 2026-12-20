@@ -712,7 +712,10 @@ type PaymentIntent struct {
 	// When the intent was created.
 	CreateTime *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
 	// When the intent last changed.
-	UpdateTime    *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
+	UpdateTime *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
+	// The merchant's own key-value pairs, set when the session or link that made
+	// the intent was created.
+	Metadata      map[string]string `protobuf:"bytes,15,rep,name=metadata,proto3" json:"metadata,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -841,6 +844,13 @@ func (x *PaymentIntent) GetCreateTime() *timestamppb.Timestamp {
 func (x *PaymentIntent) GetUpdateTime() *timestamppb.Timestamp {
 	if x != nil {
 		return x.UpdateTime
+	}
+	return nil
+}
+
+func (x *PaymentIntent) GetMetadata() map[string]string {
+	if x != nil {
+		return x.Metadata
 	}
 	return nil
 }
@@ -1159,7 +1169,10 @@ type PaymentLink struct {
 	// When the link was created.
 	CreateTime *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
 	// When the link last changed.
-	UpdateTime    *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
+	UpdateTime *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
+	// The merchant's own key-value pairs, copied onto every payment intent the
+	// link makes.
+	Metadata      map[string]string `protobuf:"bytes,12,rep,name=metadata,proto3" json:"metadata,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1267,6 +1280,13 @@ func (x *PaymentLink) GetCreateTime() *timestamppb.Timestamp {
 func (x *PaymentLink) GetUpdateTime() *timestamppb.Timestamp {
 	if x != nil {
 		return x.UpdateTime
+	}
+	return nil
+}
+
+func (x *PaymentLink) GetMetadata() map[string]string {
+	if x != nil {
+		return x.Metadata
 	}
 	return nil
 }
@@ -1830,7 +1850,7 @@ const file_fidraq_payments_v1_types_proto_rawDesc = "" +
 	"\x0fCustomerDetails\x12\x18\n" +
 	"\x04name\x18\x01 \x01(\tB\x04\xe2A\x01\x01R\x04name\x12\x1a\n" +
 	"\x05phone\x18\x02 \x01(\tB\x04\xe2A\x01\x01R\x05phone\x12\x1a\n" +
-	"\x05email\x18\x03 \x01(\tB\x04\xe2A\x01\x01R\x05email\"\xd2\b\n" +
+	"\x05email\x18\x03 \x01(\tB\x04\xe2A\x01\x01R\x05email\"\xe2\t\n" +
 	"\rPaymentIntent\x12\x14\n" +
 	"\x02id\x18\x01 \x01(\tB\x04\xe2A\x01\x03R\x02id\x12#\n" +
 	"\n" +
@@ -1851,7 +1871,11 @@ const file_fidraq_payments_v1_types_proto_rawDesc = "" +
 	"\vcreate_time\x18\r \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\n" +
 	"createTime\x12A\n" +
 	"\vupdate_time\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\n" +
-	"updateTime\"\x9b\x01\n" +
+	"updateTime\x12Q\n" +
+	"\bmetadata\x18\x0f \x03(\v2/.fidraq.payments.v1.PaymentIntent.MetadataEntryB\x04\xe2A\x01\x03R\bmetadata\x1a;\n" +
+	"\rMetadataEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x9b\x01\n" +
 	"\x05State\x12\x15\n" +
 	"\x11STATE_UNSPECIFIED\x10\x00\x12!\n" +
 	"\x1dSTATE_REQUIRES_PAYMENT_METHOD\x10\x01\x12\x19\n" +
@@ -1907,7 +1931,7 @@ const file_fidraq_payments_v1_types_proto_rawDesc = "" +
 	"\vupdate_time\x18\a \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\n" +
 	"updateTimeB\n" +
 	"\n" +
-	"\b_enabled\"\x81\x04\n" +
+	"\b_enabled\"\x8f\x05\n" +
 	"\vPaymentLink\x12\x14\n" +
 	"\x02id\x18\x01 \x01(\tB\x04\xe2A\x01\x03R\x02id\x12#\n" +
 	"\n" +
@@ -1924,7 +1948,11 @@ const file_fidraq_payments_v1_types_proto_rawDesc = "" +
 	" \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\n" +
 	"createTime\x12A\n" +
 	"\vupdate_time\x18\v \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\n" +
-	"updateTime\"\xaa\n" +
+	"updateTime\x12O\n" +
+	"\bmetadata\x18\f \x03(\v2-.fidraq.payments.v1.PaymentLink.MetadataEntryB\x04\xe2A\x01\x03R\bmetadata\x1a;\n" +
+	"\rMetadataEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xaa\n" +
 	"\n" +
 	"\aAttempt\x12\x14\n" +
 	"\x02id\x18\x01 \x01(\tB\x04\xe2A\x01\x03R\x02id\x120\n" +
@@ -2039,7 +2067,7 @@ func file_fidraq_payments_v1_types_proto_rawDescGZIP() []byte {
 }
 
 var file_fidraq_payments_v1_types_proto_enumTypes = make([]protoimpl.EnumInfo, 10)
-var file_fidraq_payments_v1_types_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_fidraq_payments_v1_types_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_fidraq_payments_v1_types_proto_goTypes = []any{
 	(Environment)(0),                      // 0: fidraq.payments.v1.Environment
 	(UiMode)(0),                           // 1: fidraq.payments.v1.UiMode
@@ -2061,53 +2089,57 @@ var file_fidraq_payments_v1_types_proto_goTypes = []any{
 	(*CardDetails)(nil),                   // 17: fidraq.payments.v1.CardDetails
 	(*Authentication)(nil),                // 18: fidraq.payments.v1.Authentication
 	(*GatewayRequest)(nil),                // 19: fidraq.payments.v1.GatewayRequest
-	(*timestamppb.Timestamp)(nil),         // 20: google.protobuf.Timestamp
+	nil,                                   // 20: fidraq.payments.v1.PaymentIntent.MetadataEntry
+	nil,                                   // 21: fidraq.payments.v1.PaymentLink.MetadataEntry
+	(*timestamppb.Timestamp)(nil),         // 22: google.protobuf.Timestamp
 }
 var file_fidraq_payments_v1_types_proto_depIdxs = []int32{
 	0,  // 0: fidraq.payments.v1.PaymentIntent.environment:type_name -> fidraq.payments.v1.Environment
 	2,  // 1: fidraq.payments.v1.PaymentIntent.state:type_name -> fidraq.payments.v1.PaymentIntent.State
 	3,  // 2: fidraq.payments.v1.PaymentIntent.cancellation_reason:type_name -> fidraq.payments.v1.PaymentIntent.CancellationReason
 	10, // 3: fidraq.payments.v1.PaymentIntent.payer:type_name -> fidraq.payments.v1.CustomerDetails
-	20, // 4: fidraq.payments.v1.PaymentIntent.succeed_time:type_name -> google.protobuf.Timestamp
-	20, // 5: fidraq.payments.v1.PaymentIntent.cancel_time:type_name -> google.protobuf.Timestamp
-	20, // 6: fidraq.payments.v1.PaymentIntent.create_time:type_name -> google.protobuf.Timestamp
-	20, // 7: fidraq.payments.v1.PaymentIntent.update_time:type_name -> google.protobuf.Timestamp
-	0,  // 8: fidraq.payments.v1.CheckoutSession.environment:type_name -> fidraq.payments.v1.Environment
-	11, // 9: fidraq.payments.v1.CheckoutSession.payment_intent:type_name -> fidraq.payments.v1.PaymentIntent
-	4,  // 10: fidraq.payments.v1.CheckoutSession.state:type_name -> fidraq.payments.v1.CheckoutSession.State
-	1,  // 11: fidraq.payments.v1.CheckoutSession.ui_mode:type_name -> fidraq.payments.v1.UiMode
-	10, // 12: fidraq.payments.v1.CheckoutSession.customer:type_name -> fidraq.payments.v1.CustomerDetails
-	20, // 13: fidraq.payments.v1.CheckoutSession.expire_time:type_name -> google.protobuf.Timestamp
-	20, // 14: fidraq.payments.v1.CheckoutSession.complete_time:type_name -> google.protobuf.Timestamp
-	20, // 15: fidraq.payments.v1.CheckoutSession.cancel_time:type_name -> google.protobuf.Timestamp
-	20, // 16: fidraq.payments.v1.CheckoutSession.create_time:type_name -> google.protobuf.Timestamp
-	20, // 17: fidraq.payments.v1.CheckoutSession.update_time:type_name -> google.protobuf.Timestamp
-	0,  // 18: fidraq.payments.v1.PaymentMethodDomain.environment:type_name -> fidraq.payments.v1.Environment
-	20, // 19: fidraq.payments.v1.PaymentMethodDomain.create_time:type_name -> google.protobuf.Timestamp
-	20, // 20: fidraq.payments.v1.PaymentMethodDomain.update_time:type_name -> google.protobuf.Timestamp
-	0,  // 21: fidraq.payments.v1.PaymentLink.environment:type_name -> fidraq.payments.v1.Environment
-	20, // 22: fidraq.payments.v1.PaymentLink.expire_time:type_name -> google.protobuf.Timestamp
-	20, // 23: fidraq.payments.v1.PaymentLink.create_time:type_name -> google.protobuf.Timestamp
-	20, // 24: fidraq.payments.v1.PaymentLink.update_time:type_name -> google.protobuf.Timestamp
-	7,  // 25: fidraq.payments.v1.Attempt.method:type_name -> fidraq.payments.v1.Attempt.Method
-	5,  // 26: fidraq.payments.v1.Attempt.state:type_name -> fidraq.payments.v1.Attempt.State
-	6,  // 27: fidraq.payments.v1.Attempt.cancellation_reason:type_name -> fidraq.payments.v1.Attempt.CancellationReason
-	16, // 28: fidraq.payments.v1.Attempt.payment_method_details:type_name -> fidraq.payments.v1.PaymentMethodDetails
-	18, // 29: fidraq.payments.v1.Attempt.authentication:type_name -> fidraq.payments.v1.Authentication
-	10, // 30: fidraq.payments.v1.Attempt.customer:type_name -> fidraq.payments.v1.CustomerDetails
-	20, // 31: fidraq.payments.v1.Attempt.expire_time:type_name -> google.protobuf.Timestamp
-	20, // 32: fidraq.payments.v1.Attempt.create_time:type_name -> google.protobuf.Timestamp
-	20, // 33: fidraq.payments.v1.Attempt.update_time:type_name -> google.protobuf.Timestamp
-	17, // 34: fidraq.payments.v1.PaymentMethodDetails.card:type_name -> fidraq.payments.v1.CardDetails
-	8,  // 35: fidraq.payments.v1.Authentication.method:type_name -> fidraq.payments.v1.Authentication.Method
-	9,  // 36: fidraq.payments.v1.Authentication.result:type_name -> fidraq.payments.v1.Authentication.Result
-	20, // 37: fidraq.payments.v1.GatewayRequest.start_time:type_name -> google.protobuf.Timestamp
-	20, // 38: fidraq.payments.v1.GatewayRequest.finish_time:type_name -> google.protobuf.Timestamp
-	39, // [39:39] is the sub-list for method output_type
-	39, // [39:39] is the sub-list for method input_type
-	39, // [39:39] is the sub-list for extension type_name
-	39, // [39:39] is the sub-list for extension extendee
-	0,  // [0:39] is the sub-list for field type_name
+	22, // 4: fidraq.payments.v1.PaymentIntent.succeed_time:type_name -> google.protobuf.Timestamp
+	22, // 5: fidraq.payments.v1.PaymentIntent.cancel_time:type_name -> google.protobuf.Timestamp
+	22, // 6: fidraq.payments.v1.PaymentIntent.create_time:type_name -> google.protobuf.Timestamp
+	22, // 7: fidraq.payments.v1.PaymentIntent.update_time:type_name -> google.protobuf.Timestamp
+	20, // 8: fidraq.payments.v1.PaymentIntent.metadata:type_name -> fidraq.payments.v1.PaymentIntent.MetadataEntry
+	0,  // 9: fidraq.payments.v1.CheckoutSession.environment:type_name -> fidraq.payments.v1.Environment
+	11, // 10: fidraq.payments.v1.CheckoutSession.payment_intent:type_name -> fidraq.payments.v1.PaymentIntent
+	4,  // 11: fidraq.payments.v1.CheckoutSession.state:type_name -> fidraq.payments.v1.CheckoutSession.State
+	1,  // 12: fidraq.payments.v1.CheckoutSession.ui_mode:type_name -> fidraq.payments.v1.UiMode
+	10, // 13: fidraq.payments.v1.CheckoutSession.customer:type_name -> fidraq.payments.v1.CustomerDetails
+	22, // 14: fidraq.payments.v1.CheckoutSession.expire_time:type_name -> google.protobuf.Timestamp
+	22, // 15: fidraq.payments.v1.CheckoutSession.complete_time:type_name -> google.protobuf.Timestamp
+	22, // 16: fidraq.payments.v1.CheckoutSession.cancel_time:type_name -> google.protobuf.Timestamp
+	22, // 17: fidraq.payments.v1.CheckoutSession.create_time:type_name -> google.protobuf.Timestamp
+	22, // 18: fidraq.payments.v1.CheckoutSession.update_time:type_name -> google.protobuf.Timestamp
+	0,  // 19: fidraq.payments.v1.PaymentMethodDomain.environment:type_name -> fidraq.payments.v1.Environment
+	22, // 20: fidraq.payments.v1.PaymentMethodDomain.create_time:type_name -> google.protobuf.Timestamp
+	22, // 21: fidraq.payments.v1.PaymentMethodDomain.update_time:type_name -> google.protobuf.Timestamp
+	0,  // 22: fidraq.payments.v1.PaymentLink.environment:type_name -> fidraq.payments.v1.Environment
+	22, // 23: fidraq.payments.v1.PaymentLink.expire_time:type_name -> google.protobuf.Timestamp
+	22, // 24: fidraq.payments.v1.PaymentLink.create_time:type_name -> google.protobuf.Timestamp
+	22, // 25: fidraq.payments.v1.PaymentLink.update_time:type_name -> google.protobuf.Timestamp
+	21, // 26: fidraq.payments.v1.PaymentLink.metadata:type_name -> fidraq.payments.v1.PaymentLink.MetadataEntry
+	7,  // 27: fidraq.payments.v1.Attempt.method:type_name -> fidraq.payments.v1.Attempt.Method
+	5,  // 28: fidraq.payments.v1.Attempt.state:type_name -> fidraq.payments.v1.Attempt.State
+	6,  // 29: fidraq.payments.v1.Attempt.cancellation_reason:type_name -> fidraq.payments.v1.Attempt.CancellationReason
+	16, // 30: fidraq.payments.v1.Attempt.payment_method_details:type_name -> fidraq.payments.v1.PaymentMethodDetails
+	18, // 31: fidraq.payments.v1.Attempt.authentication:type_name -> fidraq.payments.v1.Authentication
+	10, // 32: fidraq.payments.v1.Attempt.customer:type_name -> fidraq.payments.v1.CustomerDetails
+	22, // 33: fidraq.payments.v1.Attempt.expire_time:type_name -> google.protobuf.Timestamp
+	22, // 34: fidraq.payments.v1.Attempt.create_time:type_name -> google.protobuf.Timestamp
+	22, // 35: fidraq.payments.v1.Attempt.update_time:type_name -> google.protobuf.Timestamp
+	17, // 36: fidraq.payments.v1.PaymentMethodDetails.card:type_name -> fidraq.payments.v1.CardDetails
+	8,  // 37: fidraq.payments.v1.Authentication.method:type_name -> fidraq.payments.v1.Authentication.Method
+	9,  // 38: fidraq.payments.v1.Authentication.result:type_name -> fidraq.payments.v1.Authentication.Result
+	22, // 39: fidraq.payments.v1.GatewayRequest.start_time:type_name -> google.protobuf.Timestamp
+	22, // 40: fidraq.payments.v1.GatewayRequest.finish_time:type_name -> google.protobuf.Timestamp
+	41, // [41:41] is the sub-list for method output_type
+	41, // [41:41] is the sub-list for method input_type
+	41, // [41:41] is the sub-list for extension type_name
+	41, // [41:41] is the sub-list for extension extendee
+	0,  // [0:41] is the sub-list for field type_name
 }
 
 func init() { file_fidraq_payments_v1_types_proto_init() }
@@ -2126,7 +2158,7 @@ func file_fidraq_payments_v1_types_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_fidraq_payments_v1_types_proto_rawDesc), len(file_fidraq_payments_v1_types_proto_rawDesc)),
 			NumEnums:      10,
-			NumMessages:   10,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -175,18 +175,19 @@ func TestTheSessionsModeDecidesItsReturnURL(t *testing.T) {
 		returnURL string
 		reason    string
 	}{
-		"hosted with a return_url":   {paymentspbv1.UiMode_UI_MODE_HOSTED_PAGE, "https://shop.example/done", "RETURN_URL_NOT_ALLOWED"},
-		"elements without one":       {paymentspbv1.UiMode_UI_MODE_ELEMENTS, "", "RETURN_URL_REQUIRED"},
-		"embedded without one":       {paymentspbv1.UiMode_UI_MODE_EMBEDDED_PAGE, "", "RETURN_URL_REQUIRED"},
-		"plain http on the internet": {paymentspbv1.UiMode_UI_MODE_ELEMENTS, "http://shop.example/done", "RETURN_URL_INVALID"},
-		"a javascript address":       {paymentspbv1.UiMode_UI_MODE_ELEMENTS, "javascript:alert(1)", "RETURN_URL_INVALID"},
-		"a relative address":         {paymentspbv1.UiMode_UI_MODE_ELEMENTS, "/done", "RETURN_URL_INVALID"},
+		"a hosted page to a javascript address": {paymentspbv1.UiMode_UI_MODE_HOSTED_PAGE, "javascript:alert(1)", "RETURN_URL_INVALID"},
+		"elements without one":                  {paymentspbv1.UiMode_UI_MODE_ELEMENTS, "", "RETURN_URL_REQUIRED"},
+		"embedded without one":                  {paymentspbv1.UiMode_UI_MODE_EMBEDDED_PAGE, "", "RETURN_URL_REQUIRED"},
+		"plain http on the internet":            {paymentspbv1.UiMode_UI_MODE_ELEMENTS, "http://shop.example/done", "RETURN_URL_INVALID"},
+		"a javascript address":                  {paymentspbv1.UiMode_UI_MODE_ELEMENTS, "javascript:alert(1)", "RETURN_URL_INVALID"},
+		"a relative address":                    {paymentspbv1.UiMode_UI_MODE_ELEMENTS, "/done", "RETURN_URL_INVALID"},
 	} {
 		got := explain(t, create(c.mode, c.returnURL))
 		require.Equal(t, connect.CodeInvalidArgument, got.code, name)
 		require.Equal(t, c.reason, got.reason, name)
 	}
 	require.NoError(t, create(paymentspbv1.UiMode_UI_MODE_ELEMENTS, "http://localhost:3000/done"), "local development works over http")
+	require.NoError(t, create(paymentspbv1.UiMode_UI_MODE_HOSTED_PAGE, "https://shop.example/orders/{CHECKOUT_SESSION_ID}"), "a hosted page may send the customer back to the shop")
 }
 
 func TestPaymentMethodDomainsThroughTheAPI(t *testing.T) {

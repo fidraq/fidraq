@@ -61,6 +61,23 @@ export declare type CreatePaymentLinkRequest = Message<"fidraq.payments.v1.Creat
    * @generated from field: google.protobuf.Timestamp expire_time = 6;
    */
   expireTime?: Timestamp | undefined;
+
+  /**
+   * Your own key-value pairs, copied onto every payment intent the link
+   * makes. At most 20 keys of up to 40 characters, and values of up to 500.
+   *
+   * @generated from field: map<string, string> metadata = 7;
+   */
+  metadata: { [key: string]: string };
+
+  /**
+   * A fresh UUID for each new link. Sending it again with the same request
+   * returns the link it created; with a different request it is refused.
+   * Keys are kept per account and environment.
+   *
+   * @generated from field: string idempotency_key = 8;
+   */
+  idempotencyKey: string;
 };
 
 /**

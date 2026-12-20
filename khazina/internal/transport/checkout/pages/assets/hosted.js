@@ -10,7 +10,7 @@
   const t = (key) => data.text[key] ?? data.text.error_generic
 
   const SUCCESS_PAUSE_MS = 900
-  const state = { checkout: null, takeOver: false, paying: false, ready: false, returnUrl: "", done: false }
+  const state = { checkout: null, takeOver: false, paying: false, ready: false, returnUrl: data.returnUrl ?? "", done: false }
 
   function show(name) {
     for (const section of $$("[data-screen]")) {
@@ -74,15 +74,31 @@
     }
   }
 
-  function paid() {
+  function returnedHere() {
+    try {
+      const key = `fidraq.returned.${data.sessionId}`
+      const returned = JSON.parse(sessionStorage.getItem(key) ?? "[]").length > 0
+      sessionStorage.removeItem(key)
+      return returned
+    } catch {
+      return false
+    }
+  }
+
+  function paid(justNow) {
     if (state.done) {
       return
     }
     state.done = true
     const finish = () => {
       show("paid")
-      if (data.embedded && state.returnUrl) {
+      if (!state.returnUrl) {
+        return
+      }
+      if (data.embedded) {
         toParent({ type: "return", returnUrl: state.returnUrl })
+      } else if (justNow) {
+        window.location.replace(state.returnUrl)
       }
     }
     if ($("[data-screen=pay]").hidden || reducedMotion()) {
@@ -100,7 +116,7 @@
   }
 
   function onChange(change) {
-    if (change.session?.returnUrl) {
+    if (data.embedded && change.session?.returnUrl) {
       state.returnUrl = change.session.returnUrl
     }
     switch (change.status) {
@@ -139,7 +155,7 @@
         break
       case "succeeded":
       case "complete":
-        paid()
+        paid(true)
         break
       case "failed":
         $("[data-failure]").textContent = change.error?.message ?? t("error_generic")
@@ -287,8 +303,7 @@
     if (!FINAL.has(data.screen)) {
       start(secret)
     } else if (data.screen === "paid") {
-      state.returnUrl = data.returnUrl ?? ""
-      paid()
+      paid(returnedHere())
     }
   }
   if (data.embedded) {
