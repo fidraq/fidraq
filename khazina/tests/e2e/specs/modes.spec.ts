@@ -1,4 +1,5 @@
 import { Page } from '@playwright/test';
+import { CheckoutSession_State, UiMode } from '@fidraq/proto/fidraq/payments/v1/types_pb';
 import { test, expect } from '../fixtures/test';
 import {
   cardFormReady,
@@ -69,7 +70,7 @@ function embeddedPage(baseURL: string, clientSecret: string) {
 test('a merchant builds their own page with fidraq.js elements and the customer pays through 3-D Secure', async ({ page, baseURL }, info) => {
   const merchant = await sandboxMerchant();
   await paymentMethodDomain(merchant, 'shop.example');
-  const session = await checkoutSession(merchant, '4.500', 'Order 4001', 'UI_MODE_ELEMENTS', `${shop}/thanks?session={CHECKOUT_SESSION_ID}`);
+  const session = await checkoutSession(merchant, '4.500', 'Order 4001', UiMode.ELEMENTS, `${shop}/thanks?session={CHECKOUT_SESSION_ID}`);
   expect(session.url).toBeFalsy();
   const violations = await watchForPolicyViolations(page);
   await serveShop(page, shop, elementsPage(baseURL!, session.clientSecret));
@@ -87,14 +88,14 @@ test('a merchant builds their own page with fidraq.js elements and the customer 
 
   await expect(page).toHaveURL(`${shop}/thanks?session=${session.id}`, { timeout: 60000 });
   const paid = await checkoutStatus(merchant, session.id);
-  expect(paid.state).toBe('STATE_COMPLETE');
+  expect(paid.state).toBe(CheckoutSession_State.COMPLETE);
   expect(violations).toEqual([]);
 });
 
 test('a merchant embeds the checkout, 3-D Secure opens over their page and the customer lands on their return page', async ({ page, baseURL }, info) => {
   const merchant = await sandboxMerchant();
   await paymentMethodDomain(merchant, 'shop.example');
-  const session = await checkoutSession(merchant, '6.000', 'Order 5001', 'UI_MODE_EMBEDDED_PAGE', `${shop}/thanks?session={CHECKOUT_SESSION_ID}`);
+  const session = await checkoutSession(merchant, '6.000', 'Order 5001', UiMode.EMBEDDED_PAGE, `${shop}/thanks?session={CHECKOUT_SESSION_ID}`);
   const violations = await watchForPolicyViolations(page);
   await serveShop(page, shop, embeddedPage(baseURL!, session.clientSecret));
 
@@ -113,14 +114,14 @@ test('a merchant embeds the checkout, 3-D Secure opens over their page and the c
 
   await expect(page).toHaveURL(`${shop}/thanks?session=${session.id}`, { timeout: 60000 });
   const paid = await checkoutStatus(merchant, session.id);
-  expect(paid.state).toBe('STATE_COMPLETE');
+  expect(paid.state).toBe(CheckoutSession_State.COMPLETE);
   expect(violations).toEqual([]);
 });
 
 test('confirm before the element is ready answers instead of hanging, and the element comes back after unmount or destroy', async ({ page, baseURL }) => {
   const merchant = await sandboxMerchant();
   await paymentMethodDomain(merchant, 'shop.example');
-  const session = await checkoutSession(merchant, '1.000', 'Order 4002', 'UI_MODE_ELEMENTS', `${shop}/thanks`);
+  const session = await checkoutSession(merchant, '1.000', 'Order 4002', UiMode.ELEMENTS, `${shop}/thanks`);
   await serveShop(page, shop, `<!doctype html><meta charset="utf-8"><div id="payment"></div><p id="early"></p><button id="again">Again</button><button id="fresh">Fresh</button>
 <script src="${sdk(baseURL!)}"></script>
 <script>
@@ -143,13 +144,13 @@ test('confirm before the element is ready answers instead of hanging, and the el
   await page.locator('#fresh').click();
   await expect(page.locator('#payment iframe')).toHaveCount(1);
   await cardFormReady(page);
-  expect((await checkoutStatus(merchant, session.id)).state).toBe('STATE_OPEN');
+  expect((await checkoutStatus(merchant, session.id)).state).toBe(CheckoutSession_State.OPEN);
 });
 
 test('a site the merchant never added cannot show their checkout, even with the client secret', async ({ page, baseURL }) => {
   const merchant = await sandboxMerchant();
   await paymentMethodDomain(merchant, 'shop.example');
-  const session = await checkoutSession(merchant, '1.000', 'Order 6001', 'UI_MODE_ELEMENTS', `${shop}/thanks`);
+  const session = await checkoutSession(merchant, '1.000', 'Order 6001', UiMode.ELEMENTS, `${shop}/thanks`);
   const refusals: string[] = [];
   page.on('console', (m) => {
     if (m.text().includes('frame-ancestors')) refusals.push(m.text());
@@ -163,7 +164,7 @@ test('a site the merchant never added cannot show their checkout, even with the 
   await expect(page.locator('#pay')).toBeDisabled();
   await expect(page.locator('#error'), 'the merchant hears that the element could not load').toHaveText('element_not_ready', { timeout: 40000 });
   const open = await checkoutStatus(merchant, session.id);
-  expect(open.state).toBe('STATE_OPEN');
+  expect(open.state).toBe(CheckoutSession_State.OPEN);
 });
 
 test('the hosted page cannot be framed by anyone', async ({ page }) => {

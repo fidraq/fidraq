@@ -21,7 +21,6 @@
   "ignorePatterns": [
     "dist",
     "src/routeTree.gen.ts",
-    "src/gen",
     "src/paraglide",
     "src/components/ui"
   ],

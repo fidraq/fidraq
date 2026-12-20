@@ -5,8 +5,11 @@ COPY diwan/package.json diwan/
 COPY docs/site/package.json docs/site/
 COPY khazina/tests/e2e/package.json khazina/tests/e2e/
 COPY packages/brand/package.json packages/brand/
+COPY packages/devkit/package.json packages/devkit/
+COPY packages/proto/package.json packages/proto/
 RUN bun install --frozen-lockfile --filter diwan
 COPY packages/brand packages/brand
+COPY packages/proto packages/proto
 COPY docs/agent-prompt.md docs/
 COPY diwan diwan
 WORKDIR /app/diwan

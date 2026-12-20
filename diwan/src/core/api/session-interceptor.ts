@@ -1,5 +1,5 @@
 import type { Interceptor } from "@connectrpc/connect"
-import { AuthService } from "@/gen/fidraq/dashboard/auth/v1/auth_pb"
+import { AuthService } from "@fidraq/proto/fidraq/dashboard/auth/v1/auth_pb"
 import { isSignedOut, sessionEnded, sessionKnown } from "../session/session"
 
 export const sessionInterceptor: Interceptor = (next) => async (req) => {

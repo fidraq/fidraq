@@ -8,6 +8,8 @@
   "author": "",
   "license": "",
   "devDependencies": {
+    "@fidraq/devkit": "workspace:*",
+    "@fidraq/proto": "workspace:*",
     "@playwright/test": "1.65.1",
     "@testcontainers/postgresql": "12.2.2",
     "@types/node": "26.6.6",

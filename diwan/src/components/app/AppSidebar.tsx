@@ -2,8 +2,8 @@ import { useState, type ComponentType } from "react"
 import { Link, useNavigate, useParams } from "@tanstack/react-router"
 import { useMutation } from "@connectrpc/connect-query"
 import { Bank, Buildings, CaretUpDown, Check, Clock, CreditCard, Flask, Globe, House, Key, LinkSimple, Moon, SignOut, Storefront, Sun, Translate, WebhooksLogo, type IconProps } from "@phosphor-icons/react"
-import { signOut as signOutCall } from "@/gen/fidraq/dashboard/auth/v1/auth-AuthService_connectquery"
-import { type Account, type Workspace } from "@/gen/fidraq/dashboard/workspace/v1/workspace_pb"
+import { signOut as signOutCall } from "@fidraq/proto/fidraq/dashboard/auth/v1/auth-AuthService_connectquery"
+import { type Account, type Workspace } from "@fidraq/proto/fidraq/dashboard/workspace/v1/workspace_pb"
 import {
   Sidebar,
   SidebarContent,

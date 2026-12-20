@@ -1,7 +1,7 @@
 import { useNavigate, useParams } from "@tanstack/react-router"
-import { Environment as PaymentsEnvironment } from "@/gen/fidraq/payments/v1/types_pb"
-import { Environment as GatewayEnvironment } from "@/gen/fidraq/dashboard/gateway/v1/gateway_pb"
-import { Environment as DeveloperEnvironment } from "@/gen/fidraq/dashboard/developer/v1/api_keys_pb"
+import { Environment as PaymentsEnvironment } from "@fidraq/proto/fidraq/payments/v1/types_pb"
+import { Environment as GatewayEnvironment } from "@fidraq/proto/fidraq/dashboard/gateway/v1/gateway_pb"
+import { Environment as DeveloperEnvironment } from "@fidraq/proto/fidraq/dashboard/developer/v1/api_keys_pb"
 
 export type Mode = "live" | "test"
 

@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { Link, useNavigate, useParams } from "@tanstack/react-router"
-import type { PaymentIntent } from "@/gen/fidraq/payments/v1/types_pb"
+import type { PaymentIntent } from "@fidraq/proto/fidraq/payments/v1/types_pb"
 import { IntentState } from "@/components/app/IntentState"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { formatShortDateTime, formatMoney } from "@/lib/format"

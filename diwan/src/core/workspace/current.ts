@@ -1,7 +1,7 @@
 import { useSuspenseQuery } from "@tanstack/react-query"
 import { notFound, useParams } from "@tanstack/react-router"
 import { workspaceQuery } from "@/core/api/queries"
-import { Organization_Role, type Organization } from "@/gen/fidraq/dashboard/workspace/v1/workspace_pb"
+import { Organization_Role, type Organization } from "@fidraq/proto/fidraq/dashboard/workspace/v1/workspace_pb"
 
 export function useCurrentAccount() {
   const { accountId } = useParams({ from: "/_app/$accountId" })

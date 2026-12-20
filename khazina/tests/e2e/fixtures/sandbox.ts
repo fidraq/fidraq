@@ -1,4 +1,5 @@
-import { call, sandboxMerchant } from './fidraq';
+import { Environment, GatewayService } from '@fidraq/proto/fidraq/dashboard/gateway/v1/gateway_pb';
+import { dashboard, sandboxMerchant } from './fidraq';
 
 const credentials = ['KHAZINA_TEST_MPGS_BASE_URL', 'KHAZINA_TEST_MPGS_MERCHANT_ID', 'KHAZINA_TEST_MPGS_API_PASSWORD', 'KHAZINA_TEST_MPGS_NOTIFICATION_SECRET'] as const;
 
@@ -11,12 +12,13 @@ export async function connectSandboxGateway() {
     throw new Error('the e2e tests pay through the MPGS sandbox: set KHAZINA_TEST_MPGS_* in mise.local.toml (mise run setup creates it)');
   }
   const merchant = await sandboxMerchant();
-  const connected = await call<{ id: string }>('fidraq.dashboard.gateway.v1.GatewayService/CreateGateway', {
+  const gateways = dashboard(GatewayService, merchant.token);
+  const connected = await gateways.createGateway({
     accountId: merchant.accountId,
-    environment: 'ENVIRONMENT_TEST',
+    environment: Environment.TEST,
     displayName: 'Credimax sandbox',
-    mpgs: { host: baseUrl.replace(/^https:\/\//, '').replace(/\/$/, ''), merchantId, password },
-  }, merchant.token);
-  await call('fidraq.dashboard.gateway.v1.GatewayService/ActivateGateway', { gatewayId: connected.id }, merchant.token);
-  await call('fidraq.dashboard.gateway.v1.GatewayService/SetGatewayNotificationSecret', { gatewayId: connected.id, notificationSecret }, merchant.token);
+    credentials: { case: 'mpgs', value: { host: baseUrl.replace(/^https:\/\//, '').replace(/\/$/, ''), merchantId, password } },
+  });
+  await gateways.activateGateway({ gatewayId: connected.id });
+  await gateways.setGatewayNotificationSecret({ gatewayId: connected.id, notificationSecret });
 }

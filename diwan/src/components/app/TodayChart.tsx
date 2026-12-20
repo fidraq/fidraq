@@ -52,11 +52,11 @@ export function TodayChart({ currency, today, yesterday, currentHour }: { curren
         <path d={path(todayTotals)} fill="none" className="stroke-chart-today" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
         {hover !== undefined && <line x1={x(hover)} x2={x(hover)} y1={top} y2={y(0)} className="stroke-muted-foreground/40" strokeWidth={1} vectorEffect="non-scaling-stroke" />}
       </svg>
-      <span aria-hidden className="pointer-events-none absolute size-2.5 -translate-1/2 rounded-full bg-chart-today ring-2 ring-background" style={{ insetInlineStart: `${(now / 24) * 100}%`, top: `${(y(todayTotals[now]) / height) * 100}%` }} />
+      <span aria-hidden className="pointer-events-none absolute size-2.5 -translate-1/2 rounded-full rtl:translate-x-1/2 bg-chart-today ring-2 ring-background" style={{ insetInlineStart: `${(now / 24) * 100}%`, top: `${(y(todayTotals[now]) / height) * 100}%` }} />
       {hover !== undefined && (
         <>
-          {hover <= now && <span aria-hidden className="pointer-events-none absolute size-2 -translate-1/2 rounded-full bg-chart-today ring-2 ring-background" style={{ insetInlineStart: `${(hover / 24) * 100}%`, top: `${(y(todayTotals[hover]) / height) * 100}%` }} />}
-          <span aria-hidden className="pointer-events-none absolute size-2 -translate-1/2 rounded-full bg-chart-yesterday ring-2 ring-background" style={{ insetInlineStart: `${(hover / 24) * 100}%`, top: `${(y(yesterdayTotals[hover]) / height) * 100}%` }} />
+          {hover <= now && <span aria-hidden className="pointer-events-none absolute size-2 -translate-1/2 rounded-full rtl:translate-x-1/2 bg-chart-today ring-2 ring-background" style={{ insetInlineStart: `${(hover / 24) * 100}%`, top: `${(y(todayTotals[hover]) / height) * 100}%` }} />}
+          <span aria-hidden className="pointer-events-none absolute size-2 -translate-1/2 rounded-full rtl:translate-x-1/2 bg-chart-yesterday ring-2 ring-background" style={{ insetInlineStart: `${(hover / 24) * 100}%`, top: `${(y(yesterdayTotals[hover]) / height) * 100}%` }} />
           <div
             aria-hidden
             className="pointer-events-none absolute top-0 z-10 w-max rounded-lg bg-popover px-3 py-2 text-xs text-popover-foreground shadow-float"

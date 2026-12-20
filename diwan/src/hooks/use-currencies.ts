@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
-import { getPaymentSettings } from "@/gen/fidraq/payments/v1/payment_settings-PaymentSettingsService_connectquery"
+import { getPaymentSettings } from "@fidraq/proto/fidraq/payments/v1/payment_settings-PaymentSettingsService_connectquery"
 import { queryOf } from "@/core/api/queries"
 import { paymentsEnvironment, type Mode } from "@/core/mode"
 

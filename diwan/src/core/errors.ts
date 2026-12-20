@@ -1,5 +1,5 @@
 import { Code, ConnectError } from "@connectrpc/connect"
-import { BadRequestSchema, ErrorInfoSchema, LocalizedMessageSchema } from "@/gen/google/rpc/error_details_pb"
+import { BadRequestSchema, ErrorInfoSchema, LocalizedMessageSchema } from "@fidraq/proto/google/rpc/error_details_pb"
 import { m } from "@/paraglide/messages"
 
 export type Problem = {

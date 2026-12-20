@@ -16,9 +16,9 @@ plugins:
     out: ../khazina/internal/transport/proto
     opt: module=github.com/fidraq/fidraq/khazina/internal/transport/proto
   - local: ../node_modules/.bin/protoc-gen-es
-    out: ../diwan/src/gen
+    out: ../packages/proto/gen
     opt: target=js+dts
     include_imports: true
   - local: ../node_modules/.bin/protoc-gen-connect-query
-    out: ../diwan/src/gen
-    opt: target=ts
+    out: ../packages/proto/gen
+    opt: target=js+dts

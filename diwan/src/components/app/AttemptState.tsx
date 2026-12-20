@@ -1,4 +1,4 @@
-import { Attempt_State } from "@/gen/fidraq/payments/v1/types_pb"
+import { Attempt_State } from "@fidraq/proto/fidraq/payments/v1/types_pb"
 import { StatusBadge, type Tone } from "@/components/app/StatusBadge"
 import { m } from "@/paraglide/messages"
 

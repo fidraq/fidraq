@@ -107,17 +107,17 @@ dir = "khazina"
 env = { OTEL_EXPORTER_OTLP_ENDPOINT = "http://localhost:4318", OTEL_EXPORTER_OTLP_PROTOCOL = "http/protobuf", OTEL_METRIC_EXPORT_INTERVAL = "10000", OTEL_LOGS_EXPORTER = "otlp" }
 run = "mise exec -- bun dev/public.ts"
 
-[tasks."dev:sandbox"]
+[tasks."dev:seed"]
 description = "Sign in as dev@fidraq.test, connect the MPGS test merchant, add localhost as a domain, save a test secret key for the dev shop and print a checkout to pay"
 depends = ["setup"]
 dir = "khazina"
-run = "mise exec -- bun dev/sandbox.ts setup"
+run = "mise exec -- bun dev/seed.ts setup"
 
 [tasks."dev:shop"]
-description = "Run a pretend merchant site on :4242: its server calls the REST API with the test key mise run dev:sandbox saved, and the pages use fidraq.js for embedded checkout and elements"
+description = "Run a pretend merchant site on :4242: its server calls the REST API with the test key mise run dev:seed saved, and the pages use fidraq.js for embedded checkout and elements"
 depends = ["setup"]
 dir = "khazina"
-run = "mise exec -- bun dev/sandbox.ts shop"
+run = "mise exec -- bun dev/seed.ts shop"
 
 [tasks."dev:reset"]
 description = "Wipe the dev database and the Mailpit inbox"
@@ -228,7 +228,7 @@ run = [
 ]
 
 [tasks."gen:proto"]
-description = "Generate Go + TS from protos, and the public API's OpenAPI file in docs/openapi (buf, with the plugins pinned here and in diwan)"
+description = "Generate Go into khazina, TypeScript into packages/proto, and the public API's OpenAPI file in docs/openapi (buf, with the plugins pinned here and in packages/proto)"
 depends = ["install"]
 dir = "proto"
 run = [
@@ -262,6 +262,12 @@ depends = ["install", "gen:i18n"]
 dir = "diwan"
 run = ["bun run lint", "bunx tsc -b"]
 
+[tasks."lint:scripts"]
+description = "Type-check khazina's dev scripts and e2e tests against the generated API types, so an API change breaks the check instead of mise run dev:seed"
+depends = ["install"]
+dir = "khazina"
+run = "../node_modules/.bin/tsc -p ."
+
 [tasks."lint:proto"]
 description = "buf lint and Google's API linter (AIPs, with Fidraq's deviations in proto/api-linter.yaml) on the protos"
 dir = "proto"
@@ -276,8 +282,8 @@ api-linter --config=api-linter.yaml --descriptor-set-in="$image" --set-exit-stat
 [tasks."lint:comments"]
 description = "Fail on comments in hand-written code (directives like //go: and //nolint, sqlc -- name: lines and migrations are allowed)"
 run = '''
-files=$(git ls-files --cached --others --exclude-standard 'khazina/*.go' 'khazina/*.js' 'khazina/tests/e2e/*.ts' 'diwan/*.js' 'diwan/*.ts' 'diwan/public/*.js' 'diwan/src/*.ts' 'diwan/src/*.tsx' 'docs/site/*.mjs' 'docs/site/src/*.ts' 'docs/site/src/*.astro' 'packages/*.ts' \
-  | grep -vE '/src/gen/|/src/paraglide/|routeTree\.gen\.ts$|/components/ui/' \
+files=$(git ls-files --cached --others --exclude-standard 'khazina/*.go' 'khazina/*.js' 'khazina/tests/e2e/*.ts' 'khazina/dev/*.ts' 'diwan/*.js' 'diwan/*.ts' 'diwan/public/*.js' 'diwan/src/*.ts' 'diwan/src/*.tsx' 'docs/site/*.mjs' 'docs/site/src/*.ts' 'docs/site/src/*.astro' 'packages/*.ts' \
+  | grep -vE '^packages/proto/gen/|/src/paraglide/|routeTree\.gen\.ts$|/components/ui/' \
   | while IFS= read -r f; do [ -f "$f" ] && printf '%s\n' "$f"; done \
   | xargs grep -L 'Code generated .* DO NOT EDIT')
 hits=$(echo "$files" | xargs grep -nE '^[[:space:]]*(//|/\*|\{/\*)|[[:space:]]//[[:space:]]' | grep -vE '//(go:|nolint)' || true)
@@ -337,15 +343,15 @@ gone=$(comm -23 "$old/before" "$old/after")
 
 [tasks.lint]
 description = "Lint everything"
-depends = ["lint:khazina", "lint:checkout", "lint:diwan", "lint:docs", "lint:proto", "lint:breaking", "lint:comments", "lint:alerts", "lint:vulns", "lint:versions", "lint:tidy"]
+depends = ["lint:khazina", "lint:checkout", "lint:diwan", "lint:scripts", "lint:docs", "lint:proto", "lint:breaking", "lint:comments", "lint:alerts", "lint:vulns", "lint:versions", "lint:tidy"]
 
 [tasks."check:gen"]
 description = "Fail if mise run gen changes any file, so committed generated code is never stale"
 run = '''
-snapshot() { git status --porcelain -- khazina diwan proto docs/openapi; git diff -- khazina diwan proto docs/openapi; }
+snapshot() { git status --porcelain -- khazina diwan proto packages docs/openapi; git diff -- khazina diwan proto packages docs/openapi; }
 before=$(snapshot | shasum)
 mise run gen
-[ "$before" = "$(snapshot | shasum)" ] || { git status --short -- khazina diwan proto docs/openapi; echo "generated code was stale: mise run gen updated it, commit the result" >&2; exit 1; }
+[ "$before" = "$(snapshot | shasum)" ] || { git status --short -- khazina diwan proto packages docs/openapi; echo "generated code was stale: mise run gen updated it, commit the result" >&2; exit 1; }
 '''
 
 [tasks.check]

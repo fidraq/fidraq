@@ -1,4 +1,4 @@
-import { WebhookDelivery_Failure, type WebhookEndpoint } from "@/gen/fidraq/dashboard/developer/v1/webhooks_pb"
+import { WebhookDelivery_Failure, type WebhookEndpoint } from "@fidraq/proto/fidraq/dashboard/developer/v1/webhooks_pb"
 import { formatDateTime } from "@/lib/format"
 import { m } from "@/paraglide/messages"
 

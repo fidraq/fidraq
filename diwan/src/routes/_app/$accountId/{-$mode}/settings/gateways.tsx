@@ -15,12 +15,12 @@ import {
   refreshGatewayCapabilities,
   setGatewayPassword,
   updateGateway,
-} from "@/gen/fidraq/dashboard/gateway/v1/gateway-GatewayService_connectquery"
-import { GatewayCheckFailedSchema, GatewayService, type Gateway } from "@/gen/fidraq/dashboard/gateway/v1/gateway_pb"
+} from "@fidraq/proto/fidraq/dashboard/gateway/v1/gateway-GatewayService_connectquery"
+import { GatewayCheckFailedSchema, GatewayService, type Gateway } from "@fidraq/proto/fidraq/dashboard/gateway/v1/gateway_pb"
 import { queryOf } from "@/core/api/queries"
 import { problemOf } from "@/core/errors"
 import { gatewayEnvironment, type Mode } from "@/core/mode"
-import { PaymentSettingsService } from "@/gen/fidraq/payments/v1/payment_settings_pb"
+import { PaymentSettingsService } from "@fidraq/proto/fidraq/payments/v1/payment_settings_pb"
 import { fractionDigits } from "@/lib/money"
 import { useAppForm } from "@/components/form/form"
 import { DefaultCurrency } from "@/components/app/DefaultCurrency"

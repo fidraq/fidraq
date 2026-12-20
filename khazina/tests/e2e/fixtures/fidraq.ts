@@ -1,3 +1,13 @@
+import type { DescService } from '@bufbuild/protobuf';
+import type { Client } from '@connectrpc/connect';
+import { client, reason, signIn } from '@fidraq/devkit';
+import { ApiKeyService, Environment as KeyEnvironment } from '@fidraq/proto/fidraq/dashboard/developer/v1/api_keys_pb';
+import { Environment as GatewayEnvironment, GatewayService, Notifications_State } from '@fidraq/proto/fidraq/dashboard/gateway/v1/gateway_pb';
+import { WorkspaceService } from '@fidraq/proto/fidraq/dashboard/workspace/v1/workspace_pb';
+import { CheckoutSessionService } from '@fidraq/proto/fidraq/payments/v1/checkout_sessions_pb';
+import { PaymentLinkService } from '@fidraq/proto/fidraq/payments/v1/payment_links_pb';
+import { PaymentMethodDomainService } from '@fidraq/proto/fidraq/payments/v1/payment_method_domains_pb';
+import { Environment, UiMode, type CheckoutSession, type PaymentLink } from '@fidraq/proto/fidraq/payments/v1/types_pb';
 import fs from 'fs';
 import { expect, FrameLocator, Page } from '@playwright/test';
 import { tunnelHeaders } from './edge';
@@ -14,74 +24,49 @@ export const challengeCard = card('challenge');
 export const declinedCard = card('declined');
 export const frictionlessCard = card('frictionless');
 
-const sessionCookie = '__Host-fidraq_session';
-const signInCookie = '__Host-fidraq_sign_in';
+export type Merchant = { token: string; accountId: string; secret: string };
 
-function baseFor(method: string, session?: string): string | undefined {
-  if (session || method.startsWith('fidraq.dashboard.')) return `${process.env.KHAZINA_TEST_DASHBOARD_URL}/api`;
-  return process.env.KHAZINA_TEST_API_URL;
+function env(name: string): string {
+  const value = process.env[name];
+  if (!value) throw new Error(`${name} is not set: global setup sets it before any test runs`);
+  return value;
 }
 
-async function send(method: string, body: object, cookies: Record<string, string>, session?: string): Promise<Response> {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json', ...tunnelHeaders() };
-  const pairs = Object.entries(cookies).map(([name, value]) => `${name}=${value}`);
-  if (pairs.length > 0) headers.Cookie = pairs.join('; ');
-  return fetch(`${baseFor(method, session)}/${method}`, { method: 'POST', headers, body: JSON.stringify(body) });
+const dashboardApi = () => `${env('KHAZINA_TEST_DASHBOARD_URL')}/api`;
+const publicApi = () => env('KHAZINA_TEST_API_URL');
+
+export function dashboard<S extends DescService>(service: S, session: string): Client<S> {
+  return client(service, dashboardApi(), { session, headers: tunnelHeaders });
 }
 
-export async function call<T>(method: string, body: object, session?: string): Promise<T> {
-  const res = await send(method, body, session ? { [sessionCookie]: session } : {}, session);
-  const text = await res.text();
-  if (res.status !== 200) {
-    throw new Error(`${method} answered ${res.status}: ${text}`);
-  }
-  return JSON.parse(text) as T;
+export function api<S extends DescService>(service: S, m: Merchant): Client<S> {
+  return client(service, publicApi(), { bearer: m.secret, headers: tunnelHeaders });
 }
 
-function cookieFrom(res: Response, name: string): string {
-  for (const line of res.headers.getSetCookie()) {
-    const [pair] = line.split(';');
-    const at = pair.indexOf('=');
-    if (pair.slice(0, at) === name && at + 1 < pair.length) return pair.slice(at + 1);
-  }
-  throw new Error(`the answer set no ${name} cookie`);
+async function signInFromLog(email: string): Promise<string> {
+  const logFile = process.env.KHAZINA_TEST_LOG;
+  if (!logFile) throw new Error('KHAZINA_TEST_LOG is not set: global setup writes the backend log there');
+  const before = fs.statSync(logFile).size;
+  const pattern = new RegExp(`to '${email.replace(/[.+]/g, '\\$&')}', with subject: '[^']*?([0-9]{6})'`);
+  return signIn({
+    dashboardApi: dashboardApi(),
+    email,
+    headers: tunnelHeaders,
+    code: async () => fs.readFileSync(logFile, 'utf-8').slice(before).match(pattern)?.[1],
+  });
 }
 
 const sandboxMerchantEmail = 'sandbox-merchant@example.com';
 const sandboxOrganizationRequest = '3f6c1d2e-8a4b-4c7d-9e1f-5a2b6c8d0e4f';
 
-export async function signIn(email: string): Promise<string> {
-  const logFile = process.env.KHAZINA_TEST_LOG;
-  if (!logFile) {
-    throw new Error('KHAZINA_TEST_LOG is not set: global setup writes the backend log there');
-  }
-  const before = fs.statSync(logFile).size;
-  const started = await send('fidraq.dashboard.auth.v1.AuthService/StartEmailSignIn', { email }, {});
-  if (started.status !== 200) throw new Error(`StartEmailSignIn answered ${started.status}: ${await started.text()}`);
-  const browser = cookieFrom(started, signInCookie);
-  const pattern = new RegExp(`to '${email.replace(/[.+]/g, '\\$&')}', with subject: '[^']*?([0-9]{6})'`);
-  for (let i = 0; i < 50; i++) {
-    const match = fs.readFileSync(logFile, 'utf-8').slice(before).match(pattern);
-    if (match) {
-      const verified = await send('fidraq.dashboard.auth.v1.AuthService/VerifyEmailCode', { code: match[1] }, { [signInCookie]: browser });
-      if (verified.status !== 200) throw new Error(`VerifyEmailCode answered ${verified.status}: ${await verified.text()}`);
-      return cookieFrom(verified, sessionCookie);
-    }
-    await new Promise((resolve) => setTimeout(resolve, 200));
-  }
-  throw new Error(`no sign-in email for ${email} in the backend log`);
-}
-
-export type Merchant = { token: string; accountId: string; secret: string };
-
 export async function sandboxMerchant(): Promise<Merchant> {
-  const token = process.env.KHAZINA_TEST_MERCHANT_SESSION ?? (await signIn(sandboxMerchantEmail));
+  const token = process.env.KHAZINA_TEST_MERCHANT_SESSION ?? (await signInFromLog(sandboxMerchantEmail));
   process.env.KHAZINA_TEST_MERCHANT_SESSION = token;
-  const organization = await call<{ accounts: { id: string }[] }>(
-    'fidraq.dashboard.workspace.v1.WorkspaceService/CreateOrganization',
-    { displayName: 'Sandbox organization', accountDisplayName: 'Sandbox Merchant', idempotencyKey: sandboxOrganizationRequest },
-    token,
-  );
+  const organization = await dashboard(WorkspaceService, token).createOrganization({
+    displayName: 'Sandbox organization',
+    accountDisplayName: 'Sandbox Merchant',
+    idempotencyKey: sandboxOrganizationRequest,
+  });
   const accountId = organization.accounts[0].id;
   const secret = process.env.KHAZINA_TEST_MERCHANT_KEY ?? (await apiKey(token, accountId)).secret;
   process.env.KHAZINA_TEST_MERCHANT_KEY = secret;
@@ -89,65 +74,40 @@ export async function sandboxMerchant(): Promise<Merchant> {
 }
 
 export async function apiKey(token: string, accountId: string): Promise<{ id: string; secret: string }> {
-  return call('fidraq.dashboard.developer.v1.ApiKeyService/CreateApiKey', { accountId, environment: 'ENVIRONMENT_TEST', displayName: 'Sandbox shop server' }, token);
+  const { id, secret } = await dashboard(ApiKeyService, token).createApiKey({ accountId, environment: KeyEnvironment.TEST, displayName: 'Sandbox shop server' });
+  return { id, secret };
 }
 
-export async function server<T>(m: Merchant, method: string, body: object): Promise<T> {
-  const res = await fetch(`${process.env.KHAZINA_TEST_API_URL}/${method}`, {
-    method: 'POST',
-    headers: { ...tunnelHeaders(), 'Content-Type': 'application/json', Authorization: `Bearer ${m.secret}` },
-    body: JSON.stringify(body),
-  });
-  const text = await res.text();
-  if (res.status !== 200) {
-    throw new Error(`${method} answered ${res.status}: ${text}`);
-  }
-  return JSON.parse(text) as T;
-}
-
-export type Session = { id: string; url: string; clientSecret: string; paymentIntent: { id: string } };
-export type Mode = 'UI_MODE_HOSTED_PAGE' | 'UI_MODE_EMBEDDED_PAGE' | 'UI_MODE_ELEMENTS';
-
-export async function checkoutSession(m: Merchant, amount: string, description: string, mode: Mode = 'UI_MODE_HOSTED_PAGE', returnUrl = ''): Promise<Session> {
-  return server(m, 'fidraq.payments.v1.CheckoutSessionService/CreateCheckoutSession', {
+export async function checkoutSession(m: Merchant, amount: string, description: string, mode: UiMode = UiMode.HOSTED_PAGE, returnUrl = ''): Promise<CheckoutSession> {
+  return api(CheckoutSessionService, m).createCheckoutSession({
     uiMode: mode,
     amount,
     currencyCode: 'BHD',
     description,
     returnUrl,
-    ttl: '3600s',
-  }, m.token);
+    ttl: { seconds: 3600n },
+  });
 }
 
 export async function paymentMethodDomain(m: Merchant, domainName: string) {
   try {
-    await call('fidraq.payments.v1.PaymentMethodDomainService/CreatePaymentMethodDomain', {
-      accountId: m.accountId,
-      environment: 'ENVIRONMENT_TEST',
-      paymentMethodDomain: { domainName },
-    }, m.token);
+    await dashboard(PaymentMethodDomainService, m.token).createPaymentMethodDomain({ accountId: m.accountId, environment: Environment.TEST, paymentMethodDomain: { domainName } });
   } catch (err) {
-    if (!String(err).includes('DOMAIN_ALREADY_ADDED')) throw err;
+    if (reason(err) !== 'DOMAIN_ALREADY_ADDED') throw err;
   }
 }
 
-export async function paymentLink(m: Merchant, amount: string, description: string): Promise<{ id: string; url: string }> {
-  return call('fidraq.payments.v1.PaymentLinkService/CreatePaymentLink', {
-    accountId: m.accountId,
-    environment: 'ENVIRONMENT_TEST',
-    amount,
-    currencyCode: 'BHD',
-    description,
-  }, m.token);
+export async function paymentLink(m: Merchant, amount: string, description: string): Promise<PaymentLink> {
+  return dashboard(PaymentLinkService, m.token).createPaymentLink({ accountId: m.accountId, environment: Environment.TEST, amount, currencyCode: 'BHD', description });
 }
 
-export async function gatewayUpdates(m: Merchant): Promise<string> {
-  const { gateways = [] } = await call<{ gateways?: { notifications?: { state?: string } }[] }>('fidraq.dashboard.gateway.v1.GatewayService/ListGateways', { accountId: m.accountId, environment: 'ENVIRONMENT_TEST' }, m.token);
-  return gateways[0]?.notifications?.state ?? '';
+export async function gatewayUpdates(m: Merchant): Promise<Notifications_State> {
+  const { gateways } = await dashboard(GatewayService, m.token).listGateways({ accountId: m.accountId, environment: GatewayEnvironment.TEST });
+  return gateways[0]?.notifications?.state ?? Notifications_State.UNSPECIFIED;
 }
 
-export async function checkoutStatus(m: Merchant, sessionId: string): Promise<{ state: string; paymentIntent: { state: string } }> {
-  return server(m, 'fidraq.payments.v1.CheckoutSessionService/GetCheckoutSession', { checkoutSessionId: sessionId });
+export async function checkoutStatus(m: Merchant, checkoutSessionId: string): Promise<CheckoutSession> {
+  return api(CheckoutSessionService, m).getCheckoutSession({ checkoutSessionId });
 }
 
 export async function watchForPolicyViolations(page: Page): Promise<string[]> {

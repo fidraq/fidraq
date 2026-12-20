@@ -1,3 +1,5 @@
+import { Notifications_State } from '@fidraq/proto/fidraq/dashboard/gateway/v1/gateway_pb';
+import { CheckoutSession_State, PaymentIntent_State, UiMode } from '@fidraq/proto/fidraq/payments/v1/types_pb';
 import { test, expect } from '../fixtures/test';
 import {
   cardField,
@@ -42,15 +44,15 @@ test('a customer pays a checkout with a 3-D Secure card through the MPGS sandbox
   await expectPaid(page);
   await page.screenshot({ path: info.outputPath('paid-en.png'), fullPage: true });
   const paid = await checkoutStatus(merchant, session.id);
-  expect(paid.state).toBe('STATE_COMPLETE');
-  expect(paid.paymentIntent.state).toBe('STATE_SUCCEEDED');
+  expect(paid.state).toBe(CheckoutSession_State.COMPLETE);
+  expect(paid.paymentIntent?.state).toBe(PaymentIntent_State.SUCCEEDED);
 
   await page.reload();
   await expect(page.locator('[data-screen="paid"]')).toBeVisible();
   expect(violations).toEqual([]);
 
   const paidAt = Date.now();
-  await expect.poll(() => gatewayUpdates(merchant), { message: 'MPGS sends its payment updates to the public API address', timeout: 240000, intervals: [2000] }).toBe('STATE_RECEIVING');
+  await expect.poll(() => gatewayUpdates(merchant), { message: 'MPGS sends its payment updates to the public API address', timeout: 240000, intervals: [2000] }).toBe(Notifications_State.RECEIVING);
   info.annotations.push({ type: 'mpgs-update-delay', description: `${Math.round((Date.now() - paidAt) / 1000)}s after the payment page showed paid` });
 });
 
@@ -93,7 +95,7 @@ test('a declined card says why and lets the customer try again', async ({ page }
   await expect(page.locator('[data-screen="pay"]')).toBeVisible();
   await expect(page.locator('[data-pay]')).toBeEnabled();
   const open = await checkoutStatus(merchant, session.id);
-  expect(open.state).toBe('STATE_OPEN');
+  expect(open.state).toBe(CheckoutSession_State.OPEN);
   expect(violations).toEqual([]);
 });
 
@@ -186,12 +188,12 @@ test('Escape closes the bank window and cancels the attempt, so the customer can
   await expect(page.getByRole('dialog')).toBeHidden();
   await expect(page.locator('[data-screen="pay"]')).toBeVisible({ timeout: 30000 });
   await expect(page.locator('[data-pay]')).toBeEnabled({ timeout: 30000 });
-  expect((await checkoutStatus(merchant, session.id)).state).toBe('STATE_OPEN');
+  expect((await checkoutStatus(merchant, session.id)).state).toBe(CheckoutSession_State.OPEN);
 
   await fillCard(paymentElement(page), frictionlessCard);
   await page.locator('[data-pay]').click();
   await expectPaid(page);
-  expect((await checkoutStatus(merchant, session.id)).state).toBe('STATE_COMPLETE');
+  expect((await checkoutStatus(merchant, session.id)).state).toBe(CheckoutSession_State.COMPLETE);
 });
 
 test('a correct card typed fast never flashes red while the bank checks the number, and it pays', async ({ page }) => {
@@ -221,7 +223,7 @@ test('a correct card typed fast never flashes red while the bank checks the numb
 
 test('after paying on the hosted page the customer lands back on the shop with the session id', async ({ page }) => {
   const merchant = await sandboxMerchant();
-  const session = await checkoutSession(merchant, '1.250', 'Order 4004', 'UI_MODE_HOSTED_PAGE', 'https://shop.example/orders/{CHECKOUT_SESSION_ID}');
+  const session = await checkoutSession(merchant, '1.250', 'Order 4004', UiMode.HOSTED_PAGE, 'https://shop.example/orders/{CHECKOUT_SESSION_ID}');
   const landing = `https://shop.example/orders/${session.id}`;
   await page.route('https://shop.example/**', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Order 4004</title><p>Thank you</p>' }));
 
@@ -234,7 +236,7 @@ test('after paying on the hosted page the customer lands back on the shop with t
   await page.waitForURL(landing, { timeout: 60000 });
   await expect(page.getByText('Thank you')).toBeVisible();
   const paid = await checkoutStatus(merchant, session.id);
-  expect(paid.paymentIntent.state, 'the shop checks the session with its key before trusting the visit').toBe('STATE_SUCCEEDED');
+  expect(paid.paymentIntent?.state, 'the shop checks the session with its key before trusting the visit').toBe(PaymentIntent_State.SUCCEEDED);
 
   await page.goBack();
   await expect(page, 'Back leaves the shop instead of bouncing through the checkout again').not.toHaveURL(landing);

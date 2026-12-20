@@ -1,7 +1,8 @@
 import fs from 'fs';
 import path from 'path';
 import { test, expect, payerIP, tunnelHeaders } from '../fixtures/test';
-import { apiKey, call, checkoutSession, sandboxMerchant, watchForPolicyViolations } from '../fixtures/fidraq';
+import { ApiKeyService } from '@fidraq/proto/fidraq/dashboard/developer/v1/api_keys_pb';
+import { apiKey, checkoutSession, dashboard, sandboxMerchant, watchForPolicyViolations } from '../fixtures/fidraq';
 
 test('khazina serves on a database migrated by its own step', async ({ request }) => {
   const health = await request.get('/health', { headers: tunnelHeaders() });
@@ -38,7 +39,7 @@ test('a key made in the dashboard works on the public API until it is revoked', 
   });
   expect((await list()).status).toBe(200);
 
-  await call('fidraq.dashboard.developer.v1.ApiKeyService/DeleteApiKey', { apiKeyId: id }, m.token);
+  await dashboard(ApiKeyService, m.token).deleteApiKey({ apiKeyId: id });
   const revoked = await list();
   expect(revoked.status).toBe(401);
   expect(await revoked.text()).toContain('API_KEY_INVALID');

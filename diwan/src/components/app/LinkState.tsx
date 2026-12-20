@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { timestampMs } from "@bufbuild/protobuf/wkt"
-import type { PaymentLink } from "@/gen/fidraq/payments/v1/types_pb"
+import type { PaymentLink } from "@fidraq/proto/fidraq/payments/v1/types_pb"
 import { StatusBadge } from "@/components/app/StatusBadge"
 import { m } from "@/paraglide/messages"
 

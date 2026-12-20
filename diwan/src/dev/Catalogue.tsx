@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react"
 import { CaretDown, Copy, CreditCard, Export, Info, LinkSimple, Plus, ReceiptX } from "@phosphor-icons/react"
 import { toast } from "sonner"
-import { PaymentIntent_State } from "@/gen/fidraq/payments/v1/types_pb"
+import { PaymentIntent_State } from "@fidraq/proto/fidraq/payments/v1/types_pb"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"

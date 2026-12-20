@@ -11,7 +11,7 @@ fs.writeFileSync(shared, tunnel.url);
 
 console.log(`\nPublic checkout: ${tunnel.url}`);
 console.log('Open it on any device, phones included. 3-D Secure works here, unlike on localhost.');
-console.log('mise run dev:sandbox and mise run dev:shop use this address while this runs.\n');
+console.log('mise run dev:seed and mise run dev:shop use this address while this runs.\n');
 
 const khazina = spawn('watchexec', ['--restart', '--exts', 'go,sql,templ,js,css,toml', '--ignore', '*_templ.go', '--', 'templ generate && go run . migrate && go run .'], {
   cwd: path.resolve(import.meta.dir, '..'),

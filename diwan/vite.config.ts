@@ -10,6 +10,7 @@ const require = createRequire(import.meta.url)
 const packageDir = (name: string) => path.dirname(require.resolve(`${name}/package.json`))
 const flagIcons = packageDir('flag-icons')
 const brand = packageDir('@fidraq/brand')
+const proto = packageDir('@fidraq/proto')
 const fonts = ['@fontsource-variable/ibm-plex-sans', '@fontsource/ibm-plex-sans-arabic', '@fontsource/ibm-plex-mono'].map((name) => path.dirname(createRequire(`${brand}/package.json`).resolve(`${name}/package.json`)))
 
 export default defineConfig({
@@ -28,7 +29,7 @@ export default defineConfig({
     react(),
   ],
   server: {
-    fs: { allow: [import.meta.dirname, flagIcons, brand, ...fonts, `${import.meta.dirname}/../docs/agent-prompt.md`] },
+    fs: { allow: [import.meta.dirname, flagIcons, brand, proto, ...fonts, `${import.meta.dirname}/../docs/agent-prompt.md`] },
     proxy: {
       "/api": { target: process.env.KHAZINA_URL ?? "http://localhost:8080", changeOrigin: false },
     },

@@ -1,0 +1,20 @@
+{
+  "name": "@fidraq/proto",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "exports": {
+    "./*": {
+      "types": "./gen/*.d.ts",
+      "default": "./gen/*.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "@bufbuild/protobuf": "2.17.0"
+  },
+  "devDependencies": {
+    "@bufbuild/protoc-gen-es": "2.17.0",
+    "@connectrpc/protoc-gen-connect-query": "2.3.1"
+  }
+}

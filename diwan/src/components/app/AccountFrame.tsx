@@ -1,6 +1,6 @@
 import { useEffect, type CSSProperties, type ReactNode } from "react"
 import { useRouter } from "@tanstack/react-router"
-import type { Account, Workspace } from "@/gen/fidraq/dashboard/workspace/v1/workspace_pb"
+import type { Account, Workspace } from "@fidraq/proto/fidraq/dashboard/workspace/v1/workspace_pb"
 import { SidebarInset, SidebarProvider, useSidebar } from "@/components/ui/sidebar"
 import { Button } from "@/components/ui/button"
 import { AppSidebar } from "@/components/app/AppSidebar"

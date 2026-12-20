@@ -1,12 +1,12 @@
 import { create } from "@bufbuild/protobuf"
 import { timestampNow } from "@bufbuild/protobuf/wkt"
-import { PaymentIntent_State, PaymentIntentSchema, PaymentLinkSchema, type PaymentIntent, type PaymentLink } from "@/gen/fidraq/payments/v1/types_pb"
-import { ListPaymentLinksResponseSchema, type ListPaymentLinksResponse } from "@/gen/fidraq/payments/v1/payment_links_pb"
-import { ListCheckoutSessionsResponseSchema, type ListCheckoutSessionsResponse } from "@/gen/fidraq/payments/v1/checkout_sessions_pb"
-import { ListPaymentMethodDomainsResponseSchema, type ListPaymentMethodDomainsResponse } from "@/gen/fidraq/payments/v1/payment_method_domains_pb"
-import { Organization_Role, WorkspaceSchema, type Workspace } from "@/gen/fidraq/dashboard/workspace/v1/workspace_pb"
-import { Gateway_Type, ListGatewaysResponseSchema, type ListGatewaysResponse } from "@/gen/fidraq/dashboard/gateway/v1/gateway_pb"
-import { ListApiKeysResponseSchema, type ListApiKeysResponse } from "@/gen/fidraq/dashboard/developer/v1/api_keys_pb"
+import { PaymentIntent_State, PaymentIntentSchema, PaymentLinkSchema, type PaymentIntent, type PaymentLink } from "@fidraq/proto/fidraq/payments/v1/types_pb"
+import { ListPaymentLinksResponseSchema, type ListPaymentLinksResponse } from "@fidraq/proto/fidraq/payments/v1/payment_links_pb"
+import { ListCheckoutSessionsResponseSchema, type ListCheckoutSessionsResponse } from "@fidraq/proto/fidraq/payments/v1/checkout_sessions_pb"
+import { ListPaymentMethodDomainsResponseSchema, type ListPaymentMethodDomainsResponse } from "@fidraq/proto/fidraq/payments/v1/payment_method_domains_pb"
+import { Organization_Role, WorkspaceSchema, type Workspace } from "@fidraq/proto/fidraq/dashboard/workspace/v1/workspace_pb"
+import { Gateway_Type, ListGatewaysResponseSchema, type ListGatewaysResponse } from "@fidraq/proto/fidraq/dashboard/gateway/v1/gateway_pb"
+import { ListApiKeysResponseSchema, type ListApiKeysResponse } from "@fidraq/proto/fidraq/dashboard/developer/v1/api_keys_pb"
 import {
   ListWebhookDeliveriesResponseSchema,
   ListWebhookEndpointsResponseSchema,
@@ -14,7 +14,7 @@ import {
   type ListWebhookDeliveriesResponse,
   type ListWebhookEndpointsResponse,
   type WebhookEndpoint,
-} from "@/gen/fidraq/dashboard/developer/v1/webhooks_pb"
+} from "@fidraq/proto/fidraq/dashboard/developer/v1/webhooks_pb"
 import {
   ListAttemptsResponseSchema,
   ListGatewayRequestsResponseSchema,
@@ -22,8 +22,8 @@ import {
   type ListAttemptsResponse,
   type ListGatewayRequestsResponse,
   type ListPaymentIntentsResponse,
-} from "@/gen/fidraq/payments/v1/payment_intents_pb"
-import { ActivitySummarySchema, type ActivitySummary } from "@/gen/fidraq/dashboard/activity/v1/activity_pb"
+} from "@fidraq/proto/fidraq/payments/v1/payment_intents_pb"
+import { ActivitySummarySchema, type ActivitySummary } from "@fidraq/proto/fidraq/dashboard/activity/v1/activity_pb"
 
 const descriptions = ["Order 1042 · 2 items", "Monthly subscription", "Gift card", "Order 1039", "Consultation booking", "Delivery fee"]
 const emails = ["customer@example.com", "name.surname@example.com", "buyer@example.com", "hello@example.com"]

@@ -11,8 +11,8 @@ import {
   resendWebhookEvent,
   revealWebhookSecret,
   updateWebhookEndpoint,
-} from "@/gen/fidraq/dashboard/developer/v1/webhooks-WebhookEndpointService_connectquery"
-import { WebhookEndpointService, type WebhookDelivery } from "@/gen/fidraq/dashboard/developer/v1/webhooks_pb"
+} from "@fidraq/proto/fidraq/dashboard/developer/v1/webhooks-WebhookEndpointService_connectquery"
+import { WebhookEndpointService, type WebhookDelivery } from "@fidraq/proto/fidraq/dashboard/developer/v1/webhooks_pb"
 import { queryOf, workspaceQuery } from "@/core/api/queries"
 import { problemOf } from "@/core/errors"
 import { canManage } from "@/core/workspace/current"

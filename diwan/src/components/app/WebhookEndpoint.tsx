@@ -1,8 +1,8 @@
 import type { ReactNode } from "react"
 import { useStore } from "@tanstack/react-form"
 import { useSuspenseQuery } from "@tanstack/react-query"
-import type { WebhookDelivery, WebhookEndpoint } from "@/gen/fidraq/dashboard/developer/v1/webhooks_pb"
-import { WebhookDelivery_State } from "@/gen/fidraq/dashboard/developer/v1/webhooks_pb"
+import type { WebhookDelivery, WebhookEndpoint } from "@fidraq/proto/fidraq/dashboard/developer/v1/webhooks_pb"
+import { WebhookDelivery_State } from "@fidraq/proto/fidraq/dashboard/developer/v1/webhooks_pb"
 import { useAppForm } from "@/components/form/form"
 import { StatusBadge } from "@/components/app/StatusBadge"
 import { EmptyState, PageHeader } from "@/components/app/states"
@@ -74,7 +74,7 @@ export function EndpointForm({ initial, submit, submitLabel, pendingLabel }: { i
                 <Label key={event.type} className="flex items-start gap-3 font-normal">
                   <Checkbox className="mt-0.5" checked={chosen.includes(event.type)} onCheckedChange={(on) => toggle(event.type, on === true)} />
                   <span className="flex min-w-0 flex-col gap-0.5">
-                    <code className="font-mono text-sm" dir="ltr">
+                    <code className="self-start font-mono text-sm" dir="ltr">
                       {event.type}
                     </code>
                     <span className="text-sm text-muted-foreground">{event.body()}</span>

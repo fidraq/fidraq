@@ -1,4 +1,4 @@
-import { Authentication_Result, type Attempt, type CardDetails } from "@/gen/fidraq/payments/v1/types_pb"
+import { Authentication_Result, type Attempt, type CardDetails } from "@fidraq/proto/fidraq/payments/v1/types_pb"
 import { m } from "@/paraglide/messages"
 
 const brands: Record<string, string> = {
