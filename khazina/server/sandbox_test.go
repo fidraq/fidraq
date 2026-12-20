@@ -56,7 +56,7 @@ func TestSandboxAPaymentThroughTheAPI(t *testing.T) {
 
 	paid, err := a.checkout.CreateAttempt(customer, &checkoutpbv1.CreateAttemptRequest{
 		PaymentIntentId: cs.PaymentIntent.Id,
-		RequestId:       uuid.NewString(),
+		IdempotencyKey:  uuid.NewString(),
 		Browser:         &checkoutpbv1.BrowserDetails{AcceptHeader: "text/html", LanguageCode: "en-US", ScreenWidth: 1920, ScreenHeight: 1080, ColorDepth: 24, TimeZoneOffset: -180},
 		Method:          &checkoutpbv1.CreateAttemptRequest_Card{Card: &checkoutpbv1.CardInput{Source: &checkoutpbv1.CardInput_Token{Token: token}}},
 	})

@@ -95,7 +95,7 @@ func declaredRules(t *testing.T) map[string]string {
 
 func TestEveryValidationRuleOurAPIsDeclareHasItsOwnReason(t *testing.T) {
 	for rule, where := range declaredRules(t) {
-		_, ok := ruleReason(rule)
+		_, ok := ruleReasons[rule]
 		require.True(t, ok, "rule %q on %s has no reason, so callers would get a vague message", rule, where)
 	}
 }
@@ -119,7 +119,7 @@ func TestAnInvalidRequestNamesEveryBadFieldInTheCallersLanguage(t *testing.T) {
 	}
 	require.Equal(t, map[string]string{
 		"payment_intent_id": string(reason.FieldPattern),
-		"request_id":        string(reason.FieldRequired),
+		"idempotency_key":   string(reason.FieldRequired),
 		"browser":           string(reason.FieldRequired),
 		"method":            string(reason.FieldRequired),
 	}, fields, "every bad field is named with its own reason")

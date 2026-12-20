@@ -21,6 +21,7 @@ import (
 	"github.com/fidraq/fidraq/khazina/internal/identity"
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
 	"github.com/fidraq/fidraq/khazina/internal/payments/store"
+	"github.com/fidraq/fidraq/khazina/internal/pkg/idempotency"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/money"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/publicid"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
@@ -303,10 +304,11 @@ func (r CreateAttemptRequest) hash() ([]byte, error) {
 
 func (r CreateAttemptRequest) validate() (CreateAttemptRequest, error) {
 	b := r.Browser
-	key, ok := requestID(r.IdempotencyKey)
+	parsed, ok := idempotency.Key(r.IdempotencyKey)
+	key := parsed.String()
 	switch {
 	case !ok:
-		return r, invalid(reason.RequestIDInvalid)
+		return r, invalid(reason.IdempotencyKeyInvalid)
 	case r.Method != gateway.MethodCard:
 		return r, invalid(reason.PaymentMethodNotOffered, reason.Params{"method": string(r.Method)})
 	case !cardToken.MatchString(r.CardToken):
@@ -372,7 +374,7 @@ func (c *core) byIdempotencyKey(ctx context.Context, intent store.PaymentIntent,
 
 func sameRequest(row store.PaymentAttempt, intent store.PaymentIntent, hash []byte) (*Attempt, error) {
 	if row.PaymentIntentID != intent.ID || !bytes.Equal(row.RequestHash, hash) {
-		return nil, newError(ErrIdempotencyMismatch, reason.RequestIDReused)
+		return nil, newError(ErrIdempotencyMismatch, reason.IdempotencyKeyReused)
 	}
 	return toAttempt(row)
 }
@@ -515,14 +517,6 @@ func (i *Intents) ListGatewayRequests(ctx context.Context, r ListGatewayRequests
 		out = append(out, toGatewayRequest(row))
 	}
 	return listOf(out, size, func(g GatewayRequest) Cursor { return Cursor{At: g.StartedAt, ID: g.ID} }), nil
-}
-
-func requestID(raw string) (string, bool) {
-	id, err := uuid.Parse(raw)
-	if err != nil || id.Version() != 4 || len(raw) != len(id.String()) {
-		return "", false
-	}
-	return id.String(), true
 }
 
 type intentFilters struct {

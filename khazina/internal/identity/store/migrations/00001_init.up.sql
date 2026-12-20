@@ -12,6 +12,9 @@ CREATE TABLE organizations (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
 
     name VARCHAR(100) NOT NULL,
+    created_by UUID NOT NULL,
+    idempotency_key UUID NOT NULL,
+    request_hash BYTEA NOT NULL,
 
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -36,13 +39,16 @@ CREATE TABLE accounts (
 CREATE TABLE users (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
 
-    name VARCHAR(100) NOT NULL,
+    name VARCHAR(100) NOT NULL DEFAULT '',
     email VARCHAR(320) UNIQUE NOT NULL,
 
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     deleted_at TIMESTAMPTZ
 );
+
+ALTER TABLE organizations ADD CONSTRAINT organizations_created_by_fkey FOREIGN KEY (created_by) REFERENCES users(id);
+CREATE UNIQUE INDEX organizations_idempotency_key_idx ON organizations (created_by, idempotency_key);
 
 CREATE TABLE sessions (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

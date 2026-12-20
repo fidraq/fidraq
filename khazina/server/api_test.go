@@ -319,7 +319,7 @@ func (a *api) sessionIn(mode paymentspbv1.UiMode, returnURL string) *paymentspbv
 func attemptRequest(intentID, token string) *checkoutpbv1.CreateAttemptRequest {
 	return &checkoutpbv1.CreateAttemptRequest{
 		PaymentIntentId: intentID,
-		RequestId:       uuid.NewString(),
+		IdempotencyKey:  uuid.NewString(),
 		Browser:         &checkoutpbv1.BrowserDetails{AcceptHeader: "text/html", LanguageCode: "en", ScreenWidth: 390, ScreenHeight: 844, ColorDepth: 24, TimeZoneOffset: -180},
 		Method:          &checkoutpbv1.CreateAttemptRequest_Card{Card: &checkoutpbv1.CardInput{Source: &checkoutpbv1.CardInput_Token{Token: token}}},
 		Customer:        &checkoutpbv1.CustomerDetails{Email: "sara@example.com"},
@@ -503,7 +503,7 @@ func TestErrorsSayWhatWentWrongWithoutLeakingInternals(t *testing.T) {
 	require.Equal(t, first.Id, active.Attempt.Id)
 
 	reused := attemptRequest(cs.PaymentIntent.Id, "tok-challenge")
-	reused.RequestId = "6f1c3a52-6a0e-4c35-9a59-2d1f0b7e8c41"
+	reused.IdempotencyKey = "6f1c3a52-6a0e-4c35-9a59-2d1f0b7e8c41"
 	reused.TakeoverAttemptId = &first.Id
 	a.fake.WillForToken("tok-challenge", gatewaytest.ChallengeThenApprove)
 	_, err = a.checkout.CreateAttempt(a.asCustomer(cs.ClientSecret), reused)
@@ -871,19 +871,19 @@ func TestCreateAndGetAgreeOnThePayer(t *testing.T) {
 	require.True(t, proto.Equal(got.PaymentIntent.Payer, created.PaymentIntent.Payer))
 }
 
-func TestARequestIDMustBeAVersion4UUID(t *testing.T) {
+func TestAnIdempotencyKeyMustBeAVersion4UUID(t *testing.T) {
 	a := newAPI(t, 30)
 	cs := a.session()
 	r := attemptRequest(cs.PaymentIntent.Id, "tok")
-	r.RequestId = "6f1c3a52-6a0e-1c35-9a59-2d1f0b7e8c41"
+	r.IdempotencyKey = "6f1c3a52-6a0e-1c35-9a59-2d1f0b7e8c41"
 	_, err := a.checkout.CreateAttempt(a.asCustomer(cs.ClientSecret), r)
-	require.Equal(t, "REQUEST_ID_INVALID", explain(t, err).reason, "a version 1 UUID")
+	require.Equal(t, "IDEMPOTENCY_KEY_INVALID", explain(t, err).reason, "a version 1 UUID")
 
-	r.RequestId = "urn:uuid:" + uuid.NewString()
+	r.IdempotencyKey = "urn:uuid:" + uuid.NewString()
 	_, err = a.checkout.CreateAttempt(a.asCustomer(cs.ClientSecret), r)
 	got := explain(t, err)
 	require.Equal(t, connect.CodeInvalidArgument, got.code)
-	require.Equal(t, "request_id", got.violations[0].GetField())
+	require.Equal(t, "idempotency_key", got.violations[0].GetField())
 }
 
 func (a *api) accountID() string {

@@ -94,7 +94,7 @@ type CheckoutServiceClient interface {
 	GetCheckout(context.Context, *v1.GetCheckoutRequest) (*v1.Checkout, error)
 	// Prepares a payment method, such as loading the gateway's card form.
 	PrepareMethod(context.Context, *v1.PrepareMethodRequest) (*v1.PrepareMethodResponse, error)
-	// Starts paying the session's intent. Sending the same request_id again
+	// Starts paying the session's intent. Sending the same idempotency_key again
 	// returns the same attempt.
 	CreateAttempt(context.Context, *v1.CreateAttemptRequest) (*v1.Attempt, error)
 	// Gets an attempt, to follow it after a redirect or while it is processing.
@@ -117,7 +117,7 @@ type CheckoutServiceHandler interface {
 	GetCheckout(context.Context, *v1.GetCheckoutRequest) (*v1.Checkout, error)
 	// Prepares a payment method, such as loading the gateway's card form.
 	PrepareMethod(context.Context, *v1.PrepareMethodRequest) (*v1.PrepareMethodResponse, error)
-	// Starts paying the session's intent. Sending the same request_id again
+	// Starts paying the session's intent. Sending the same idempotency_key again
 	// returns the same attempt.
 	CreateAttempt(context.Context, *v1.CreateAttemptRequest) (*v1.Attempt, error)
 	// Gets an attempt, to follow it after a redirect or while it is processing.

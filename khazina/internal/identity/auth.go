@@ -242,19 +242,9 @@ func countWrongCode(ctx context.Context, q store.TransactionQuerier, signIn stor
 }
 
 func startSession(ctx context.Context, q store.TransactionQuerier, address string, now time.Time) (*SignedIn, error) {
-	name := strings.Split(address, "@")[0]
-	user, err := q.UpsertUserByEmail(ctx, store.UpsertUserByEmailParams{Name: name, Email: address})
+	user, err := q.UpsertUserByEmail(ctx, address)
 	if err != nil {
 		return nil, fmt.Errorf("upsert user: %w", err)
-	}
-	hasOrganization, err := q.UserHasOrganization(ctx, user.ID)
-	if err != nil {
-		return nil, fmt.Errorf("check organizations: %w", err)
-	}
-	if !hasOrganization {
-		if err := createDefaultOrganization(ctx, q, user.ID, name); err != nil {
-			return nil, err
-		}
 	}
 	sessionSecret, err := newSecret()
 	if err != nil {
@@ -359,29 +349,6 @@ func minTime(a, b time.Time) time.Time {
 		return a
 	}
 	return b
-}
-
-func createDefaultOrganization(ctx context.Context, q store.TransactionQuerier, userID uuid.UUID, name string) error {
-	organization, err := q.CreateOrganization(ctx, fmt.Sprintf("%s's Organization", name))
-	if err != nil {
-		return fmt.Errorf("create default organization: %w", err)
-	}
-	err = q.AddOrganizationMember(ctx, store.AddOrganizationMemberParams{
-		OrganizationID: organization.ID,
-		UserID:         userID,
-		Role:           store.OrganizationRoleOwner,
-	})
-	if err != nil {
-		return fmt.Errorf("add organization owner: %w", err)
-	}
-	_, err = q.CreateAccount(ctx, store.CreateAccountParams{
-		OrganizationID: organization.ID,
-		Name:           "Default account",
-	})
-	if err != nil {
-		return fmt.Errorf("create default account: %w", err)
-	}
-	return nil
 }
 
 func newSecret() (string, error) {

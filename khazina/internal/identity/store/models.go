@@ -94,11 +94,14 @@ type EmailSignIn struct {
 }
 
 type Organization struct {
-	ID        uuid.UUID
-	Name      string
-	CreatedAt time.Time
-	UpdatedAt time.Time
-	DeletedAt *time.Time
+	ID             uuid.UUID
+	Name           string
+	CreatedBy      uuid.UUID
+	IdempotencyKey uuid.UUID
+	RequestHash    []byte
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	DeletedAt      *time.Time
 }
 
 type OrganizationMember struct {

@@ -40,6 +40,7 @@ function cookieFrom(res: Response, name: string): string {
 }
 
 const sandboxMerchantEmail = 'sandbox-merchant@example.com';
+const sandboxOrganizationRequest = '3f6c1d2e-8a4b-4c7d-9e1f-5a2b6c8d0e4f';
 
 export async function signIn(email: string): Promise<string> {
   const logFile = process.env.KHAZINA_TEST_LOG;
@@ -68,8 +69,12 @@ export type Merchant = { token: string; accountId: string };
 export async function sandboxMerchant(): Promise<Merchant> {
   const token = process.env.KHAZINA_TEST_MERCHANT_SESSION ?? (await signIn(sandboxMerchantEmail));
   process.env.KHAZINA_TEST_MERCHANT_SESSION = token;
-  const workspace = await call<{ organizations: { accounts: { id: string }[] }[] }>('fidraq.dashboard.workspace.v1.WorkspaceService/GetWorkspace', {}, token);
-  return { token, accountId: workspace.organizations[0].accounts[0].id };
+  const organization = await call<{ accounts: { id: string }[] }>(
+    'fidraq.dashboard.workspace.v1.WorkspaceService/CreateOrganization',
+    { displayName: 'Sandbox organization', accountDisplayName: 'Sandbox Merchant', idempotencyKey: sandboxOrganizationRequest },
+    token,
+  );
+  return { token, accountId: organization.accounts[0].id };
 }
 
 export type Session = { id: string; url: string; clientSecret: string };

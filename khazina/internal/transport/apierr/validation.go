@@ -17,23 +17,26 @@ import (
 	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
 )
 
-var ruleReasons = map[string]reason.Reason{
-	"required":                  reason.FieldRequired,
-	"string.pattern":            reason.FieldPattern,
-	"string.uuid":               reason.FieldPattern,
-	"string.uuid_empty":         reason.FieldRequired,
-	"enum.defined_only":         reason.FieldNotInList,
-	"enum.in":                   reason.FieldNotInList,
-	"enum.not_in":               reason.FieldNotInList,
-	"bool.const":                reason.FieldInvalid,
-	"repeated.unique":           reason.FieldDuplicate,
-	"repeated.max_items":        reason.FieldTooMany,
-	"start_email_sign_in.email": reason.EmailInvalid,
+type ruleReason struct {
+	reason reason.Reason
+	params reason.Params
 }
 
-func ruleReason(rule string) (reason.Reason, bool) {
-	r, ok := ruleReasons[rule]
-	return r, ok
+var ruleReasons = map[string]ruleReason{
+	"required":                  {reason: reason.FieldRequired},
+	"string.pattern":            {reason: reason.FieldPattern},
+	"string.uuid":               {reason: reason.FieldPattern},
+	"string.uuid_empty":         {reason: reason.FieldRequired},
+	"enum.defined_only":         {reason: reason.FieldNotInList},
+	"enum.in":                   {reason: reason.FieldNotInList},
+	"enum.not_in":               {reason: reason.FieldNotInList},
+	"bool.const":                {reason: reason.FieldInvalid},
+	"repeated.unique":           {reason: reason.FieldDuplicate},
+	"repeated.max_items":        {reason: reason.FieldTooMany},
+	"start_email_sign_in.email": {reason: reason.EmailInvalid},
+	"display_name.required":     {reason: reason.FieldRequired},
+	"display_name.too_long":     {reason: reason.TextTooLong, params: reason.Params{"count": "100"}},
+	"display_name.one_line":     {reason: reason.TextNotOneLine},
 }
 
 func Validation() connect.ServerInterceptor {
@@ -77,14 +80,18 @@ func badRequest(ctx context.Context, invalid *protovalidate.ValidationError) *co
 	for i, v := range invalid.Violations {
 		field := protovalidate.FieldPathString(v.Proto.GetField())
 		rule := v.Proto.GetRuleId()
-		why, known := ruleReason(rule)
-		if !known {
+		known, ok := ruleReasons[rule]
+		if !ok {
 			alerts.Raise(ctx, alerts.Alert{Kind: alerts.UntranslatableError, Message: "a validation rule has no reason", Fields: map[string]string{"rule": rule}})
-			why = reason.FieldInvalid
+			known = ruleReason{reason: reason.FieldInvalid}
 		}
+		why := known.reason
 		params := reason.Params{"field": strings.TrimSpace(field)}
 		if why == reason.EmailInvalid {
 			params = reason.Params{}
+		}
+		for k, v := range known.params {
+			params[k] = v
 		}
 		if i == 0 {
 			first.reason, first.params = why, params

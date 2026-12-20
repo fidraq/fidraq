@@ -27,6 +27,18 @@ const (
 	// WorkspaceServiceGetWorkspaceProcedure is the procedure name of the WorkspaceService's
 	// GetWorkspace RPC.
 	WorkspaceServiceGetWorkspaceProcedure = "/fidraq.dashboard.workspace.v1.WorkspaceService/GetWorkspace"
+	// WorkspaceServiceCreateOrganizationProcedure is the procedure name of the WorkspaceService's
+	// CreateOrganization RPC.
+	WorkspaceServiceCreateOrganizationProcedure = "/fidraq.dashboard.workspace.v1.WorkspaceService/CreateOrganization"
+	// WorkspaceServiceUpdateOrganizationProcedure is the procedure name of the WorkspaceService's
+	// UpdateOrganization RPC.
+	WorkspaceServiceUpdateOrganizationProcedure = "/fidraq.dashboard.workspace.v1.WorkspaceService/UpdateOrganization"
+	// WorkspaceServiceUpdateAccountProcedure is the procedure name of the WorkspaceService's
+	// UpdateAccount RPC.
+	WorkspaceServiceUpdateAccountProcedure = "/fidraq.dashboard.workspace.v1.WorkspaceService/UpdateAccount"
+	// WorkspaceServiceUpdateUserProcedure is the procedure name of the WorkspaceService's UpdateUser
+	// RPC.
+	WorkspaceServiceUpdateUserProcedure = "/fidraq.dashboard.workspace.v1.WorkspaceService/UpdateUser"
 )
 
 var (
@@ -37,6 +49,34 @@ var (
 			Procedure:  WorkspaceServiceGetWorkspaceProcedure,
 		}
 	})
+	workspaceServiceCreateOrganizationSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_fidraq_dashboard_workspace_v1_workspace_proto.Services().ByName("WorkspaceService").Methods().ByName("CreateOrganization"),
+			Procedure:  WorkspaceServiceCreateOrganizationProcedure,
+		}
+	})
+	workspaceServiceUpdateOrganizationSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_fidraq_dashboard_workspace_v1_workspace_proto.Services().ByName("WorkspaceService").Methods().ByName("UpdateOrganization"),
+			Procedure:  WorkspaceServiceUpdateOrganizationProcedure,
+		}
+	})
+	workspaceServiceUpdateAccountSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_fidraq_dashboard_workspace_v1_workspace_proto.Services().ByName("WorkspaceService").Methods().ByName("UpdateAccount"),
+			Procedure:  WorkspaceServiceUpdateAccountProcedure,
+		}
+	})
+	workspaceServiceUpdateUserSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_fidraq_dashboard_workspace_v1_workspace_proto.Services().ByName("WorkspaceService").Methods().ByName("UpdateUser"),
+			Procedure:  WorkspaceServiceUpdateUserProcedure,
+		}
+	})
 )
 
 // WorkspaceServiceClient is a client for the fidraq.dashboard.workspace.v1.WorkspaceService
@@ -44,6 +84,17 @@ var (
 type WorkspaceServiceClient interface {
 	// Gets the user's organizations and their accounts.
 	GetWorkspace(context.Context, *v1.GetWorkspaceRequest) (*v1.Workspace, error)
+	// Creates an organization owned by the signed-in user, with its first
+	// account. Sending the same idempotency_key again returns the same organization.
+	// One person can own at most 10 organizations.
+	CreateOrganization(context.Context, *v1.CreateOrganizationRequest) (*v1.Organization, error)
+	// Renames an organization. Owners and admins can.
+	UpdateOrganization(context.Context, *v1.UpdateOrganizationRequest) (*v1.Organization, error)
+	// Updates an account in one of the user's organizations. Owners and admins
+	// can rename it; customers see the name on checkout.
+	UpdateAccount(context.Context, *v1.UpdateAccountRequest) (*v1.Account, error)
+	// Updates the signed-in user.
+	UpdateUser(context.Context, *v1.UpdateUserRequest) (*v1.User, error)
 }
 
 // NewWorkspaceServiceClient constructs a client for the
@@ -58,6 +109,17 @@ func NewWorkspaceServiceClient(client *connect.Client) WorkspaceServiceClient {
 type WorkspaceServiceHandler interface {
 	// Gets the user's organizations and their accounts.
 	GetWorkspace(context.Context, *v1.GetWorkspaceRequest) (*v1.Workspace, error)
+	// Creates an organization owned by the signed-in user, with its first
+	// account. Sending the same idempotency_key again returns the same organization.
+	// One person can own at most 10 organizations.
+	CreateOrganization(context.Context, *v1.CreateOrganizationRequest) (*v1.Organization, error)
+	// Renames an organization. Owners and admins can.
+	UpdateOrganization(context.Context, *v1.UpdateOrganizationRequest) (*v1.Organization, error)
+	// Updates an account in one of the user's organizations. Owners and admins
+	// can rename it; customers see the name on checkout.
+	UpdateAccount(context.Context, *v1.UpdateAccountRequest) (*v1.Account, error)
+	// Updates the signed-in user.
+	UpdateUser(context.Context, *v1.UpdateUserRequest) (*v1.User, error)
 }
 
 // RegisterWorkspaceServiceHandler registers svc as the
@@ -66,6 +128,10 @@ func RegisterWorkspaceServiceHandler(server *connect.Server, svc WorkspaceServic
 	adapter := workspaceServiceHandler{svc: svc}
 	server.Register(
 		connect.Method{Spec: workspaceServiceGetWorkspaceSpec(), Handler: adapter.getWorkspace},
+		connect.Method{Spec: workspaceServiceCreateOrganizationSpec(), Handler: adapter.createOrganization},
+		connect.Method{Spec: workspaceServiceUpdateOrganizationSpec(), Handler: adapter.updateOrganization},
+		connect.Method{Spec: workspaceServiceUpdateAccountSpec(), Handler: adapter.updateAccount},
+		connect.Method{Spec: workspaceServiceUpdateUserSpec(), Handler: adapter.updateUser},
 	)
 }
 
@@ -74,6 +140,22 @@ type UnimplementedWorkspaceServiceHandler struct{}
 
 func (UnimplementedWorkspaceServiceHandler) GetWorkspace(context.Context, *v1.GetWorkspaceRequest) (*v1.Workspace, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "fidraq.dashboard.workspace.v1.WorkspaceService.GetWorkspace is not implemented")
+}
+
+func (UnimplementedWorkspaceServiceHandler) CreateOrganization(context.Context, *v1.CreateOrganizationRequest) (*v1.Organization, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "fidraq.dashboard.workspace.v1.WorkspaceService.CreateOrganization is not implemented")
+}
+
+func (UnimplementedWorkspaceServiceHandler) UpdateOrganization(context.Context, *v1.UpdateOrganizationRequest) (*v1.Organization, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "fidraq.dashboard.workspace.v1.WorkspaceService.UpdateOrganization is not implemented")
+}
+
+func (UnimplementedWorkspaceServiceHandler) UpdateAccount(context.Context, *v1.UpdateAccountRequest) (*v1.Account, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "fidraq.dashboard.workspace.v1.WorkspaceService.UpdateAccount is not implemented")
+}
+
+func (UnimplementedWorkspaceServiceHandler) UpdateUser(context.Context, *v1.UpdateUserRequest) (*v1.User, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "fidraq.dashboard.workspace.v1.WorkspaceService.UpdateUser is not implemented")
 }
 
 type workspaceServiceClient struct {
@@ -88,6 +170,38 @@ func (c *workspaceServiceClient) GetWorkspace(ctx context.Context, req *v1.GetWo
 	return &res, nil
 }
 
+func (c *workspaceServiceClient) CreateOrganization(ctx context.Context, req *v1.CreateOrganizationRequest) (*v1.Organization, error) {
+	var res v1.Organization
+	if err := c.client.CallUnary(ctx, workspaceServiceCreateOrganizationSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *workspaceServiceClient) UpdateOrganization(ctx context.Context, req *v1.UpdateOrganizationRequest) (*v1.Organization, error) {
+	var res v1.Organization
+	if err := c.client.CallUnary(ctx, workspaceServiceUpdateOrganizationSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *workspaceServiceClient) UpdateAccount(ctx context.Context, req *v1.UpdateAccountRequest) (*v1.Account, error) {
+	var res v1.Account
+	if err := c.client.CallUnary(ctx, workspaceServiceUpdateAccountSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *workspaceServiceClient) UpdateUser(ctx context.Context, req *v1.UpdateUserRequest) (*v1.User, error) {
+	var res v1.User
+	if err := c.client.CallUnary(ctx, workspaceServiceUpdateUserSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
 type workspaceServiceHandler struct{ svc WorkspaceServiceHandler }
 
 func (h workspaceServiceHandler) getWorkspace(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
@@ -96,6 +210,54 @@ func (h workspaceServiceHandler) getWorkspace(ctx context.Context, _ connect.Spe
 		return err
 	}
 	res, err := h.svc.GetWorkspace(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h workspaceServiceHandler) createOrganization(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.CreateOrganizationRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.CreateOrganization(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h workspaceServiceHandler) updateOrganization(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.UpdateOrganizationRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.UpdateOrganization(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h workspaceServiceHandler) updateAccount(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.UpdateAccountRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.UpdateAccount(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h workspaceServiceHandler) updateUser(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.UpdateUserRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.UpdateUser(ctx, &req)
 	if err != nil {
 		return err
 	}

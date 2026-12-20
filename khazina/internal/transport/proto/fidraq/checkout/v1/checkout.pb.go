@@ -564,7 +564,7 @@ type CreateAttemptRequest struct {
 	PaymentIntentId string `protobuf:"bytes,1,opt,name=payment_intent_id,json=paymentIntentId,proto3" json:"payment_intent_id,omitempty"`
 	// A fresh UUID for each new try. Sending it again returns the same attempt;
 	// sending it with a different request is refused.
-	RequestId string `protobuf:"bytes,2,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	IdempotencyKey string `protobuf:"bytes,2,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
 	// The customer's browser, which 3-D Secure needs.
 	Browser *BrowserDetails `protobuf:"bytes,3,opt,name=browser,proto3" json:"browser,omitempty"`
 	// How the customer pays.
@@ -619,9 +619,9 @@ func (x *CreateAttemptRequest) GetPaymentIntentId() string {
 	return ""
 }
 
-func (x *CreateAttemptRequest) GetRequestId() string {
+func (x *CreateAttemptRequest) GetIdempotencyKey() string {
 	if x != nil {
-		return x.RequestId
+		return x.IdempotencyKey
 	}
 	return ""
 }
@@ -1880,11 +1880,10 @@ const file_fidraq_checkout_v1_checkout_proto_rawDesc = "" +
 	"\x06method\x18\x02 \x01(\x0e2!.fidraq.checkout.v1.PaymentMethodB\x0e\xe2A\x01\x02\xbaH\a\x82\x01\x04\x10\x01 \x00R\x06method\"W\n" +
 	"\x15PrepareMethodResponse\x124\n" +
 	"\x04card\x18\x01 \x01(\v2\x1e.fidraq.checkout.v1.CardConfigH\x00R\x04cardB\b\n" +
-	"\x06config\"\xde\x03\n" +
+	"\x06config\"\xe8\x03\n" +
 	"\x14CreateAttemptRequest\x12K\n" +
-	"\x11payment_intent_id\x18\x01 \x01(\tB\x1f\xe2A\x01\x02\xbaH\x18r\x162\x14^pi_[0-9A-Za-z]{22}$R\x0fpaymentIntentId\x123\n" +
-	"\n" +
-	"request_id\x18\x02 \x01(\tB\x14\xe2A\x01\x02\xbaH\x05r\x03\xb0\x01\x01\xe2\x8c\xcf\xd7\b\x02\b\x01R\trequestId\x12H\n" +
+	"\x11payment_intent_id\x18\x01 \x01(\tB\x1f\xe2A\x01\x02\xbaH\x18r\x162\x14^pi_[0-9A-Za-z]{22}$R\x0fpaymentIntentId\x12=\n" +
+	"\x0fidempotency_key\x18\x02 \x01(\tB\x14\xe2A\x01\x02\xbaH\x05r\x03\xb0\x01\x01\xe2\x8c\xcf\xd7\b\x02\b\x01R\x0eidempotencyKey\x12H\n" +
 	"\abrowser\x18\x03 \x01(\v2\".fidraq.checkout.v1.BrowserDetailsB\n" +
 	"\xe2A\x01\x02\xbaH\x03\xc8\x01\x01R\abrowser\x123\n" +
 	"\x04card\x18\x04 \x01(\v2\x1d.fidraq.checkout.v1.CardInputH\x00R\x04card\x12E\n" +

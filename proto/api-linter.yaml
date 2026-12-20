@@ -9,6 +9,8 @@
 #     and environment, not an AIP-132 parent;
 #   - Create takes the resource's fields flat in the request, like Stripe,
 #     not a resource message plus an id.
+#   - idempotency keys are a field named idempotency_key, Stripe's name, not
+#     AIP-155's request_id.
 # The rules turned off below are the ones that would demand those three things.
 # Every other rule runs, and single exceptions are turned off in the .proto
 # next to the reason.

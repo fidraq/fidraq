@@ -7,6 +7,7 @@ package store
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -29,20 +30,41 @@ func (q *Queries) GetUser(ctx context.Context, id uuid.UUID) (User, error) {
 	return i, err
 }
 
+const lockUser = `-- name: LockUser :one
+SELECT id FROM users WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockUser(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lockUser, id)
+	var id_2 uuid.UUID
+	err := row.Scan(&id_2)
+	return id_2, err
+}
+
+const setUserName = `-- name: SetUserName :exec
+UPDATE users SET name = $2, updated_at = $3 WHERE id = $1
+`
+
+type SetUserNameParams struct {
+	ID        uuid.UUID
+	Name      string
+	UpdatedAt time.Time
+}
+
+func (q *Queries) SetUserName(ctx context.Context, arg SetUserNameParams) error {
+	_, err := q.db.Exec(ctx, setUserName, arg.ID, arg.Name, arg.UpdatedAt)
+	return err
+}
+
 const upsertUserByEmail = `-- name: UpsertUserByEmail :one
-INSERT INTO users (name, email)
-VALUES ($1, $2)
+INSERT INTO users (email)
+VALUES ($1)
 ON CONFLICT (email) DO UPDATE SET email = users.email
 RETURNING id, name, email, created_at, updated_at, deleted_at
 `
 
-type UpsertUserByEmailParams struct {
-	Name  string
-	Email string
-}
-
-func (q *Queries) UpsertUserByEmail(ctx context.Context, arg UpsertUserByEmailParams) (User, error) {
-	row := q.db.QueryRow(ctx, upsertUserByEmail, arg.Name, arg.Email)
+func (q *Queries) UpsertUserByEmail(ctx context.Context, email string) (User, error) {
+	row := q.db.QueryRow(ctx, upsertUserByEmail, email)
 	var i User
 	err := row.Scan(
 		&i.ID,
@@ -53,15 +75,4 @@ func (q *Queries) UpsertUserByEmail(ctx context.Context, arg UpsertUserByEmailPa
 		&i.DeletedAt,
 	)
 	return i, err
-}
-
-const userHasOrganization = `-- name: UserHasOrganization :one
-SELECT EXISTS (SELECT 1 FROM organization_members WHERE user_id = $1)
-`
-
-func (q *Queries) UserHasOrganization(ctx context.Context, userID uuid.UUID) (bool, error) {
-	row := q.db.QueryRow(ctx, userHasOrganization, userID)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
 }

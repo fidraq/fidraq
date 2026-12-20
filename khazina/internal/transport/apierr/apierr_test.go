@@ -78,7 +78,7 @@ func TestEveryKindMapsToItsCode(t *testing.T) {
 		"rate limited":    {&payments.Error{Kind: payments.ErrRateLimited, Reason: reason.AttemptsExhausted, Params: reason.Params{"count": "10"}}, connect.CodeResourceExhausted, reason.AttemptsExhausted},
 		"gateway":         {&payments.Error{Kind: payments.ErrGateway, Reason: reason.GatewayUnavailable, Cause: errors.New("dial tcp 10.1.2.3:443")}, connect.CodeUnavailable, reason.GatewayUnavailable},
 		"not found":       {fmt.Errorf("get account: %w", payments.ErrNotFound), connect.CodeNotFound, reason.NotFound},
-		"mismatch":        {payments.ErrIdempotencyMismatch, connect.CodeAlreadyExists, reason.RequestIDReused},
+		"mismatch":        {payments.ErrIdempotencyMismatch, connect.CodeAlreadyExists, reason.IdempotencyKeyReused},
 		"unauthenticated": {payments.ErrUnauthenticated, connect.CodeUnauthenticated, reason.Unauthenticated},
 		"bare invalid":    {fmt.Errorf("%w: secret detail", payments.ErrInvalid), connect.CodeInvalidArgument, reason.InvalidRequest},
 		"capturing":       {&payments.ActiveAttemptError{Attempt: store.PaymentAttempt{Status: store.PaymentAttemptStatusCapturing}}, connect.CodeFailedPrecondition, reason.PaymentProcessing},

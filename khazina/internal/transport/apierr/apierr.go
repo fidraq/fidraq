@@ -27,7 +27,7 @@ type kind struct {
 var kinds = []kind{
 	{payments.ErrUnauthenticated, connect.CodeUnauthenticated, reason.Unauthenticated},
 	{payments.ErrNotFound, connect.CodeNotFound, reason.NotFound},
-	{payments.ErrIdempotencyMismatch, connect.CodeAlreadyExists, reason.RequestIDReused},
+	{payments.ErrIdempotencyMismatch, connect.CodeAlreadyExists, reason.IdempotencyKeyReused},
 	{payments.ErrRateLimited, connect.CodeResourceExhausted, reason.RateLimited},
 	{payments.ErrGateway, connect.CodeUnavailable, reason.GatewayUnavailable},
 	{payments.ErrInvalid, connect.CodeInvalidArgument, reason.InvalidRequest},
@@ -39,7 +39,7 @@ var kinds = []kind{
 var fallbacks = map[connect.Code]reason.Reason{
 	connect.CodeUnauthenticated:    reason.Unauthenticated,
 	connect.CodeNotFound:           reason.NotFound,
-	connect.CodeAlreadyExists:      reason.RequestIDReused,
+	connect.CodeAlreadyExists:      reason.IdempotencyKeyReused,
 	connect.CodeResourceExhausted:  reason.RateLimited,
 	connect.CodeUnavailable:        reason.GatewayUnavailable,
 	connect.CodeInvalidArgument:    reason.InvalidRequest,

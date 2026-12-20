@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/fidraq/fidraq/khazina/internal/identity/store"
 )
@@ -37,6 +38,7 @@ type Account struct {
 }
 
 type Organizations struct {
+	db      *pgxpool.Pool
 	queries store.TransactionQuerier
 }
 

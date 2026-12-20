@@ -33,13 +33,15 @@ func (s *Seed) AccountWithOwner() (identitystore.Account, identitystore.User) {
 	s.t.Helper()
 	ctx := context.Background()
 
-	user, err := s.identity.UpsertUserByEmail(ctx, identitystore.UpsertUserByEmailParams{
-		Name:  "Test User",
-		Email: uuid.NewString() + "@example.com",
-	})
-	require.NoError(s.t, err)
+	user := s.user(ctx, "Test User")
 
-	organization, err := s.identity.CreateOrganization(ctx, "Test Organization")
+	organization, err := s.identity.CreateOrganization(ctx, identitystore.CreateOrganizationParams{
+		Name:           "Test Organization",
+		CreatedBy:      user.ID,
+		IdempotencyKey: uuid.New(),
+		RequestHash:    []byte{0},
+		CreatedAt:      time.Now(),
+	})
 	require.NoError(s.t, err)
 
 	err = s.identity.AddOrganizationMember(ctx, identitystore.AddOrganizationMemberParams{
@@ -49,7 +51,7 @@ func (s *Seed) AccountWithOwner() (identitystore.Account, identitystore.User) {
 	})
 	require.NoError(s.t, err)
 
-	account, err := s.identity.CreateAccount(ctx, identitystore.CreateAccountParams{OrganizationID: organization.ID, Name: "Test Account"})
+	account, err := s.identity.CreateAccount(ctx, identitystore.CreateAccountParams{OrganizationID: organization.ID, Name: "Test Account", CreatedAt: time.Now()})
 	require.NoError(s.t, err)
 	return account, user
 }
@@ -190,17 +192,22 @@ func (s *Seed) Teammate(account identitystore.Account, role identitystore.Organi
 	s.t.Helper()
 	ctx := context.Background()
 
-	user, err := s.identity.UpsertUserByEmail(ctx, identitystore.UpsertUserByEmailParams{
-		Name:  "Teammate",
-		Email: uuid.NewString() + "@example.com",
-	})
-	require.NoError(s.t, err)
+	user := s.user(ctx, "Teammate")
 
-	err = s.identity.AddOrganizationMember(ctx, identitystore.AddOrganizationMemberParams{
+	err := s.identity.AddOrganizationMember(ctx, identitystore.AddOrganizationMemberParams{
 		OrganizationID: account.OrganizationID,
 		UserID:         user.ID,
 		Role:           role,
 	})
 	require.NoError(s.t, err)
+	return user
+}
+
+func (s *Seed) user(ctx context.Context, name string) identitystore.User {
+	s.t.Helper()
+	user, err := s.identity.UpsertUserByEmail(ctx, uuid.NewString()+"@example.com")
+	require.NoError(s.t, err)
+	require.NoError(s.t, s.identity.SetUserName(ctx, identitystore.SetUserNameParams{ID: user.ID, Name: name, UpdatedAt: time.Now()}))
+	user.Name = name
 	return user
 }

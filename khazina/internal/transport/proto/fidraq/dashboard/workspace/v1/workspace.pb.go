@@ -7,9 +7,12 @@
 package workspacev1
 
 import (
+	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
+	_ "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/validate/v1"
 	_ "google.golang.org/genproto/googleapis/api/annotations"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	fieldmaskpb "google.golang.org/protobuf/types/known/fieldmaskpb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -76,7 +79,7 @@ func (x Organization_Role) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use Organization_Role.Descriptor instead.
 func (Organization_Role) EnumDescriptor() ([]byte, []int) {
-	return file_fidraq_dashboard_workspace_v1_workspace_proto_rawDescGZIP(), []int{3, 0}
+	return file_fidraq_dashboard_workspace_v1_workspace_proto_rawDescGZIP(), []int{7, 0}
 }
 
 // The request for GetWorkspace.
@@ -116,6 +119,259 @@ func (*GetWorkspaceRequest) Descriptor() ([]byte, []int) {
 	return file_fidraq_dashboard_workspace_v1_workspace_proto_rawDescGZIP(), []int{0}
 }
 
+// The request for CreateOrganization.
+type CreateOrganizationRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The organization's name. At most 100 characters on one line.
+	DisplayName string `protobuf:"bytes,1,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
+	// A fresh UUID for each new organization. Sending it again with the same
+	// names returns the organization it created; with other names it is
+	// refused.
+	IdempotencyKey string `protobuf:"bytes,2,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	// The first account's name, usually the business's name. At most 100
+	// characters on one line.
+	AccountDisplayName string `protobuf:"bytes,3,opt,name=account_display_name,json=accountDisplayName,proto3" json:"account_display_name,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *CreateOrganizationRequest) Reset() {
+	*x = CreateOrganizationRequest{}
+	mi := &file_fidraq_dashboard_workspace_v1_workspace_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateOrganizationRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateOrganizationRequest) ProtoMessage() {}
+
+func (x *CreateOrganizationRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_fidraq_dashboard_workspace_v1_workspace_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateOrganizationRequest.ProtoReflect.Descriptor instead.
+func (*CreateOrganizationRequest) Descriptor() ([]byte, []int) {
+	return file_fidraq_dashboard_workspace_v1_workspace_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *CreateOrganizationRequest) GetDisplayName() string {
+	if x != nil {
+		return x.DisplayName
+	}
+	return ""
+}
+
+func (x *CreateOrganizationRequest) GetIdempotencyKey() string {
+	if x != nil {
+		return x.IdempotencyKey
+	}
+	return ""
+}
+
+func (x *CreateOrganizationRequest) GetAccountDisplayName() string {
+	if x != nil {
+		return x.AccountDisplayName
+	}
+	return ""
+}
+
+// The request for UpdateOrganization.
+type UpdateOrganizationRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The organization's id, starting with org_.
+	OrganizationId string `protobuf:"bytes,1,opt,name=organization_id,json=organizationId,proto3" json:"organization_id,omitempty"`
+	// The new values, in the fields named by update_mask.
+	Organization *Organization `protobuf:"bytes,2,opt,name=organization,proto3" json:"organization,omitempty"`
+	// The fields to change. Only display_name can change. Unset means every
+	// field organization sets to a non-default value.
+	UpdateMask    *fieldmaskpb.FieldMask `protobuf:"bytes,3,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateOrganizationRequest) Reset() {
+	*x = UpdateOrganizationRequest{}
+	mi := &file_fidraq_dashboard_workspace_v1_workspace_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateOrganizationRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateOrganizationRequest) ProtoMessage() {}
+
+func (x *UpdateOrganizationRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_fidraq_dashboard_workspace_v1_workspace_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateOrganizationRequest.ProtoReflect.Descriptor instead.
+func (*UpdateOrganizationRequest) Descriptor() ([]byte, []int) {
+	return file_fidraq_dashboard_workspace_v1_workspace_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *UpdateOrganizationRequest) GetOrganizationId() string {
+	if x != nil {
+		return x.OrganizationId
+	}
+	return ""
+}
+
+func (x *UpdateOrganizationRequest) GetOrganization() *Organization {
+	if x != nil {
+		return x.Organization
+	}
+	return nil
+}
+
+func (x *UpdateOrganizationRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
+	if x != nil {
+		return x.UpdateMask
+	}
+	return nil
+}
+
+// The request for UpdateAccount.
+type UpdateAccountRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The account's id, starting with acct_.
+	AccountId string `protobuf:"bytes,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
+	// The new values, in the fields named by update_mask.
+	Account *Account `protobuf:"bytes,2,opt,name=account,proto3" json:"account,omitempty"`
+	// The fields to change. Only display_name can change. Unset means every
+	// field account sets to a non-default value.
+	UpdateMask    *fieldmaskpb.FieldMask `protobuf:"bytes,3,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateAccountRequest) Reset() {
+	*x = UpdateAccountRequest{}
+	mi := &file_fidraq_dashboard_workspace_v1_workspace_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateAccountRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateAccountRequest) ProtoMessage() {}
+
+func (x *UpdateAccountRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_fidraq_dashboard_workspace_v1_workspace_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateAccountRequest.ProtoReflect.Descriptor instead.
+func (*UpdateAccountRequest) Descriptor() ([]byte, []int) {
+	return file_fidraq_dashboard_workspace_v1_workspace_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *UpdateAccountRequest) GetAccountId() string {
+	if x != nil {
+		return x.AccountId
+	}
+	return ""
+}
+
+func (x *UpdateAccountRequest) GetAccount() *Account {
+	if x != nil {
+		return x.Account
+	}
+	return nil
+}
+
+func (x *UpdateAccountRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
+	if x != nil {
+		return x.UpdateMask
+	}
+	return nil
+}
+
+// The request for UpdateUser.
+type UpdateUserRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The new values, in the fields named by update_mask.
+	User *User `protobuf:"bytes,1,opt,name=user,proto3" json:"user,omitempty"`
+	// The fields to change. Only display_name can change. Unset means every
+	// field user sets to a non-default value.
+	UpdateMask    *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateUserRequest) Reset() {
+	*x = UpdateUserRequest{}
+	mi := &file_fidraq_dashboard_workspace_v1_workspace_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateUserRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateUserRequest) ProtoMessage() {}
+
+func (x *UpdateUserRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_fidraq_dashboard_workspace_v1_workspace_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateUserRequest.ProtoReflect.Descriptor instead.
+func (*UpdateUserRequest) Descriptor() ([]byte, []int) {
+	return file_fidraq_dashboard_workspace_v1_workspace_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *UpdateUserRequest) GetUser() *User {
+	if x != nil {
+		return x.User
+	}
+	return nil
+}
+
+func (x *UpdateUserRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
+	if x != nil {
+		return x.UpdateMask
+	}
+	return nil
+}
+
 // Everything the signed-in user can reach.
 type Workspace struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -129,7 +385,7 @@ type Workspace struct {
 
 func (x *Workspace) Reset() {
 	*x = Workspace{}
-	mi := &file_fidraq_dashboard_workspace_v1_workspace_proto_msgTypes[1]
+	mi := &file_fidraq_dashboard_workspace_v1_workspace_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -141,7 +397,7 @@ func (x *Workspace) String() string {
 func (*Workspace) ProtoMessage() {}
 
 func (x *Workspace) ProtoReflect() protoreflect.Message {
-	mi := &file_fidraq_dashboard_workspace_v1_workspace_proto_msgTypes[1]
+	mi := &file_fidraq_dashboard_workspace_v1_workspace_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -154,7 +410,7 @@ func (x *Workspace) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Workspace.ProtoReflect.Descriptor instead.
 func (*Workspace) Descriptor() ([]byte, []int) {
-	return file_fidraq_dashboard_workspace_v1_workspace_proto_rawDescGZIP(), []int{1}
+	return file_fidraq_dashboard_workspace_v1_workspace_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *Workspace) GetOrganizations() []*Organization {
@@ -174,7 +430,8 @@ func (x *Workspace) GetUser() *User {
 // The signed-in user.
 type User struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The user's name.
+	// The user's name, at most 100 characters on one line. Empty until the
+	// user gives one.
 	DisplayName string `protobuf:"bytes,1,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
 	// The email the user signs in with.
 	Email         string `protobuf:"bytes,2,opt,name=email,proto3" json:"email,omitempty"`
@@ -184,7 +441,7 @@ type User struct {
 
 func (x *User) Reset() {
 	*x = User{}
-	mi := &file_fidraq_dashboard_workspace_v1_workspace_proto_msgTypes[2]
+	mi := &file_fidraq_dashboard_workspace_v1_workspace_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -196,7 +453,7 @@ func (x *User) String() string {
 func (*User) ProtoMessage() {}
 
 func (x *User) ProtoReflect() protoreflect.Message {
-	mi := &file_fidraq_dashboard_workspace_v1_workspace_proto_msgTypes[2]
+	mi := &file_fidraq_dashboard_workspace_v1_workspace_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -209,7 +466,7 @@ func (x *User) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use User.ProtoReflect.Descriptor instead.
 func (*User) Descriptor() ([]byte, []int) {
-	return file_fidraq_dashboard_workspace_v1_workspace_proto_rawDescGZIP(), []int{2}
+	return file_fidraq_dashboard_workspace_v1_workspace_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *User) GetDisplayName() string {
@@ -231,7 +488,7 @@ type Organization struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The organization's id, starting with org_.
 	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	// The organization's name.
+	// The organization's name, at most 100 characters on one line.
 	DisplayName string `protobuf:"bytes,2,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
 	// What the user may do in it.
 	Role Organization_Role `protobuf:"varint,3,opt,name=role,proto3,enum=fidraq.dashboard.workspace.v1.Organization_Role" json:"role,omitempty"`
@@ -243,7 +500,7 @@ type Organization struct {
 
 func (x *Organization) Reset() {
 	*x = Organization{}
-	mi := &file_fidraq_dashboard_workspace_v1_workspace_proto_msgTypes[3]
+	mi := &file_fidraq_dashboard_workspace_v1_workspace_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -255,7 +512,7 @@ func (x *Organization) String() string {
 func (*Organization) ProtoMessage() {}
 
 func (x *Organization) ProtoReflect() protoreflect.Message {
-	mi := &file_fidraq_dashboard_workspace_v1_workspace_proto_msgTypes[3]
+	mi := &file_fidraq_dashboard_workspace_v1_workspace_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -268,7 +525,7 @@ func (x *Organization) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Organization.ProtoReflect.Descriptor instead.
 func (*Organization) Descriptor() ([]byte, []int) {
-	return file_fidraq_dashboard_workspace_v1_workspace_proto_rawDescGZIP(), []int{3}
+	return file_fidraq_dashboard_workspace_v1_workspace_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *Organization) GetId() string {
@@ -306,7 +563,7 @@ type Account struct {
 	// The account's id, starting with acct_, sent as account_id to the
 	// payments and gateway APIs.
 	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	// The account's name.
+	// The account's name, the business name customers see on checkout.
 	DisplayName   string `protobuf:"bytes,2,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -314,7 +571,7 @@ type Account struct {
 
 func (x *Account) Reset() {
 	*x = Account{}
-	mi := &file_fidraq_dashboard_workspace_v1_workspace_proto_msgTypes[4]
+	mi := &file_fidraq_dashboard_workspace_v1_workspace_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -326,7 +583,7 @@ func (x *Account) String() string {
 func (*Account) ProtoMessage() {}
 
 func (x *Account) ProtoReflect() protoreflect.Message {
-	mi := &file_fidraq_dashboard_workspace_v1_workspace_proto_msgTypes[4]
+	mi := &file_fidraq_dashboard_workspace_v1_workspace_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -339,7 +596,7 @@ func (x *Account) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Account.ProtoReflect.Descriptor instead.
 func (*Account) Descriptor() ([]byte, []int) {
-	return file_fidraq_dashboard_workspace_v1_workspace_proto_rawDescGZIP(), []int{4}
+	return file_fidraq_dashboard_workspace_v1_workspace_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *Account) GetId() string {
@@ -360,17 +617,36 @@ var File_fidraq_dashboard_workspace_v1_workspace_proto protoreflect.FileDescript
 
 const file_fidraq_dashboard_workspace_v1_workspace_proto_rawDesc = "" +
 	"\n" +
-	"-fidraq/dashboard/workspace/v1/workspace.proto\x12\x1dfidraq.dashboard.workspace.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\"\x15\n" +
-	"\x13GetWorkspaceRequest\"\xa3\x01\n" +
+	"-fidraq/dashboard/workspace/v1/workspace.proto\x12\x1dfidraq.dashboard.workspace.v1\x1a\x1bbuf/validate/validate.proto\x1a%fidraq/validate/v1/display_name.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/api/field_info.proto\x1a google/protobuf/field_mask.proto\"\x15\n" +
+	"\x13GetWorkspaceRequest\"\xcd\x01\n" +
+	"\x19CreateOrganizationRequest\x120\n" +
+	"\fdisplay_name\x18\x01 \x01(\tB\r\xe2A\x01\x02\xbaH\x06r\x04\xa0\xf00\x01R\vdisplayName\x12=\n" +
+	"\x0fidempotency_key\x18\x02 \x01(\tB\x14\xe2A\x01\x02\xbaH\x05r\x03\xb0\x01\x01\xe2\x8c\xcf\xd7\b\x02\b\x01R\x0eidempotencyKey\x12?\n" +
+	"\x14account_display_name\x18\x03 \x01(\tB\r\xe2A\x01\x02\xbaH\x06r\x04\xa0\xf00\x01R\x12accountDisplayName\"\x80\x02\n" +
+	"\x19UpdateOrganizationRequest\x12I\n" +
+	"\x0forganization_id\x18\x01 \x01(\tB \xe2A\x01\x02\xbaH\x19r\x172\x15^org_[0-9A-Za-z]{22}$R\x0eorganizationId\x12U\n" +
+	"\forganization\x18\x02 \x01(\v2+.fidraq.dashboard.workspace.v1.OrganizationB\x04\xe2A\x01\x02R\forganization\x12A\n" +
+	"\vupdate_mask\x18\x03 \x01(\v2\x1a.google.protobuf.FieldMaskB\x04\xe2A\x01\x01R\n" +
+	"updateMask\"\xe3\x01\n" +
+	"\x14UpdateAccountRequest\x12@\n" +
+	"\n" +
+	"account_id\x18\x01 \x01(\tB!\xe2A\x01\x02\xbaH\x1ar\x182\x16^acct_[0-9A-Za-z]{22}$R\taccountId\x12F\n" +
+	"\aaccount\x18\x02 \x01(\v2&.fidraq.dashboard.workspace.v1.AccountB\x04\xe2A\x01\x02R\aaccount\x12A\n" +
+	"\vupdate_mask\x18\x03 \x01(\v2\x1a.google.protobuf.FieldMaskB\x04\xe2A\x01\x01R\n" +
+	"updateMask\"\x95\x01\n" +
+	"\x11UpdateUserRequest\x12=\n" +
+	"\x04user\x18\x01 \x01(\v2#.fidraq.dashboard.workspace.v1.UserB\x04\xe2A\x01\x02R\x04user\x12A\n" +
+	"\vupdate_mask\x18\x02 \x01(\v2\x1a.google.protobuf.FieldMaskB\x04\xe2A\x01\x01R\n" +
+	"updateMask\"\xa3\x01\n" +
 	"\tWorkspace\x12W\n" +
 	"\rorganizations\x18\x01 \x03(\v2+.fidraq.dashboard.workspace.v1.OrganizationB\x04\xe2A\x01\x03R\rorganizations\x12=\n" +
-	"\x04user\x18\x02 \x01(\v2#.fidraq.dashboard.workspace.v1.UserB\x04\xe2A\x01\x03R\x04user\"K\n" +
-	"\x04User\x12'\n" +
-	"\fdisplay_name\x18\x01 \x01(\tB\x04\xe2A\x01\x03R\vdisplayName\x12\x1a\n" +
-	"\x05email\x18\x02 \x01(\tB\x04\xe2A\x01\x03R\x05email\"\xb2\x02\n" +
+	"\x04user\x18\x02 \x01(\v2#.fidraq.dashboard.workspace.v1.UserB\x04\xe2A\x01\x03R\x04user\"T\n" +
+	"\x04User\x120\n" +
+	"\fdisplay_name\x18\x01 \x01(\tB\r\xe2A\x01\x01\xbaH\x06r\x04\xa0\xf00\x01R\vdisplayName\x12\x1a\n" +
+	"\x05email\x18\x02 \x01(\tB\x04\xe2A\x01\x03R\x05email\"\xbb\x02\n" +
 	"\fOrganization\x12\x14\n" +
-	"\x02id\x18\x01 \x01(\tB\x04\xe2A\x01\x03R\x02id\x12'\n" +
-	"\fdisplay_name\x18\x02 \x01(\tB\x04\xe2A\x01\x03R\vdisplayName\x12J\n" +
+	"\x02id\x18\x01 \x01(\tB\x04\xe2A\x01\x03R\x02id\x120\n" +
+	"\fdisplay_name\x18\x02 \x01(\tB\r\xe2A\x01\x01\xbaH\x06r\x04\xa0\xf00\x01R\vdisplayName\x12J\n" +
 	"\x04role\x18\x03 \x01(\x0e20.fidraq.dashboard.workspace.v1.Organization.RoleB\x04\xe2A\x01\x03R\x04role\x12H\n" +
 	"\baccounts\x18\x04 \x03(\v2&.fidraq.dashboard.workspace.v1.AccountB\x04\xe2A\x01\x03R\baccounts\"M\n" +
 	"\x04Role\x12\x14\n" +
@@ -379,12 +655,17 @@ const file_fidraq_dashboard_workspace_v1_workspace_proto_rawDesc = "" +
 	"ROLE_OWNER\x10\x01\x12\x0e\n" +
 	"\n" +
 	"ROLE_ADMIN\x10\x02\x12\x0f\n" +
-	"\vROLE_MEMBER\x10\x03\"H\n" +
+	"\vROLE_MEMBER\x10\x03\"Q\n" +
 	"\aAccount\x12\x14\n" +
-	"\x02id\x18\x01 \x01(\tB\x04\xe2A\x01\x03R\x02id\x12'\n" +
-	"\fdisplay_name\x18\x02 \x01(\tB\x04\xe2A\x01\x03R\vdisplayName2\xa2\x01\n" +
+	"\x02id\x18\x01 \x01(\tB\x04\xe2A\x01\x03R\x02id\x120\n" +
+	"\fdisplay_name\x18\x02 \x01(\tB\r\xe2A\x01\x01\xbaH\x06r\x04\xa0\xf00\x01R\vdisplayName2\xb8\x06\n" +
 	"\x10WorkspaceService\x12\x8d\x01\n" +
-	"\fGetWorkspace\x122.fidraq.dashboard.workspace.v1.GetWorkspaceRequest\x1a(.fidraq.dashboard.workspace.v1.Workspace\"\x1f\x82\xd3\xe4\x93\x02\x19\x12\x17/dashboard/v1/workspaceB\xaf\x02\n" +
+	"\fGetWorkspace\x122.fidraq.dashboard.workspace.v1.GetWorkspaceRequest\x1a(.fidraq.dashboard.workspace.v1.Workspace\"\x1f\x82\xd3\xe4\x93\x02\x19\x12\x17/dashboard/v1/workspace\x12\xa3\x01\n" +
+	"\x12CreateOrganization\x128.fidraq.dashboard.workspace.v1.CreateOrganizationRequest\x1a+.fidraq.dashboard.workspace.v1.Organization\"&\x82\xd3\xe4\x93\x02 :\x01*\"\x1b/dashboard/v1/organizations\x12\xc0\x01\n" +
+	"\x12UpdateOrganization\x128.fidraq.dashboard.workspace.v1.UpdateOrganizationRequest\x1a+.fidraq.dashboard.workspace.v1.Organization\"C\x82\xd3\xe4\x93\x02=:\forganization2-/dashboard/v1/organizations/{organization_id}\x12\xa2\x01\n" +
+	"\rUpdateAccount\x123.fidraq.dashboard.workspace.v1.UpdateAccountRequest\x1a&.fidraq.dashboard.workspace.v1.Account\"4\x82\xd3\xe4\x93\x02.:\aaccount2#/dashboard/v1/accounts/{account_id}\x12\x85\x01\n" +
+	"\n" +
+	"UpdateUser\x120.fidraq.dashboard.workspace.v1.UpdateUserRequest\x1a#.fidraq.dashboard.workspace.v1.User\" \x82\xd3\xe4\x93\x02\x1a:\x04user2\x12/dashboard/v1/userB\xaf\x02\n" +
 	"!com.fidraq.dashboard.workspace.v1B\x0eWorkspaceProtoP\x01Zcgithub.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/workspace/v1;workspacev1\xa2\x02\x03FDW\xaa\x02\x1dFidraq.Dashboard.Workspace.V1\xca\x02\x1dFidraq\\Dashboard\\Workspace\\V1\xe2\x02)Fidraq\\Dashboard\\Workspace\\V1\\GPBMetadata\xea\x02 Fidraq::Dashboard::Workspace::V1b\x06proto3"
 
 var (
@@ -400,27 +681,46 @@ func file_fidraq_dashboard_workspace_v1_workspace_proto_rawDescGZIP() []byte {
 }
 
 var file_fidraq_dashboard_workspace_v1_workspace_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_fidraq_dashboard_workspace_v1_workspace_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_fidraq_dashboard_workspace_v1_workspace_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_fidraq_dashboard_workspace_v1_workspace_proto_goTypes = []any{
-	(Organization_Role)(0),      // 0: fidraq.dashboard.workspace.v1.Organization.Role
-	(*GetWorkspaceRequest)(nil), // 1: fidraq.dashboard.workspace.v1.GetWorkspaceRequest
-	(*Workspace)(nil),           // 2: fidraq.dashboard.workspace.v1.Workspace
-	(*User)(nil),                // 3: fidraq.dashboard.workspace.v1.User
-	(*Organization)(nil),        // 4: fidraq.dashboard.workspace.v1.Organization
-	(*Account)(nil),             // 5: fidraq.dashboard.workspace.v1.Account
+	(Organization_Role)(0),            // 0: fidraq.dashboard.workspace.v1.Organization.Role
+	(*GetWorkspaceRequest)(nil),       // 1: fidraq.dashboard.workspace.v1.GetWorkspaceRequest
+	(*CreateOrganizationRequest)(nil), // 2: fidraq.dashboard.workspace.v1.CreateOrganizationRequest
+	(*UpdateOrganizationRequest)(nil), // 3: fidraq.dashboard.workspace.v1.UpdateOrganizationRequest
+	(*UpdateAccountRequest)(nil),      // 4: fidraq.dashboard.workspace.v1.UpdateAccountRequest
+	(*UpdateUserRequest)(nil),         // 5: fidraq.dashboard.workspace.v1.UpdateUserRequest
+	(*Workspace)(nil),                 // 6: fidraq.dashboard.workspace.v1.Workspace
+	(*User)(nil),                      // 7: fidraq.dashboard.workspace.v1.User
+	(*Organization)(nil),              // 8: fidraq.dashboard.workspace.v1.Organization
+	(*Account)(nil),                   // 9: fidraq.dashboard.workspace.v1.Account
+	(*fieldmaskpb.FieldMask)(nil),     // 10: google.protobuf.FieldMask
 }
 var file_fidraq_dashboard_workspace_v1_workspace_proto_depIdxs = []int32{
-	4, // 0: fidraq.dashboard.workspace.v1.Workspace.organizations:type_name -> fidraq.dashboard.workspace.v1.Organization
-	3, // 1: fidraq.dashboard.workspace.v1.Workspace.user:type_name -> fidraq.dashboard.workspace.v1.User
-	0, // 2: fidraq.dashboard.workspace.v1.Organization.role:type_name -> fidraq.dashboard.workspace.v1.Organization.Role
-	5, // 3: fidraq.dashboard.workspace.v1.Organization.accounts:type_name -> fidraq.dashboard.workspace.v1.Account
-	1, // 4: fidraq.dashboard.workspace.v1.WorkspaceService.GetWorkspace:input_type -> fidraq.dashboard.workspace.v1.GetWorkspaceRequest
-	2, // 5: fidraq.dashboard.workspace.v1.WorkspaceService.GetWorkspace:output_type -> fidraq.dashboard.workspace.v1.Workspace
-	5, // [5:6] is the sub-list for method output_type
-	4, // [4:5] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	8,  // 0: fidraq.dashboard.workspace.v1.UpdateOrganizationRequest.organization:type_name -> fidraq.dashboard.workspace.v1.Organization
+	10, // 1: fidraq.dashboard.workspace.v1.UpdateOrganizationRequest.update_mask:type_name -> google.protobuf.FieldMask
+	9,  // 2: fidraq.dashboard.workspace.v1.UpdateAccountRequest.account:type_name -> fidraq.dashboard.workspace.v1.Account
+	10, // 3: fidraq.dashboard.workspace.v1.UpdateAccountRequest.update_mask:type_name -> google.protobuf.FieldMask
+	7,  // 4: fidraq.dashboard.workspace.v1.UpdateUserRequest.user:type_name -> fidraq.dashboard.workspace.v1.User
+	10, // 5: fidraq.dashboard.workspace.v1.UpdateUserRequest.update_mask:type_name -> google.protobuf.FieldMask
+	8,  // 6: fidraq.dashboard.workspace.v1.Workspace.organizations:type_name -> fidraq.dashboard.workspace.v1.Organization
+	7,  // 7: fidraq.dashboard.workspace.v1.Workspace.user:type_name -> fidraq.dashboard.workspace.v1.User
+	0,  // 8: fidraq.dashboard.workspace.v1.Organization.role:type_name -> fidraq.dashboard.workspace.v1.Organization.Role
+	9,  // 9: fidraq.dashboard.workspace.v1.Organization.accounts:type_name -> fidraq.dashboard.workspace.v1.Account
+	1,  // 10: fidraq.dashboard.workspace.v1.WorkspaceService.GetWorkspace:input_type -> fidraq.dashboard.workspace.v1.GetWorkspaceRequest
+	2,  // 11: fidraq.dashboard.workspace.v1.WorkspaceService.CreateOrganization:input_type -> fidraq.dashboard.workspace.v1.CreateOrganizationRequest
+	3,  // 12: fidraq.dashboard.workspace.v1.WorkspaceService.UpdateOrganization:input_type -> fidraq.dashboard.workspace.v1.UpdateOrganizationRequest
+	4,  // 13: fidraq.dashboard.workspace.v1.WorkspaceService.UpdateAccount:input_type -> fidraq.dashboard.workspace.v1.UpdateAccountRequest
+	5,  // 14: fidraq.dashboard.workspace.v1.WorkspaceService.UpdateUser:input_type -> fidraq.dashboard.workspace.v1.UpdateUserRequest
+	6,  // 15: fidraq.dashboard.workspace.v1.WorkspaceService.GetWorkspace:output_type -> fidraq.dashboard.workspace.v1.Workspace
+	8,  // 16: fidraq.dashboard.workspace.v1.WorkspaceService.CreateOrganization:output_type -> fidraq.dashboard.workspace.v1.Organization
+	8,  // 17: fidraq.dashboard.workspace.v1.WorkspaceService.UpdateOrganization:output_type -> fidraq.dashboard.workspace.v1.Organization
+	9,  // 18: fidraq.dashboard.workspace.v1.WorkspaceService.UpdateAccount:output_type -> fidraq.dashboard.workspace.v1.Account
+	7,  // 19: fidraq.dashboard.workspace.v1.WorkspaceService.UpdateUser:output_type -> fidraq.dashboard.workspace.v1.User
+	15, // [15:20] is the sub-list for method output_type
+	10, // [10:15] is the sub-list for method input_type
+	10, // [10:10] is the sub-list for extension type_name
+	10, // [10:10] is the sub-list for extension extendee
+	0,  // [0:10] is the sub-list for field type_name
 }
 
 func init() { file_fidraq_dashboard_workspace_v1_workspace_proto_init() }
@@ -434,7 +734,7 @@ func file_fidraq_dashboard_workspace_v1_workspace_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_fidraq_dashboard_workspace_v1_workspace_proto_rawDesc), len(file_fidraq_dashboard_workspace_v1_workspace_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   5,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

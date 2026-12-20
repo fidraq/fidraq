@@ -72,7 +72,7 @@ func (s *service) CreateAttempt(ctx context.Context, r *checkoutpbv1.CreateAttem
 	}
 	in := payments.CreateAttemptRequest{
 		IntentID:       intentID,
-		IdempotencyKey: r.RequestId,
+		IdempotencyKey: r.IdempotencyKey,
 		Method:         gateway.MethodCard,
 		CardToken:      r.GetCard().GetToken(),
 		Browser: gateway.Browser{

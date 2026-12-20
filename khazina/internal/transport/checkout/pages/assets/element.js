@@ -516,9 +516,9 @@
     }
     const fingerprint = JSON.stringify([body.card, body.customer, body.takeoverAttemptId ?? null])
     if (state.pending?.fingerprint !== fingerprint) {
-      state.pending = { fingerprint, requestId: crypto.randomUUID() }
+      state.pending = { fingerprint, idempotencyKey: crypto.randomUUID() }
     }
-    body.requestId = state.pending.requestId
+    body.idempotencyKey = state.pending.idempotencyKey
     for (let retry = 0; ; retry++) {
       try {
         const attempt = await call("CreateAttempt", body)
@@ -539,7 +539,7 @@
   }
 
   async function refused(error) {
-    if (error.code === "invalid_argument" || error.reason === "REQUEST_ID_REUSED") {
+    if (error.code === "invalid_argument" || error.reason === "IDEMPOTENCY_KEY_REUSED") {
       state.pending = null
     }
     const active = error.detail("fidraq.checkout.v1.ActiveAttempt")?.attempt

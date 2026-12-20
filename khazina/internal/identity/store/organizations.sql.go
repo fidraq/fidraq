@@ -7,6 +7,7 @@ package store
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -27,23 +28,92 @@ func (q *Queries) AddOrganizationMember(ctx context.Context, arg AddOrganization
 	return err
 }
 
-const createOrganization = `-- name: CreateOrganization :one
-INSERT INTO organizations (name)
-VALUES ($1)
-RETURNING id, name, created_at, updated_at, deleted_at
+const countOwnedOrganizations = `-- name: CountOwnedOrganizations :one
+SELECT COUNT(*) FROM organization_members m
+JOIN organizations o ON o.id = m.organization_id
+WHERE m.user_id = $1 AND m.role = 'owner' AND o.deleted_at IS NULL
 `
 
-func (q *Queries) CreateOrganization(ctx context.Context, name string) (Organization, error) {
-	row := q.db.QueryRow(ctx, createOrganization, name)
+func (q *Queries) CountOwnedOrganizations(ctx context.Context, userID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countOwnedOrganizations, userID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const createOrganization = `-- name: CreateOrganization :one
+INSERT INTO organizations (name, created_by, idempotency_key, request_hash, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $5)
+RETURNING id, name, created_by, idempotency_key, request_hash, created_at, updated_at, deleted_at
+`
+
+type CreateOrganizationParams struct {
+	Name           string
+	CreatedBy      uuid.UUID
+	IdempotencyKey uuid.UUID
+	RequestHash    []byte
+	CreatedAt      time.Time
+}
+
+func (q *Queries) CreateOrganization(ctx context.Context, arg CreateOrganizationParams) (Organization, error) {
+	row := q.db.QueryRow(ctx, createOrganization,
+		arg.Name,
+		arg.CreatedBy,
+		arg.IdempotencyKey,
+		arg.RequestHash,
+		arg.CreatedAt,
+	)
 	var i Organization
 	err := row.Scan(
 		&i.ID,
 		&i.Name,
+		&i.CreatedBy,
+		&i.IdempotencyKey,
+		&i.RequestHash,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
 	)
 	return i, err
+}
+
+const findOrganizationByIdempotencyKey = `-- name: FindOrganizationByIdempotencyKey :one
+SELECT id, request_hash FROM organizations WHERE created_by = $1 AND idempotency_key = $2
+`
+
+type FindOrganizationByIdempotencyKeyParams struct {
+	CreatedBy      uuid.UUID
+	IdempotencyKey uuid.UUID
+}
+
+type FindOrganizationByIdempotencyKeyRow struct {
+	ID          uuid.UUID
+	RequestHash []byte
+}
+
+func (q *Queries) FindOrganizationByIdempotencyKey(ctx context.Context, arg FindOrganizationByIdempotencyKeyParams) (FindOrganizationByIdempotencyKeyRow, error) {
+	row := q.db.QueryRow(ctx, findOrganizationByIdempotencyKey, arg.CreatedBy, arg.IdempotencyKey)
+	var i FindOrganizationByIdempotencyKeyRow
+	err := row.Scan(&i.ID, &i.RequestHash)
+	return i, err
+}
+
+const getOrganizationRole = `-- name: GetOrganizationRole :one
+SELECT m.role FROM organization_members m
+JOIN organizations o ON o.id = m.organization_id
+WHERE m.organization_id = $1 AND m.user_id = $2 AND o.deleted_at IS NULL
+`
+
+type GetOrganizationRoleParams struct {
+	OrganizationID uuid.UUID
+	UserID         uuid.UUID
+}
+
+func (q *Queries) GetOrganizationRole(ctx context.Context, arg GetOrganizationRoleParams) (OrganizationRole, error) {
+	row := q.db.QueryRow(ctx, getOrganizationRole, arg.OrganizationID, arg.UserID)
+	var role OrganizationRole
+	err := row.Scan(&role)
+	return role, err
 }
 
 const listOrganizationsWithAccountsForUser = `-- name: ListOrganizationsWithAccountsForUser :many
@@ -92,4 +162,19 @@ func (q *Queries) ListOrganizationsWithAccountsForUser(ctx context.Context, user
 		return nil, err
 	}
 	return items, nil
+}
+
+const renameOrganization = `-- name: RenameOrganization :exec
+UPDATE organizations SET name = $2, updated_at = $3 WHERE id = $1
+`
+
+type RenameOrganizationParams struct {
+	ID        uuid.UUID
+	Name      string
+	UpdatedAt time.Time
+}
+
+func (q *Queries) RenameOrganization(ctx context.Context, arg RenameOrganizationParams) error {
+	_, err := q.db.Exec(ctx, renameOrganization, arg.ID, arg.Name, arg.UpdatedAt)
+	return err
 }

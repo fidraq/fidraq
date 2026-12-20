@@ -1,0 +1,31 @@
+// (-- api-linter: core::0191::proto-version=disabled
+//     aip.dev/not-precedent: protovalidate's shared rules extend
+//     buf.validate.StringRules, and only proto2 or editions files can extend a
+//     message that is not an option. --)
+syntax = "proto2";
+
+package fidraq.validate.v1;
+
+import "buf/validate/validate.proto";
+
+extend buf.validate.StringRules {
+  // A name people read: not blank, at most 100 characters once trimmed, and
+  // one line with no control or text-direction characters.
+  optional bool display_name = 100100 [
+    (buf.validate.predefined).cel = {
+      id: "display_name.required"
+      message: "must not be blank"
+      expression: "!rule || this.trim() != ''"
+    },
+    (buf.validate.predefined).cel = {
+      id: "display_name.too_long"
+      message: "must be at most 100 characters"
+      expression: "!rule || size(this.trim()) <= 100"
+    },
+    (buf.validate.predefined).cel = {
+      id: "display_name.one_line"
+      message: "must be one line with no control or text-direction characters"
+      expression: "!rule || !this.matches('[\\\\p{Cc}\\\\p{Zl}\\\\p{Zp}\\\\x{061C}\\\\x{200E}\\\\x{200F}\\\\x{202A}-\\\\x{202E}\\\\x{2066}-\\\\x{2069}]')"
+    }
+  ];
+}

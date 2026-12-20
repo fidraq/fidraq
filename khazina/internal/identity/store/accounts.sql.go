@@ -7,23 +7,25 @@ package store
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
 
 const createAccount = `-- name: CreateAccount :one
-INSERT INTO accounts (organization_id, name)
-VALUES ($1, $2)
+INSERT INTO accounts (organization_id, name, created_at, updated_at)
+VALUES ($1, $2, $3, $3)
 RETURNING id, organization_id, name, created_at, updated_at, deleted_at
 `
 
 type CreateAccountParams struct {
 	OrganizationID uuid.UUID
 	Name           string
+	CreatedAt      time.Time
 }
 
 func (q *Queries) CreateAccount(ctx context.Context, arg CreateAccountParams) (Account, error) {
-	row := q.db.QueryRow(ctx, createAccount, arg.OrganizationID, arg.Name)
+	row := q.db.QueryRow(ctx, createAccount, arg.OrganizationID, arg.Name, arg.CreatedAt)
 	var i Account
 	err := row.Scan(
 		&i.ID,
@@ -52,6 +54,25 @@ func (q *Queries) GetAccount(ctx context.Context, id uuid.UUID) (Account, error)
 		&i.DeletedAt,
 	)
 	return i, err
+}
+
+const getAccountRole = `-- name: GetAccountRole :one
+SELECT m.role FROM accounts a
+JOIN organizations o ON o.id = a.organization_id
+JOIN organization_members m ON m.organization_id = a.organization_id
+WHERE a.id = $1 AND m.user_id = $2 AND a.deleted_at IS NULL AND o.deleted_at IS NULL
+`
+
+type GetAccountRoleParams struct {
+	ID     uuid.UUID
+	UserID uuid.UUID
+}
+
+func (q *Queries) GetAccountRole(ctx context.Context, arg GetAccountRoleParams) (OrganizationRole, error) {
+	row := q.db.QueryRow(ctx, getAccountRole, arg.ID, arg.UserID)
+	var role OrganizationRole
+	err := row.Scan(&role)
+	return role, err
 }
 
 const listAccountRolesForUser = `-- name: ListAccountRolesForUser :many
@@ -84,4 +105,19 @@ func (q *Queries) ListAccountRolesForUser(ctx context.Context, userID uuid.UUID)
 		return nil, err
 	}
 	return items, nil
+}
+
+const renameAccount = `-- name: RenameAccount :exec
+UPDATE accounts SET name = $2, updated_at = $3 WHERE id = $1
+`
+
+type RenameAccountParams struct {
+	ID        uuid.UUID
+	Name      string
+	UpdatedAt time.Time
+}
+
+func (q *Queries) RenameAccount(ctx context.Context, arg RenameAccountParams) error {
+	_, err := q.db.Exec(ctx, renameAccount, arg.ID, arg.Name, arg.UpdatedAt)
+	return err
 }

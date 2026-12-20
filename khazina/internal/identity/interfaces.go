@@ -3,6 +3,8 @@ package identity
 import (
 	"context"
 	"net/netip"
+
+	"github.com/google/uuid"
 )
 
 type AuthService interface {
@@ -14,6 +16,10 @@ type AuthService interface {
 
 type OrganizationService interface {
 	ListForUser(ctx context.Context, r ListOrganizationsForUserRequest) (*ListOrganizationsForUserResponse, error)
+	Create(ctx context.Context, r CreateOrganizationRequest) (uuid.UUID, error)
+	Rename(ctx context.Context, r RenameOrganizationRequest) error
+	RenameAccount(ctx context.Context, r RenameAccountRequest) error
+	SetUserName(ctx context.Context, userID uuid.UUID, name string) (string, error)
 }
 
 var (

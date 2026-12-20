@@ -17,7 +17,7 @@ func New(db *pgxpool.Pool, emailer email.Emailer, templates email.Templates) *Id
 	queries := store.NewTransactionQuerier(db)
 	return &Identity{
 		Auth:          &Auth{db: db, queries: queries, emailer: emailer, templates: templates},
-		Organizations: &Organizations{queries: queries},
+		Organizations: &Organizations{db: db, queries: queries},
 		Accounts:      NewAccounts(db),
 	}
 }

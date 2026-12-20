@@ -27,7 +27,7 @@ service CheckoutService {
     };
   }
 
-  // Starts paying the session's intent. Sending the same request_id again
+  // Starts paying the session's intent. Sending the same idempotency_key again
   // returns the same attempt.
   rpc CreateAttempt(CreateAttemptRequest) returns (Attempt) {
     option (google.api.http) = {
@@ -102,7 +102,7 @@ message CreateAttemptRequest {
   ];
   // A fresh UUID for each new try. Sending it again returns the same attempt;
   // sending it with a different request is refused.
-  string request_id = 2 [
+  string idempotency_key = 2 [
     (google.api.field_behavior) = REQUIRED,
     (google.api.field_info).format = UUID4,
     (buf.validate.field).string.uuid = true

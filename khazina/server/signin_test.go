@@ -129,6 +129,8 @@ func TestSigningInWithAnEmailedCode(t *testing.T) {
 	ws, err := b.workspace()
 	require.NoError(t, err)
 	require.Equal(t, "new.person@example.com", ws.GetUser().GetEmail())
+	require.Empty(t, ws.GetUser().GetDisplayName(), "the name comes from onboarding, not the address")
+	require.Empty(t, ws.Organizations, "signing in creates nothing; onboarding does")
 
 	require.Error(t, b.verify(code), "a code works once")
 }
