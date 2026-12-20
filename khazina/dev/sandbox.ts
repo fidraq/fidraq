@@ -57,6 +57,21 @@ async function codeFor(after: number): Promise<string | undefined> {
   return latest.Subject.match(/([0-9]{6})/)?.[1];
 }
 
+const devOrganizationRequest = '7b2e4c9a-1d3f-4e8b-a6c5-2f9d0e1b3a7c';
+
+async function devAccount(token: string): Promise<string> {
+  const { organizations = [] } = await call<{ organizations?: { accounts?: { id: string }[] }[] }>('fidraq.dashboard.workspace.v1.WorkspaceService/GetWorkspace', {}, token);
+  const existing = organizations.flatMap((o) => o.accounts ?? [])[0];
+  if (existing) return existing.id;
+  const made = await call<{ accounts: { id: string }[] }>('fidraq.dashboard.workspace.v1.WorkspaceService/CreateOrganization', {
+    displayName: 'Dev organization',
+    accountDisplayName: 'Dev shop',
+    idempotencyKey: devOrganizationRequest,
+  }, token);
+  console.log('✓ made the Dev organization with its Dev shop account, since this database had none');
+  return made.accounts[0].id;
+}
+
 async function signIn(): Promise<Merchant> {
   const started = Date.now() - 1000;
   const res = await send('fidraq.dashboard.auth.v1.AuthService/StartEmailSignIn', { email }, {});
@@ -68,8 +83,7 @@ async function signIn(): Promise<Merchant> {
       const verified = await send('fidraq.dashboard.auth.v1.AuthService/VerifyEmailCode', { code }, { [signInCookie]: browser });
       if (verified.status !== 200) throw new CallError('VerifyEmailCode', verified.status, await verified.text());
       const token = cookieFrom(verified, sessionCookie);
-      const workspace = await call<{ organizations: { accounts: { id: string }[] }[] }>('fidraq.dashboard.workspace.v1.WorkspaceService/GetWorkspace', {}, token);
-      return { token, accountId: workspace.organizations[0].accounts[0].id };
+      return { token, accountId: await devAccount(token) };
     }
     await new Promise((resolve) => setTimeout(resolve, 200));
   }
