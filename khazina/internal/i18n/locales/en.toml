@@ -107,6 +107,7 @@ WEBHOOK_URL_NOT_PUBLIC = "Webhooks go only to addresses on the public internet, 
 WEBHOOK_EVENT_TYPE_UNKNOWN = "Unknown event type \"{type}\"."
 WEBHOOK_ENDPOINT_OFF = "This endpoint is turned off. Turn it on to send events to it."
 EVENT_TOO_OLD = "That event is older than 30 days or does not exist, so the events after it can't be listed. Start again from your own records."
+NOTIFICATION_SECRET_INVALID = "That doesn't look like the gateway's notification secret. Copy it again from the gateway's portal; for MPGS it is 32 characters."
 ORGANIZATIONS_EXHAUSTED = "One person can own at most 10 organizations."
 SIGN_IN_AGAIN = "Sign in again."
 SIGN_IN_CODE_WRONG = "That code is not right. Tries left: {tries_left}."

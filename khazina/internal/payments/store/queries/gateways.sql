@@ -111,3 +111,27 @@ FOR UPDATE;
 -- name: DeleteGateway :exec
 UPDATE gateways SET deleted_at = NOW(), updated_at = NOW()
 WHERE id = $1 AND deleted_at IS NULL;
+
+-- name: SetGatewayNotificationSecret :one
+UPDATE gateways
+SET notification_secret = $2, notification_secret_set_at = $3, notification_received_at = NULL, notification_refused_at = NULL, updated_at = $3
+WHERE id = $1 AND deleted_at IS NULL
+RETURNING *;
+
+-- name: ClearGatewayNotificationSecret :one
+UPDATE gateways
+SET notification_secret = NULL, notification_secret_set_at = NULL, notification_received_at = NULL, notification_refused_at = NULL, updated_at = $2
+WHERE id = $1 AND deleted_at IS NULL
+RETURNING *;
+
+-- name: NoteGatewayNotificationReceived :exec
+UPDATE gateways SET notification_received_at = $2 WHERE id = $1 AND notification_secret_set_at = $3;
+
+-- name: NoteGatewayNotificationRefused :exec
+UPDATE gateways SET notification_refused_at = $2 WHERE id = $1 AND notification_secret_set_at = $3;
+
+-- name: FirstSucceededCaptureAfter :one
+SELECT capture_sent_at FROM payment_attempts
+WHERE gateway_id = $1 AND status = 'succeeded' AND capture_sent_at > $2
+ORDER BY capture_sent_at
+LIMIT 1;

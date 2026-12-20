@@ -1,0 +1,36 @@
+syntax = "proto3";
+
+package fidraq.gateway.v1;
+
+import "buf/validate/validate.proto";
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+import "google/api/httpbody.proto";
+import "google/protobuf/empty.proto";
+
+// Where payment gateways send their own notifications. Each gateway sends its
+// own format with its own proof of origin, so the body is taken as it comes
+// and the gateway's adapter reads it. A notification never changes a payment
+// by itself: it only makes Fidraq ask the gateway about it sooner.
+service GatewayNotificationService {
+  // Takes one notification from a gateway. Answers quickly, because gateways
+  // wait only a few seconds; the checking happens afterwards.
+  rpc ReceiveGatewayNotification(ReceiveGatewayNotificationRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {
+      post: "/v1/gateways/{gateway_id}/notifications"
+      body: "body"
+    };
+  }
+}
+
+// The request for ReceiveGatewayNotification.
+message ReceiveGatewayNotificationRequest {
+  // The gateway's id, starting with gw_. Fidraq puts it in the address it
+  // gives the gateway.
+  string gateway_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.pattern = "^gw_[0-9A-Za-z]{22}$"
+  ];
+  // The notification exactly as the gateway sent it.
+  google.api.HttpBody body = 2 [(google.api.field_behavior) = REQUIRED];
+}

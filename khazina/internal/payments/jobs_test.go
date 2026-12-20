@@ -316,3 +316,77 @@ func TestASweepPagesThroughEveryDueRow(t *testing.T) {
 	}
 	require.ElementsMatch(t, want, got)
 }
+
+func TestAResumeJobFinishesAPaymentTheCustomerApprovedAfterClosingThePage(t *testing.T) {
+	w := newWorld(t)
+	intent, _ := w.checkout()
+	a := w.started(intent.ID, gatewaytest.ChallengeThenApprove)
+	require.Equal(t, requiresAction, a.Status)
+
+	require.NoError(t, work(t, w.ctx, &checkAttempt{c: w.core}, CheckAttemptArgs{AttemptID: a.ID}))
+	require.Equal(t, succeeded, w.attempt(a.ID).Status, "the bank approved it while nobody was on the page")
+	require.Equal(t, 1, w.fake.Captures(a.ID))
+
+	require.NoError(t, work(t, w.ctx, &checkAttempt{c: w.core}, CheckAttemptArgs{AttemptID: a.ID}), "a late repeat finds the payment done")
+	require.Equal(t, 1, w.fake.Captures(a.ID))
+	require.NoError(t, work(t, w.ctx, &checkAttempt{c: w.core}, CheckAttemptArgs{AttemptID: uuid.New()}), "an attempt that is gone is nothing to do")
+}
+
+func TestAResumeJobFinishesAPaymentTheGatewayWasStillCheckingWhenThePageClosed(t *testing.T) {
+	w := newWorld(t)
+	intent, _ := w.checkout()
+	a := w.started(intent.ID, gatewaytest.PendingThenApprove)
+	require.Equal(t, processing, a.Status)
+
+	require.NoError(t, work(t, w.ctx, &checkAttempt{c: w.core}, CheckAttemptArgs{AttemptID: a.ID}))
+	require.Equal(t, succeeded, w.attempt(a.ID).Status)
+}
+
+func TestAnUpdateThatComesWhileTheCustomerIsStillAtTheBankIsFollowedByTheNextOne(t *testing.T) {
+	w := newWorld(t)
+	intent, _ := w.checkout()
+	a := w.started(intent.ID, gatewaytest.ChallengeOpenOnceThenApprove)
+
+	require.NoError(t, work(t, w.ctx, &checkAttempt{c: w.core}, CheckAttemptArgs{AttemptID: a.ID}))
+	require.Equal(t, requiresAction, w.attempt(a.ID).Status)
+	require.Equal(t, a.Version, w.attempt(a.ID).Version)
+
+	require.NoError(t, work(t, w.ctx, &checkAttempt{c: w.core}, CheckAttemptArgs{AttemptID: a.ID}))
+	require.Equal(t, succeeded, w.attempt(a.ID).Status)
+	require.Equal(t, 1, w.fake.Captures(a.ID))
+}
+
+func TestACheckOfAnEndedCaptureReadsItNowAndLeavesThePlannedRechecks(t *testing.T) {
+	w := newWorld(t)
+	intent, _ := w.checkout()
+	a := w.pay(intent.ID, gatewaytest.NeverAnswers)
+	w.exec("UPDATE payment_attempts SET capturing_at = $2 WHERE id = $1", a.ID, w.now().Add(-11*time.Minute))
+	a, err := w.core.reconcile(w.ctx, a.ID)
+	require.NoError(t, err)
+	require.Equal(t, failed, a.Status)
+	planned := queued(t, w, RecheckCaptureArgs{}.Kind())
+	require.Len(t, planned, 1)
+
+	require.NoError(t, work(t, w.ctx, &checkAttempt{c: w.core}, CheckAttemptArgs{AttemptID: a.ID}))
+	after := queued(t, w, RecheckCaptureArgs{}.Kind())
+	require.Len(t, after, 1, "the planned rechecks stay as they were")
+	require.Equal(t, planned[0], after[0])
+}
+
+func TestFidraqLooksAtAPaymentStillAtTheBankBeforeItExpires(t *testing.T) {
+	w := newWorld(t)
+	intent, _ := w.checkout()
+	a := w.started(intent.ID, gatewaytest.ChallengeThenApprove)
+	later, _ := w.checkout()
+	notYet := w.started(later.ID, gatewaytest.ChallengeThenApprove)
+	w.exec("UPDATE payment_attempts SET expires_at = $2 WHERE id = $1", a.ID, w.now().Add(time.Minute))
+
+	require.NoError(t, work(t, w.ctx, &expiryDue{c: w.core}, ExpiryDueArgs{}))
+	checks := queued(t, w, CheckAttemptArgs{}.Kind())
+	require.Len(t, checks, 1, "only the attempt about to expire is looked at")
+	require.JSONEq(t, `{"attempt_id":"`+a.ID.String()+`"}`, string(checks[0].Args))
+
+	require.NoError(t, work(t, w.ctx, &checkAttempt{c: w.core}, CheckAttemptArgs{AttemptID: a.ID}))
+	require.Equal(t, succeeded, w.attempt(a.ID).Status, "the customer passed 3-D Secure and closed the page, with no gateway updates set up")
+	require.Equal(t, requiresAction, w.attempt(notYet.ID).Status)
+}

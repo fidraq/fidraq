@@ -7,13 +7,13 @@ export interface TunnelResult {
   publicUrl: string;
 }
 
-export async function startTunnel(edgePort: number): Promise<TunnelResult> {
-  const log = path.resolve(__dirname, '..', 'logs', 'tunnel.log');
+export async function startTunnel(edgePort: number, name: string): Promise<TunnelResult> {
+  const log = path.resolve(__dirname, '..', 'logs', `tunnel-${name}.log`);
   fs.mkdirSync(path.dirname(log), { recursive: true });
   fs.writeFileSync(log, '');
   const tunnel = await openTunnel(edgePort, { log });
   await reachesTheEdge(tunnel.url);
-  console.log(`✅ Cloudflare tunnel is live at: ${tunnel.url}`);
+  console.log(`✅ The ${name} tunnel is live at: ${tunnel.url}`);
   return { process: { kill: tunnel.close }, publicUrl: tunnel.url };
 }
 

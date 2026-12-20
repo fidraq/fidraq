@@ -128,6 +128,79 @@ func (Gateway_Type) EnumDescriptor() ([]byte, []int) {
 	return file_fidraq_dashboard_gateway_v1_gateway_proto_rawDescGZIP(), []int{0, 0}
 }
 
+// Where the setup stands.
+type Notifications_State int32
+
+const (
+	// Never returned.
+	Notifications_STATE_UNSPECIFIED Notifications_State = 0
+	// No notification secret is saved.
+	Notifications_STATE_NOT_SET_UP Notifications_State = 1
+	// This Fidraq has no public https address the gateway can reach, so
+	// notifications cannot work whether or not a secret is saved.
+	Notifications_STATE_NEEDS_PUBLIC_URL Notifications_State = 2
+	// A secret is saved and nothing has arrived since. The next payment
+	// confirms the setup.
+	Notifications_STATE_WAITING Notifications_State = 3
+	// Notifications arrive with the right secret.
+	Notifications_STATE_RECEIVING Notifications_State = 4
+	// A notification naming one of this gateway's payments arrived with a
+	// secret that does not match the saved one.
+	Notifications_STATE_REFUSED Notifications_State = 5
+	// A payment succeeded after the secret was saved, or after the last
+	// notification, and no notification followed it.
+	Notifications_STATE_MISSING Notifications_State = 6
+)
+
+// Enum value maps for Notifications_State.
+var (
+	Notifications_State_name = map[int32]string{
+		0: "STATE_UNSPECIFIED",
+		1: "STATE_NOT_SET_UP",
+		2: "STATE_NEEDS_PUBLIC_URL",
+		3: "STATE_WAITING",
+		4: "STATE_RECEIVING",
+		5: "STATE_REFUSED",
+		6: "STATE_MISSING",
+	}
+	Notifications_State_value = map[string]int32{
+		"STATE_UNSPECIFIED":      0,
+		"STATE_NOT_SET_UP":       1,
+		"STATE_NEEDS_PUBLIC_URL": 2,
+		"STATE_WAITING":          3,
+		"STATE_RECEIVING":        4,
+		"STATE_REFUSED":          5,
+		"STATE_MISSING":          6,
+	}
+)
+
+func (x Notifications_State) Enum() *Notifications_State {
+	p := new(Notifications_State)
+	*p = x
+	return p
+}
+
+func (x Notifications_State) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (Notifications_State) Descriptor() protoreflect.EnumDescriptor {
+	return file_fidraq_dashboard_gateway_v1_gateway_proto_enumTypes[2].Descriptor()
+}
+
+func (Notifications_State) Type() protoreflect.EnumType {
+	return &file_fidraq_dashboard_gateway_v1_gateway_proto_enumTypes[2]
+}
+
+func (x Notifications_State) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use Notifications_State.Descriptor instead.
+func (Notifications_State) EnumDescriptor() ([]byte, []int) {
+	return file_fidraq_dashboard_gateway_v1_gateway_proto_rawDescGZIP(), []int{1, 0}
+}
+
 // A connection to one merchant account at a payment gateway.
 type Gateway struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -165,7 +238,9 @@ type Gateway struct {
 	// When the gateway was connected.
 	CreateTime *timestamppb.Timestamp `protobuf:"bytes,15,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
 	// When the gateway or the currencies it takes last changed.
-	UpdateTime    *timestamppb.Timestamp `protobuf:"bytes,16,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
+	UpdateTime *timestamppb.Timestamp `protobuf:"bytes,16,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
+	// Whether the gateway's notifications reach Fidraq.
+	Notifications *Notifications `protobuf:"bytes,17,opt,name=notifications,proto3" json:"notifications,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -312,6 +387,69 @@ func (x *Gateway) GetUpdateTime() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *Gateway) GetNotifications() *Notifications {
+	if x != nil {
+		return x.Notifications
+	}
+	return nil
+}
+
+// Whether a gateway's notifications reach Fidraq. They only make Fidraq check
+// a payment sooner; payments work without them.
+type Notifications struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Where the setup stands.
+	State Notifications_State `protobuf:"varint,1,opt,name=state,proto3,enum=fidraq.dashboard.gateway.v1.Notifications_State" json:"state,omitempty"`
+	// When a notification with the right secret last arrived.
+	LastReceiveTime *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=last_receive_time,json=lastReceiveTime,proto3" json:"last_receive_time,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *Notifications) Reset() {
+	*x = Notifications{}
+	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Notifications) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Notifications) ProtoMessage() {}
+
+func (x *Notifications) ProtoReflect() protoreflect.Message {
+	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Notifications.ProtoReflect.Descriptor instead.
+func (*Notifications) Descriptor() ([]byte, []int) {
+	return file_fidraq_dashboard_gateway_v1_gateway_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *Notifications) GetState() Notifications_State {
+	if x != nil {
+		return x.State
+	}
+	return Notifications_STATE_UNSPECIFIED
+}
+
+func (x *Notifications) GetLastReceiveTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.LastReceiveTime
+	}
+	return nil
+}
+
 // What a gateway accepts.
 type Capabilities struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -325,7 +463,7 @@ type Capabilities struct {
 
 func (x *Capabilities) Reset() {
 	*x = Capabilities{}
-	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[1]
+	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -337,7 +475,7 @@ func (x *Capabilities) String() string {
 func (*Capabilities) ProtoMessage() {}
 
 func (x *Capabilities) ProtoReflect() protoreflect.Message {
-	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[1]
+	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -350,7 +488,7 @@ func (x *Capabilities) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Capabilities.ProtoReflect.Descriptor instead.
 func (*Capabilities) Descriptor() ([]byte, []int) {
-	return file_fidraq_dashboard_gateway_v1_gateway_proto_rawDescGZIP(), []int{1}
+	return file_fidraq_dashboard_gateway_v1_gateway_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *Capabilities) GetCardBrands() []string {
@@ -380,7 +518,7 @@ type GatewayCheckFailed struct {
 
 func (x *GatewayCheckFailed) Reset() {
 	*x = GatewayCheckFailed{}
-	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[2]
+	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -392,7 +530,7 @@ func (x *GatewayCheckFailed) String() string {
 func (*GatewayCheckFailed) ProtoMessage() {}
 
 func (x *GatewayCheckFailed) ProtoReflect() protoreflect.Message {
-	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[2]
+	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -405,7 +543,7 @@ func (x *GatewayCheckFailed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GatewayCheckFailed.ProtoReflect.Descriptor instead.
 func (*GatewayCheckFailed) Descriptor() ([]byte, []int) {
-	return file_fidraq_dashboard_gateway_v1_gateway_proto_rawDescGZIP(), []int{2}
+	return file_fidraq_dashboard_gateway_v1_gateway_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *GatewayCheckFailed) GetGateway() *Gateway {
@@ -430,7 +568,7 @@ type MpgsCredentials struct {
 
 func (x *MpgsCredentials) Reset() {
 	*x = MpgsCredentials{}
-	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[3]
+	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -442,7 +580,7 @@ func (x *MpgsCredentials) String() string {
 func (*MpgsCredentials) ProtoMessage() {}
 
 func (x *MpgsCredentials) ProtoReflect() protoreflect.Message {
-	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[3]
+	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -455,7 +593,7 @@ func (x *MpgsCredentials) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MpgsCredentials.ProtoReflect.Descriptor instead.
 func (*MpgsCredentials) Descriptor() ([]byte, []int) {
-	return file_fidraq_dashboard_gateway_v1_gateway_proto_rawDescGZIP(), []int{3}
+	return file_fidraq_dashboard_gateway_v1_gateway_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *MpgsCredentials) GetHost() string {
@@ -500,7 +638,7 @@ type CreateGatewayRequest struct {
 
 func (x *CreateGatewayRequest) Reset() {
 	*x = CreateGatewayRequest{}
-	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[4]
+	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -512,7 +650,7 @@ func (x *CreateGatewayRequest) String() string {
 func (*CreateGatewayRequest) ProtoMessage() {}
 
 func (x *CreateGatewayRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[4]
+	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -525,7 +663,7 @@ func (x *CreateGatewayRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateGatewayRequest.ProtoReflect.Descriptor instead.
 func (*CreateGatewayRequest) Descriptor() ([]byte, []int) {
-	return file_fidraq_dashboard_gateway_v1_gateway_proto_rawDescGZIP(), []int{4}
+	return file_fidraq_dashboard_gateway_v1_gateway_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *CreateGatewayRequest) GetAccountId() string {
@@ -587,7 +725,7 @@ type GetGatewayRequest struct {
 
 func (x *GetGatewayRequest) Reset() {
 	*x = GetGatewayRequest{}
-	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[5]
+	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -599,7 +737,7 @@ func (x *GetGatewayRequest) String() string {
 func (*GetGatewayRequest) ProtoMessage() {}
 
 func (x *GetGatewayRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[5]
+	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -612,7 +750,7 @@ func (x *GetGatewayRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetGatewayRequest.ProtoReflect.Descriptor instead.
 func (*GetGatewayRequest) Descriptor() ([]byte, []int) {
-	return file_fidraq_dashboard_gateway_v1_gateway_proto_rawDescGZIP(), []int{5}
+	return file_fidraq_dashboard_gateway_v1_gateway_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *GetGatewayRequest) GetGatewayId() string {
@@ -639,7 +777,7 @@ type ListGatewaysRequest struct {
 
 func (x *ListGatewaysRequest) Reset() {
 	*x = ListGatewaysRequest{}
-	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[6]
+	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -651,7 +789,7 @@ func (x *ListGatewaysRequest) String() string {
 func (*ListGatewaysRequest) ProtoMessage() {}
 
 func (x *ListGatewaysRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[6]
+	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -664,7 +802,7 @@ func (x *ListGatewaysRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListGatewaysRequest.ProtoReflect.Descriptor instead.
 func (*ListGatewaysRequest) Descriptor() ([]byte, []int) {
-	return file_fidraq_dashboard_gateway_v1_gateway_proto_rawDescGZIP(), []int{6}
+	return file_fidraq_dashboard_gateway_v1_gateway_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ListGatewaysRequest) GetAccountId() string {
@@ -708,7 +846,7 @@ type ListGatewaysResponse struct {
 
 func (x *ListGatewaysResponse) Reset() {
 	*x = ListGatewaysResponse{}
-	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[7]
+	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -720,7 +858,7 @@ func (x *ListGatewaysResponse) String() string {
 func (*ListGatewaysResponse) ProtoMessage() {}
 
 func (x *ListGatewaysResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[7]
+	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -733,7 +871,7 @@ func (x *ListGatewaysResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListGatewaysResponse.ProtoReflect.Descriptor instead.
 func (*ListGatewaysResponse) Descriptor() ([]byte, []int) {
-	return file_fidraq_dashboard_gateway_v1_gateway_proto_rawDescGZIP(), []int{7}
+	return file_fidraq_dashboard_gateway_v1_gateway_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ListGatewaysResponse) GetGateways() []*Gateway {
@@ -766,7 +904,7 @@ type UpdateGatewayRequest struct {
 
 func (x *UpdateGatewayRequest) Reset() {
 	*x = UpdateGatewayRequest{}
-	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[8]
+	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -778,7 +916,7 @@ func (x *UpdateGatewayRequest) String() string {
 func (*UpdateGatewayRequest) ProtoMessage() {}
 
 func (x *UpdateGatewayRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[8]
+	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -791,7 +929,7 @@ func (x *UpdateGatewayRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateGatewayRequest.ProtoReflect.Descriptor instead.
 func (*UpdateGatewayRequest) Descriptor() ([]byte, []int) {
-	return file_fidraq_dashboard_gateway_v1_gateway_proto_rawDescGZIP(), []int{8}
+	return file_fidraq_dashboard_gateway_v1_gateway_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *UpdateGatewayRequest) GetGatewayId() string {
@@ -828,7 +966,7 @@ type SetGatewayPasswordRequest struct {
 
 func (x *SetGatewayPasswordRequest) Reset() {
 	*x = SetGatewayPasswordRequest{}
-	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[9]
+	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -840,7 +978,7 @@ func (x *SetGatewayPasswordRequest) String() string {
 func (*SetGatewayPasswordRequest) ProtoMessage() {}
 
 func (x *SetGatewayPasswordRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[9]
+	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -853,7 +991,7 @@ func (x *SetGatewayPasswordRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetGatewayPasswordRequest.ProtoReflect.Descriptor instead.
 func (*SetGatewayPasswordRequest) Descriptor() ([]byte, []int) {
-	return file_fidraq_dashboard_gateway_v1_gateway_proto_rawDescGZIP(), []int{9}
+	return file_fidraq_dashboard_gateway_v1_gateway_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *SetGatewayPasswordRequest) GetGatewayId() string {
@@ -870,6 +1008,107 @@ func (x *SetGatewayPasswordRequest) GetPassword() string {
 	return ""
 }
 
+// The request for SetGatewayNotificationSecret.
+type SetGatewayNotificationSecretRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The gateway's id, starting with gw_.
+	GatewayId string `protobuf:"bytes,1,opt,name=gateway_id,json=gatewayId,proto3" json:"gateway_id,omitempty"`
+	// The secret the gateway sends with each notification.
+	NotificationSecret string `protobuf:"bytes,2,opt,name=notification_secret,json=notificationSecret,proto3" json:"notification_secret,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *SetGatewayNotificationSecretRequest) Reset() {
+	*x = SetGatewayNotificationSecretRequest{}
+	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetGatewayNotificationSecretRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetGatewayNotificationSecretRequest) ProtoMessage() {}
+
+func (x *SetGatewayNotificationSecretRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetGatewayNotificationSecretRequest.ProtoReflect.Descriptor instead.
+func (*SetGatewayNotificationSecretRequest) Descriptor() ([]byte, []int) {
+	return file_fidraq_dashboard_gateway_v1_gateway_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *SetGatewayNotificationSecretRequest) GetGatewayId() string {
+	if x != nil {
+		return x.GatewayId
+	}
+	return ""
+}
+
+func (x *SetGatewayNotificationSecretRequest) GetNotificationSecret() string {
+	if x != nil {
+		return x.NotificationSecret
+	}
+	return ""
+}
+
+// The request for ClearGatewayNotificationSecret.
+type ClearGatewayNotificationSecretRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The gateway's id, starting with gw_.
+	GatewayId     string `protobuf:"bytes,1,opt,name=gateway_id,json=gatewayId,proto3" json:"gateway_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ClearGatewayNotificationSecretRequest) Reset() {
+	*x = ClearGatewayNotificationSecretRequest{}
+	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ClearGatewayNotificationSecretRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ClearGatewayNotificationSecretRequest) ProtoMessage() {}
+
+func (x *ClearGatewayNotificationSecretRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ClearGatewayNotificationSecretRequest.ProtoReflect.Descriptor instead.
+func (*ClearGatewayNotificationSecretRequest) Descriptor() ([]byte, []int) {
+	return file_fidraq_dashboard_gateway_v1_gateway_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *ClearGatewayNotificationSecretRequest) GetGatewayId() string {
+	if x != nil {
+		return x.GatewayId
+	}
+	return ""
+}
+
 // The request for ActivateGateway.
 type ActivateGatewayRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -881,7 +1120,7 @@ type ActivateGatewayRequest struct {
 
 func (x *ActivateGatewayRequest) Reset() {
 	*x = ActivateGatewayRequest{}
-	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[10]
+	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -893,7 +1132,7 @@ func (x *ActivateGatewayRequest) String() string {
 func (*ActivateGatewayRequest) ProtoMessage() {}
 
 func (x *ActivateGatewayRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[10]
+	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -906,7 +1145,7 @@ func (x *ActivateGatewayRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ActivateGatewayRequest.ProtoReflect.Descriptor instead.
 func (*ActivateGatewayRequest) Descriptor() ([]byte, []int) {
-	return file_fidraq_dashboard_gateway_v1_gateway_proto_rawDescGZIP(), []int{10}
+	return file_fidraq_dashboard_gateway_v1_gateway_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *ActivateGatewayRequest) GetGatewayId() string {
@@ -927,7 +1166,7 @@ type DeactivateGatewayRequest struct {
 
 func (x *DeactivateGatewayRequest) Reset() {
 	*x = DeactivateGatewayRequest{}
-	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[11]
+	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -939,7 +1178,7 @@ func (x *DeactivateGatewayRequest) String() string {
 func (*DeactivateGatewayRequest) ProtoMessage() {}
 
 func (x *DeactivateGatewayRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[11]
+	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -952,7 +1191,7 @@ func (x *DeactivateGatewayRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeactivateGatewayRequest.ProtoReflect.Descriptor instead.
 func (*DeactivateGatewayRequest) Descriptor() ([]byte, []int) {
-	return file_fidraq_dashboard_gateway_v1_gateway_proto_rawDescGZIP(), []int{11}
+	return file_fidraq_dashboard_gateway_v1_gateway_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *DeactivateGatewayRequest) GetGatewayId() string {
@@ -973,7 +1212,7 @@ type DeleteGatewayRequest struct {
 
 func (x *DeleteGatewayRequest) Reset() {
 	*x = DeleteGatewayRequest{}
-	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[12]
+	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -985,7 +1224,7 @@ func (x *DeleteGatewayRequest) String() string {
 func (*DeleteGatewayRequest) ProtoMessage() {}
 
 func (x *DeleteGatewayRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[12]
+	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -998,7 +1237,7 @@ func (x *DeleteGatewayRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteGatewayRequest.ProtoReflect.Descriptor instead.
 func (*DeleteGatewayRequest) Descriptor() ([]byte, []int) {
-	return file_fidraq_dashboard_gateway_v1_gateway_proto_rawDescGZIP(), []int{12}
+	return file_fidraq_dashboard_gateway_v1_gateway_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *DeleteGatewayRequest) GetGatewayId() string {
@@ -1019,7 +1258,7 @@ type RefreshGatewayCapabilitiesRequest struct {
 
 func (x *RefreshGatewayCapabilitiesRequest) Reset() {
 	*x = RefreshGatewayCapabilitiesRequest{}
-	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[13]
+	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1031,7 +1270,7 @@ func (x *RefreshGatewayCapabilitiesRequest) String() string {
 func (*RefreshGatewayCapabilitiesRequest) ProtoMessage() {}
 
 func (x *RefreshGatewayCapabilitiesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[13]
+	mi := &file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1044,7 +1283,7 @@ func (x *RefreshGatewayCapabilitiesRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use RefreshGatewayCapabilitiesRequest.ProtoReflect.Descriptor instead.
 func (*RefreshGatewayCapabilitiesRequest) Descriptor() ([]byte, []int) {
-	return file_fidraq_dashboard_gateway_v1_gateway_proto_rawDescGZIP(), []int{13}
+	return file_fidraq_dashboard_gateway_v1_gateway_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *RefreshGatewayCapabilitiesRequest) GetGatewayId() string {
@@ -1058,7 +1297,7 @@ var File_fidraq_dashboard_gateway_v1_gateway_proto protoreflect.FileDescriptor
 
 const file_fidraq_dashboard_gateway_v1_gateway_proto_rawDesc = "" +
 	"\n" +
-	")fidraq/dashboard/gateway/v1/gateway.proto\x12\x1bfidraq.dashboard.gateway.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xc6\a\n" +
+	")fidraq/dashboard/gateway/v1/gateway.proto\x12\x1bfidraq.dashboard.gateway.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x9e\b\n" +
 	"\aGateway\x12\x14\n" +
 	"\x02id\x18\x01 \x01(\tB\x04\xe2A\x01\x03R\x02id\x12#\n" +
 	"\n" +
@@ -1080,10 +1319,22 @@ const file_fidraq_dashboard_gateway_v1_gateway_proto_rawDesc = "" +
 	"\vcreate_time\x18\x0f \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\n" +
 	"createTime\x12A\n" +
 	"\vupdate_time\x18\x10 \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\n" +
-	"updateTime\"+\n" +
+	"updateTime\x12V\n" +
+	"\rnotifications\x18\x11 \x01(\v2*.fidraq.dashboard.gateway.v1.NotificationsB\x04\xe2A\x01\x03R\rnotifications\"+\n" +
 	"\x04Type\x12\x14\n" +
 	"\x10TYPE_UNSPECIFIED\x10\x00\x12\r\n" +
-	"\tTYPE_MPGS\x10\x01\"b\n" +
+	"\tTYPE_MPGS\x10\x01\"\xcc\x02\n" +
+	"\rNotifications\x12L\n" +
+	"\x05state\x18\x01 \x01(\x0e20.fidraq.dashboard.gateway.v1.Notifications.StateB\x04\xe2A\x01\x03R\x05state\x12L\n" +
+	"\x11last_receive_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\x0flastReceiveTime\"\x9e\x01\n" +
+	"\x05State\x12\x15\n" +
+	"\x11STATE_UNSPECIFIED\x10\x00\x12\x14\n" +
+	"\x10STATE_NOT_SET_UP\x10\x01\x12\x1a\n" +
+	"\x16STATE_NEEDS_PUBLIC_URL\x10\x02\x12\x11\n" +
+	"\rSTATE_WAITING\x10\x03\x12\x13\n" +
+	"\x0fSTATE_RECEIVING\x10\x04\x12\x11\n" +
+	"\rSTATE_REFUSED\x10\x05\x12\x11\n" +
+	"\rSTATE_MISSING\x10\x06\"b\n" +
 	"\fCapabilities\x12%\n" +
 	"\vcard_brands\x18\x01 \x03(\tB\x04\xe2A\x01\x03R\n" +
 	"cardBrands\x12+\n" +
@@ -1124,7 +1375,14 @@ const file_fidraq_dashboard_gateway_v1_gateway_proto_rawDesc = "" +
 	"\x19SetGatewayPasswordRequest\x12>\n" +
 	"\n" +
 	"gateway_id\x18\x01 \x01(\tB\x1f\xe2A\x01\x02\xbaH\x18r\x162\x14^gw_[0-9A-Za-z]{22}$R\tgatewayId\x12!\n" +
-	"\bpassword\x18\x02 \x01(\tB\x05\xe2A\x02\x02\x04R\bpassword\"X\n" +
+	"\bpassword\x18\x02 \x01(\tB\x05\xe2A\x02\x02\x04R\bpassword\"\x9d\x01\n" +
+	"#SetGatewayNotificationSecretRequest\x12>\n" +
+	"\n" +
+	"gateway_id\x18\x01 \x01(\tB\x1f\xe2A\x01\x02\xbaH\x18r\x162\x14^gw_[0-9A-Za-z]{22}$R\tgatewayId\x126\n" +
+	"\x13notification_secret\x18\x02 \x01(\tB\x05\xe2A\x02\x02\x04R\x12notificationSecret\"g\n" +
+	"%ClearGatewayNotificationSecretRequest\x12>\n" +
+	"\n" +
+	"gateway_id\x18\x01 \x01(\tB\x1f\xe2A\x01\x02\xbaH\x18r\x162\x14^gw_[0-9A-Za-z]{22}$R\tgatewayId\"X\n" +
 	"\x16ActivateGatewayRequest\x12>\n" +
 	"\n" +
 	"gateway_id\x18\x01 \x01(\tB\x1f\xe2A\x01\x02\xbaH\x18r\x162\x14^gw_[0-9A-Za-z]{22}$R\tgatewayId\"Z\n" +
@@ -1140,14 +1398,16 @@ const file_fidraq_dashboard_gateway_v1_gateway_proto_rawDesc = "" +
 	"\vEnvironment\x12\x1b\n" +
 	"\x17ENVIRONMENT_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10ENVIRONMENT_TEST\x10\x01\x12\x14\n" +
-	"\x10ENVIRONMENT_LIVE\x10\x022\xc1\v\n" +
+	"\x10ENVIRONMENT_LIVE\x10\x022\xe5\x0e\n" +
 	"\x0eGatewayService\x12\x8b\x01\n" +
 	"\rCreateGateway\x121.fidraq.dashboard.gateway.v1.CreateGatewayRequest\x1a$.fidraq.dashboard.gateway.v1.Gateway\"!\x82\xd3\xe4\x93\x02\x1b:\x01*\"\x16/dashboard/v1/gateways\x12\x8f\x01\n" +
 	"\n" +
 	"GetGateway\x12..fidraq.dashboard.gateway.v1.GetGatewayRequest\x1a$.fidraq.dashboard.gateway.v1.Gateway\"+\x82\xd3\xe4\x93\x02%\x12#/dashboard/v1/gateways/{gateway_id}\x12\x93\x01\n" +
 	"\fListGateways\x120.fidraq.dashboard.gateway.v1.ListGatewaysRequest\x1a1.fidraq.dashboard.gateway.v1.ListGatewaysResponse\"\x1e\x82\xd3\xe4\x93\x02\x18\x12\x16/dashboard/v1/gateways\x12\x9e\x01\n" +
 	"\rUpdateGateway\x121.fidraq.dashboard.gateway.v1.UpdateGatewayRequest\x1a$.fidraq.dashboard.gateway.v1.Gateway\"4\x82\xd3\xe4\x93\x02.:\agateway2#/dashboard/v1/gateways/{gateway_id}\x12\xae\x01\n" +
-	"\x12SetGatewayPassword\x126.fidraq.dashboard.gateway.v1.SetGatewayPasswordRequest\x1a$.fidraq.dashboard.gateway.v1.Gateway\":\x82\xd3\xe4\x93\x024:\x01*\"//dashboard/v1/gateways/{gateway_id}:setPassword\x12\xa5\x01\n" +
+	"\x12SetGatewayPassword\x126.fidraq.dashboard.gateway.v1.SetGatewayPasswordRequest\x1a$.fidraq.dashboard.gateway.v1.Gateway\":\x82\xd3\xe4\x93\x024:\x01*\"//dashboard/v1/gateways/{gateway_id}:setPassword\x12\xcc\x01\n" +
+	"\x1cSetGatewayNotificationSecret\x12@.fidraq.dashboard.gateway.v1.SetGatewayNotificationSecretRequest\x1a$.fidraq.dashboard.gateway.v1.Gateway\"D\x82\xd3\xe4\x93\x02>:\x01*\"9/dashboard/v1/gateways/{gateway_id}:setNotificationSecret\x12\xd2\x01\n" +
+	"\x1eClearGatewayNotificationSecret\x12B.fidraq.dashboard.gateway.v1.ClearGatewayNotificationSecretRequest\x1a$.fidraq.dashboard.gateway.v1.Gateway\"F\x82\xd3\xe4\x93\x02@:\x01*\";/dashboard/v1/gateways/{gateway_id}:clearNotificationSecret\x12\xa5\x01\n" +
 	"\x0fActivateGateway\x123.fidraq.dashboard.gateway.v1.ActivateGatewayRequest\x1a$.fidraq.dashboard.gateway.v1.Gateway\"7\x82\xd3\xe4\x93\x021:\x01*\",/dashboard/v1/gateways/{gateway_id}:activate\x12\xab\x01\n" +
 	"\x11DeactivateGateway\x125.fidraq.dashboard.gateway.v1.DeactivateGatewayRequest\x1a$.fidraq.dashboard.gateway.v1.Gateway\"9\x82\xd3\xe4\x93\x023:\x01*\"./dashboard/v1/gateways/{gateway_id}:deactivate\x12\x87\x01\n" +
 	"\rDeleteGateway\x121.fidraq.dashboard.gateway.v1.DeleteGatewayRequest\x1a\x16.google.protobuf.Empty\"+\x82\xd3\xe4\x93\x02%*#/dashboard/v1/gateways/{gateway_id}\x12\xc6\x01\n" +
@@ -1166,67 +1426,78 @@ func file_fidraq_dashboard_gateway_v1_gateway_proto_rawDescGZIP() []byte {
 	return file_fidraq_dashboard_gateway_v1_gateway_proto_rawDescData
 }
 
-var file_fidraq_dashboard_gateway_v1_gateway_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
+var file_fidraq_dashboard_gateway_v1_gateway_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
+var file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
 var file_fidraq_dashboard_gateway_v1_gateway_proto_goTypes = []any{
-	(Environment)(0),                          // 0: fidraq.dashboard.gateway.v1.Environment
-	(Gateway_Type)(0),                         // 1: fidraq.dashboard.gateway.v1.Gateway.Type
-	(*Gateway)(nil),                           // 2: fidraq.dashboard.gateway.v1.Gateway
-	(*Capabilities)(nil),                      // 3: fidraq.dashboard.gateway.v1.Capabilities
-	(*GatewayCheckFailed)(nil),                // 4: fidraq.dashboard.gateway.v1.GatewayCheckFailed
-	(*MpgsCredentials)(nil),                   // 5: fidraq.dashboard.gateway.v1.MpgsCredentials
-	(*CreateGatewayRequest)(nil),              // 6: fidraq.dashboard.gateway.v1.CreateGatewayRequest
-	(*GetGatewayRequest)(nil),                 // 7: fidraq.dashboard.gateway.v1.GetGatewayRequest
-	(*ListGatewaysRequest)(nil),               // 8: fidraq.dashboard.gateway.v1.ListGatewaysRequest
-	(*ListGatewaysResponse)(nil),              // 9: fidraq.dashboard.gateway.v1.ListGatewaysResponse
-	(*UpdateGatewayRequest)(nil),              // 10: fidraq.dashboard.gateway.v1.UpdateGatewayRequest
-	(*SetGatewayPasswordRequest)(nil),         // 11: fidraq.dashboard.gateway.v1.SetGatewayPasswordRequest
-	(*ActivateGatewayRequest)(nil),            // 12: fidraq.dashboard.gateway.v1.ActivateGatewayRequest
-	(*DeactivateGatewayRequest)(nil),          // 13: fidraq.dashboard.gateway.v1.DeactivateGatewayRequest
-	(*DeleteGatewayRequest)(nil),              // 14: fidraq.dashboard.gateway.v1.DeleteGatewayRequest
-	(*RefreshGatewayCapabilitiesRequest)(nil), // 15: fidraq.dashboard.gateway.v1.RefreshGatewayCapabilitiesRequest
-	(*timestamppb.Timestamp)(nil),             // 16: google.protobuf.Timestamp
-	(*fieldmaskpb.FieldMask)(nil),             // 17: google.protobuf.FieldMask
-	(*emptypb.Empty)(nil),                     // 18: google.protobuf.Empty
+	(Environment)(0),                              // 0: fidraq.dashboard.gateway.v1.Environment
+	(Gateway_Type)(0),                             // 1: fidraq.dashboard.gateway.v1.Gateway.Type
+	(Notifications_State)(0),                      // 2: fidraq.dashboard.gateway.v1.Notifications.State
+	(*Gateway)(nil),                               // 3: fidraq.dashboard.gateway.v1.Gateway
+	(*Notifications)(nil),                         // 4: fidraq.dashboard.gateway.v1.Notifications
+	(*Capabilities)(nil),                          // 5: fidraq.dashboard.gateway.v1.Capabilities
+	(*GatewayCheckFailed)(nil),                    // 6: fidraq.dashboard.gateway.v1.GatewayCheckFailed
+	(*MpgsCredentials)(nil),                       // 7: fidraq.dashboard.gateway.v1.MpgsCredentials
+	(*CreateGatewayRequest)(nil),                  // 8: fidraq.dashboard.gateway.v1.CreateGatewayRequest
+	(*GetGatewayRequest)(nil),                     // 9: fidraq.dashboard.gateway.v1.GetGatewayRequest
+	(*ListGatewaysRequest)(nil),                   // 10: fidraq.dashboard.gateway.v1.ListGatewaysRequest
+	(*ListGatewaysResponse)(nil),                  // 11: fidraq.dashboard.gateway.v1.ListGatewaysResponse
+	(*UpdateGatewayRequest)(nil),                  // 12: fidraq.dashboard.gateway.v1.UpdateGatewayRequest
+	(*SetGatewayPasswordRequest)(nil),             // 13: fidraq.dashboard.gateway.v1.SetGatewayPasswordRequest
+	(*SetGatewayNotificationSecretRequest)(nil),   // 14: fidraq.dashboard.gateway.v1.SetGatewayNotificationSecretRequest
+	(*ClearGatewayNotificationSecretRequest)(nil), // 15: fidraq.dashboard.gateway.v1.ClearGatewayNotificationSecretRequest
+	(*ActivateGatewayRequest)(nil),                // 16: fidraq.dashboard.gateway.v1.ActivateGatewayRequest
+	(*DeactivateGatewayRequest)(nil),              // 17: fidraq.dashboard.gateway.v1.DeactivateGatewayRequest
+	(*DeleteGatewayRequest)(nil),                  // 18: fidraq.dashboard.gateway.v1.DeleteGatewayRequest
+	(*RefreshGatewayCapabilitiesRequest)(nil),     // 19: fidraq.dashboard.gateway.v1.RefreshGatewayCapabilitiesRequest
+	(*timestamppb.Timestamp)(nil),                 // 20: google.protobuf.Timestamp
+	(*fieldmaskpb.FieldMask)(nil),                 // 21: google.protobuf.FieldMask
+	(*emptypb.Empty)(nil),                         // 22: google.protobuf.Empty
 }
 var file_fidraq_dashboard_gateway_v1_gateway_proto_depIdxs = []int32{
 	0,  // 0: fidraq.dashboard.gateway.v1.Gateway.environment:type_name -> fidraq.dashboard.gateway.v1.Environment
 	1,  // 1: fidraq.dashboard.gateway.v1.Gateway.type:type_name -> fidraq.dashboard.gateway.v1.Gateway.Type
-	3,  // 2: fidraq.dashboard.gateway.v1.Gateway.capabilities:type_name -> fidraq.dashboard.gateway.v1.Capabilities
-	16, // 3: fidraq.dashboard.gateway.v1.Gateway.capabilities_check_time:type_name -> google.protobuf.Timestamp
-	16, // 4: fidraq.dashboard.gateway.v1.Gateway.check_fail_time:type_name -> google.protobuf.Timestamp
-	16, // 5: fidraq.dashboard.gateway.v1.Gateway.create_time:type_name -> google.protobuf.Timestamp
-	16, // 6: fidraq.dashboard.gateway.v1.Gateway.update_time:type_name -> google.protobuf.Timestamp
-	2,  // 7: fidraq.dashboard.gateway.v1.GatewayCheckFailed.gateway:type_name -> fidraq.dashboard.gateway.v1.Gateway
-	0,  // 8: fidraq.dashboard.gateway.v1.CreateGatewayRequest.environment:type_name -> fidraq.dashboard.gateway.v1.Environment
-	5,  // 9: fidraq.dashboard.gateway.v1.CreateGatewayRequest.mpgs:type_name -> fidraq.dashboard.gateway.v1.MpgsCredentials
-	0,  // 10: fidraq.dashboard.gateway.v1.ListGatewaysRequest.environment:type_name -> fidraq.dashboard.gateway.v1.Environment
-	2,  // 11: fidraq.dashboard.gateway.v1.ListGatewaysResponse.gateways:type_name -> fidraq.dashboard.gateway.v1.Gateway
-	2,  // 12: fidraq.dashboard.gateway.v1.UpdateGatewayRequest.gateway:type_name -> fidraq.dashboard.gateway.v1.Gateway
-	17, // 13: fidraq.dashboard.gateway.v1.UpdateGatewayRequest.update_mask:type_name -> google.protobuf.FieldMask
-	6,  // 14: fidraq.dashboard.gateway.v1.GatewayService.CreateGateway:input_type -> fidraq.dashboard.gateway.v1.CreateGatewayRequest
-	7,  // 15: fidraq.dashboard.gateway.v1.GatewayService.GetGateway:input_type -> fidraq.dashboard.gateway.v1.GetGatewayRequest
-	8,  // 16: fidraq.dashboard.gateway.v1.GatewayService.ListGateways:input_type -> fidraq.dashboard.gateway.v1.ListGatewaysRequest
-	10, // 17: fidraq.dashboard.gateway.v1.GatewayService.UpdateGateway:input_type -> fidraq.dashboard.gateway.v1.UpdateGatewayRequest
-	11, // 18: fidraq.dashboard.gateway.v1.GatewayService.SetGatewayPassword:input_type -> fidraq.dashboard.gateway.v1.SetGatewayPasswordRequest
-	12, // 19: fidraq.dashboard.gateway.v1.GatewayService.ActivateGateway:input_type -> fidraq.dashboard.gateway.v1.ActivateGatewayRequest
-	13, // 20: fidraq.dashboard.gateway.v1.GatewayService.DeactivateGateway:input_type -> fidraq.dashboard.gateway.v1.DeactivateGatewayRequest
-	14, // 21: fidraq.dashboard.gateway.v1.GatewayService.DeleteGateway:input_type -> fidraq.dashboard.gateway.v1.DeleteGatewayRequest
-	15, // 22: fidraq.dashboard.gateway.v1.GatewayService.RefreshGatewayCapabilities:input_type -> fidraq.dashboard.gateway.v1.RefreshGatewayCapabilitiesRequest
-	2,  // 23: fidraq.dashboard.gateway.v1.GatewayService.CreateGateway:output_type -> fidraq.dashboard.gateway.v1.Gateway
-	2,  // 24: fidraq.dashboard.gateway.v1.GatewayService.GetGateway:output_type -> fidraq.dashboard.gateway.v1.Gateway
-	9,  // 25: fidraq.dashboard.gateway.v1.GatewayService.ListGateways:output_type -> fidraq.dashboard.gateway.v1.ListGatewaysResponse
-	2,  // 26: fidraq.dashboard.gateway.v1.GatewayService.UpdateGateway:output_type -> fidraq.dashboard.gateway.v1.Gateway
-	2,  // 27: fidraq.dashboard.gateway.v1.GatewayService.SetGatewayPassword:output_type -> fidraq.dashboard.gateway.v1.Gateway
-	2,  // 28: fidraq.dashboard.gateway.v1.GatewayService.ActivateGateway:output_type -> fidraq.dashboard.gateway.v1.Gateway
-	2,  // 29: fidraq.dashboard.gateway.v1.GatewayService.DeactivateGateway:output_type -> fidraq.dashboard.gateway.v1.Gateway
-	18, // 30: fidraq.dashboard.gateway.v1.GatewayService.DeleteGateway:output_type -> google.protobuf.Empty
-	2,  // 31: fidraq.dashboard.gateway.v1.GatewayService.RefreshGatewayCapabilities:output_type -> fidraq.dashboard.gateway.v1.Gateway
-	23, // [23:32] is the sub-list for method output_type
-	14, // [14:23] is the sub-list for method input_type
-	14, // [14:14] is the sub-list for extension type_name
-	14, // [14:14] is the sub-list for extension extendee
-	0,  // [0:14] is the sub-list for field type_name
+	5,  // 2: fidraq.dashboard.gateway.v1.Gateway.capabilities:type_name -> fidraq.dashboard.gateway.v1.Capabilities
+	20, // 3: fidraq.dashboard.gateway.v1.Gateway.capabilities_check_time:type_name -> google.protobuf.Timestamp
+	20, // 4: fidraq.dashboard.gateway.v1.Gateway.check_fail_time:type_name -> google.protobuf.Timestamp
+	20, // 5: fidraq.dashboard.gateway.v1.Gateway.create_time:type_name -> google.protobuf.Timestamp
+	20, // 6: fidraq.dashboard.gateway.v1.Gateway.update_time:type_name -> google.protobuf.Timestamp
+	4,  // 7: fidraq.dashboard.gateway.v1.Gateway.notifications:type_name -> fidraq.dashboard.gateway.v1.Notifications
+	2,  // 8: fidraq.dashboard.gateway.v1.Notifications.state:type_name -> fidraq.dashboard.gateway.v1.Notifications.State
+	20, // 9: fidraq.dashboard.gateway.v1.Notifications.last_receive_time:type_name -> google.protobuf.Timestamp
+	3,  // 10: fidraq.dashboard.gateway.v1.GatewayCheckFailed.gateway:type_name -> fidraq.dashboard.gateway.v1.Gateway
+	0,  // 11: fidraq.dashboard.gateway.v1.CreateGatewayRequest.environment:type_name -> fidraq.dashboard.gateway.v1.Environment
+	7,  // 12: fidraq.dashboard.gateway.v1.CreateGatewayRequest.mpgs:type_name -> fidraq.dashboard.gateway.v1.MpgsCredentials
+	0,  // 13: fidraq.dashboard.gateway.v1.ListGatewaysRequest.environment:type_name -> fidraq.dashboard.gateway.v1.Environment
+	3,  // 14: fidraq.dashboard.gateway.v1.ListGatewaysResponse.gateways:type_name -> fidraq.dashboard.gateway.v1.Gateway
+	3,  // 15: fidraq.dashboard.gateway.v1.UpdateGatewayRequest.gateway:type_name -> fidraq.dashboard.gateway.v1.Gateway
+	21, // 16: fidraq.dashboard.gateway.v1.UpdateGatewayRequest.update_mask:type_name -> google.protobuf.FieldMask
+	8,  // 17: fidraq.dashboard.gateway.v1.GatewayService.CreateGateway:input_type -> fidraq.dashboard.gateway.v1.CreateGatewayRequest
+	9,  // 18: fidraq.dashboard.gateway.v1.GatewayService.GetGateway:input_type -> fidraq.dashboard.gateway.v1.GetGatewayRequest
+	10, // 19: fidraq.dashboard.gateway.v1.GatewayService.ListGateways:input_type -> fidraq.dashboard.gateway.v1.ListGatewaysRequest
+	12, // 20: fidraq.dashboard.gateway.v1.GatewayService.UpdateGateway:input_type -> fidraq.dashboard.gateway.v1.UpdateGatewayRequest
+	13, // 21: fidraq.dashboard.gateway.v1.GatewayService.SetGatewayPassword:input_type -> fidraq.dashboard.gateway.v1.SetGatewayPasswordRequest
+	14, // 22: fidraq.dashboard.gateway.v1.GatewayService.SetGatewayNotificationSecret:input_type -> fidraq.dashboard.gateway.v1.SetGatewayNotificationSecretRequest
+	15, // 23: fidraq.dashboard.gateway.v1.GatewayService.ClearGatewayNotificationSecret:input_type -> fidraq.dashboard.gateway.v1.ClearGatewayNotificationSecretRequest
+	16, // 24: fidraq.dashboard.gateway.v1.GatewayService.ActivateGateway:input_type -> fidraq.dashboard.gateway.v1.ActivateGatewayRequest
+	17, // 25: fidraq.dashboard.gateway.v1.GatewayService.DeactivateGateway:input_type -> fidraq.dashboard.gateway.v1.DeactivateGatewayRequest
+	18, // 26: fidraq.dashboard.gateway.v1.GatewayService.DeleteGateway:input_type -> fidraq.dashboard.gateway.v1.DeleteGatewayRequest
+	19, // 27: fidraq.dashboard.gateway.v1.GatewayService.RefreshGatewayCapabilities:input_type -> fidraq.dashboard.gateway.v1.RefreshGatewayCapabilitiesRequest
+	3,  // 28: fidraq.dashboard.gateway.v1.GatewayService.CreateGateway:output_type -> fidraq.dashboard.gateway.v1.Gateway
+	3,  // 29: fidraq.dashboard.gateway.v1.GatewayService.GetGateway:output_type -> fidraq.dashboard.gateway.v1.Gateway
+	11, // 30: fidraq.dashboard.gateway.v1.GatewayService.ListGateways:output_type -> fidraq.dashboard.gateway.v1.ListGatewaysResponse
+	3,  // 31: fidraq.dashboard.gateway.v1.GatewayService.UpdateGateway:output_type -> fidraq.dashboard.gateway.v1.Gateway
+	3,  // 32: fidraq.dashboard.gateway.v1.GatewayService.SetGatewayPassword:output_type -> fidraq.dashboard.gateway.v1.Gateway
+	3,  // 33: fidraq.dashboard.gateway.v1.GatewayService.SetGatewayNotificationSecret:output_type -> fidraq.dashboard.gateway.v1.Gateway
+	3,  // 34: fidraq.dashboard.gateway.v1.GatewayService.ClearGatewayNotificationSecret:output_type -> fidraq.dashboard.gateway.v1.Gateway
+	3,  // 35: fidraq.dashboard.gateway.v1.GatewayService.ActivateGateway:output_type -> fidraq.dashboard.gateway.v1.Gateway
+	3,  // 36: fidraq.dashboard.gateway.v1.GatewayService.DeactivateGateway:output_type -> fidraq.dashboard.gateway.v1.Gateway
+	22, // 37: fidraq.dashboard.gateway.v1.GatewayService.DeleteGateway:output_type -> google.protobuf.Empty
+	3,  // 38: fidraq.dashboard.gateway.v1.GatewayService.RefreshGatewayCapabilities:output_type -> fidraq.dashboard.gateway.v1.Gateway
+	28, // [28:39] is the sub-list for method output_type
+	17, // [17:28] is the sub-list for method input_type
+	17, // [17:17] is the sub-list for extension type_name
+	17, // [17:17] is the sub-list for extension extendee
+	0,  // [0:17] is the sub-list for field type_name
 }
 
 func init() { file_fidraq_dashboard_gateway_v1_gateway_proto_init() }
@@ -1234,7 +1505,7 @@ func file_fidraq_dashboard_gateway_v1_gateway_proto_init() {
 	if File_fidraq_dashboard_gateway_v1_gateway_proto != nil {
 		return
 	}
-	file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[4].OneofWrappers = []any{
+	file_fidraq_dashboard_gateway_v1_gateway_proto_msgTypes[5].OneofWrappers = []any{
 		(*CreateGatewayRequest_Mpgs)(nil),
 	}
 	type x struct{}
@@ -1242,8 +1513,8 @@ func file_fidraq_dashboard_gateway_v1_gateway_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_fidraq_dashboard_gateway_v1_gateway_proto_rawDesc), len(file_fidraq_dashboard_gateway_v1_gateway_proto_rawDesc)),
-			NumEnums:      2,
-			NumMessages:   14,
+			NumEnums:      3,
+			NumMessages:   17,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

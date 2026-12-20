@@ -797,21 +797,25 @@ type Event struct {
 }
 
 type Gateway struct {
-	ID                    uuid.UUID
-	AccountID             uuid.UUID
-	Environment           Environment
-	Type                  GatewayType
-	Name                  string
-	Config                []byte
-	Secret                []byte
-	Capabilities          []byte
-	CapabilitiesCheckedAt *time.Time
-	CheckFailedAt         *time.Time
-	CheckError            *string
-	CreatedAt             time.Time
-	UpdatedAt             time.Time
-	DeletedAt             *time.Time
-	Routable              *bool
+	ID                      uuid.UUID
+	AccountID               uuid.UUID
+	Environment             Environment
+	Type                    GatewayType
+	Name                    string
+	Config                  []byte
+	Secret                  []byte
+	Capabilities            []byte
+	CapabilitiesCheckedAt   *time.Time
+	CheckFailedAt           *time.Time
+	CheckError              *string
+	NotificationSecret      []byte
+	NotificationSecretSetAt *time.Time
+	NotificationReceivedAt  *time.Time
+	NotificationRefusedAt   *time.Time
+	CreatedAt               time.Time
+	UpdatedAt               time.Time
+	DeletedAt               *time.Time
+	Routable                *bool
 }
 
 type GatewayRequest struct {

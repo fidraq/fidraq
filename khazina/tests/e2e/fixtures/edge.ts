@@ -14,6 +14,12 @@ export function tunnelHeaders(): Record<string, string> {
   return { [keyHeader]: key };
 }
 
+const gatewayNotification = /^\/v1\/gateways\/gw_[A-Za-z0-9]+\/notifications$/;
+
+function fromTheGateway(req: http.IncomingMessage): boolean {
+  return req.method === 'POST' && gatewayNotification.test(req.url ?? '');
+}
+
 function holdsKey(sent: string | string[] | undefined, key: Buffer): boolean {
   if (typeof sent !== 'string') return false;
   const given = Buffer.from(sent);
@@ -31,7 +37,7 @@ export async function startEdge(key: string): Promise<{ server: http.Server; poi
   const edge = http.createServer((req, res) => {
     const started = Date.now();
     const label = `${req.method} ${req.url?.split('?')[0]}`;
-    if (!holdsKey(req.headers[keyHeader], expected)) {
+    if (!holdsKey(req.headers[keyHeader], expected) && !fromTheGateway(req)) {
       note(`deny ${label}`);
       req.resume();
       res.writeHead(404).end();

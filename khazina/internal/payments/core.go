@@ -2,8 +2,10 @@ package payments
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -166,6 +168,27 @@ func (l *locked) active() *store.PaymentAttempt {
 type attemptChange struct {
 	from store.PaymentAttempt
 	next store.UpdatePaymentAttemptParams
+}
+
+func (c attemptChange) unchanged() bool {
+	was, next := changeOf(c.from).next, c.next
+	if !sameJSON(was.GatewayData, next.GatewayData) || !sameJSON(was.NextAction, next.NextAction) || !sameJSON(was.PaymentMethodDetails, next.PaymentMethodDetails) {
+		return false
+	}
+	was.GatewayData, was.NextAction, was.PaymentMethodDetails = nil, nil, nil
+	next.GatewayData, next.NextAction, next.PaymentMethodDetails = nil, nil, nil
+	return reflect.DeepEqual(was, next)
+}
+
+func sameJSON(a, b []byte) bool {
+	if len(a) == 0 || len(b) == 0 {
+		return len(a) == len(b)
+	}
+	var x, y any
+	if json.Unmarshal(a, &x) != nil || json.Unmarshal(b, &y) != nil {
+		return false
+	}
+	return reflect.DeepEqual(x, y)
 }
 
 func changeOf(a store.PaymentAttempt) attemptChange {

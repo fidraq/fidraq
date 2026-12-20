@@ -133,6 +133,11 @@ export async function paymentLink(m: Merchant, amount: string, description: stri
   }, m.token);
 }
 
+export async function gatewayUpdates(m: Merchant): Promise<string> {
+  const { gateways = [] } = await call<{ gateways?: { notifications?: { state?: string } }[] }>('fidraq.dashboard.gateway.v1.GatewayService/ListGateways', { accountId: m.accountId, environment: 'ENVIRONMENT_TEST' }, m.token);
+  return gateways[0]?.notifications?.state ?? '';
+}
+
 export async function checkoutStatus(m: Merchant, sessionId: string): Promise<{ state: string; paymentIntent: { state: string } }> {
   return server(m, 'fidraq.payments.v1.CheckoutSessionService/GetCheckoutSession', { checkoutSessionId: sessionId });
 }

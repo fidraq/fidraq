@@ -124,4 +124,5 @@ const (
 	WebhookEventTypeUnknown   Reason = "WEBHOOK_EVENT_TYPE_UNKNOWN"
 	WebhookEndpointOff        Reason = "WEBHOOK_ENDPOINT_OFF"
 	EventTooOld               Reason = "EVENT_TOO_OLD"
+	NotificationSecretInvalid Reason = "NOTIFICATION_SECRET_INVALID"
 )

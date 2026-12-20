@@ -21,6 +21,7 @@ const (
 	QueueGateway = "payments_gateway"
 
 	sweepEvery      = time.Minute
+	lastLook        = 2 * sweepEvery
 	refreshHourUTC  = 3
 	reconcileAfter  = time.Minute
 	unresolvedAfter = time.Hour
@@ -51,6 +52,9 @@ type (
 	ReconcileArgs    struct {
 		AttemptID uuid.UUID `json:"attempt_id"`
 	}
+	CheckAttemptArgs struct {
+		AttemptID uuid.UUID `json:"attempt_id"`
+	}
 	WatchCaptureArgs struct {
 		AttemptID uuid.UUID `json:"attempt_id"`
 	}
@@ -76,6 +80,7 @@ type (
 
 func (ReconcileDueArgs) Kind() string   { return "payments.attempts_reconcile_due" }
 func (ReconcileArgs) Kind() string      { return "payments.attempts_reconcile" }
+func (CheckAttemptArgs) Kind() string   { return "payments.attempts_check" }
 func (WatchCaptureArgs) Kind() string   { return "payments.attempts_watch_capture" }
 func (RecheckCaptureArgs) Kind() string { return "payments.attempts_recheck_capture" }
 func (ExpiryDueArgs) Kind() string      { return "payments.expiry_due" }
@@ -88,6 +93,11 @@ func (RefreshGatewayArgs) Kind() string { return "payments.gateways_refresh" }
 func (ReconcileDueArgs) InsertOpts() river.InsertOpts { return river.InsertOpts{Queue: QueueDefault} }
 func (ReconcileArgs) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{Queue: QueueGateway, MaxAttempts: gatewayAttempts, UniqueOpts: whileOpen()}
+}
+func (CheckAttemptArgs) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{Queue: QueueGateway, MaxAttempts: gatewayAttempts, UniqueOpts: river.UniqueOpts{ByArgs: true, ByState: []rivertype.JobState{
+		rivertype.JobStateAvailable, rivertype.JobStatePending, rivertype.JobStateRunning, rivertype.JobStateScheduled,
+	}}}
 }
 func (WatchCaptureArgs) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{Queue: QueueDefault, UniqueOpts: whileOpen()}
@@ -119,6 +129,7 @@ func (j *Jobs) Register(workers *river.Workers) error {
 	for _, add := range []func() error{
 		func() error { return river.AddWorkerSafely(workers, &reconcileDue{c: j.c}) },
 		func() error { return river.AddWorkerSafely(workers, &reconcileWorker{c: j.c}) },
+		func() error { return river.AddWorkerSafely(workers, &checkAttempt{c: j.c}) },
 		func() error { return river.AddWorkerSafely(workers, &watchCapture{c: j.c}) },
 		func() error { return river.AddWorkerSafely(workers, &recheckCapture{c: j.c}) },
 		func() error { return river.AddWorkerSafely(workers, &expiryDue{c: j.c}) },
@@ -242,6 +253,48 @@ func (w *reconcileWorker) Work(ctx context.Context, job *river.Job[ReconcileArgs
 	return err
 }
 
+func (c *core) recheck(ctx context.Context, a store.PaymentAttempt) (bool, error) {
+	cl, err := c.prepareCall(ctx, a)
+	if err != nil {
+		return false, err
+	}
+	step, err := cl.adapter.Status(tagged(ctx, a), cl.input)
+	if errors.Is(err, gateway.ErrTransactionNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("read the capture again: %w", err)
+	}
+	if _, err := c.settle(ctx, a.ID, step); err != nil {
+		return false, err
+	}
+	return step.Status == gateway.StatusSucceeded, nil
+}
+
+type checkAttempt struct {
+	river.WorkerDefaults[CheckAttemptArgs]
+	c *core
+}
+
+func (w *checkAttempt) Work(ctx context.Context, job *river.Job[CheckAttemptArgs]) error {
+	a, err := w.c.load(ctx, job.Args.AttemptID)
+	if errors.Is(err, ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	switch {
+	case a.Status == requiresAction || a.Status == processing:
+		_, err = w.c.resume(ctx, a.ID)
+	case a.Status == capturing:
+		_, err = w.c.reconcile(ctx, a.ID)
+	case isEnded(a.Status) && a.CaptureSentAt != nil:
+		_, err = w.c.recheck(ctx, a)
+	}
+	return err
+}
+
 type watchCapture struct {
 	river.WorkerDefaults[WatchCaptureArgs]
 	c *core
@@ -274,21 +327,9 @@ func (w *recheckCapture) Work(ctx context.Context, job *river.Job[RecheckCapture
 	if err != nil {
 		return err
 	}
-	cl, err := w.c.prepareCall(ctx, a)
-	if err != nil {
+	paid, err := w.c.recheck(ctx, a)
+	if err != nil || paid {
 		return err
-	}
-	step, err := cl.adapter.Status(tagged(ctx, a), cl.input)
-	if err != nil && !errors.Is(err, gateway.ErrTransactionNotFound) {
-		return fmt.Errorf("read the capture again: %w", err)
-	}
-	if err == nil {
-		if _, err := w.c.settle(ctx, a.ID, step); err != nil {
-			return err
-		}
-		if step.Status == gateway.StatusSucceeded {
-			return nil
-		}
 	}
 	if job.Args.Last {
 		return nil
@@ -317,6 +358,13 @@ func (w *expiryDue) Work(ctx context.Context, _ *river.Job[ExpiryDueArgs]) error
 		return w.c.queries.ListExpiredPaymentAttempts(ctx, store.ListExpiredPaymentAttemptsParams{Now: now, AfterAt: at, AfterID: id, PageSize: size})
 	}, func(r store.ListExpiredPaymentAttemptsRow) (time.Time, uuid.UUID, jobArgs) {
 		return r.ExpiresAt, r.ID, ExpireAttemptArgs{AttemptID: r.ID}
+	}); err != nil {
+		return err
+	}
+	if err := sweep(ctx, w.c, "attempts to look at before they expire", duePage, func(at time.Time, id uuid.UUID, size int32) ([]store.ListPaymentAttemptsAboutToExpireRow, error) {
+		return w.c.queries.ListPaymentAttemptsAboutToExpire(ctx, store.ListPaymentAttemptsAboutToExpireParams{Now: now, ExpiresBefore: now.Add(lastLook), AfterAt: at, AfterID: id, PageSize: size})
+	}, func(r store.ListPaymentAttemptsAboutToExpireRow) (time.Time, uuid.UUID, jobArgs) {
+		return r.ExpiresAt, r.ID, CheckAttemptArgs{AttemptID: r.ID}
 	}); err != nil {
 		return err
 	}

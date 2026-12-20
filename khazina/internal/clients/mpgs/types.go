@@ -78,6 +78,7 @@ type OrderRequest struct {
 	Currency            string `json:"currency"`
 	Reference           string `json:"reference,omitempty"`
 	AcceptPartialAmount *bool  `json:"acceptPartialAmount,omitempty"`
+	NotificationURL     string `json:"notificationUrl,omitempty"`
 }
 
 type TransactionResponse struct {

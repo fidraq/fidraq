@@ -10,6 +10,7 @@ import (
 
 	"github.com/fidraq/fidraq/khazina/internal/transport/checkout"
 	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard"
+	"github.com/fidraq/fidraq/khazina/internal/transport/gatewayapi"
 	fidraqmiddleware "github.com/fidraq/fidraq/khazina/internal/transport/middleware"
 	"github.com/fidraq/fidraq/khazina/internal/transport/paymentsapi"
 )
@@ -61,6 +62,7 @@ func paymentServices(deps *dependencies) paymentsapi.Services {
 
 func mountAPI(r chi.Router, deps *dependencies) {
 	paymentsapi.Mount(r, deps.rpcTracing, paymentServices(deps), paymentsapi.Keys(deps.apiKeys, deps.keyLimits))
+	r.Mount(gatewayapi.Prefix, deps.gatewayNotices)
 }
 
 func mountCheckout(r chi.Router, deps *dependencies) {

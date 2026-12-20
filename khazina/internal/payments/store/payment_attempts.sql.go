@@ -378,6 +378,54 @@ func (q *Queries) ListPaymentAttempts(ctx context.Context, paymentIntentID uuid.
 	return items, nil
 }
 
+const listPaymentAttemptsAboutToExpire = `-- name: ListPaymentAttemptsAboutToExpire :many
+SELECT id, expires_at FROM payment_attempts
+WHERE status IN ('requires_action', 'processing')
+  AND expires_at > $1::timestamptz AND expires_at < $2::timestamptz
+  AND (expires_at, id) > ($3::timestamptz, $4::uuid)
+ORDER BY expires_at, id
+LIMIT $5
+`
+
+type ListPaymentAttemptsAboutToExpireParams struct {
+	Now           time.Time
+	ExpiresBefore time.Time
+	AfterAt       time.Time
+	AfterID       uuid.UUID
+	PageSize      int32
+}
+
+type ListPaymentAttemptsAboutToExpireRow struct {
+	ID        uuid.UUID
+	ExpiresAt time.Time
+}
+
+func (q *Queries) ListPaymentAttemptsAboutToExpire(ctx context.Context, arg ListPaymentAttemptsAboutToExpireParams) ([]ListPaymentAttemptsAboutToExpireRow, error) {
+	rows, err := q.db.Query(ctx, listPaymentAttemptsAboutToExpire,
+		arg.Now,
+		arg.ExpiresBefore,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPaymentAttemptsAboutToExpireRow
+	for rows.Next() {
+		var i ListPaymentAttemptsAboutToExpireRow
+		if err := rows.Scan(&i.ID, &i.ExpiresAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPaymentAttemptsByIntentIDs = `-- name: ListPaymentAttemptsByIntentIDs :many
 SELECT id, account_id, environment, payment_intent_id, gateway_id, payment_method_type, status, cancellation_reason, gateway_data, next_action, payment_method_details, authentication_method, authentication_status, eci, liability_shift, failure_code, gateway_failure_code, payer_ip, payer_user_agent, idempotency_key, request_hash, customer_email, customer_name, customer_phone, expires_at, version, capture_sent_at, started_at, capturing_at, created_at, updated_at FROM payment_attempts
 WHERE payment_intent_id = ANY($1::uuid[])

@@ -14,9 +14,9 @@ async function globalTeardown() {
     } catch {}
   }
 
-  if (globalThis.tunnelProcess) {
-    console.log('🔪 Killing tunnel process...');
-    globalThis.tunnelProcess.kill();
+  for (const tunnel of globalThis.tunnels ?? []) {
+    console.log('🔪 Closing a tunnel...');
+    tunnel.kill();
   }
 
   globalThis.edge?.close();

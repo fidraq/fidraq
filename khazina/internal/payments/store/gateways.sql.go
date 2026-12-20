@@ -12,6 +12,45 @@ import (
 	"github.com/google/uuid"
 )
 
+const clearGatewayNotificationSecret = `-- name: ClearGatewayNotificationSecret :one
+UPDATE gateways
+SET notification_secret = NULL, notification_secret_set_at = NULL, notification_received_at = NULL, notification_refused_at = NULL, updated_at = $2
+WHERE id = $1 AND deleted_at IS NULL
+RETURNING id, account_id, environment, type, name, config, secret, capabilities, capabilities_checked_at, check_failed_at, check_error, notification_secret, notification_secret_set_at, notification_received_at, notification_refused_at, created_at, updated_at, deleted_at, routable
+`
+
+type ClearGatewayNotificationSecretParams struct {
+	ID        uuid.UUID
+	UpdatedAt time.Time
+}
+
+func (q *Queries) ClearGatewayNotificationSecret(ctx context.Context, arg ClearGatewayNotificationSecretParams) (Gateway, error) {
+	row := q.db.QueryRow(ctx, clearGatewayNotificationSecret, arg.ID, arg.UpdatedAt)
+	var i Gateway
+	err := row.Scan(
+		&i.ID,
+		&i.AccountID,
+		&i.Environment,
+		&i.Type,
+		&i.Name,
+		&i.Config,
+		&i.Secret,
+		&i.Capabilities,
+		&i.CapabilitiesCheckedAt,
+		&i.CheckFailedAt,
+		&i.CheckError,
+		&i.NotificationSecret,
+		&i.NotificationSecretSetAt,
+		&i.NotificationReceivedAt,
+		&i.NotificationRefusedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.Routable,
+	)
+	return i, err
+}
+
 const countGatewayRoutes = `-- name: CountGatewayRoutes :one
 SELECT count(*)::bigint FROM gateway_routes WHERE account_id = $1 AND environment = $2
 `
@@ -31,7 +70,7 @@ func (q *Queries) CountGatewayRoutes(ctx context.Context, arg CountGatewayRoutes
 const createGateway = `-- name: CreateGateway :one
 INSERT INTO gateways (id, account_id, environment, type, name, config, secret)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING id, account_id, environment, type, name, config, secret, capabilities, capabilities_checked_at, check_failed_at, check_error, created_at, updated_at, deleted_at, routable
+RETURNING id, account_id, environment, type, name, config, secret, capabilities, capabilities_checked_at, check_failed_at, check_error, notification_secret, notification_secret_set_at, notification_received_at, notification_refused_at, created_at, updated_at, deleted_at, routable
 `
 
 type CreateGatewayParams struct {
@@ -67,6 +106,10 @@ func (q *Queries) CreateGateway(ctx context.Context, arg CreateGatewayParams) (G
 		&i.CapabilitiesCheckedAt,
 		&i.CheckFailedAt,
 		&i.CheckError,
+		&i.NotificationSecret,
+		&i.NotificationSecretSetAt,
+		&i.NotificationReceivedAt,
+		&i.NotificationRefusedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
@@ -83,6 +126,25 @@ WHERE id = $1 AND deleted_at IS NULL
 func (q *Queries) DeleteGateway(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deleteGateway, id)
 	return err
+}
+
+const firstSucceededCaptureAfter = `-- name: FirstSucceededCaptureAfter :one
+SELECT capture_sent_at FROM payment_attempts
+WHERE gateway_id = $1 AND status = 'succeeded' AND capture_sent_at > $2
+ORDER BY capture_sent_at
+LIMIT 1
+`
+
+type FirstSucceededCaptureAfterParams struct {
+	GatewayID     uuid.UUID
+	CaptureSentAt *time.Time
+}
+
+func (q *Queries) FirstSucceededCaptureAfter(ctx context.Context, arg FirstSucceededCaptureAfterParams) (*time.Time, error) {
+	row := q.db.QueryRow(ctx, firstSucceededCaptureAfter, arg.GatewayID, arg.CaptureSentAt)
+	var capture_sent_at *time.Time
+	err := row.Scan(&capture_sent_at)
+	return capture_sent_at, err
 }
 
 const gatewayTakesCurrency = `-- name: GatewayTakesCurrency :one
@@ -102,7 +164,7 @@ func (q *Queries) GatewayTakesCurrency(ctx context.Context, arg GatewayTakesCurr
 }
 
 const getGateway = `-- name: GetGateway :one
-SELECT id, account_id, environment, type, name, config, secret, capabilities, capabilities_checked_at, check_failed_at, check_error, created_at, updated_at, deleted_at, routable FROM gateways WHERE id = $1
+SELECT id, account_id, environment, type, name, config, secret, capabilities, capabilities_checked_at, check_failed_at, check_error, notification_secret, notification_secret_set_at, notification_received_at, notification_refused_at, created_at, updated_at, deleted_at, routable FROM gateways WHERE id = $1
 `
 
 func (q *Queries) GetGateway(ctx context.Context, id uuid.UUID) (Gateway, error) {
@@ -120,6 +182,10 @@ func (q *Queries) GetGateway(ctx context.Context, id uuid.UUID) (Gateway, error)
 		&i.CapabilitiesCheckedAt,
 		&i.CheckFailedAt,
 		&i.CheckError,
+		&i.NotificationSecret,
+		&i.NotificationSecretSetAt,
+		&i.NotificationReceivedAt,
+		&i.NotificationRefusedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
@@ -129,7 +195,7 @@ func (q *Queries) GetGateway(ctx context.Context, id uuid.UUID) (Gateway, error)
 }
 
 const getGatewayInScope = `-- name: GetGatewayInScope :one
-SELECT g.id, g.account_id, g.environment, g.type, g.name, g.config, g.secret, g.capabilities, g.capabilities_checked_at, g.check_failed_at, g.check_error, g.created_at, g.updated_at, g.deleted_at, g.routable FROM gateways g
+SELECT g.id, g.account_id, g.environment, g.type, g.name, g.config, g.secret, g.capabilities, g.capabilities_checked_at, g.check_failed_at, g.check_error, g.notification_secret, g.notification_secret_set_at, g.notification_received_at, g.notification_refused_at, g.created_at, g.updated_at, g.deleted_at, g.routable FROM gateways g
 WHERE g.id = $1
   AND g.deleted_at IS NULL
   AND g.account_id = ANY($2::uuid[])
@@ -155,6 +221,10 @@ func (q *Queries) GetGatewayInScope(ctx context.Context, arg GetGatewayInScopePa
 		&i.CapabilitiesCheckedAt,
 		&i.CheckFailedAt,
 		&i.CheckError,
+		&i.NotificationSecret,
+		&i.NotificationSecretSetAt,
+		&i.NotificationReceivedAt,
+		&i.NotificationRefusedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
@@ -164,7 +234,7 @@ func (q *Queries) GetGatewayInScope(ctx context.Context, arg GetGatewayInScopePa
 }
 
 const getRoutableGateway = `-- name: GetRoutableGateway :one
-SELECT id, account_id, environment, type, name, config, secret, capabilities, capabilities_checked_at, check_failed_at, check_error, created_at, updated_at, deleted_at, routable FROM gateways
+SELECT id, account_id, environment, type, name, config, secret, capabilities, capabilities_checked_at, check_failed_at, check_error, notification_secret, notification_secret_set_at, notification_received_at, notification_refused_at, created_at, updated_at, deleted_at, routable FROM gateways
 WHERE id = $1 AND deleted_at IS NULL AND capabilities_checked_at IS NOT NULL AND check_failed_at IS NULL
 `
 
@@ -183,6 +253,10 @@ func (q *Queries) GetRoutableGateway(ctx context.Context, id uuid.UUID) (Gateway
 		&i.CapabilitiesCheckedAt,
 		&i.CheckFailedAt,
 		&i.CheckError,
+		&i.NotificationSecret,
+		&i.NotificationSecretSetAt,
+		&i.NotificationReceivedAt,
+		&i.NotificationRefusedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
@@ -192,7 +266,7 @@ func (q *Queries) GetRoutableGateway(ctx context.Context, id uuid.UUID) (Gateway
 }
 
 const getRoutedGateway = `-- name: GetRoutedGateway :one
-SELECT g.id, g.account_id, g.environment, g.type, g.name, g.config, g.secret, g.capabilities, g.capabilities_checked_at, g.check_failed_at, g.check_error, g.created_at, g.updated_at, g.deleted_at, g.routable FROM gateway_routes r
+SELECT g.id, g.account_id, g.environment, g.type, g.name, g.config, g.secret, g.capabilities, g.capabilities_checked_at, g.check_failed_at, g.check_error, g.notification_secret, g.notification_secret_set_at, g.notification_received_at, g.notification_refused_at, g.created_at, g.updated_at, g.deleted_at, g.routable FROM gateway_routes r
 JOIN gateways g ON g.id = r.gateway_id
 WHERE r.account_id = $1 AND r.environment = $2 AND r.currency = $3 AND g.deleted_at IS NULL
 `
@@ -218,6 +292,10 @@ func (q *Queries) GetRoutedGateway(ctx context.Context, arg GetRoutedGatewayPara
 		&i.CapabilitiesCheckedAt,
 		&i.CheckFailedAt,
 		&i.CheckError,
+		&i.NotificationSecret,
+		&i.NotificationSecretSetAt,
+		&i.NotificationReceivedAt,
+		&i.NotificationRefusedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
@@ -265,7 +343,7 @@ func (q *Queries) ListGatewayRoutes(ctx context.Context, arg ListGatewayRoutesPa
 }
 
 const listGatewaysInScope = `-- name: ListGatewaysInScope :many
-SELECT g.id, g.account_id, g.environment, g.type, g.name, g.config, g.secret, g.capabilities, g.capabilities_checked_at, g.check_failed_at, g.check_error, g.created_at, g.updated_at, g.deleted_at, g.routable FROM gateways g
+SELECT g.id, g.account_id, g.environment, g.type, g.name, g.config, g.secret, g.capabilities, g.capabilities_checked_at, g.check_failed_at, g.check_error, g.notification_secret, g.notification_secret_set_at, g.notification_received_at, g.notification_refused_at, g.created_at, g.updated_at, g.deleted_at, g.routable FROM gateways g
 WHERE g.account_id = $1
   AND g.environment = $2
   AND g.deleted_at IS NULL
@@ -312,6 +390,10 @@ func (q *Queries) ListGatewaysInScope(ctx context.Context, arg ListGatewaysInSco
 			&i.CapabilitiesCheckedAt,
 			&i.CheckFailedAt,
 			&i.CheckError,
+			&i.NotificationSecret,
+			&i.NotificationSecretSetAt,
+			&i.NotificationReceivedAt,
+			&i.NotificationRefusedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.DeletedAt,
@@ -328,7 +410,7 @@ func (q *Queries) ListGatewaysInScope(ctx context.Context, arg ListGatewaysInSco
 }
 
 const listRoutedGateways = `-- name: ListRoutedGateways :many
-SELECT g.id, g.account_id, g.environment, g.type, g.name, g.config, g.secret, g.capabilities, g.capabilities_checked_at, g.check_failed_at, g.check_error, g.created_at, g.updated_at, g.deleted_at, g.routable FROM gateways g
+SELECT g.id, g.account_id, g.environment, g.type, g.name, g.config, g.secret, g.capabilities, g.capabilities_checked_at, g.check_failed_at, g.check_error, g.notification_secret, g.notification_secret_set_at, g.notification_received_at, g.notification_refused_at, g.created_at, g.updated_at, g.deleted_at, g.routable FROM gateways g
 WHERE g.deleted_at IS NULL AND EXISTS (SELECT 1 FROM gateway_routes r WHERE r.gateway_id = g.id)
 ORDER BY g.id
 `
@@ -354,6 +436,10 @@ func (q *Queries) ListRoutedGateways(ctx context.Context) ([]Gateway, error) {
 			&i.CapabilitiesCheckedAt,
 			&i.CheckFailedAt,
 			&i.CheckError,
+			&i.NotificationSecret,
+			&i.NotificationSecretSetAt,
+			&i.NotificationReceivedAt,
+			&i.NotificationRefusedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.DeletedAt,
@@ -417,10 +503,40 @@ func (q *Queries) LockAccountGateways(ctx context.Context, arg LockAccountGatewa
 	return err
 }
 
+const noteGatewayNotificationReceived = `-- name: NoteGatewayNotificationReceived :exec
+UPDATE gateways SET notification_received_at = $2 WHERE id = $1 AND notification_secret_set_at = $3
+`
+
+type NoteGatewayNotificationReceivedParams struct {
+	ID                      uuid.UUID
+	NotificationReceivedAt  *time.Time
+	NotificationSecretSetAt *time.Time
+}
+
+func (q *Queries) NoteGatewayNotificationReceived(ctx context.Context, arg NoteGatewayNotificationReceivedParams) error {
+	_, err := q.db.Exec(ctx, noteGatewayNotificationReceived, arg.ID, arg.NotificationReceivedAt, arg.NotificationSecretSetAt)
+	return err
+}
+
+const noteGatewayNotificationRefused = `-- name: NoteGatewayNotificationRefused :exec
+UPDATE gateways SET notification_refused_at = $2 WHERE id = $1 AND notification_secret_set_at = $3
+`
+
+type NoteGatewayNotificationRefusedParams struct {
+	ID                      uuid.UUID
+	NotificationRefusedAt   *time.Time
+	NotificationSecretSetAt *time.Time
+}
+
+func (q *Queries) NoteGatewayNotificationRefused(ctx context.Context, arg NoteGatewayNotificationRefusedParams) error {
+	_, err := q.db.Exec(ctx, noteGatewayNotificationRefused, arg.ID, arg.NotificationRefusedAt, arg.NotificationSecretSetAt)
+	return err
+}
+
 const renameGateway = `-- name: RenameGateway :one
 UPDATE gateways SET name = $2, updated_at = NOW()
 WHERE id = $1 AND deleted_at IS NULL
-RETURNING id, account_id, environment, type, name, config, secret, capabilities, capabilities_checked_at, check_failed_at, check_error, created_at, updated_at, deleted_at, routable
+RETURNING id, account_id, environment, type, name, config, secret, capabilities, capabilities_checked_at, check_failed_at, check_error, notification_secret, notification_secret_set_at, notification_received_at, notification_refused_at, created_at, updated_at, deleted_at, routable
 `
 
 type RenameGatewayParams struct {
@@ -443,6 +559,10 @@ func (q *Queries) RenameGateway(ctx context.Context, arg RenameGatewayParams) (G
 		&i.CapabilitiesCheckedAt,
 		&i.CheckFailedAt,
 		&i.CheckError,
+		&i.NotificationSecret,
+		&i.NotificationSecretSetAt,
+		&i.NotificationReceivedAt,
+		&i.NotificationRefusedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
@@ -456,7 +576,7 @@ UPDATE gateways
 SET secret = $1, capabilities = $2,
     capabilities_checked_at = NOW(), check_failed_at = NULL, check_error = NULL, updated_at = NOW()
 WHERE id = $3 AND secret = $4 AND deleted_at IS NULL
-RETURNING id, account_id, environment, type, name, config, secret, capabilities, capabilities_checked_at, check_failed_at, check_error, created_at, updated_at, deleted_at, routable
+RETURNING id, account_id, environment, type, name, config, secret, capabilities, capabilities_checked_at, check_failed_at, check_error, notification_secret, notification_secret_set_at, notification_received_at, notification_refused_at, created_at, updated_at, deleted_at, routable
 `
 
 type RotateGatewaySecretParams struct {
@@ -486,6 +606,10 @@ func (q *Queries) RotateGatewaySecret(ctx context.Context, arg RotateGatewaySecr
 		&i.CapabilitiesCheckedAt,
 		&i.CheckFailedAt,
 		&i.CheckError,
+		&i.NotificationSecret,
+		&i.NotificationSecretSetAt,
+		&i.NotificationReceivedAt,
+		&i.NotificationRefusedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
@@ -592,7 +716,7 @@ UPDATE gateways
 SET capabilities = $1,
     capabilities_checked_at = NOW(), check_failed_at = NULL, check_error = NULL, updated_at = NOW()
 WHERE id = $2 AND secret = $3 AND deleted_at IS NULL
-RETURNING id, account_id, environment, type, name, config, secret, capabilities, capabilities_checked_at, check_failed_at, check_error, created_at, updated_at, deleted_at, routable
+RETURNING id, account_id, environment, type, name, config, secret, capabilities, capabilities_checked_at, check_failed_at, check_error, notification_secret, notification_secret_set_at, notification_received_at, notification_refused_at, created_at, updated_at, deleted_at, routable
 `
 
 type SetGatewayCapabilitiesParams struct {
@@ -616,6 +740,10 @@ func (q *Queries) SetGatewayCapabilities(ctx context.Context, arg SetGatewayCapa
 		&i.CapabilitiesCheckedAt,
 		&i.CheckFailedAt,
 		&i.CheckError,
+		&i.NotificationSecret,
+		&i.NotificationSecretSetAt,
+		&i.NotificationReceivedAt,
+		&i.NotificationRefusedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
@@ -628,7 +756,7 @@ const setGatewayCheckFailed = `-- name: SetGatewayCheckFailed :one
 UPDATE gateways
 SET check_failed_at = NOW(), check_error = $1, updated_at = NOW()
 WHERE id = $2 AND secret = $3 AND deleted_at IS NULL
-RETURNING id, account_id, environment, type, name, config, secret, capabilities, capabilities_checked_at, check_failed_at, check_error, created_at, updated_at, deleted_at, routable
+RETURNING id, account_id, environment, type, name, config, secret, capabilities, capabilities_checked_at, check_failed_at, check_error, notification_secret, notification_secret_set_at, notification_received_at, notification_refused_at, created_at, updated_at, deleted_at, routable
 `
 
 type SetGatewayCheckFailedParams struct {
@@ -652,6 +780,50 @@ func (q *Queries) SetGatewayCheckFailed(ctx context.Context, arg SetGatewayCheck
 		&i.CapabilitiesCheckedAt,
 		&i.CheckFailedAt,
 		&i.CheckError,
+		&i.NotificationSecret,
+		&i.NotificationSecretSetAt,
+		&i.NotificationReceivedAt,
+		&i.NotificationRefusedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.Routable,
+	)
+	return i, err
+}
+
+const setGatewayNotificationSecret = `-- name: SetGatewayNotificationSecret :one
+UPDATE gateways
+SET notification_secret = $2, notification_secret_set_at = $3, notification_received_at = NULL, notification_refused_at = NULL, updated_at = $3
+WHERE id = $1 AND deleted_at IS NULL
+RETURNING id, account_id, environment, type, name, config, secret, capabilities, capabilities_checked_at, check_failed_at, check_error, notification_secret, notification_secret_set_at, notification_received_at, notification_refused_at, created_at, updated_at, deleted_at, routable
+`
+
+type SetGatewayNotificationSecretParams struct {
+	ID                      uuid.UUID
+	NotificationSecret      []byte
+	NotificationSecretSetAt *time.Time
+}
+
+func (q *Queries) SetGatewayNotificationSecret(ctx context.Context, arg SetGatewayNotificationSecretParams) (Gateway, error) {
+	row := q.db.QueryRow(ctx, setGatewayNotificationSecret, arg.ID, arg.NotificationSecret, arg.NotificationSecretSetAt)
+	var i Gateway
+	err := row.Scan(
+		&i.ID,
+		&i.AccountID,
+		&i.Environment,
+		&i.Type,
+		&i.Name,
+		&i.Config,
+		&i.Secret,
+		&i.Capabilities,
+		&i.CapabilitiesCheckedAt,
+		&i.CheckFailedAt,
+		&i.CheckError,
+		&i.NotificationSecret,
+		&i.NotificationSecretSetAt,
+		&i.NotificationReceivedAt,
+		&i.NotificationRefusedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
@@ -661,7 +833,7 @@ func (q *Queries) SetGatewayCheckFailed(ctx context.Context, arg SetGatewayCheck
 }
 
 const shareLockGateway = `-- name: ShareLockGateway :one
-SELECT id, account_id, environment, type, name, config, secret, capabilities, capabilities_checked_at, check_failed_at, check_error, created_at, updated_at, deleted_at, routable FROM gateways WHERE id = $1 AND deleted_at IS NULL FOR SHARE
+SELECT id, account_id, environment, type, name, config, secret, capabilities, capabilities_checked_at, check_failed_at, check_error, notification_secret, notification_secret_set_at, notification_received_at, notification_refused_at, created_at, updated_at, deleted_at, routable FROM gateways WHERE id = $1 AND deleted_at IS NULL FOR SHARE
 `
 
 func (q *Queries) ShareLockGateway(ctx context.Context, id uuid.UUID) (Gateway, error) {
@@ -679,6 +851,10 @@ func (q *Queries) ShareLockGateway(ctx context.Context, id uuid.UUID) (Gateway, 
 		&i.CapabilitiesCheckedAt,
 		&i.CheckFailedAt,
 		&i.CheckError,
+		&i.NotificationSecret,
+		&i.NotificationSecretSetAt,
+		&i.NotificationReceivedAt,
+		&i.NotificationRefusedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,

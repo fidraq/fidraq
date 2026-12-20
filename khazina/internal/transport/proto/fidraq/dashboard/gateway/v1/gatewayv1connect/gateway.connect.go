@@ -39,6 +39,12 @@ const (
 	// GatewayServiceSetGatewayPasswordProcedure is the procedure name of the GatewayService's
 	// SetGatewayPassword RPC.
 	GatewayServiceSetGatewayPasswordProcedure = "/fidraq.dashboard.gateway.v1.GatewayService/SetGatewayPassword"
+	// GatewayServiceSetGatewayNotificationSecretProcedure is the procedure name of the GatewayService's
+	// SetGatewayNotificationSecret RPC.
+	GatewayServiceSetGatewayNotificationSecretProcedure = "/fidraq.dashboard.gateway.v1.GatewayService/SetGatewayNotificationSecret"
+	// GatewayServiceClearGatewayNotificationSecretProcedure is the procedure name of the
+	// GatewayService's ClearGatewayNotificationSecret RPC.
+	GatewayServiceClearGatewayNotificationSecretProcedure = "/fidraq.dashboard.gateway.v1.GatewayService/ClearGatewayNotificationSecret"
 	// GatewayServiceActivateGatewayProcedure is the procedure name of the GatewayService's
 	// ActivateGateway RPC.
 	GatewayServiceActivateGatewayProcedure = "/fidraq.dashboard.gateway.v1.GatewayService/ActivateGateway"
@@ -89,6 +95,20 @@ var (
 			Procedure:  GatewayServiceSetGatewayPasswordProcedure,
 		}
 	})
+	gatewayServiceSetGatewayNotificationSecretSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_fidraq_dashboard_gateway_v1_gateway_proto.Services().ByName("GatewayService").Methods().ByName("SetGatewayNotificationSecret"),
+			Procedure:  GatewayServiceSetGatewayNotificationSecretProcedure,
+		}
+	})
+	gatewayServiceClearGatewayNotificationSecretSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_fidraq_dashboard_gateway_v1_gateway_proto.Services().ByName("GatewayService").Methods().ByName("ClearGatewayNotificationSecret"),
+			Procedure:  GatewayServiceClearGatewayNotificationSecretProcedure,
+		}
+	})
 	gatewayServiceActivateGatewaySpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
@@ -136,6 +156,17 @@ type GatewayServiceClient interface {
 	//     aip.dev/not-precedent: the password is input only and never part of
 	//     the Gateway resource, so Update cannot carry it. --)
 	SetGatewayPassword(context.Context, *v1.SetGatewayPasswordRequest) (*v1.Gateway, error)
+	// Saves the secret the gateway sends with its notifications, so Fidraq can
+	// tell them from forgeries. For MPGS it is the Notification Secret from
+	// Merchant Administration, Admin, Webhook Notifications.
+	// (-- api-linter: core::0134::synonyms=disabled
+	//     aip.dev/not-precedent: the secret is input only and never part of
+	//     the Gateway resource, so Update cannot carry it. --)
+	SetGatewayNotificationSecret(context.Context, *v1.SetGatewayNotificationSecretRequest) (*v1.Gateway, error)
+	// Forgets the notification secret, so notifications from the gateway are
+	// refused and no longer asked for. Payments keep working and are checked on
+	// Fidraq's own schedule.
+	ClearGatewayNotificationSecret(context.Context, *v1.ClearGatewayNotificationSecretRequest) (*v1.Gateway, error)
 	// Makes a checked gateway take payments in every currency it accepts. Each
 	// of those currencies moves off the gateway that had it, in the same step,
 	// so a currency always goes through exactly one gateway.
@@ -174,6 +205,17 @@ type GatewayServiceHandler interface {
 	//     aip.dev/not-precedent: the password is input only and never part of
 	//     the Gateway resource, so Update cannot carry it. --)
 	SetGatewayPassword(context.Context, *v1.SetGatewayPasswordRequest) (*v1.Gateway, error)
+	// Saves the secret the gateway sends with its notifications, so Fidraq can
+	// tell them from forgeries. For MPGS it is the Notification Secret from
+	// Merchant Administration, Admin, Webhook Notifications.
+	// (-- api-linter: core::0134::synonyms=disabled
+	//     aip.dev/not-precedent: the secret is input only and never part of
+	//     the Gateway resource, so Update cannot carry it. --)
+	SetGatewayNotificationSecret(context.Context, *v1.SetGatewayNotificationSecretRequest) (*v1.Gateway, error)
+	// Forgets the notification secret, so notifications from the gateway are
+	// refused and no longer asked for. Payments keep working and are checked on
+	// Fidraq's own schedule.
+	ClearGatewayNotificationSecret(context.Context, *v1.ClearGatewayNotificationSecretRequest) (*v1.Gateway, error)
 	// Makes a checked gateway take payments in every currency it accepts. Each
 	// of those currencies moves off the gateway that had it, in the same step,
 	// so a currency always goes through exactly one gateway.
@@ -198,6 +240,8 @@ func RegisterGatewayServiceHandler(server *connect.Server, svc GatewayServiceHan
 		connect.Method{Spec: gatewayServiceListGatewaysSpec(), Handler: adapter.listGateways},
 		connect.Method{Spec: gatewayServiceUpdateGatewaySpec(), Handler: adapter.updateGateway},
 		connect.Method{Spec: gatewayServiceSetGatewayPasswordSpec(), Handler: adapter.setGatewayPassword},
+		connect.Method{Spec: gatewayServiceSetGatewayNotificationSecretSpec(), Handler: adapter.setGatewayNotificationSecret},
+		connect.Method{Spec: gatewayServiceClearGatewayNotificationSecretSpec(), Handler: adapter.clearGatewayNotificationSecret},
 		connect.Method{Spec: gatewayServiceActivateGatewaySpec(), Handler: adapter.activateGateway},
 		connect.Method{Spec: gatewayServiceDeactivateGatewaySpec(), Handler: adapter.deactivateGateway},
 		connect.Method{Spec: gatewayServiceDeleteGatewaySpec(), Handler: adapter.deleteGateway},
@@ -226,6 +270,14 @@ func (UnimplementedGatewayServiceHandler) UpdateGateway(context.Context, *v1.Upd
 
 func (UnimplementedGatewayServiceHandler) SetGatewayPassword(context.Context, *v1.SetGatewayPasswordRequest) (*v1.Gateway, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "fidraq.dashboard.gateway.v1.GatewayService.SetGatewayPassword is not implemented")
+}
+
+func (UnimplementedGatewayServiceHandler) SetGatewayNotificationSecret(context.Context, *v1.SetGatewayNotificationSecretRequest) (*v1.Gateway, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "fidraq.dashboard.gateway.v1.GatewayService.SetGatewayNotificationSecret is not implemented")
+}
+
+func (UnimplementedGatewayServiceHandler) ClearGatewayNotificationSecret(context.Context, *v1.ClearGatewayNotificationSecretRequest) (*v1.Gateway, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "fidraq.dashboard.gateway.v1.GatewayService.ClearGatewayNotificationSecret is not implemented")
 }
 
 func (UnimplementedGatewayServiceHandler) ActivateGateway(context.Context, *v1.ActivateGatewayRequest) (*v1.Gateway, error) {
@@ -283,6 +335,22 @@ func (c *gatewayServiceClient) UpdateGateway(ctx context.Context, req *v1.Update
 func (c *gatewayServiceClient) SetGatewayPassword(ctx context.Context, req *v1.SetGatewayPasswordRequest) (*v1.Gateway, error) {
 	var res v1.Gateway
 	if err := c.client.CallUnary(ctx, gatewayServiceSetGatewayPasswordSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *gatewayServiceClient) SetGatewayNotificationSecret(ctx context.Context, req *v1.SetGatewayNotificationSecretRequest) (*v1.Gateway, error) {
+	var res v1.Gateway
+	if err := c.client.CallUnary(ctx, gatewayServiceSetGatewayNotificationSecretSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *gatewayServiceClient) ClearGatewayNotificationSecret(ctx context.Context, req *v1.ClearGatewayNotificationSecretRequest) (*v1.Gateway, error) {
+	var res v1.Gateway
+	if err := c.client.CallUnary(ctx, gatewayServiceClearGatewayNotificationSecretSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -376,6 +444,30 @@ func (h gatewayServiceHandler) setGatewayPassword(ctx context.Context, _ connect
 		return err
 	}
 	res, err := h.svc.SetGatewayPassword(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h gatewayServiceHandler) setGatewayNotificationSecret(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.SetGatewayNotificationSecretRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.SetGatewayNotificationSecret(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h gatewayServiceHandler) clearGatewayNotificationSecret(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ClearGatewayNotificationSecretRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ClearGatewayNotificationSecret(ctx, &req)
 	if err != nil {
 		return err
 	}

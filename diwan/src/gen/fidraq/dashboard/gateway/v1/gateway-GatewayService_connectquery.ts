@@ -45,6 +45,27 @@ export const updateGateway = GatewayService.method.updateGateway;
 export const setGatewayPassword = GatewayService.method.setGatewayPassword;
 
 /**
+ * Saves the secret the gateway sends with its notifications, so Fidraq can
+ * tell them from forgeries. For MPGS it is the Notification Secret from
+ * Merchant Administration, Admin, Webhook Notifications.
+ * (-- api-linter: core::0134::synonyms=disabled
+ *     aip.dev/not-precedent: the secret is input only and never part of
+ *     the Gateway resource, so Update cannot carry it. --)
+ *
+ * @generated from rpc fidraq.dashboard.gateway.v1.GatewayService.SetGatewayNotificationSecret
+ */
+export const setGatewayNotificationSecret = GatewayService.method.setGatewayNotificationSecret;
+
+/**
+ * Forgets the notification secret, so notifications from the gateway are
+ * refused and no longer asked for. Payments keep working and are checked on
+ * Fidraq's own schedule.
+ *
+ * @generated from rpc fidraq.dashboard.gateway.v1.GatewayService.ClearGatewayNotificationSecret
+ */
+export const clearGatewayNotificationSecret = GatewayService.method.clearGatewayNotificationSecret;
+
+/**
  * Makes a checked gateway take payments in every currency it accepts. Each
  * of those currencies moves off the gateway that had it, in the same step,
  * so a currency always goes through exactly one gateway.

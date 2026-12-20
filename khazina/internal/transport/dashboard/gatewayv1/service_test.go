@@ -28,10 +28,13 @@ func TestEveryGatewayValueHasAnAPIValue(t *testing.T) {
 	for _, kind := range store.AllGatewayTypeValues() {
 		require.Contains(t, types, kind)
 	}
+	for state := payments.NotificationsNotSetUp; state <= payments.NotificationsMissing; state++ {
+		require.Contains(t, notificationStates, state)
+	}
 }
 
 func TestAFailedCheckSendsTheReasonAndTheSavedGateway(t *testing.T) {
-	g := &payments.Gateway{ID: uuid.New(), Environment: store.EnvironmentTest, Type: store.GatewayTypeMpgs, Host: "eu-gateway.mastercard.com"}
+	g := &payments.Gateway{ID: uuid.New(), Environment: store.EnvironmentTest, Type: store.GatewayTypeMpgs, Host: "eu-gateway.mastercard.com", Notifications: payments.Notifications{State: payments.NotificationsNotSetUp}}
 	for name, tc := range map[string]struct {
 		cause  error
 		reason reason.Reason

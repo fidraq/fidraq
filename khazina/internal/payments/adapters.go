@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
@@ -21,6 +22,7 @@ import (
 	"github.com/fidraq/fidraq/khazina/internal/payments/mpgs"
 	"github.com/fidraq/fidraq/khazina/internal/payments/store"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/crypto"
+	"github.com/fidraq/fidraq/khazina/internal/pkg/publicid"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
 )
 
@@ -30,9 +32,10 @@ const (
 )
 
 type Credentials struct {
-	Host       string
-	MerchantID string
-	Password   string
+	Host            string
+	MerchantID      string
+	Password        string
+	NotificationURL string
 }
 
 type gatewayConfig struct {
@@ -45,11 +48,14 @@ type gatewayKind struct {
 	check     func(Credentials) error
 	build     func(Credentials, *http.Client) (gateway.Adapter, error)
 	redaction gateway.Redaction
+	notice    func(header func(string) string, body []byte, secret string) (gateway.Notification, error)
+	secret    func(string) bool
 }
 
 type AdaptersConfig struct {
 	EncryptionKey []byte
 	RequestLog    gateway.RequestLog
+	APIURL        string
 }
 
 type Adapters struct {
@@ -57,6 +63,8 @@ type Adapters struct {
 	requestLog gateway.RequestLog
 	transport  http.RoundTripper
 	kinds      map[store.GatewayType]gatewayKind
+	apiURL     string
+	reachable  bool
 }
 
 func NewAdapters(cfg AdaptersConfig) (*Adapters, error) {
@@ -66,6 +74,8 @@ func NewAdapters(cfg AdaptersConfig) (*Adapters, error) {
 	return &Adapters{
 		keys:       map[byte][]byte{currentKeyVersion: cfg.EncryptionKey},
 		requestLog: cfg.RequestLog,
+		apiURL:     strings.TrimSuffix(cfg.APIURL, "/"),
+		reachable:  publicWebhookURL(cfg.APIURL) == nil,
 		transport:  otelhttp.NewTransport(originOnly{next: http.DefaultTransport}, otelhttp.WithPropagators(propagation.NewCompositeTextMapPropagator())),
 		kinds: map[store.GatewayType]gatewayKind{
 			store.GatewayTypeMpgs: {
@@ -77,6 +87,8 @@ func NewAdapters(cfg AdaptersConfig) (*Adapters, error) {
 				},
 				build:     buildMPGS,
 				redaction: mpgs.Redaction,
+				notice:    mpgs.ReadNotification,
+				secret:    func(s string) bool { return len(s) == mpgs.NotificationSecret },
 			},
 		},
 	}, nil
@@ -87,7 +99,7 @@ func buildMPGS(c Credentials, httpClient *http.Client) (gateway.Adapter, error) 
 	if err != nil {
 		return nil, err
 	}
-	return mpgs.New(client), nil
+	return mpgs.New(client, c.NotificationURL), nil
 }
 
 func (a *Adapters) Adapter(_ context.Context, g store.Gateway) (gateway.Adapter, error) {
@@ -169,7 +181,7 @@ func (a *Adapters) credentials(g store.Gateway) (Credentials, error) {
 	if err != nil {
 		return Credentials{}, fmt.Errorf("decrypt gateway %s password: %w", g.ID, err)
 	}
-	return Credentials{Host: cfg.Host, MerchantID: cfg.MerchantID, Password: password}, nil
+	return Credentials{Host: cfg.Host, MerchantID: cfg.MerchantID, Password: password, NotificationURL: a.notificationURL(g)}, nil
 }
 
 func boundTo(version byte, gatewayID uuid.UUID) []byte {
@@ -235,4 +247,65 @@ func (w WebhookSecrets) Open(endpointID uuid.UUID, sealed []byte) (string, error
 		return "", err
 	}
 	return string(plain), nil
+}
+
+func NotificationPath(gatewayID uuid.UUID) string {
+	return "/v1/gateways/" + publicid.Encode(publicid.Gateway, gatewayID) + "/notifications"
+}
+
+func (a *Adapters) notificationURL(g store.Gateway) string {
+	if g.NotificationSecret == nil || !a.reachable {
+		return ""
+	}
+	return a.apiURL + NotificationPath(g.ID)
+}
+
+func notificationBound(version byte, gatewayID uuid.UUID) []byte {
+	return append(append([]byte{version}, "gateway_notification:"...), gatewayID[:]...)
+}
+
+func (a *Adapters) sealNotificationSecret(gatewayID uuid.UUID, secret string) ([]byte, error) {
+	sealed, err := crypto.EncryptBound([]byte(secret), a.keys[currentKeyVersion], notificationBound(currentKeyVersion, gatewayID))
+	if err != nil {
+		return nil, err
+	}
+	return append([]byte{currentKeyVersion}, sealed...), nil
+}
+
+func (a *Adapters) openNotificationSecret(gatewayID uuid.UUID, sealed []byte) (string, error) {
+	if len(sealed) < 2 {
+		return "", errors.New("stored notification secret is too short to hold a key version")
+	}
+	key, ok := a.keys[sealed[0]]
+	if !ok {
+		return "", fmt.Errorf("stored notification secret uses key version %d, which this server does not have", sealed[0])
+	}
+	plain, err := crypto.DecryptBound(sealed[1:], key, notificationBound(sealed[0], gatewayID))
+	if err != nil {
+		return "", err
+	}
+	return string(plain), nil
+}
+
+func (a *Adapters) validNotificationSecret(t store.GatewayType, secret string) (bool, error) {
+	k, err := a.kind(t)
+	if err != nil {
+		return false, err
+	}
+	return k.secret != nil && k.secret(secret), nil
+}
+
+func (a *Adapters) readNotification(g store.Gateway, header func(string) string, body []byte) (gateway.Notification, error) {
+	k, err := a.kind(g.Type)
+	if err != nil {
+		return gateway.Notification{}, err
+	}
+	if k.notice == nil || g.NotificationSecret == nil {
+		return gateway.Notification{}, gateway.ErrNotificationRefused
+	}
+	secret, err := a.openNotificationSecret(g.ID, g.NotificationSecret)
+	if err != nil {
+		return gateway.Notification{}, fmt.Errorf("decrypt gateway %s notification secret: %w", g.ID, err)
+	}
+	return k.notice(header, body, secret)
 }

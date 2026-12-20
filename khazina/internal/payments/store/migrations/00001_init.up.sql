@@ -52,6 +52,14 @@ CREATE TABLE gateways (
     check_failed_at TIMESTAMPTZ,
     check_error TEXT,
 
+    -- The secret the gateway sends with its notifications, sealed like the password but bound to its own purpose.
+    -- Notifications only make Fidraq check a payment sooner; without a secret none are asked for.
+    notification_secret BYTEA,
+    notification_secret_set_at TIMESTAMPTZ,
+    -- The last notification with the right secret, and the last one refused for a wrong secret; written at most once a minute.
+    notification_received_at TIMESTAMPTZ,
+    notification_refused_at TIMESTAMPTZ,
+
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     deleted_at TIMESTAMPTZ,
@@ -59,6 +67,8 @@ CREATE TABLE gateways (
     routable BOOLEAN GENERATED ALWAYS AS (capabilities_checked_at IS NOT NULL AND deleted_at IS NULL) STORED,
 
     CONSTRAINT gateways_check_failure_has_reason CHECK ((check_failed_at IS NULL) = (check_error IS NULL)),
+    CONSTRAINT gateways_notification_secret_has_time CHECK ((notification_secret IS NULL) = (notification_secret_set_at IS NULL)),
+    CONSTRAINT gateways_notification_times_need_secret CHECK (notification_secret IS NOT NULL OR (notification_received_at IS NULL AND notification_refused_at IS NULL)),
 
     UNIQUE (id, account_id, environment),
     UNIQUE (id, account_id, environment, routable)
@@ -321,6 +331,12 @@ CREATE UNIQUE INDEX idx_payment_attempts_one_capture_per_intent ON payment_attem
 
 CREATE INDEX idx_payment_attempts_capturing ON payment_attempts (capturing_at)
     WHERE status = 'capturing';
+
+CREATE INDEX idx_payment_attempts_open_expiry ON payment_attempts (expires_at, id)
+    WHERE status IN ('created', 'requires_action', 'processing');
+
+CREATE INDEX idx_payment_attempts_gateway_captures ON payment_attempts (gateway_id, capture_sent_at)
+    WHERE status = 'succeeded';
 
 -- ============================================================================
 -- GATEWAY REQUESTS

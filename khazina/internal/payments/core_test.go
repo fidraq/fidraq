@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/zerolog"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/fidraq/fidraq/khazina/internal/identity"
@@ -292,6 +293,73 @@ func TestConcurrentContinuesChargeOnce(t *testing.T) {
 	require.Equal(t, 1, w.fake.Captures(a.ID), "exactly one capture call is sent")
 	require.Equal(t, 1, w.fake.Charges(a.ID))
 	require.Equal(t, succeeded, w.attempt(a.ID).Status)
+}
+
+func TestAStillOpenChallengeNeverHidesTheBrowsersPassedOne(t *testing.T) {
+	w := newWorld(t)
+	intent, _ := w.checkout()
+	a := w.started(intent.ID, gatewaytest.ChallengeOpenOnceThenApprove)
+
+	reached, release := w.fake.HoldContinue(a.ID)
+	browser := make(chan store.PaymentAttempt, 1)
+	go func() {
+		got, err := w.core.resume(w.ctx, a.ID)
+		assert.NoError(t, err)
+		browser <- got
+	}()
+	<-reached
+
+	asked, err := w.core.resume(w.ctx, a.ID)
+	require.NoError(t, err)
+	require.Equal(t, requiresAction, asked.Status, "the job asked first and the customer was still on the bank page")
+
+	release()
+	got := <-browser
+	require.Equal(t, succeeded, got.Status, "the browser's passed challenge still counts after the job wrote")
+	require.Equal(t, 1, w.fake.Captures(a.ID))
+	require.Equal(t, succeeded, w.attempt(a.ID).Status)
+}
+
+func TestALateReadyToChargeAnswerNeverChargesTwice(t *testing.T) {
+	w := newWorld(t)
+	intent, _ := w.checkout()
+	asked := w.started(intent.ID, gatewaytest.ChallengeThenApprove)
+
+	reached, release := w.fake.HoldCapture(asked.ID)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_, err := w.core.resume(w.ctx, asked.ID)
+		assert.NoError(t, err)
+	}()
+	<-reached
+	require.Equal(t, capturing, w.attempt(asked.ID).Status)
+
+	ready := gateway.Step{
+		Status:         gateway.StatusCapturing,
+		GatewayData:    json.RawMessage(`{"v":1}`),
+		Authentication: &gateway.Authentication{Method: gateway.AuthenticationThreeDSecure, Status: ptr.To(gateway.AuthenticationAuthenticated)},
+	}
+	after, err := w.core.afterAuthentication(w.ctx, w.call(asked), ready, nil)
+	require.NoError(t, err)
+	require.Equal(t, capturing, after.Status)
+
+	release()
+	<-done
+	require.Equal(t, 1, w.fake.Captures(asked.ID), "an answer to an older version that changes nothing never sends PAY again")
+	require.Equal(t, succeeded, w.attempt(asked.ID).Status)
+}
+
+func TestAnAnswerThatSaysNothingNewWritesNothing(t *testing.T) {
+	w := newWorld(t)
+	intent, _ := w.checkout()
+	a := w.started(intent.ID, gatewaytest.ChallengeOpenOnceThenApprove)
+
+	still, err := w.core.resume(w.ctx, a.ID)
+	require.NoError(t, err)
+	require.Equal(t, requiresAction, still.Status)
+	require.Equal(t, a.Version, w.attempt(a.ID).Version, "still at the bank changes nothing, so the browser's answer to this version still counts")
+	require.True(t, a.UpdatedAt.Equal(w.attempt(a.ID).UpdatedAt))
 }
 
 func TestTwoTabsOneAttemptWins(t *testing.T) {
@@ -1119,10 +1187,8 @@ func TestAnswerToAnOlderVersionIsIgnored(t *testing.T) {
 	asked := w.started(intent.ID, gatewaytest.PendingTwiceThenApprove)
 	require.Equal(t, processing, asked.Status)
 
-	newer, err := w.core.resume(w.ctx, asked.ID)
-	require.NoError(t, err)
-	require.Equal(t, processing, newer.Status)
-	require.Greater(t, newer.Version, asked.Version)
+	w.exec("UPDATE payment_attempts SET version = version + 1 WHERE id = $1", asked.ID)
+	require.Greater(t, w.attempt(asked.ID).Version, asked.Version)
 
 	challenge := gateway.Step{
 		Status:      gateway.StatusRequiresAction,

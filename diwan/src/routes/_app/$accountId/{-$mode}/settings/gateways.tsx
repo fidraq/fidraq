@@ -45,6 +45,7 @@ import { useLoaded } from "@/hooks/use-loaded"
 import { placeholderGateways } from "@/core/placeholders"
 import { CardBrand } from "@/components/app/CardBrand"
 import { CurrencyFlag } from "@/components/app/CurrencyFlag"
+import { GatewayUpdates } from "@/components/app/GatewayUpdates"
 
 const gatewaysQuery = (accountId: string, mode: Mode) => queryOf(listGateways, { accountId, environment: gatewayEnvironment(mode), pageSize: 50 })
 
@@ -114,6 +115,7 @@ function GatewayState({ gateway, checking }: { gateway: Gateway; checking: boole
 
 function GatewayCard({ gateway, others }: { gateway: Gateway; others: Gateway[] }) {
   const refresh = useRefreshGateways()
+  const { mode } = Route.useRouteContext()
   const check = useMutation(refreshGatewayCapabilities)
   const activate = useMutation(activateGateway)
   const deactivate = useMutation(deactivateGateway)
@@ -255,6 +257,8 @@ function GatewayCard({ gateway, others }: { gateway: Gateway; others: Gateway[] 
         </Fact>
         <Fact label={m.gateway_last_check()}>{gateway.capabilitiesCheckTime ? formatDateTime(gateway.capabilitiesCheckTime) : "—"}</Fact>
       </dl>
+
+      <GatewayUpdates gateway={gateway} mode={mode} onChanged={refresh} />
 
       <PasswordDialog gateway={gateway} open={dialog === "password"} onOpenChange={(open) => setDialog(open ? "password" : undefined)} />
       <RenameDialog key={gateway.displayName} gateway={gateway} open={dialog === "rename"} onOpenChange={(open) => setDialog(open ? "rename" : undefined)} />

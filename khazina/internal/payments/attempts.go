@@ -282,12 +282,18 @@ func (c *core) afterAuthentication(ctx context.Context, cl call, step gateway.St
 		case paidEarly && isEnded(current.Status):
 			l.raise(alerts.Alert{Kind: alerts.CaptureAfterEnd, Message: "the gateway reported a payment for an attempt we had already ended", Fields: attemptFields(current), Err: err})
 			return nil
-		case !isOpen(current.Status) || current.Version != asked.Version:
-			logger.Info().Str("status", string(current.Status)).Msg("stale gateway answer ignored")
+		case !isOpen(current.Status):
+			logger.Info().Str("status", string(current.Status)).Msg("answer for an attempt that already ended ignored")
 			return nil
 		case !current.ExpiresAt.After(l.now):
 			a, err = l.write(ctx, expiry(current))
 			return err
+		case final(p, callErr, err):
+		case current.Version != asked.Version:
+			logger.Info().Str("status", string(current.Status)).Msg("answer to an older version that settles nothing ignored")
+			return nil
+		case callErr == nil && err == nil && p.unchanged():
+			return nil
 		}
 		if callErr != nil || err != nil {
 			logger.Error().Err(errors.Join(callErr, err)).Msg("authentication failed before any money moved")
@@ -303,6 +309,10 @@ func (c *core) afterAuthentication(ctx context.Context, cl call, step gateway.St
 	cl.attempt = a
 	cl.input.GatewayData = a.GatewayData
 	return c.charge(ctx, cl)
+}
+
+func final(p attemptChange, callErr, err error) bool {
+	return callErr == nil && err == nil && p.next.Status != p.from.Status && (p.next.Status == capturing || isEnded(p.next.Status))
 }
 
 func authenticationUpdate(current store.PaymentAttempt, step gateway.Step, now time.Time) (attemptChange, bool, error) {

@@ -79,6 +79,14 @@ WHERE status = 'capturing' AND capturing_at < sqlc.arg(captured_before)::timesta
 ORDER BY capturing_at, id
 LIMIT sqlc.arg(page_size);
 
+-- name: ListPaymentAttemptsAboutToExpire :many
+SELECT id, expires_at FROM payment_attempts
+WHERE status IN ('requires_action', 'processing')
+  AND expires_at > sqlc.arg(now)::timestamptz AND expires_at < sqlc.arg(expires_before)::timestamptz
+  AND (expires_at, id) > (sqlc.arg(after_at)::timestamptz, sqlc.arg(after_id)::uuid)
+ORDER BY expires_at, id
+LIMIT sqlc.arg(page_size);
+
 -- name: ListExpiredPaymentAttempts :many
 SELECT id, expires_at FROM payment_attempts
 WHERE status IN ('created', 'requires_action', 'processing') AND expires_at < sqlc.arg(now)::timestamptz

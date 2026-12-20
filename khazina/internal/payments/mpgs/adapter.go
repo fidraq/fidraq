@@ -31,10 +31,11 @@ var Redaction = gateway.Redaction{
 
 type Adapter struct {
 	client *mpgs.Client
+	notify string
 }
 
-func New(client *mpgs.Client) *Adapter {
-	return &Adapter{client: client}
+func New(client *mpgs.Client, notificationURL string) *Adapter {
+	return &Adapter{client: client, notify: notificationURL}
 }
 
 var _ gateway.Adapter = (*Adapter)(nil)
@@ -86,7 +87,7 @@ func (a *Adapter) Start(ctx context.Context, at gateway.Attempt, in gateway.Star
 	d := data{V: dataVersion, Session: in.Token}
 	init, err := a.client.InitiateAuthentication(ctx, order, authTransaction, mpgs.InitiateAuthenticationRequest{
 		Authentication: mpgs.InitiateAuthentication{Channel: "PAYER_BROWSER", Purpose: "PAYMENT_TRANSACTION"},
-		Order:          mpgs.OrderRequest{Currency: string(at.Currency)},
+		Order:          mpgs.OrderRequest{Currency: string(at.Currency), NotificationURL: a.notify},
 		Session:        mpgs.SessionRef{ID: in.Token},
 	})
 	if err != nil {
@@ -146,7 +147,7 @@ func (a *Adapter) Capture(ctx context.Context, at gateway.Attempt) (gateway.Step
 		return gateway.Step{}, err
 	}
 	partial := false
-	order := mpgs.OrderRequest{Amount: amount, Currency: string(at.Currency), AcceptPartialAmount: &partial}
+	order := mpgs.OrderRequest{Amount: amount, Currency: string(at.Currency), AcceptPartialAmount: &partial, NotificationURL: a.notify}
 	if len(at.Reference) <= maxReference {
 		order.Reference = at.Reference
 	}

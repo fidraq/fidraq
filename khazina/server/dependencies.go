@@ -5,6 +5,7 @@ import (
 	"crypto/hkdf"
 	"crypto/sha256"
 	"fmt"
+	"net/http"
 	"net/netip"
 	"time"
 
@@ -32,6 +33,7 @@ import (
 	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard/developerv1"
 	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard/gatewayv1"
 	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard/workspacev1"
+	"github.com/fidraq/fidraq/khazina/internal/transport/gatewayapi"
 	"github.com/fidraq/fidraq/khazina/internal/transport/paymentsapi"
 )
 
@@ -48,6 +50,7 @@ type dependencies struct {
 	jobs           *river.Client[pgx.Tx]
 	alerts         alerts.Sender
 	rpcTracing     connect.ServerInterceptor
+	gatewayNotices http.Handler
 }
 
 func (d *dependencies) Cleanup() {
@@ -89,7 +92,7 @@ func InitDependencies(ctx context.Context, cfg *config.Config) (*dependencies, e
 		return nil, fmt.Errorf("derive the client secret key: %w", err)
 	}
 	paymentQueries := store.New(dbPool)
-	adapters, err := payments.NewAdapters(payments.AdaptersConfig{EncryptionKey: encryptionKey, RequestLog: payments.NewRequestLog(paymentQueries)})
+	adapters, err := payments.NewAdapters(payments.AdaptersConfig{EncryptionKey: encryptionKey, RequestLog: payments.NewRequestLog(paymentQueries), APIURL: cfg.APIURL})
 	if err != nil {
 		return nil, fmt.Errorf("set up the gateway adapters: %w", err)
 	}
@@ -129,6 +132,11 @@ func InitDependencies(ctx context.Context, cfg *config.Config) (*dependencies, e
 		return nil, err
 	}
 
+	gatewayNotices, err := gatewayapi.New(rpcTracing, pay.Notices, gatewayapi.NewLimits(time.Now))
+	if err != nil {
+		return nil, err
+	}
+
 	return &dependencies{
 		dbPool:         dbPool,
 		trustedProxies: trustedProxies,
@@ -150,6 +158,7 @@ func InitDependencies(ctx context.Context, cfg *config.Config) (*dependencies, e
 		jobs:           runner,
 		alerts:         sender,
 		rpcTracing:     rpcTracing,
+		gatewayNotices: gatewayNotices,
 	}, nil
 }
 

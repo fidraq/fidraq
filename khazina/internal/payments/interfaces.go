@@ -50,6 +50,12 @@ type GatewayService interface {
 	Deactivate(ctx context.Context, r DeactivateGatewayRequest) (*Gateway, error)
 	Delete(ctx context.Context, r DeleteGatewayRequest) error
 	RefreshCapabilities(ctx context.Context, r RefreshCapabilitiesRequest) (*Gateway, error)
+	SetNotificationSecret(ctx context.Context, r SetNotificationSecretRequest) (*Gateway, error)
+	ClearNotificationSecret(ctx context.Context, r ClearNotificationSecretRequest) (*Gateway, error)
+}
+
+type GatewayNotificationService interface {
+	Receive(ctx context.Context, r ReceiveNotificationRequest) error
 }
 
 var (

@@ -50,6 +50,7 @@ import (
 	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard/developerv1"
 	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard/gatewayv1"
 	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard/workspacev1"
+	"github.com/fidraq/fidraq/khazina/internal/transport/gatewayapi"
 	"github.com/fidraq/fidraq/khazina/internal/transport/paymentsapi"
 	checkoutpbv1 "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/checkout/v1"
 	"github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/checkout/v1/checkoutv1connect"
@@ -137,7 +138,7 @@ func build(t *testing.T, perMinute int, options ...payments.Option) *api {
 	secret := make([]byte, 32)
 	_, err := rand.Read(secret)
 	require.NoError(t, err)
-	adapters, err := payments.NewAdapters(payments.AdaptersConfig{EncryptionKey: secret, RequestLog: payments.NewRequestLog(q)})
+	adapters, err := payments.NewAdapters(payments.AdaptersConfig{EncryptionKey: secret, RequestLog: payments.NewRequestLog(q), APIURL: "https://api.fidraq.test"})
 	require.NoError(t, err)
 	pay, err := payments.New(db.Pool, identity.NewAccounts(db.Pool), testutil.Jobs(t, db.Pool), adapters, payments.Config{CheckoutURL: "https://checkout.fidraq.test", ClientSecretKey: bytes.Repeat([]byte{7}, 32), Events: paymentsapi.EventRenderer{}}, options...)
 	require.NoError(t, err)
@@ -177,6 +178,8 @@ func build(t *testing.T, perMinute int, options ...payments.Option) *api {
 		checkoutPages:  checkoutPages,
 		rpcTracing:     rpcTracing,
 	}
+	deps.gatewayNotices, err = gatewayapi.New(rpcTracing, pay.Notices, gatewayapi.NewLimits(time.Now))
+	require.NoError(t, err)
 	srv := httptest.NewServer(BuildRouter(deps))
 	t.Cleanup(srv.Close)
 

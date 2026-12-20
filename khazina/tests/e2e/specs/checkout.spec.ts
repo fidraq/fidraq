@@ -6,6 +6,7 @@ import {
   challengeWindow,
   checkoutSession,
   checkoutStatus,
+  gatewayUpdates,
   declinedCard,
   expectPaid,
   fillCard,
@@ -18,6 +19,7 @@ import {
 } from '../fixtures/fidraq';
 
 test('a customer pays a checkout with a 3-D Secure card through the MPGS sandbox', async ({ page }, info) => {
+  test.setTimeout(420000);
   const merchant = await sandboxMerchant();
   const session = await checkoutSession(merchant, '1.250', 'Order 1001');
   const violations = await watchForPolicyViolations(page);
@@ -46,6 +48,10 @@ test('a customer pays a checkout with a 3-D Secure card through the MPGS sandbox
   await page.reload();
   await expect(page.locator('[data-screen="paid"]')).toBeVisible();
   expect(violations).toEqual([]);
+
+  const paidAt = Date.now();
+  await expect.poll(() => gatewayUpdates(merchant), { message: 'MPGS sends its payment updates to the public API address', timeout: 240000, intervals: [2000] }).toBe('STATE_RECEIVING');
+  info.annotations.push({ type: 'mpgs-update-delay', description: `${Math.round((Date.now() - paidAt) / 1000)}s after the payment page showed paid` });
 });
 
 test('a customer opens a payment link in Arabic and lands on its checkout', async ({ page }, info) => {

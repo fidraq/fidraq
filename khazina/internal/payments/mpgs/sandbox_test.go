@@ -79,7 +79,7 @@ func TestSandboxScenarios(t *testing.T) {
 			r := &runner{
 				t:       t,
 				ctx:     ctx,
-				a:       adapter.New(client),
+				a:       adapter.New(client, ""),
 				attempt: newAttempt(uuid.New(), sc.payerIP),
 				fill: func(session string) error {
 					return mpgstest.FillCard(ctx, cfg, session, sc.card, sc.expiry)

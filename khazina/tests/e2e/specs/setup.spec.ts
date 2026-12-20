@@ -57,7 +57,7 @@ test('the checkout host serves the checkout and nothing of the API', async ({ re
 });
 
 test('the tests never hold the gateway credentials, so no trace or report can leak them', () => {
-  for (const name of ['KHAZINA_TEST_MPGS_BASE_URL', 'KHAZINA_TEST_MPGS_MERCHANT_ID', 'KHAZINA_TEST_MPGS_API_PASSWORD']) {
+  for (const name of ['KHAZINA_TEST_MPGS_BASE_URL', 'KHAZINA_TEST_MPGS_MERCHANT_ID', 'KHAZINA_TEST_MPGS_API_PASSWORD', 'KHAZINA_TEST_MPGS_NOTIFICATION_SECRET']) {
     expect(process.env[name], name).toBeUndefined();
   }
 });

@@ -131,6 +131,13 @@ export declare type Gateway = Message<"fidraq.dashboard.gateway.v1.Gateway"> & {
    * @generated from field: google.protobuf.Timestamp update_time = 16;
    */
   updateTime?: Timestamp | undefined;
+
+  /**
+   * Whether the gateway's notifications reach Fidraq.
+   *
+   * @generated from field: fidraq.dashboard.gateway.v1.Notifications notifications = 17;
+   */
+  notifications?: Notifications | undefined;
 };
 
 /**
@@ -164,6 +171,99 @@ export enum Gateway_Type {
  * Describes the enum fidraq.dashboard.gateway.v1.Gateway.Type.
  */
 export declare const Gateway_TypeSchema: GenEnum<Gateway_Type>;
+
+/**
+ * Whether a gateway's notifications reach Fidraq. They only make Fidraq check
+ * a payment sooner; payments work without them.
+ *
+ * @generated from message fidraq.dashboard.gateway.v1.Notifications
+ */
+export declare type Notifications = Message<"fidraq.dashboard.gateway.v1.Notifications"> & {
+  /**
+   * Where the setup stands.
+   *
+   * @generated from field: fidraq.dashboard.gateway.v1.Notifications.State state = 1;
+   */
+  state: Notifications_State;
+
+  /**
+   * When a notification with the right secret last arrived.
+   *
+   * @generated from field: google.protobuf.Timestamp last_receive_time = 2;
+   */
+  lastReceiveTime?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message fidraq.dashboard.gateway.v1.Notifications.
+ * Use `create(NotificationsSchema)` to create a new message.
+ */
+export declare const NotificationsSchema: GenMessage<Notifications>;
+
+/**
+ * Where the setup stands.
+ *
+ * @generated from enum fidraq.dashboard.gateway.v1.Notifications.State
+ */
+export enum Notifications_State {
+  /**
+   * Never returned.
+   *
+   * @generated from enum value: STATE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * No notification secret is saved.
+   *
+   * @generated from enum value: STATE_NOT_SET_UP = 1;
+   */
+  NOT_SET_UP = 1,
+
+  /**
+   * This Fidraq has no public https address the gateway can reach, so
+   * notifications cannot work whether or not a secret is saved.
+   *
+   * @generated from enum value: STATE_NEEDS_PUBLIC_URL = 2;
+   */
+  NEEDS_PUBLIC_URL = 2,
+
+  /**
+   * A secret is saved and nothing has arrived since. The next payment
+   * confirms the setup.
+   *
+   * @generated from enum value: STATE_WAITING = 3;
+   */
+  WAITING = 3,
+
+  /**
+   * Notifications arrive with the right secret.
+   *
+   * @generated from enum value: STATE_RECEIVING = 4;
+   */
+  RECEIVING = 4,
+
+  /**
+   * A notification naming one of this gateway's payments arrived with a
+   * secret that does not match the saved one.
+   *
+   * @generated from enum value: STATE_REFUSED = 5;
+   */
+  REFUSED = 5,
+
+  /**
+   * A payment succeeded after the secret was saved, or after the last
+   * notification, and no notification followed it.
+   *
+   * @generated from enum value: STATE_MISSING = 6;
+   */
+  MISSING = 6,
+}
+
+/**
+ * Describes the enum fidraq.dashboard.gateway.v1.Notifications.State.
+ */
+export declare const Notifications_StateSchema: GenEnum<Notifications_State>;
 
 /**
  * What a gateway accepts.
@@ -448,6 +548,53 @@ export declare type SetGatewayPasswordRequest = Message<"fidraq.dashboard.gatewa
 export declare const SetGatewayPasswordRequestSchema: GenMessage<SetGatewayPasswordRequest>;
 
 /**
+ * The request for SetGatewayNotificationSecret.
+ *
+ * @generated from message fidraq.dashboard.gateway.v1.SetGatewayNotificationSecretRequest
+ */
+export declare type SetGatewayNotificationSecretRequest = Message<"fidraq.dashboard.gateway.v1.SetGatewayNotificationSecretRequest"> & {
+  /**
+   * The gateway's id, starting with gw_.
+   *
+   * @generated from field: string gateway_id = 1;
+   */
+  gatewayId: string;
+
+  /**
+   * The secret the gateway sends with each notification.
+   *
+   * @generated from field: string notification_secret = 2;
+   */
+  notificationSecret: string;
+};
+
+/**
+ * Describes the message fidraq.dashboard.gateway.v1.SetGatewayNotificationSecretRequest.
+ * Use `create(SetGatewayNotificationSecretRequestSchema)` to create a new message.
+ */
+export declare const SetGatewayNotificationSecretRequestSchema: GenMessage<SetGatewayNotificationSecretRequest>;
+
+/**
+ * The request for ClearGatewayNotificationSecret.
+ *
+ * @generated from message fidraq.dashboard.gateway.v1.ClearGatewayNotificationSecretRequest
+ */
+export declare type ClearGatewayNotificationSecretRequest = Message<"fidraq.dashboard.gateway.v1.ClearGatewayNotificationSecretRequest"> & {
+  /**
+   * The gateway's id, starting with gw_.
+   *
+   * @generated from field: string gateway_id = 1;
+   */
+  gatewayId: string;
+};
+
+/**
+ * Describes the message fidraq.dashboard.gateway.v1.ClearGatewayNotificationSecretRequest.
+ * Use `create(ClearGatewayNotificationSecretRequestSchema)` to create a new message.
+ */
+export declare const ClearGatewayNotificationSecretRequestSchema: GenMessage<ClearGatewayNotificationSecretRequest>;
+
+/**
  * The request for ActivateGateway.
  *
  * @generated from message fidraq.dashboard.gateway.v1.ActivateGatewayRequest
@@ -621,6 +768,33 @@ export declare const GatewayService: GenService<{
   setGatewayPassword: {
     methodKind: "unary";
     input: typeof SetGatewayPasswordRequestSchema;
+    output: typeof GatewaySchema;
+  },
+  /**
+   * Saves the secret the gateway sends with its notifications, so Fidraq can
+   * tell them from forgeries. For MPGS it is the Notification Secret from
+   * Merchant Administration, Admin, Webhook Notifications.
+   * (-- api-linter: core::0134::synonyms=disabled
+   *     aip.dev/not-precedent: the secret is input only and never part of
+   *     the Gateway resource, so Update cannot carry it. --)
+   *
+   * @generated from rpc fidraq.dashboard.gateway.v1.GatewayService.SetGatewayNotificationSecret
+   */
+  setGatewayNotificationSecret: {
+    methodKind: "unary";
+    input: typeof SetGatewayNotificationSecretRequestSchema;
+    output: typeof GatewaySchema;
+  },
+  /**
+   * Forgets the notification secret, so notifications from the gateway are
+   * refused and no longer asked for. Payments keep working and are checked on
+   * Fidraq's own schedule.
+   *
+   * @generated from rpc fidraq.dashboard.gateway.v1.GatewayService.ClearGatewayNotificationSecret
+   */
+  clearGatewayNotificationSecret: {
+    methodKind: "unary";
+    input: typeof ClearGatewayNotificationSecretRequestSchema;
     output: typeof GatewaySchema;
   },
   /**

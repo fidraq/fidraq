@@ -22,6 +22,7 @@ const (
 	Decline
 	ChallengeThenApprove
 	ChallengeFails
+	ChallengeOpenOnceThenApprove
 	PendingThenApprove
 	PendingThenChallenge
 	PendingTwiceThenApprove
@@ -239,7 +240,7 @@ func (f *Fake) Start(_ context.Context, a gateway.Attempt, in gateway.StartInput
 	at.started = true
 
 	switch at.outcome {
-	case ChallengeThenApprove, ChallengeFails:
+	case ChallengeThenApprove, ChallengeFails, ChallengeOpenOnceThenApprove:
 		at.challenged = true
 		return challenge(), nil
 	case PendingThenApprove, PendingThenChallenge, PendingTwiceThenApprove:
@@ -251,7 +252,12 @@ func (f *Fake) Start(_ context.Context, a gateway.Attempt, in gateway.StartInput
 	}
 }
 
+func (f *Fake) HoldContinue(attemptID uuid.UUID) (reached <-chan struct{}, release func()) {
+	return f.holdNext(attemptID, "continue")
+}
+
 func (f *Fake) Continue(_ context.Context, a gateway.Attempt) (gateway.Step, error) {
+	f.wait(a.ID, "continue")
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	at := f.get(a.ID)
@@ -275,6 +281,9 @@ func (f *Fake) Continue(_ context.Context, a gateway.Attempt) (gateway.Step, err
 	if at.outcome == ChallengeFails {
 		return failed(gateway.FailureAuthenticationFailed, "AUTHENTICATION_FAILED"), nil
 	}
+	if at.outcome == ChallengeOpenOnceThenApprove && at.continues == 1 {
+		return challenge(), nil
+	}
 	at.passed = true
 	return authenticated(), nil
 }
@@ -296,7 +305,7 @@ func (f *Fake) Capture(ctx context.Context, a gateway.Attempt) (gateway.Step, er
 	}
 	outcome := at.outcome
 	switch outcome {
-	case Approve, ChallengeThenApprove, PendingThenApprove, PendingThenChallenge, PendingTwiceThenApprove, TimeoutAfterCharging:
+	case Approve, ChallengeThenApprove, ChallengeOpenOnceThenApprove, PendingThenApprove, PendingThenChallenge, PendingTwiceThenApprove, TimeoutAfterCharging:
 		at.charges++
 	}
 	f.mu.Unlock()

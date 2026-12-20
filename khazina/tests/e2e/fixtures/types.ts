@@ -7,7 +7,7 @@ declare global {
   var payContainer: StartedTestContainer | undefined;
   var sharedNetwork: StartedNetwork | undefined;
   var edge: Server | undefined;
-  var tunnelProcess: { kill: () => void } | undefined;
+  var tunnels: { kill: () => void }[] | undefined;
   var testEncryptionKey: string | undefined;
   var testDatabaseUrl: string | undefined;
   var testBaseUrl: string | undefined;

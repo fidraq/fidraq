@@ -21,11 +21,17 @@ type answering struct {
 	body   string
 	sent   map[string]any
 	calls  int
+	notify string
 }
 
 func adapterAnswering(t *testing.T, status int, body string) (*Adapter, *answering) {
 	t.Helper()
-	a := &answering{status: status, body: body}
+	return adapterNotifying(t, status, body, "")
+}
+
+func adapterNotifying(t *testing.T, status int, body, notify string) (*Adapter, *answering) {
+	t.Helper()
+	a := &answering{status: status, body: body, notify: notify}
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		a.calls++
 		a.sent = nil
@@ -40,7 +46,7 @@ func adapterAnswering(t *testing.T, status int, body string) (*Adapter, *answeri
 	t.Cleanup(srv.Close)
 	client, err := mpgs.New(mpgs.Config{Host: strings.TrimPrefix(srv.URL, "https://"), MerchantID: "TESTMERCHANT", Password: "pw"}, srv.Client())
 	require.NoError(t, err)
-	return New(client), a
+	return New(client, a.notify), a
 }
 
 func TestInspectRefusesTokensThatHoldNoCard(t *testing.T) {
@@ -203,4 +209,68 @@ func TestPrepareOnlyOffersCards(t *testing.T) {
 	a, _ = adapterAnswering(t, http.StatusCreated, `{"session":{}}`)
 	_, err = a.Prepare(context.Background(), gateway.Intent{}, gateway.MethodCard)
 	require.Error(t, err)
+}
+
+func TestThePaymentAsksForNotificationsOnlyWhenTheyCanBeChecked(t *testing.T) {
+	at := payment
+	at.GatewayData = json.RawMessage(`{"v":1,"session":"SESSION1"}`)
+	quiet, got := adapterAnswering(t, http.StatusOK, `{"result":"PENDING"}`)
+	_, err := quiet.Capture(context.Background(), at)
+	require.NoError(t, err)
+	require.NotContains(t, got.sent["order"], "notificationUrl", "without a saved secret MPGS is told nothing")
+
+	url := "https://api.fidraq.test/v1/gateways/gw_1/notifications"
+	told, got := adapterNotifying(t, http.StatusOK, `{"result":"PENDING"}`, url)
+	_, err = told.Capture(context.Background(), at)
+	require.NoError(t, err)
+	require.Equal(t, url, got.sent["order"].(map[string]any)["notificationUrl"])
+}
+
+func TestANotificationCountsOnlyWithTheExactSecret(t *testing.T) {
+	secret := strings.Repeat("s", NotificationSecret)
+	body := []byte(`{"order":{"id":"0b4a8a1e-6a65-4c34-9a3f-2f8b6b1c9d10"}}`)
+	with := func(sent string) func(string) string {
+		return func(name string) string {
+			if http.CanonicalHeaderKey(name) == SecretHeader {
+				return sent
+			}
+			return ""
+		}
+	}
+	for _, sent := range []string{"", secret[:31], secret + "x", strings.ToUpper(secret)} {
+		_, err := ReadNotification(with(sent), body, secret)
+		require.ErrorIs(t, err, gateway.ErrNotificationRefused, sent)
+	}
+	_, err := ReadNotification(with(""), body, "")
+	require.ErrorIs(t, err, gateway.ErrNotificationRefused, "no saved secret refuses everything, even an empty header")
+
+	n, err := ReadNotification(with(secret), body, secret)
+	require.NoError(t, err)
+	require.True(t, n.Ours)
+	require.Equal(t, "0b4a8a1e-6a65-4c34-9a3f-2f8b6b1c9d10", n.AttemptID.String())
+
+	n, err = ReadNotification(with(secret), []byte(`{"order":{"id":"order-from-another-system"}}`), secret)
+	require.NoError(t, err)
+	require.False(t, n.Ours, "an order id that is not ours is accepted and ignored, so MPGS stops sending it")
+
+	n, err = ReadNotification(with(secret), []byte(`not json`), secret)
+	require.NoError(t, err, "a body we cannot read but signed with the secret is answered OK, so MPGS does not retry it twenty times")
+	require.False(t, n.Ours)
+
+	n, err = ReadNotification(with("wrong"), body, secret)
+	require.ErrorIs(t, err, gateway.ErrNotificationRefused)
+	require.True(t, n.Ours, "a refused notification still says which attempt it names, so only a real one marks the secret as wrong")
+}
+
+func TestAuthenticationAsksForNotificationsWhereMPGSAcceptsThem(t *testing.T) {
+	url := "https://api.fidraq.test/v1/gateways/gw_1/notifications"
+	a, got := adapterNotifying(t, http.StatusOK, `{"result":"FAILURE","response":{"gatewayRecommendation":"DO_NOT_PROCEED"}}`, url)
+	_, _ = a.Start(context.Background(), payment, gateway.StartInput{Token: "SESSION1", ReturnURL: "https://checkout.fidraq.test/return"})
+	require.Equal(t, 1, got.calls)
+	require.Equal(t, url, got.sent["order"].(map[string]any)["notificationUrl"], "Initiate Authentication carries the address, so a challenge passed in the bank app is reported")
+
+	a, got = adapterNotifying(t, http.StatusOK, `{"result":"SUCCESS","transaction":{"authenticationStatus":"AUTHENTICATION_AVAILABLE"},"response":{"gatewayRecommendation":"PROCEED"}}`, url)
+	_, _ = a.Start(context.Background(), payment, gateway.StartInput{Token: "SESSION1", ReturnURL: "https://checkout.fidraq.test/return"})
+	require.Equal(t, 2, got.calls)
+	require.NotContains(t, got.sent["order"], "notificationUrl", "Authenticate Payer refuses the field")
 }

@@ -52,6 +52,29 @@ service GatewayService {
     };
   }
 
+  // Saves the secret the gateway sends with its notifications, so Fidraq can
+  // tell them from forgeries. For MPGS it is the Notification Secret from
+  // Merchant Administration, Admin, Webhook Notifications.
+  // (-- api-linter: core::0134::synonyms=disabled
+  //     aip.dev/not-precedent: the secret is input only and never part of
+  //     the Gateway resource, so Update cannot carry it. --)
+  rpc SetGatewayNotificationSecret(SetGatewayNotificationSecretRequest) returns (Gateway) {
+    option (google.api.http) = {
+      post: "/dashboard/v1/gateways/{gateway_id}:setNotificationSecret"
+      body: "*"
+    };
+  }
+
+  // Forgets the notification secret, so notifications from the gateway are
+  // refused and no longer asked for. Payments keep working and are checked on
+  // Fidraq's own schedule.
+  rpc ClearGatewayNotificationSecret(ClearGatewayNotificationSecretRequest) returns (Gateway) {
+    option (google.api.http) = {
+      post: "/dashboard/v1/gateways/{gateway_id}:clearNotificationSecret"
+      body: "*"
+    };
+  }
+
   // Makes a checked gateway take payments in every currency it accepts. Each
   // of those currencies moves off the gateway that had it, in the same step,
   // so a currency always goes through exactly one gateway.
@@ -131,6 +154,39 @@ message Gateway {
   google.protobuf.Timestamp create_time = 15 [(google.api.field_behavior) = OUTPUT_ONLY];
   // When the gateway or the currencies it takes last changed.
   google.protobuf.Timestamp update_time = 16 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Whether the gateway's notifications reach Fidraq.
+  Notifications notifications = 17 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Whether a gateway's notifications reach Fidraq. They only make Fidraq check
+// a payment sooner; payments work without them.
+message Notifications {
+  // Where the setup stands.
+  enum State {
+    // Never returned.
+    STATE_UNSPECIFIED = 0;
+    // No notification secret is saved.
+    STATE_NOT_SET_UP = 1;
+    // This Fidraq has no public https address the gateway can reach, so
+    // notifications cannot work whether or not a secret is saved.
+    STATE_NEEDS_PUBLIC_URL = 2;
+    // A secret is saved and nothing has arrived since. The next payment
+    // confirms the setup.
+    STATE_WAITING = 3;
+    // Notifications arrive with the right secret.
+    STATE_RECEIVING = 4;
+    // A notification naming one of this gateway's payments arrived with a
+    // secret that does not match the saved one.
+    STATE_REFUSED = 5;
+    // A payment succeeded after the secret was saved, or after the last
+    // notification, and no notification followed it.
+    STATE_MISSING = 6;
+  }
+
+  // Where the setup stands.
+  State state = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // When a notification with the right secret last arrived.
+  google.protobuf.Timestamp last_receive_time = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 // What a gateway accepts.
@@ -250,6 +306,29 @@ message SetGatewayPasswordRequest {
   string password = 2 [
     (google.api.field_behavior) = REQUIRED,
     (google.api.field_behavior) = INPUT_ONLY
+  ];
+}
+
+// The request for SetGatewayNotificationSecret.
+message SetGatewayNotificationSecretRequest {
+  // The gateway's id, starting with gw_.
+  string gateway_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.pattern = "^gw_[0-9A-Za-z]{22}$"
+  ];
+  // The secret the gateway sends with each notification.
+  string notification_secret = 2 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.field_behavior) = INPUT_ONLY
+  ];
+}
+
+// The request for ClearGatewayNotificationSecret.
+message ClearGatewayNotificationSecretRequest {
+  // The gateway's id, starting with gw_.
+  string gateway_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.pattern = "^gw_[0-9A-Za-z]{22}$"
   ];
 }
 

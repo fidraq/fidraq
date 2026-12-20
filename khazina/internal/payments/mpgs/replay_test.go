@@ -95,7 +95,7 @@ func replayed(t *testing.T, f fixture) (*adapter.Adapter, *replay) {
 	t.Cleanup(srv.Close)
 	client, err := mpgsclient.New(mpgsclient.Config{Host: strings.TrimPrefix(srv.URL, "https://"), MerchantID: "TESTMERCHANT", Password: "pw"}, srv.Client())
 	require.NoError(t, err)
-	return adapter.New(client), rp
+	return adapter.New(client, ""), rp
 }
 
 func replayScenario(t *testing.T, sc scenario) ([]outcome, *replay) {

@@ -30,6 +30,7 @@ type Payments struct {
 	Settings *Settings
 	Events   *Events
 	Webhooks *WebhookEndpoints
+	Notices  *GatewayNotifications
 	watching metric.Registration
 }
 
@@ -75,6 +76,7 @@ func New(db *pgxpool.Pool, accounts Accounts, jobs JobQueue, adapters *Adapters,
 		Settings: &Settings{c: c},
 		Events:   &Events{c: c},
 		Webhooks: &WebhookEndpoints{c: c, secrets: adapters.WebhookSecrets()},
+		Notices:  &GatewayNotifications{c: c, adapters: adapters},
 		watching: watching,
 	}, nil
 }

@@ -93,6 +93,11 @@ async function connectGateway(m: Merchant) {
   }, m.token));
   await call('fidraq.dashboard.gateway.v1.GatewayService/ActivateGateway', { gatewayId: gateway.id }, m.token);
   console.log('✓ connected and turned on the MPGS sandbox gateway');
+  const notificationSecret = process.env.KHAZINA_TEST_MPGS_NOTIFICATION_SECRET;
+  if (notificationSecret) {
+    await call('fidraq.dashboard.gateway.v1.GatewayService/SetGatewayNotificationSecret', { gatewayId: gateway.id, notificationSecret }, m.token);
+    console.log('✓ saved the notification secret, so MPGS can send payment updates once khazina has a public https API address');
+  }
 }
 
 async function addLocalhost(m: Merchant) {

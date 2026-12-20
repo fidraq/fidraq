@@ -53,8 +53,10 @@ async function globalSetup() {
   globalThis.edge = edge.server;
   const edgeAddress = edge.server.address();
   if (edgeAddress === null || typeof edgeAddress === 'string') throw new Error('the edge proxy has no port');
-  const { process: tunnelProcess, publicUrl: baseUrl } = await startTunnel(edgeAddress.port);
-  globalThis.tunnelProcess = tunnelProcess;
+  const [checkoutTunnel, apiTunnel] = await Promise.all([startTunnel(edgeAddress.port, 'checkout'), startTunnel(edgeAddress.port, 'api')]);
+  globalThis.tunnels = [checkoutTunnel.process, apiTunnel.process];
+  const baseUrl = checkoutTunnel.publicUrl;
+  const apiUrl = apiTunnel.publicUrl;
   const logFile = path.resolve(__dirname, 'logs', 'khazina.log');
   fs.mkdirSync(path.dirname(logFile), { recursive: true });
   fs.writeFileSync(logFile, '');
@@ -74,7 +76,7 @@ async function globalSetup() {
       EMAILER: 'stdout',
       DASHBOARD_URL: `http://localhost:${edgeAddress.port}`,
       CHECKOUT_URL: baseUrl,
-      API_URL: `http://127.0.0.1:${edgeAddress.port}`,
+      API_URL: apiUrl,
       TRUSTED_PROXIES: '10.0.0.0/8,172.16.0.0/12,192.168.0.0/16',
       CHECKOUT_CALLS_PER_MINUTE: '600',
       SIGN_IN_EMAILS_PER_MINUTE: '600',
@@ -89,7 +91,7 @@ async function globalSetup() {
   process.env.KHAZINA_TEST_ENCRYPTION_KEY = encryptionKey;
   process.env.KHAZINA_TEST_DATABASE_URL = databaseUrl;
   process.env.KHAZINA_TEST_BASE_URL = baseUrl;
-  process.env.KHAZINA_TEST_API_URL = `http://127.0.0.1:${edgeAddress.port}`;
+  process.env.KHAZINA_TEST_API_URL = apiUrl;
   process.env.KHAZINA_TEST_DASHBOARD_URL = `http://localhost:${edgeAddress.port}`;
   process.env.KHAZINA_TEST_LOG = logFile;
 

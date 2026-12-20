@@ -42,8 +42,55 @@ type Gateway struct {
 	CheckFailedAt         *time.Time
 	CheckFailure          reason.Reason
 	RoutedCurrencies      []money.Currency
+	Notifications         Notifications
 	CreatedAt             time.Time
 	UpdatedAt             time.Time
+}
+
+type NotificationState int
+
+const (
+	NotificationsNotSetUp NotificationState = iota + 1
+	NotificationsNeedPublicURL
+	NotificationsWaiting
+	NotificationsReceiving
+	NotificationsRefused
+	NotificationsMissing
+)
+
+const notificationGrace = 10 * time.Minute
+
+type Notifications struct {
+	State      NotificationState
+	ReceivedAt *time.Time
+}
+
+type seen struct {
+	now        time.Time
+	reachable  bool
+	unanswered map[uuid.UUID]time.Time
+}
+
+func notificationsOf(row store.Gateway, s seen) Notifications {
+	n := Notifications{ReceivedAt: row.NotificationReceivedAt}
+	received := row.NotificationReceivedAt
+	refused := row.NotificationRefusedAt
+	unanswered, paid := s.unanswered[row.ID]
+	switch {
+	case !s.reachable:
+		n.State = NotificationsNeedPublicURL
+	case row.NotificationSecret == nil:
+		n.State = NotificationsNotSetUp
+	case refused != nil && (received == nil || refused.After(*received)):
+		n.State = NotificationsRefused
+	case paid && s.now.Sub(unanswered) >= notificationGrace:
+		n.State = NotificationsMissing
+	case received == nil:
+		n.State = NotificationsWaiting
+	default:
+		n.State = NotificationsReceiving
+	}
+	return n
 }
 
 type (
@@ -205,9 +252,13 @@ func (g *Gateways) List(ctx context.Context, r ListGatewaysRequest) (List[Gatewa
 	if err != nil {
 		return List[Gateway]{}, err
 	}
+	s, err := g.seen(ctx, rows...)
+	if err != nil {
+		return List[Gateway]{}, err
+	}
 	out := make([]Gateway, 0, len(rows))
 	for _, row := range rows {
-		gw, err := toGateway(row, routes[row.ID])
+		gw, err := toGateway(row, routes[row.ID], s)
 		if err != nil {
 			return List[Gateway]{}, err
 		}
@@ -530,10 +581,49 @@ func (g *Gateways) view(ctx context.Context, row store.Gateway) (*Gateway, error
 	if err != nil {
 		return nil, err
 	}
-	return toGateway(current, routes[row.ID])
+	s, err := g.seen(ctx, current)
+	if err != nil {
+		return nil, err
+	}
+	return toGateway(current, routes[row.ID], s)
 }
 
-func toGateway(row store.Gateway, routed []money.Currency) (*Gateway, error) {
+func (g *Gateways) seen(ctx context.Context, rows ...store.Gateway) (seen, error) {
+	now, err := g.c.queries.Now(ctx)
+	if err != nil {
+		return seen{}, fmt.Errorf("read database time: %w", err)
+	}
+	unanswered := map[uuid.UUID]time.Time{}
+	for _, row := range rows {
+		since := lastHeard(row)
+		if since == nil {
+			continue
+		}
+		sent, err := g.c.queries.FirstSucceededCaptureAfter(ctx, store.FirstSucceededCaptureAfterParams{GatewayID: row.ID, CaptureSentAt: since})
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return seen{}, fmt.Errorf("read captures with no update: %w", err)
+		}
+		unanswered[row.ID] = *sent
+	}
+	return seen{now: now, reachable: g.adapters.reachable, unanswered: unanswered}, nil
+}
+
+func lastHeard(row store.Gateway) *time.Time {
+	from := row.NotificationSecretSetAt
+	if from == nil {
+		return nil
+	}
+	if row.NotificationReceivedAt != nil && row.NotificationReceivedAt.After(*from) {
+		from = row.NotificationReceivedAt
+	}
+	since := from.Add(notificationNoteEvery)
+	return &since
+}
+
+func toGateway(row store.Gateway, routed []money.Currency, s seen) (*Gateway, error) {
 	cfg, err := readConfig(row)
 	if err != nil {
 		return nil, err
@@ -556,6 +646,7 @@ func toGateway(row store.Gateway, routed []money.Currency) (*Gateway, error) {
 		CheckFailedAt:         row.CheckFailedAt,
 		CheckFailure:          reason.Reason(ptr.Deref(row.CheckError)),
 		RoutedCurrencies:      routed,
+		Notifications:         notificationsOf(row, s),
 		CreatedAt:             row.CreatedAt,
 		UpdatedAt:             row.UpdatedAt,
 	}, nil

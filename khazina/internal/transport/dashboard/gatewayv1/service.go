@@ -128,6 +128,18 @@ func (s *service) SetGatewayPassword(ctx context.Context, r *gatewaypbv1.SetGate
 	})
 }
 
+func (s *service) SetGatewayNotificationSecret(ctx context.Context, r *gatewaypbv1.SetGatewayNotificationSecretRequest) (*gatewaypbv1.Gateway, error) {
+	return s.byID(ctx, r.GatewayId, func(id uuid.UUID) (*payments.Gateway, error) {
+		return s.gateways.SetNotificationSecret(ctx, payments.SetNotificationSecretRequest{ID: id, Secret: r.NotificationSecret})
+	})
+}
+
+func (s *service) ClearGatewayNotificationSecret(ctx context.Context, r *gatewaypbv1.ClearGatewayNotificationSecretRequest) (*gatewaypbv1.Gateway, error) {
+	return s.byID(ctx, r.GatewayId, func(id uuid.UUID) (*payments.Gateway, error) {
+		return s.gateways.ClearNotificationSecret(ctx, payments.ClearNotificationSecretRequest{ID: id})
+	})
+}
+
 func (s *service) ActivateGateway(ctx context.Context, r *gatewaypbv1.ActivateGatewayRequest) (*gatewaypbv1.Gateway, error) {
 	return s.byID(ctx, r.GatewayId, func(id uuid.UUID) (*payments.Gateway, error) {
 		return s.gateways.Activate(ctx, payments.ActivateGatewayRequest{ID: id})
@@ -199,6 +211,10 @@ func toGateway(ctx context.Context, g *payments.Gateway) (*gatewaypbv1.Gateway, 
 	if err != nil {
 		return nil, err
 	}
+	state, err := rpc.Mapped(notificationStates, g.Notifications.State)
+	if err != nil {
+		return nil, err
+	}
 	return &gatewaypbv1.Gateway{
 		Id:                    publicid.Encode(publicid.Gateway, g.ID),
 		AccountId:             publicid.Encode(publicid.Account, g.AccountID),
@@ -216,7 +232,17 @@ func toGateway(ctx context.Context, g *payments.Gateway) (*gatewaypbv1.Gateway, 
 		RoutedCurrencyCodes:   codesOf(g.RoutedCurrencies),
 		CreateTime:            timestamppb.New(g.CreatedAt),
 		UpdateTime:            timestamppb.New(g.UpdatedAt),
+		Notifications:         &gatewaypbv1.Notifications{State: state, LastReceiveTime: rpc.Timestamp(g.Notifications.ReceivedAt)},
 	}, nil
+}
+
+var notificationStates = map[payments.NotificationState]gatewaypbv1.Notifications_State{
+	payments.NotificationsNotSetUp:      gatewaypbv1.Notifications_STATE_NOT_SET_UP,
+	payments.NotificationsNeedPublicURL: gatewaypbv1.Notifications_STATE_NEEDS_PUBLIC_URL,
+	payments.NotificationsWaiting:       gatewaypbv1.Notifications_STATE_WAITING,
+	payments.NotificationsReceiving:     gatewaypbv1.Notifications_STATE_RECEIVING,
+	payments.NotificationsRefused:       gatewaypbv1.Notifications_STATE_REFUSED,
+	payments.NotificationsMissing:       gatewaypbv1.Notifications_STATE_MISSING,
 }
 
 func checkFailureMessage(ctx context.Context, g *payments.Gateway) string {

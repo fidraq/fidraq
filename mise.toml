@@ -62,6 +62,7 @@ ensure RESEND_API_KEY "true" 'Only needed with EMAILER = "resend"'
 ensure KHAZINA_TEST_MPGS_BASE_URL "echo https://credimax.gateway.mastercard.com" "MPGS test merchant, used by the e2e tests"
 ensure KHAZINA_TEST_MPGS_MERCHANT_ID "true"
 ensure KHAZINA_TEST_MPGS_API_PASSWORD "true"
+ensure KHAZINA_TEST_MPGS_NOTIFICATION_SECRET "true" "From Merchant Administration, Admin, Webhook Notifications; the e2e tests check that payment updates arrive"
 ensure HURL_VARIABLE_base_url "echo '{% raw %}{{ env.KHAZINA_TEST_MPGS_BASE_URL }}{% endraw %}'" "Hurl reads these (CLI and Neovim); they reuse the test merchant values above"
 ensure HURL_VARIABLE_merchant_id "echo '{% raw %}{{ env.KHAZINA_TEST_MPGS_MERCHANT_ID }}{% endraw %}'"
 ensure HURL_VARIABLE_api_password "echo '{% raw %}{{ env.KHAZINA_TEST_MPGS_API_PASSWORD }}{% endraw %}'"
