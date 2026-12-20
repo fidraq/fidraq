@@ -18,11 +18,7 @@ type settings struct {
 }
 
 func (h *settings) GetPaymentSettings(ctx context.Context, r *paymentspbv1.GetPaymentSettingsRequest) (*paymentspbv1.PaymentSettings, error) {
-	accountID, err := accountOf(ctx, r.AccountId)
-	if err != nil {
-		return nil, err
-	}
-	env, err := rpc.Reverse(ctx, environments, r.Environment, "environment")
+	accountID, env, err := where(ctx, r.AccountId, r.Environment)
 	if err != nil {
 		return nil, err
 	}
@@ -34,11 +30,7 @@ func (h *settings) GetPaymentSettings(ctx context.Context, r *paymentspbv1.GetPa
 }
 
 func (h *settings) UpdatePaymentSettings(ctx context.Context, r *paymentspbv1.UpdatePaymentSettingsRequest) (*paymentspbv1.PaymentSettings, error) {
-	accountID, err := accountOf(ctx, r.AccountId)
-	if err != nil {
-		return nil, err
-	}
-	env, err := rpc.Reverse(ctx, environments, r.Environment, "environment")
+	accountID, env, err := where(ctx, r.AccountId, r.Environment)
 	if err != nil {
 		return nil, err
 	}

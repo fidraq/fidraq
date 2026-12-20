@@ -51,14 +51,6 @@ func Register(server *connect.Server, s Services) []string {
 	}
 }
 
-func RequireAPIKey() connect.ServerInterceptor {
-	return func(next connect.ServerFunc) connect.ServerFunc {
-		return func(ctx context.Context, spec connect.Spec, stream connect.ServerStream) error {
-			return apierr.New(ctx, connect.CodeUnauthenticated, reason.APIKeyRequired)
-		}
-	}
-}
-
 type intents struct{ s payments.PaymentIntentService }
 
 func (h *intents) GetPaymentIntent(ctx context.Context, r *paymentspbv1.GetPaymentIntentRequest) (*paymentspbv1.PaymentIntent, error) {
@@ -78,11 +70,7 @@ func (h *intents) GetPaymentIntent(ctx context.Context, r *paymentspbv1.GetPayme
 }
 
 func (h *intents) ListPaymentIntents(ctx context.Context, r *paymentspbv1.ListPaymentIntentsRequest) (*paymentspbv1.ListPaymentIntentsResponse, error) {
-	accountID, err := accountOf(ctx, r.AccountId)
-	if err != nil {
-		return nil, err
-	}
-	env, err := rpc.Reverse(ctx, environments, r.Environment, "environment")
+	accountID, env, err := where(ctx, r.AccountId, r.Environment)
 	if err != nil {
 		return nil, err
 	}
@@ -170,11 +158,7 @@ type sessions struct {
 }
 
 func (h *sessions) CreateCheckoutSession(ctx context.Context, r *paymentspbv1.CreateCheckoutSessionRequest) (*paymentspbv1.CheckoutSession, error) {
-	accountID, err := accountOf(ctx, r.AccountId)
-	if err != nil {
-		return nil, err
-	}
-	env, err := rpc.Reverse(ctx, environments, r.Environment, "environment")
+	accountID, env, err := where(ctx, r.AccountId, r.Environment)
 	if err != nil {
 		return nil, err
 	}
@@ -249,11 +233,7 @@ func (h *sessions) CancelCheckoutSession(ctx context.Context, r *paymentspbv1.Ca
 }
 
 func (h *sessions) ListCheckoutSessions(ctx context.Context, r *paymentspbv1.ListCheckoutSessionsRequest) (*paymentspbv1.ListCheckoutSessionsResponse, error) {
-	accountID, err := accountOf(ctx, r.AccountId)
-	if err != nil {
-		return nil, err
-	}
-	env, err := rpc.Reverse(ctx, environments, r.Environment, "environment")
+	accountID, env, err := where(ctx, r.AccountId, r.Environment)
 	if err != nil {
 		return nil, err
 	}
@@ -290,11 +270,7 @@ func (h *sessions) ListCheckoutSessions(ctx context.Context, r *paymentspbv1.Lis
 type links struct{ s payments.PaymentLinkService }
 
 func (h *links) CreatePaymentLink(ctx context.Context, r *paymentspbv1.CreatePaymentLinkRequest) (*paymentspbv1.PaymentLink, error) {
-	accountID, err := accountOf(ctx, r.AccountId)
-	if err != nil {
-		return nil, err
-	}
-	env, err := rpc.Reverse(ctx, environments, r.Environment, "environment")
+	accountID, env, err := where(ctx, r.AccountId, r.Environment)
 	if err != nil {
 		return nil, err
 	}
@@ -339,11 +315,7 @@ func (h *links) GetPaymentLink(ctx context.Context, r *paymentspbv1.GetPaymentLi
 }
 
 func (h *links) ListPaymentLinks(ctx context.Context, r *paymentspbv1.ListPaymentLinksRequest) (*paymentspbv1.ListPaymentLinksResponse, error) {
-	accountID, err := accountOf(ctx, r.AccountId)
-	if err != nil {
-		return nil, err
-	}
-	env, err := rpc.Reverse(ctx, environments, r.Environment, "environment")
+	accountID, env, err := where(ctx, r.AccountId, r.Environment)
 	if err != nil {
 		return nil, err
 	}

@@ -73,6 +73,7 @@ export declare const PaymentSettingsSchema: GenMessage<PaymentSettings>;
 export declare type GetPaymentSettingsRequest = Message<"fidraq.payments.v1.GetPaymentSettingsRequest"> & {
   /**
    * The account whose settings to get.
+   * Leave it out when calling with an API key: the key decides.
    *
    * @generated from field: string account_id = 1;
    */
@@ -80,6 +81,7 @@ export declare type GetPaymentSettingsRequest = Message<"fidraq.payments.v1.GetP
 
   /**
    * The environment whose settings to get.
+   * Leave it out when calling with an API key: the key decides.
    *
    * @generated from field: fidraq.payments.v1.Environment environment = 2;
    */
@@ -100,6 +102,7 @@ export declare const GetPaymentSettingsRequestSchema: GenMessage<GetPaymentSetti
 export declare type UpdatePaymentSettingsRequest = Message<"fidraq.payments.v1.UpdatePaymentSettingsRequest"> & {
   /**
    * The account whose settings to change.
+   * Leave it out when calling with an API key: the key decides.
    *
    * @generated from field: string account_id = 1;
    */
@@ -107,6 +110,7 @@ export declare type UpdatePaymentSettingsRequest = Message<"fidraq.payments.v1.U
 
   /**
    * The environment whose settings to change.
+   * Leave it out when calling with an API key: the key decides.
    *
    * @generated from field: fidraq.payments.v1.Environment environment = 2;
    */

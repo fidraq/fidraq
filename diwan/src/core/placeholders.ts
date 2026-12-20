@@ -6,6 +6,7 @@ import { ListCheckoutSessionsResponseSchema, type ListCheckoutSessionsResponse }
 import { ListPaymentMethodDomainsResponseSchema, type ListPaymentMethodDomainsResponse } from "@/gen/fidraq/payments/v1/payment_method_domains_pb"
 import { Organization_Role, WorkspaceSchema, type Workspace } from "@/gen/fidraq/dashboard/workspace/v1/workspace_pb"
 import { Gateway_Type, ListGatewaysResponseSchema, type ListGatewaysResponse } from "@/gen/fidraq/dashboard/gateway/v1/gateway_pb"
+import { ListApiKeysResponseSchema, type ListApiKeysResponse } from "@/gen/fidraq/dashboard/developer/v1/api_keys_pb"
 import {
   ListAttemptsResponseSchema,
   ListGatewayRequestsResponseSchema,
@@ -97,6 +98,12 @@ export function placeholderSessions(): ListCheckoutSessionsResponse {
 export function placeholderDomains(): ListPaymentMethodDomainsResponse {
   return create(ListPaymentMethodDomainsResponseSchema, {
     paymentMethodDomains: ["shop.example.com", "www.example.com"].map((domainName, i) => ({ id: `placeholder_${i}`, domainName, enabled: true, createTime: timestampNow() })),
+  })
+}
+
+export function placeholderApiKeys(): ListApiKeysResponse {
+  return create(ListApiKeysResponseSchema, {
+    apiKeys: ["Shop server", "Order sync"].map((displayName, i) => ({ id: `placeholder_${i}`, displayName, secretHint: "aB3d", creator: { displayName: "Owner", email: "owner@example.com" }, createTime: timestampNow() })),
   })
 }
 

@@ -47,8 +47,10 @@ import (
 	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard"
 	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard/activityv1"
 	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard/authv1"
+	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard/developerv1"
 	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard/gatewayv1"
 	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard/workspacev1"
+	"github.com/fidraq/fidraq/khazina/internal/transport/paymentsapi"
 	checkoutpbv1 "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/checkout/v1"
 	"github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/checkout/v1/checkoutv1connect"
 	"github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/activity/v1/activityv1connect"
@@ -164,10 +166,13 @@ func build(t *testing.T, perMinute int, options ...payments.Option) *api {
 			Workspace: workspacev1.New(id.Organizations),
 			Gateway:   gatewayv1.New(pay.Gateways),
 			Activity:  activityv1.New(pay.Activity),
+			Developer: developerv1.New(id.APIKeys),
 			Sessions:  dashboard.NewSessionInterceptor(id.Auth, dashboardOrigin),
 		},
 		payments:       pay,
 		checkoutLimits: limits,
+		keyLimits:      paymentsapi.NewKeyLimits(perMinute, perMinute, time.Now),
+		apiKeys:        id.APIKeys,
 		checkoutPages:  checkoutPages,
 		rpcTracing:     rpcTracing,
 	}

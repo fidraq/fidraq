@@ -13,10 +13,10 @@ import (
 	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
 )
 
-func (c *core) intentFor(ctx context.Context, user User, id uuid.UUID, need identity.Permission) (store.PaymentIntent, error) {
-	return owned(ctx, c, user, need, "get intent", func(ids []uuid.UUID) (store.PaymentIntent, error) {
+func (c *core) intentFor(ctx context.Context, merchant Merchant, id uuid.UUID, need identity.Permission) (store.PaymentIntent, error) {
+	return owned(ctx, c, merchant, need, "get intent", func(ids []uuid.UUID) (store.PaymentIntent, error) {
 		return c.queries.GetPaymentIntentInScope(ctx, store.GetPaymentIntentInScopeParams{ID: id, AccountIDs: ids})
-	}, func(r store.PaymentIntent) uuid.UUID { return r.AccountID })
+	}, func(r store.PaymentIntent) (uuid.UUID, store.Environment) { return r.AccountID, r.Environment })
 }
 
 func (c *core) customerIntent(ctx context.Context, cl Customer, id uuid.UUID) (store.CheckoutSession, store.PaymentIntent, error) {
@@ -34,10 +34,10 @@ func (c *core) customerIntent(ctx context.Context, cl Customer, id uuid.UUID) (s
 	return session, intent, nil
 }
 
-func (c *core) sessionFor(ctx context.Context, user User, id uuid.UUID, need identity.Permission) (store.CheckoutSession, error) {
-	return owned(ctx, c, user, need, "get session", func(ids []uuid.UUID) (store.CheckoutSession, error) {
+func (c *core) sessionFor(ctx context.Context, merchant Merchant, id uuid.UUID, need identity.Permission) (store.CheckoutSession, error) {
+	return owned(ctx, c, merchant, need, "get session", func(ids []uuid.UUID) (store.CheckoutSession, error) {
 		return c.queries.GetCheckoutSessionInScope(ctx, store.GetCheckoutSessionInScopeParams{ID: id, AccountIDs: ids})
-	}, func(r store.CheckoutSession) uuid.UUID { return r.AccountID })
+	}, func(r store.CheckoutSession) (uuid.UUID, store.Environment) { return r.AccountID, r.Environment })
 }
 
 func (c *core) customerSession(ctx context.Context, cl Customer, id uuid.UUID) (store.CheckoutSession, identity.Account, error) {
@@ -92,10 +92,10 @@ func (c *core) customerAttempt(ctx context.Context, cl Customer, id uuid.UUID) (
 	return a, nil
 }
 
-func (c *core) linkFor(ctx context.Context, user User, id uuid.UUID, need identity.Permission) (store.PaymentLink, error) {
-	return owned(ctx, c, user, need, "get link", func(ids []uuid.UUID) (store.PaymentLink, error) {
+func (c *core) linkFor(ctx context.Context, merchant Merchant, id uuid.UUID, need identity.Permission) (store.PaymentLink, error) {
+	return owned(ctx, c, merchant, need, "get link", func(ids []uuid.UUID) (store.PaymentLink, error) {
 		return c.queries.GetPaymentLinkInScope(ctx, store.GetPaymentLinkInScopeParams{ID: id, AccountIDs: ids})
-	}, func(r store.PaymentLink) uuid.UUID { return r.AccountID })
+	}, func(r store.PaymentLink) (uuid.UUID, store.Environment) { return r.AccountID, r.Environment })
 }
 
 func (c *core) visitorLink(ctx context.Context, id uuid.UUID) (store.PaymentLink, identity.Account, error) {
@@ -110,35 +110,52 @@ func (c *core) visitorLink(ctx context.Context, id uuid.UUID) (store.PaymentLink
 	return row, account, nil
 }
 
-func (c *core) scope(ctx context.Context, user User) (identity.Scope, error) {
-	scope, err := c.accounts.ScopeForUser(ctx, user.UserID)
-	if err != nil {
-		return identity.Scope{}, fmt.Errorf("read the user's accounts: %w", err)
+func (c *core) merchantScope(ctx context.Context, merchant Merchant) (identity.Scope, error) {
+	switch m := merchant.(type) {
+	case User:
+		scope, err := c.accounts.ScopeForUser(ctx, m.UserID)
+		if err != nil {
+			return identity.Scope{}, fmt.Errorf("read the user's accounts: %w", err)
+		}
+		return scope, nil
+	case APIKey:
+		return identity.KeyScope(m.AccountID), nil
+	default:
+		return identity.Scope{}, nil
 	}
-	return scope, nil
 }
 
-func (c *core) requireAccount(ctx context.Context, user User, accountID uuid.UUID, need identity.Permission) error {
-	scope, err := c.scope(ctx, user)
+func (c *core) scope(ctx context.Context, merchant Merchant, env store.Environment) (identity.Scope, error) {
+	if !merchant.reaches(env) {
+		return identity.Scope{}, nil
+	}
+	return c.merchantScope(ctx, merchant)
+}
+
+func (c *core) requireAccount(ctx context.Context, merchant Merchant, accountID uuid.UUID, env store.Environment, need identity.Permission) error {
+	scope, err := c.scope(ctx, merchant, env)
 	if err != nil {
 		return err
 	}
-	return allowed(scope, accountID, need)
+	return allowed(merchant, scope, accountID, need)
 }
 
-func allowed(scope identity.Scope, accountID uuid.UUID, need identity.Permission) error {
+func allowed(merchant Merchant, scope identity.Scope, accountID uuid.UUID, need identity.Permission) error {
 	if !scope.Has(accountID) {
 		return ErrNotFound
 	}
-	if !scope.Can(accountID, need) {
-		return newError(ErrForbidden, reason.RoleNotAllowed)
+	if scope.Can(accountID, need) {
+		return nil
 	}
-	return nil
+	if _, ok := merchant.(APIKey); ok {
+		return newError(ErrForbidden, reason.DashboardOnly)
+	}
+	return newError(ErrForbidden, reason.RoleNotAllowed)
 }
 
-func owned[T any](ctx context.Context, c *core, user User, need identity.Permission, what string, get func(accountIDs []uuid.UUID) (T, error), accountOf func(T) uuid.UUID) (T, error) {
+func owned[T any](ctx context.Context, c *core, merchant Merchant, need identity.Permission, what string, get func(accountIDs []uuid.UUID) (T, error), whereOf func(T) (uuid.UUID, store.Environment)) (T, error) {
 	var zero T
-	scope, err := c.scope(ctx, user)
+	scope, err := c.merchantScope(ctx, merchant)
 	if err != nil {
 		return zero, err
 	}
@@ -146,7 +163,11 @@ func owned[T any](ctx context.Context, c *core, user User, need identity.Permiss
 	if err != nil {
 		return zero, notFound(err, what)
 	}
-	if err := allowed(scope, accountOf(row), need); err != nil {
+	accountID, env := whereOf(row)
+	if !merchant.reaches(env) {
+		return zero, ErrNotFound
+	}
+	if err := allowed(merchant, scope, accountID, need); err != nil {
 		return zero, err
 	}
 	return row, nil
@@ -163,23 +184,23 @@ func (c *core) account(ctx context.Context, id uuid.UUID) (identity.Account, err
 	return account, nil
 }
 
-func (c *core) domainFor(ctx context.Context, user User, id uuid.UUID, need identity.Permission) (store.PaymentMethodDomain, error) {
-	return owned(ctx, c, user, need, "get payment method domain", func(ids []uuid.UUID) (store.PaymentMethodDomain, error) {
+func (c *core) domainFor(ctx context.Context, merchant Merchant, id uuid.UUID, need identity.Permission) (store.PaymentMethodDomain, error) {
+	return owned(ctx, c, merchant, need, "get payment method domain", func(ids []uuid.UUID) (store.PaymentMethodDomain, error) {
 		return c.queries.GetPaymentMethodDomainInScope(ctx, store.GetPaymentMethodDomainInScopeParams{ID: id, AccountIDs: ids})
-	}, func(r store.PaymentMethodDomain) uuid.UUID { return r.AccountID })
+	}, func(r store.PaymentMethodDomain) (uuid.UUID, store.Environment) { return r.AccountID, r.Environment })
 }
 
-func (c *core) gatewayFor(ctx context.Context, user User, id uuid.UUID, need identity.Permission) (store.Gateway, error) {
-	return owned(ctx, c, user, need, "get gateway", func(ids []uuid.UUID) (store.Gateway, error) {
+func (c *core) gatewayFor(ctx context.Context, merchant Merchant, id uuid.UUID, need identity.Permission) (store.Gateway, error) {
+	return owned(ctx, c, merchant, need, "get gateway", func(ids []uuid.UUID) (store.Gateway, error) {
 		return c.queries.GetGatewayInScope(ctx, store.GetGatewayInScopeParams{ID: id, AccountIDs: ids})
-	}, func(r store.Gateway) uuid.UUID { return r.AccountID })
+	}, func(r store.Gateway) (uuid.UUID, store.Environment) { return r.AccountID, r.Environment })
 }
 
 func (c *core) viewable(ctx context.Context, caller Caller, id uuid.UUID) (store.CheckoutSession, identity.Account, error) {
 	switch cl := caller.(type) {
 	case Customer:
 		return c.customerSession(ctx, cl, id)
-	case User:
+	case Merchant:
 		row, err := c.sessionFor(ctx, cl, id, identity.ViewPayments)
 		if err != nil {
 			return store.CheckoutSession{}, identity.Account{}, err

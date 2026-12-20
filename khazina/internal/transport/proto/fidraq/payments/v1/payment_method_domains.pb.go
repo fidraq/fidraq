@@ -28,8 +28,10 @@ const (
 type CreatePaymentMethodDomainRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The account the domain is for.
+	// Leave it out when calling with an API key: the key decides.
 	AccountId string `protobuf:"bytes,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
 	// The environment the domain counts in.
+	// Leave it out when calling with an API key: the key decides.
 	Environment Environment `protobuf:"varint,2,opt,name=environment,proto3,enum=fidraq.payments.v1.Environment" json:"environment,omitempty"`
 	// The domain to add.
 	PaymentMethodDomain *PaymentMethodDomain `protobuf:"bytes,3,opt,name=payment_method_domain,json=paymentMethodDomain,proto3" json:"payment_method_domain,omitempty"`
@@ -138,8 +140,10 @@ func (x *GetPaymentMethodDomainRequest) GetPaymentMethodDomainId() string {
 type ListPaymentMethodDomainsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The account whose domains to list.
+	// Leave it out when calling with an API key: the key decides.
 	AccountId string `protobuf:"bytes,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
 	// The environment to list.
+	// Leave it out when calling with an API key: the key decides.
 	Environment Environment `protobuf:"varint,2,opt,name=environment,proto3,enum=fidraq.payments.v1.Environment" json:"environment,omitempty"`
 	// At most this many domains; 0 means the default.
 	PageSize int32 `protobuf:"varint,3,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
@@ -330,19 +334,19 @@ var File_fidraq_payments_v1_payment_method_domains_proto protoreflect.FileDescri
 
 const file_fidraq_payments_v1_payment_method_domains_proto_rawDesc = "" +
 	"\n" +
-	"/fidraq/payments/v1/payment_method_domains.proto\x12\x12fidraq.payments.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1efidraq/payments/v1/types.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a google/protobuf/field_mask.proto\"\xa0\x02\n" +
-	" CreatePaymentMethodDomainRequest\x12@\n" +
+	"/fidraq/payments/v1/payment_method_domains.proto\x12\x12fidraq.payments.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1efidraq/payments/v1/types.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a google/protobuf/field_mask.proto\"\xa1\x02\n" +
+	" CreatePaymentMethodDomainRequest\x12C\n" +
 	"\n" +
-	"account_id\x18\x01 \x01(\tB!\xe2A\x01\x02\xbaH\x1ar\x182\x16^acct_[0-9A-Za-z]{22}$R\taccountId\x12Q\n" +
-	"\venvironment\x18\x02 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\x0e\xe2A\x01\x02\xbaH\a\x82\x01\x04\x10\x01 \x00R\venvironment\x12g\n" +
+	"account_id\x18\x01 \x01(\tB$\xe2A\x01\x01\xbaH\x1d\xd8\x01\x01r\x182\x16^acct_[0-9A-Za-z]{22}$R\taccountId\x12O\n" +
+	"\venvironment\x18\x02 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\f\xe2A\x01\x01\xbaH\x05\x82\x01\x02\x10\x01R\venvironment\x12g\n" +
 	"\x15payment_method_domain\x18\x03 \x01(\v2'.fidraq.payments.v1.PaymentMethodDomainB\n" +
 	"\xe2A\x01\x02\xbaH\x03\xc8\x01\x01R\x13paymentMethodDomain\"z\n" +
 	"\x1dGetPaymentMethodDomainRequest\x12Y\n" +
-	"\x18payment_method_domain_id\x18\x01 \x01(\tB \xe2A\x01\x02\xbaH\x19r\x172\x15^pmd_[0-9A-Za-z]{22}$R\x15paymentMethodDomainId\"\xfe\x01\n" +
-	"\x1fListPaymentMethodDomainsRequest\x12@\n" +
+	"\x18payment_method_domain_id\x18\x01 \x01(\tB \xe2A\x01\x02\xbaH\x19r\x172\x15^pmd_[0-9A-Za-z]{22}$R\x15paymentMethodDomainId\"\xff\x01\n" +
+	"\x1fListPaymentMethodDomainsRequest\x12C\n" +
 	"\n" +
-	"account_id\x18\x01 \x01(\tB!\xe2A\x01\x02\xbaH\x1ar\x182\x16^acct_[0-9A-Za-z]{22}$R\taccountId\x12Q\n" +
-	"\venvironment\x18\x02 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\x0e\xe2A\x01\x02\xbaH\a\x82\x01\x04\x10\x01 \x00R\venvironment\x12!\n" +
+	"account_id\x18\x01 \x01(\tB$\xe2A\x01\x01\xbaH\x1d\xd8\x01\x01r\x182\x16^acct_[0-9A-Za-z]{22}$R\taccountId\x12O\n" +
+	"\venvironment\x18\x02 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\f\xe2A\x01\x01\xbaH\x05\x82\x01\x02\x10\x01R\venvironment\x12!\n" +
 	"\tpage_size\x18\x03 \x01(\x05B\x04\xe2A\x01\x01R\bpageSize\x12#\n" +
 	"\n" +
 	"page_token\x18\x04 \x01(\tB\x04\xe2A\x01\x01R\tpageToken\"\xa9\x01\n" +

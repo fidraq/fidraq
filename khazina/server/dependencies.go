@@ -29,8 +29,10 @@ import (
 	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard"
 	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard/activityv1"
 	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard/authv1"
+	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard/developerv1"
 	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard/gatewayv1"
 	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard/workspacev1"
+	"github.com/fidraq/fidraq/khazina/internal/transport/paymentsapi"
 )
 
 type dependencies struct {
@@ -39,6 +41,8 @@ type dependencies struct {
 	dashboard      dashboard.Handlers
 	payments       *payments.Payments
 	checkoutLimits checkout.Limits
+	keyLimits      paymentsapi.KeyLimits
+	apiKeys        paymentsapi.KeyAuthenticator
 	checkoutPages  *checkout.Pages
 	hosts          config.Hosts
 	jobs           *river.Client[pgx.Tx]
@@ -133,10 +137,13 @@ func InitDependencies(ctx context.Context, cfg *config.Config) (*dependencies, e
 			Workspace: workspacev1.New(id.Organizations),
 			Gateway:   gatewayv1.New(pay.Gateways),
 			Activity:  activityv1.New(pay.Activity),
+			Developer: developerv1.New(id.APIKeys),
 			Sessions:  dashboard.NewSessionInterceptor(id.Auth, hosts.DashboardOrigin),
 		},
 		payments:       pay,
 		checkoutLimits: limits,
+		keyLimits:      paymentsapi.NewKeyLimits(cfg.APIKeyLimit, cfg.APIKeyFailures, time.Now),
+		apiKeys:        id.APIKeys,
 		checkoutPages:  checkoutPages,
 		hosts:          hosts,
 		jobs:           runner,

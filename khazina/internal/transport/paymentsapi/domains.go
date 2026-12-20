@@ -15,11 +15,7 @@ type domains struct {
 }
 
 func (h *domains) CreatePaymentMethodDomain(ctx context.Context, r *paymentspbv1.CreatePaymentMethodDomainRequest) (*paymentspbv1.PaymentMethodDomain, error) {
-	accountID, err := accountOf(ctx, r.AccountId)
-	if err != nil {
-		return nil, err
-	}
-	env, err := rpc.Reverse(ctx, environments, r.Environment, "environment")
+	accountID, env, err := where(ctx, r.AccountId, r.Environment)
 	if err != nil {
 		return nil, err
 	}
@@ -41,11 +37,7 @@ func (h *domains) GetPaymentMethodDomain(ctx context.Context, r *paymentspbv1.Ge
 }
 
 func (h *domains) ListPaymentMethodDomains(ctx context.Context, r *paymentspbv1.ListPaymentMethodDomainsRequest) (*paymentspbv1.ListPaymentMethodDomainsResponse, error) {
-	accountID, err := accountOf(ctx, r.AccountId)
-	if err != nil {
-		return nil, err
-	}
-	env, err := rpc.Reverse(ctx, environments, r.Environment, "environment")
+	accountID, env, err := where(ctx, r.AccountId, r.Environment)
 	if err != nil {
 		return nil, err
 	}

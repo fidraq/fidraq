@@ -41,17 +41,17 @@ service PaymentMethodDomainService {
 // The request for CreatePaymentMethodDomain.
 message CreatePaymentMethodDomainRequest {
   // The account the domain is for.
+  // Leave it out when calling with an API key: the key decides.
   string account_id = 1 [
-    (google.api.field_behavior) = REQUIRED,
+    (google.api.field_behavior) = OPTIONAL,
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
     (buf.validate.field).string.pattern = "^acct_[0-9A-Za-z]{22}$"
   ];
   // The environment the domain counts in.
+  // Leave it out when calling with an API key: the key decides.
   Environment environment = 2 [
-    (google.api.field_behavior) = REQUIRED,
-    (buf.validate.field).enum = {
-      defined_only: true
-      not_in: [0]
-    }
+    (google.api.field_behavior) = OPTIONAL,
+    (buf.validate.field).enum.defined_only = true
   ];
   // The domain to add.
   PaymentMethodDomain payment_method_domain = 3 [
@@ -72,17 +72,17 @@ message GetPaymentMethodDomainRequest {
 // The request for ListPaymentMethodDomains.
 message ListPaymentMethodDomainsRequest {
   // The account whose domains to list.
+  // Leave it out when calling with an API key: the key decides.
   string account_id = 1 [
-    (google.api.field_behavior) = REQUIRED,
+    (google.api.field_behavior) = OPTIONAL,
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
     (buf.validate.field).string.pattern = "^acct_[0-9A-Za-z]{22}$"
   ];
   // The environment to list.
+  // Leave it out when calling with an API key: the key decides.
   Environment environment = 2 [
-    (google.api.field_behavior) = REQUIRED,
-    (buf.validate.field).enum = {
-      defined_only: true
-      not_in: [0]
-    }
+    (google.api.field_behavior) = OPTIONAL,
+    (buf.validate.field).enum.defined_only = true
   ];
   // At most this many domains; 0 means the default.
   int32 page_size = 3 [(google.api.field_behavior) = OPTIONAL];

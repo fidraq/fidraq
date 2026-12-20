@@ -1,9 +1,9 @@
 import { useState, type ComponentType } from "react"
 import { Link, useNavigate, useParams } from "@tanstack/react-router"
 import { useMutation } from "@connectrpc/connect-query"
-import { Bank, Buildings, CaretUpDown, Check, Clock, CreditCard, Flask, Globe, House, LinkSimple, Moon, SignOut, Storefront, Sun, Translate, type IconProps } from "@phosphor-icons/react"
+import { Bank, Buildings, CaretUpDown, Check, Clock, CreditCard, Flask, Globe, House, Key, LinkSimple, Moon, SignOut, Storefront, Sun, Translate, type IconProps } from "@phosphor-icons/react"
 import { signOut as signOutCall } from "@/gen/fidraq/dashboard/auth/v1/auth-AuthService_connectquery"
-import { Organization_Role, type Account, type Workspace } from "@/gen/fidraq/dashboard/workspace/v1/workspace_pb"
+import { type Account, type Workspace } from "@/gen/fidraq/dashboard/workspace/v1/workspace_pb"
 import {
   Sidebar,
   SidebarContent,
@@ -38,16 +38,18 @@ import { isSignedOut, signedOut } from "@/core/session/session"
 import { toast } from "sonner"
 import { problemOf } from "@/core/errors"
 import { useMode, useSwitchMode } from "@/core/mode"
+import { canManage } from "@/core/workspace/current"
 import { useTimeZone } from "@/core/timezone"
 import { TimeZoneDialog } from "@/components/app/TimeZoneDialog"
 import { RenameAccountDialog, RenameOrganizationDialog } from "@/components/app/RenameDialogs"
 import { zoneLabel } from "@/lib/time"
 import { m } from "@/paraglide/messages"
 
-type Destination = "/$accountId/{-$mode}" | "/$accountId/{-$mode}/payments" | "/$accountId/{-$mode}/links" | "/$accountId/{-$mode}/settings/gateways" | "/$accountId/{-$mode}/settings/domains"
+type Destination = "/$accountId/{-$mode}" | "/$accountId/{-$mode}/payments" | "/$accountId/{-$mode}/links" | "/$accountId/{-$mode}/settings/gateways" | "/$accountId/{-$mode}/settings/domains" | "/$accountId/{-$mode}/developers/api-keys"
 
 export function AppSidebar({ workspace, account, className }: { workspace: Workspace; account: Account; className?: string }) {
   const { dir } = useLanguage()
+  const organization = workspace.organizations.find((o) => o.accounts.some((a) => a.id === account.id))
   return (
     <Sidebar side={dir === "rtl" ? "right" : "left"} className={className}>
       <SidebarHeader className="px-3 pt-3">
@@ -72,6 +74,16 @@ export function AppSidebar({ workspace, account, className }: { workspace: Works
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
+        {canManage(organization) && (
+          <SidebarGroup className="px-0">
+            <SidebarGroupLabel className="h-6.5 px-2 text-xs font-normal text-muted-foreground">{m.nav_developers()}</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu className="gap-0.5">
+                <NavItem to="/$accountId/{-$mode}/developers/api-keys" icon={Key} label={m.nav_api_keys()} />
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        )}
       </SidebarContent>
       <SidebarFooter className="px-3 pb-3">
         <TestModeSwitch />
@@ -118,7 +130,7 @@ function AccountSwitcher({ workspace, account }: { workspace: Workspace; account
   const [renaming, setRenaming] = useState<"account" | "organization" | null>(null)
   const organization = workspace.organizations.find((o) => o.accounts.some((a) => a.id === account.id))
   const switchable = workspace.organizations.flatMap((o) => o.accounts).length > 1
-  const canRename = organization?.role === Organization_Role.OWNER || organization?.role === Organization_Role.ADMIN
+  const canRename = canManage(organization)
   return (
     <SidebarMenu>
       <SidebarMenuItem>

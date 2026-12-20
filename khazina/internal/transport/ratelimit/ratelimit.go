@@ -8,7 +8,10 @@ import (
 	"golang.org/x/time/rate"
 )
 
-const ipv6Network = 64
+const (
+	ipv6Network  = 64
+	fullSweepGap = time.Second
+)
 
 type Limiter struct {
 	mu        sync.Mutex
@@ -85,7 +88,7 @@ func (l *Limiter) reserve(key string) (*rate.Reservation, time.Time, bool) {
 	l.sweep(now, false)
 	b, ok := l.keys[key]
 	if !ok {
-		if len(l.keys) >= l.maxKeys {
+		if len(l.keys) >= l.maxKeys && now.Sub(l.swept) >= fullSweepGap {
 			l.sweep(now, true)
 		}
 		if len(l.keys) >= l.maxKeys {

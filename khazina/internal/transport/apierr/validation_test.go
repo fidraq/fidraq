@@ -27,6 +27,7 @@ func rulesIn(rules protoreflect.Message, prefix string, out map[string]string, w
 	rules.Range(func(fd protoreflect.FieldDescriptor, v protoreflect.Value) bool {
 		name := string(fd.Name())
 		switch {
+		case name == "ignore" && prefix == "":
 		case name == "cel":
 			for i := range v.List().Len() {
 				out[v.List().Get(i).Message().Interface().(*validate.Rule).GetId()] = where

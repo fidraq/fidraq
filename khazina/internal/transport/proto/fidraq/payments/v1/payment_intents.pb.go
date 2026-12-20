@@ -73,8 +73,10 @@ func (x *GetPaymentIntentRequest) GetPaymentIntentId() string {
 type ListPaymentIntentsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The account whose intents to list.
+	// Leave it out when calling with an API key: the key decides.
 	AccountId string `protobuf:"bytes,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
 	// The environment to list.
+	// Leave it out when calling with an API key: the key decides.
 	Environment Environment `protobuf:"varint,2,opt,name=environment,proto3,enum=fidraq.payments.v1.Environment" json:"environment,omitempty"`
 	// Only intents in one of these states. Empty lists every state.
 	// (-- api-linter: core::0216::state-field-output-only=disabled
@@ -550,11 +552,11 @@ const file_fidraq_payments_v1_payment_intents_proto_rawDesc = "" +
 	"\n" +
 	"(fidraq/payments/v1/payment_intents.proto\x12\x12fidraq.payments.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1efidraq/payments/v1/types.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\"f\n" +
 	"\x17GetPaymentIntentRequest\x12K\n" +
-	"\x11payment_intent_id\x18\x01 \x01(\tB\x1f\xe2A\x01\x02\xbaH\x18r\x162\x14^pi_[0-9A-Za-z]{22}$R\x0fpaymentIntentId\"\xd3\x04\n" +
-	"\x19ListPaymentIntentsRequest\x12@\n" +
+	"\x11payment_intent_id\x18\x01 \x01(\tB\x1f\xe2A\x01\x02\xbaH\x18r\x162\x14^pi_[0-9A-Za-z]{22}$R\x0fpaymentIntentId\"\xd4\x04\n" +
+	"\x19ListPaymentIntentsRequest\x12C\n" +
 	"\n" +
-	"account_id\x18\x01 \x01(\tB!\xe2A\x01\x02\xbaH\x1ar\x182\x16^acct_[0-9A-Za-z]{22}$R\taccountId\x12Q\n" +
-	"\venvironment\x18\x02 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\x0e\xe2A\x01\x02\xbaH\a\x82\x01\x04\x10\x01 \x00R\venvironment\x12X\n" +
+	"account_id\x18\x01 \x01(\tB$\xe2A\x01\x01\xbaH\x1d\xd8\x01\x01r\x182\x16^acct_[0-9A-Za-z]{22}$R\taccountId\x12O\n" +
+	"\venvironment\x18\x02 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\f\xe2A\x01\x01\xbaH\x05\x82\x01\x02\x10\x01R\venvironment\x12X\n" +
 	"\x06states\x18\x03 \x03(\x0e2'.fidraq.payments.v1.PaymentIntent.StateB\x17\xe2A\x01\x01\xbaH\x10\x92\x01\r\x10\b\x18\x01\"\a\x82\x01\x04\x10\x01 \x00R\x06states\x12%\n" +
 	"\vexternal_id\x18\x04 \x01(\tB\x04\xe2A\x01\x01R\n" +
 	"externalId\x12!\n" +

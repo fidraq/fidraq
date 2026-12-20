@@ -22,11 +22,11 @@ func (a *Accounts) ScopeForUser(ctx context.Context, userID uuid.UUID) (Scope, e
 	if err != nil {
 		return Scope{}, fmt.Errorf("list the user's accounts: %w", err)
 	}
-	roles := make(map[uuid.UUID]store.OrganizationRole, len(rows))
+	grants := make(map[uuid.UUID][]Permission, len(rows))
 	for _, row := range rows {
-		roles[row.AccountID] = row.Role
+		grants[row.AccountID] = rolePermissions[row.Role]
 	}
-	return Scope{roles: roles}, nil
+	return Scope{grants: grants}, nil
 }
 
 func (a *Accounts) Get(ctx context.Context, id uuid.UUID) (Account, error) {

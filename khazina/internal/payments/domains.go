@@ -57,11 +57,11 @@ type Domains struct {
 }
 
 func (d *Domains) Create(ctx context.Context, r CreatePaymentMethodDomainRequest) (*PaymentMethodDomain, error) {
-	user, err := userFrom(ctx)
+	merchant, err := merchantFrom(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if err := d.c.requireAccount(ctx, user, r.AccountID, identity.ManageDomains); err != nil {
+	if err := d.c.requireAccount(ctx, merchant, r.AccountID, r.Environment, identity.ManageDomains); err != nil {
 		return nil, err
 	}
 	if err := validEnvironment(r.Environment); err != nil {
@@ -92,11 +92,11 @@ func (d *Domains) Create(ctx context.Context, r CreatePaymentMethodDomainRequest
 }
 
 func (d *Domains) Get(ctx context.Context, r GetPaymentMethodDomainRequest) (*PaymentMethodDomain, error) {
-	user, err := userFrom(ctx)
+	merchant, err := merchantFrom(ctx)
 	if err != nil {
 		return nil, err
 	}
-	row, err := d.c.domainFor(ctx, user, r.ID, identity.ViewPayments)
+	row, err := d.c.domainFor(ctx, merchant, r.ID, identity.ViewPayments)
 	if err != nil {
 		return nil, err
 	}
@@ -105,7 +105,7 @@ func (d *Domains) Get(ctx context.Context, r GetPaymentMethodDomainRequest) (*Pa
 }
 
 func (d *Domains) List(ctx context.Context, r ListPaymentMethodDomainsRequest) (List[PaymentMethodDomain], error) {
-	user, err := userFrom(ctx)
+	merchant, err := merchantFrom(ctx)
 	if err != nil {
 		return List[PaymentMethodDomain]{}, err
 	}
@@ -117,7 +117,7 @@ func (d *Domains) List(ctx context.Context, r ListPaymentMethodDomainsRequest) (
 		return List[PaymentMethodDomain]{}, err
 	}
 	beforeAt, beforeID := r.Page.before()
-	scope, err := d.c.scope(ctx, user)
+	scope, err := d.c.scope(ctx, merchant, r.Environment)
 	if err != nil {
 		return List[PaymentMethodDomain]{}, err
 	}
@@ -140,14 +140,14 @@ func (d *Domains) List(ctx context.Context, r ListPaymentMethodDomainsRequest) (
 }
 
 func (d *Domains) Update(ctx context.Context, r UpdatePaymentMethodDomainRequest) (*PaymentMethodDomain, error) {
-	user, err := userFrom(ctx)
+	merchant, err := merchantFrom(ctx)
 	if err != nil {
 		return nil, err
 	}
 	if r.Enabled == nil {
 		return nil, invalid(reason.NothingToUpdate)
 	}
-	owned, err := d.c.domainFor(ctx, user, r.ID, identity.ManageDomains)
+	owned, err := d.c.domainFor(ctx, merchant, r.ID, identity.ManageDomains)
 	if err != nil {
 		return nil, err
 	}

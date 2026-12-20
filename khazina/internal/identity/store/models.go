@@ -13,6 +13,64 @@ import (
 	"github.com/google/uuid"
 )
 
+type Environment string
+
+const (
+	EnvironmentTest Environment = "test"
+	EnvironmentLive Environment = "live"
+)
+
+func (e *Environment) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = Environment(s)
+	case string:
+		*e = Environment(s)
+	default:
+		return fmt.Errorf("unsupported scan type for Environment: %T", src)
+	}
+	return nil
+}
+
+type NullEnvironment struct {
+	Environment Environment
+	Valid       bool // Valid is true if Environment is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullEnvironment) Scan(value interface{}) error {
+	if value == nil {
+		ns.Environment, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.Environment.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullEnvironment) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.Environment), nil
+}
+
+func (e Environment) Valid() bool {
+	switch e {
+	case EnvironmentTest,
+		EnvironmentLive:
+		return true
+	}
+	return false
+}
+
+func AllEnvironmentValues() []Environment {
+	return []Environment{
+		EnvironmentTest,
+		EnvironmentLive,
+	}
+}
+
 type OrganizationRole string
 
 const (
@@ -81,6 +139,19 @@ type Account struct {
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
 	DeletedAt      *time.Time
+}
+
+type ApiKey struct {
+	ID          uuid.UUID
+	AccountID   uuid.UUID
+	Environment Environment
+	Name        string
+	SecretHash  []byte
+	SecretHint  string
+	CreatedBy   uuid.UUID
+	CreatedAt   time.Time
+	LastUsedAt  *time.Time
+	RevokedAt   *time.Time
 }
 
 type EmailSignIn struct {

@@ -75,12 +75,44 @@ var (
 	}
 )
 
-func accountOf(ctx context.Context, raw string) (uuid.UUID, error) {
-	id, err := publicid.Decode(publicid.Account, raw)
+func where(ctx context.Context, rawAccount string, rawEnv paymentspbv1.Environment) (uuid.UUID, store.Environment, error) {
+	caller, err := payments.CallerFrom(ctx)
 	if err != nil {
-		return uuid.Nil, apierr.New(ctx, connect.CodeInvalidArgument, reason.FieldInvalid, reason.Params{"field": "account_id"})
+		return uuid.Nil, "", apierr.From(ctx, err)
 	}
-	return id, nil
+	key, isKey := caller.(payments.APIKey)
+	if !isKey {
+		if rawAccount == "" {
+			return uuid.Nil, "", apierr.New(ctx, connect.CodeInvalidArgument, reason.FieldRequired, reason.Params{"field": "account_id"})
+		}
+		if rawEnv == paymentspbv1.Environment_ENVIRONMENT_UNSPECIFIED {
+			return uuid.Nil, "", apierr.New(ctx, connect.CodeInvalidArgument, reason.FieldRequired, reason.Params{"field": "environment"})
+		}
+	}
+	accountID := key.AccountID
+	if rawAccount != "" {
+		if accountID, err = rpc.Decode(ctx, publicid.Account, rawAccount); err != nil {
+			return uuid.Nil, "", err
+		}
+		if isKey && accountID != key.AccountID {
+			return uuid.Nil, "", apierr.New(ctx, connect.CodePermissionDenied, reason.APIKeyAccountMismatch)
+		}
+	}
+	env := key.Environment
+	if rawEnv != paymentspbv1.Environment_ENVIRONMENT_UNSPECIFIED {
+		if env, err = rpc.Reverse(ctx, environments, rawEnv, "environment"); err != nil {
+			return uuid.Nil, "", err
+		}
+		if isKey && env != key.Environment {
+			return uuid.Nil, "", apierr.New(ctx, connect.CodePermissionDenied, keyOnly[key.Environment])
+		}
+	}
+	return accountID, env, nil
+}
+
+var keyOnly = map[store.Environment]reason.Reason{
+	store.EnvironmentTest: reason.APIKeyTestOnly,
+	store.EnvironmentLive: reason.APIKeyLiveOnly,
 }
 
 func customerOf(c *paymentspbv1.CustomerDetails) payments.CustomerDetails {

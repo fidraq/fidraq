@@ -29,8 +29,10 @@ const (
 type CreatePaymentLinkRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The account that collects the money.
+	// Leave it out when calling with an API key: the key decides.
 	AccountId string `protobuf:"bytes,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
 	// The environment to create the link in.
+	// Leave it out when calling with an API key: the key decides.
 	Environment Environment `protobuf:"varint,2,opt,name=environment,proto3,enum=fidraq.payments.v1.Environment" json:"environment,omitempty"`
 	// The amount as a plain decimal, like 12.500.
 	Amount string `protobuf:"bytes,3,opt,name=amount,proto3" json:"amount,omitempty"`
@@ -166,8 +168,10 @@ func (x *GetPaymentLinkRequest) GetPaymentLinkId() string {
 type ListPaymentLinksRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The account whose links to list.
+	// Leave it out when calling with an API key: the key decides.
 	AccountId string `protobuf:"bytes,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
 	// The environment to list.
+	// Leave it out when calling with an API key: the key decides.
 	Environment Environment `protobuf:"varint,2,opt,name=environment,proto3,enum=fidraq.payments.v1.Environment" json:"environment,omitempty"`
 	// The most links to return, 1 to 100. Unset returns 25.
 	PageSize int32 `protobuf:"varint,3,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
@@ -361,22 +365,22 @@ var File_fidraq_payments_v1_payment_links_proto protoreflect.FileDescriptor
 
 const file_fidraq_payments_v1_payment_links_proto_rawDesc = "" +
 	"\n" +
-	"&fidraq/payments/v1/payment_links.proto\x12\x12fidraq.payments.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1efidraq/payments/v1/types.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xe3\x02\n" +
-	"\x18CreatePaymentLinkRequest\x12@\n" +
+	"&fidraq/payments/v1/payment_links.proto\x12\x12fidraq.payments.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1efidraq/payments/v1/types.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xe4\x02\n" +
+	"\x18CreatePaymentLinkRequest\x12C\n" +
 	"\n" +
-	"account_id\x18\x01 \x01(\tB!\xe2A\x01\x02\xbaH\x1ar\x182\x16^acct_[0-9A-Za-z]{22}$R\taccountId\x12Q\n" +
-	"\venvironment\x18\x02 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\x0e\xe2A\x01\x02\xbaH\a\x82\x01\x04\x10\x01 \x00R\venvironment\x12\x1c\n" +
+	"account_id\x18\x01 \x01(\tB$\xe2A\x01\x01\xbaH\x1d\xd8\x01\x01r\x182\x16^acct_[0-9A-Za-z]{22}$R\taccountId\x12O\n" +
+	"\venvironment\x18\x02 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\f\xe2A\x01\x01\xbaH\x05\x82\x01\x02\x10\x01R\venvironment\x12\x1c\n" +
 	"\x06amount\x18\x03 \x01(\tB\x04\xe2A\x01\x02R\x06amount\x12)\n" +
 	"\rcurrency_code\x18\x04 \x01(\tB\x04\xe2A\x01\x02R\fcurrencyCode\x12&\n" +
 	"\vdescription\x18\x05 \x01(\tB\x04\xe2A\x01\x02R\vdescription\x12A\n" +
 	"\vexpire_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x01R\n" +
 	"expireTime\"c\n" +
 	"\x15GetPaymentLinkRequest\x12J\n" +
-	"\x0fpayment_link_id\x18\x01 \x01(\tB\"\xe2A\x01\x02\xbaH\x1br\x192\x17^plink_[0-9A-Za-z]{22}$R\rpaymentLinkId\"\xf6\x01\n" +
-	"\x17ListPaymentLinksRequest\x12@\n" +
+	"\x0fpayment_link_id\x18\x01 \x01(\tB\"\xe2A\x01\x02\xbaH\x1br\x192\x17^plink_[0-9A-Za-z]{22}$R\rpaymentLinkId\"\xf7\x01\n" +
+	"\x17ListPaymentLinksRequest\x12C\n" +
 	"\n" +
-	"account_id\x18\x01 \x01(\tB!\xe2A\x01\x02\xbaH\x1ar\x182\x16^acct_[0-9A-Za-z]{22}$R\taccountId\x12Q\n" +
-	"\venvironment\x18\x02 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\x0e\xe2A\x01\x02\xbaH\a\x82\x01\x04\x10\x01 \x00R\venvironment\x12!\n" +
+	"account_id\x18\x01 \x01(\tB$\xe2A\x01\x01\xbaH\x1d\xd8\x01\x01r\x182\x16^acct_[0-9A-Za-z]{22}$R\taccountId\x12O\n" +
+	"\venvironment\x18\x02 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\f\xe2A\x01\x01\xbaH\x05\x82\x01\x02\x10\x01R\venvironment\x12!\n" +
 	"\tpage_size\x18\x03 \x01(\x05B\x04\xe2A\x01\x01R\bpageSize\x12#\n" +
 	"\n" +
 	"page_token\x18\x04 \x01(\tB\x04\xe2A\x01\x01R\tpageToken\"\x88\x01\n" +

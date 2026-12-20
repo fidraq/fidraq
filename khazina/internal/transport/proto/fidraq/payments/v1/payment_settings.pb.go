@@ -116,8 +116,10 @@ func (x *PaymentSettings) GetUpdateTime() *timestamppb.Timestamp {
 type GetPaymentSettingsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The account whose settings to get.
+	// Leave it out when calling with an API key: the key decides.
 	AccountId string `protobuf:"bytes,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
 	// The environment whose settings to get.
+	// Leave it out when calling with an API key: the key decides.
 	Environment   Environment `protobuf:"varint,2,opt,name=environment,proto3,enum=fidraq.payments.v1.Environment" json:"environment,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -171,8 +173,10 @@ func (x *GetPaymentSettingsRequest) GetEnvironment() Environment {
 type UpdatePaymentSettingsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The account whose settings to change.
+	// Leave it out when calling with an API key: the key decides.
 	AccountId string `protobuf:"bytes,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
 	// The environment whose settings to change.
+	// Leave it out when calling with an API key: the key decides.
 	Environment Environment `protobuf:"varint,2,opt,name=environment,proto3,enum=fidraq.payments.v1.Environment" json:"environment,omitempty"`
 	// The new values, in the fields named by update_mask.
 	PaymentSettings *PaymentSettings `protobuf:"bytes,3,opt,name=payment_settings,json=paymentSettings,proto3" json:"payment_settings,omitempty"`
@@ -254,15 +258,15 @@ const file_fidraq_payments_v1_payment_settings_proto_rawDesc = "" +
 	"\x15default_currency_code\x18\x03 \x01(\tB\x18\xe2A\x01\x01\xbaH\x11r\x0f2\r^([A-Z]{3})?$R\x13defaultCurrencyCode\x12+\n" +
 	"\x0ecurrency_codes\x18\x04 \x03(\tB\x04\xe2A\x01\x03R\rcurrencyCodes\x12A\n" +
 	"\vupdate_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\n" +
-	"updateTime\"\xb0\x01\n" +
-	"\x19GetPaymentSettingsRequest\x12@\n" +
+	"updateTime\"\xb1\x01\n" +
+	"\x19GetPaymentSettingsRequest\x12C\n" +
 	"\n" +
-	"account_id\x18\x01 \x01(\tB!\xe2A\x01\x02\xbaH\x1ar\x182\x16^acct_[0-9A-Za-z]{22}$R\taccountId\x12Q\n" +
-	"\venvironment\x18\x02 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\x0e\xe2A\x01\x02\xbaH\a\x82\x01\x04\x10\x01 \x00R\venvironment\"\xcc\x02\n" +
-	"\x1cUpdatePaymentSettingsRequest\x12@\n" +
+	"account_id\x18\x01 \x01(\tB$\xe2A\x01\x01\xbaH\x1d\xd8\x01\x01r\x182\x16^acct_[0-9A-Za-z]{22}$R\taccountId\x12O\n" +
+	"\venvironment\x18\x02 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\f\xe2A\x01\x01\xbaH\x05\x82\x01\x02\x10\x01R\venvironment\"\xcd\x02\n" +
+	"\x1cUpdatePaymentSettingsRequest\x12C\n" +
 	"\n" +
-	"account_id\x18\x01 \x01(\tB!\xe2A\x01\x02\xbaH\x1ar\x182\x16^acct_[0-9A-Za-z]{22}$R\taccountId\x12Q\n" +
-	"\venvironment\x18\x02 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\x0e\xe2A\x01\x02\xbaH\a\x82\x01\x04\x10\x01 \x00R\venvironment\x12T\n" +
+	"account_id\x18\x01 \x01(\tB$\xe2A\x01\x01\xbaH\x1d\xd8\x01\x01r\x182\x16^acct_[0-9A-Za-z]{22}$R\taccountId\x12O\n" +
+	"\venvironment\x18\x02 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\f\xe2A\x01\x01\xbaH\x05\x82\x01\x02\x10\x01R\venvironment\x12T\n" +
 	"\x10payment_settings\x18\x03 \x01(\v2#.fidraq.payments.v1.PaymentSettingsB\x04\xe2A\x01\x02R\x0fpaymentSettings\x12A\n" +
 	"\vupdate_mask\x18\x04 \x01(\v2\x1a.google.protobuf.FieldMaskB\x04\xe2A\x01\x01R\n" +
 	"updateMask2\xc0\x02\n" +

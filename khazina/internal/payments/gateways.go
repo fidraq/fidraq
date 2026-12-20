@@ -113,11 +113,11 @@ type Gateways struct {
 }
 
 func (g *Gateways) Create(ctx context.Context, r CreateGatewayRequest) (*Gateway, error) {
-	user, err := userFrom(ctx)
+	merchant, err := merchantFrom(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if err := g.c.requireAccount(ctx, user, r.AccountID, identity.ManageGateways); err != nil {
+	if err := g.c.requireAccount(ctx, merchant, r.AccountID, r.Environment, identity.ManageGateways); err != nil {
 		return nil, err
 	}
 	name, err := validName(r.Name)
@@ -170,7 +170,7 @@ func (g *Gateways) Get(ctx context.Context, r GetGatewayRequest) (*Gateway, erro
 }
 
 func (g *Gateways) List(ctx context.Context, r ListGatewaysRequest) (List[Gateway], error) {
-	user, err := userFrom(ctx)
+	merchant, err := merchantFrom(ctx)
 	if err != nil {
 		return List[Gateway]{}, err
 	}
@@ -182,7 +182,7 @@ func (g *Gateways) List(ctx context.Context, r ListGatewaysRequest) (List[Gatewa
 		return List[Gateway]{}, err
 	}
 	beforeAt, beforeID := r.Page.before()
-	scope, err := g.c.scope(ctx, user)
+	scope, err := g.c.scope(ctx, merchant, r.Environment)
 	if err != nil {
 		return List[Gateway]{}, err
 	}
@@ -496,11 +496,11 @@ func checkFailure(err error) reason.Reason {
 }
 
 func (g *Gateways) owned(ctx context.Context, id uuid.UUID, need identity.Permission) (store.Gateway, error) {
-	user, err := userFrom(ctx)
+	merchant, err := merchantFrom(ctx)
 	if err != nil {
 		return store.Gateway{}, err
 	}
-	return g.c.gatewayFor(ctx, user, id, need)
+	return g.c.gatewayFor(ctx, merchant, id, need)
 }
 
 func notFound(err error, what string) error {

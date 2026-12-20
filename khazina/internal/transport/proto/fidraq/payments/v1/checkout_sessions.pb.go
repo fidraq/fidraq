@@ -28,8 +28,10 @@ const (
 type CreateCheckoutSessionRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The account that collects the money.
+	// Leave it out when calling with an API key: the key decides.
 	AccountId string `protobuf:"bytes,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
 	// The environment to create the session in.
+	// Leave it out when calling with an API key: the key decides.
 	Environment Environment `protobuf:"varint,2,opt,name=environment,proto3,enum=fidraq.payments.v1.Environment" json:"environment,omitempty"`
 	// How the customer sees the checkout. Unset means UI_MODE_HOSTED_PAGE.
 	UiMode UiMode `protobuf:"varint,3,opt,name=ui_mode,json=uiMode,proto3,enum=fidraq.payments.v1.UiMode" json:"ui_mode,omitempty"`
@@ -251,8 +253,10 @@ func (x *CancelCheckoutSessionRequest) GetCheckoutSessionId() string {
 type ListCheckoutSessionsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The account whose sessions to list.
+	// Leave it out when calling with an API key: the key decides.
 	AccountId string `protobuf:"bytes,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
 	// The environment to list.
+	// Leave it out when calling with an API key: the key decides.
 	Environment Environment `protobuf:"varint,2,opt,name=environment,proto3,enum=fidraq.payments.v1.Environment" json:"environment,omitempty"`
 	// Only sessions opened from this payment link.
 	PaymentLinkId *string `protobuf:"bytes,3,opt,name=payment_link_id,json=paymentLinkId,proto3,oneof" json:"payment_link_id,omitempty"`
@@ -397,11 +401,11 @@ var File_fidraq_payments_v1_checkout_sessions_proto protoreflect.FileDescriptor
 
 const file_fidraq_payments_v1_checkout_sessions_proto_rawDesc = "" +
 	"\n" +
-	"*fidraq/payments/v1/checkout_sessions.proto\x12\x12fidraq.payments.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1efidraq/payments/v1/types.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1egoogle/protobuf/duration.proto\"\xae\x04\n" +
-	"\x1cCreateCheckoutSessionRequest\x12@\n" +
+	"*fidraq/payments/v1/checkout_sessions.proto\x12\x12fidraq.payments.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1efidraq/payments/v1/types.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1egoogle/protobuf/duration.proto\"\xaf\x04\n" +
+	"\x1cCreateCheckoutSessionRequest\x12C\n" +
 	"\n" +
-	"account_id\x18\x01 \x01(\tB!\xe2A\x01\x02\xbaH\x1ar\x182\x16^acct_[0-9A-Za-z]{22}$R\taccountId\x12Q\n" +
-	"\venvironment\x18\x02 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\x0e\xe2A\x01\x02\xbaH\a\x82\x01\x04\x10\x01 \x00R\venvironment\x12A\n" +
+	"account_id\x18\x01 \x01(\tB$\xe2A\x01\x01\xbaH\x1d\xd8\x01\x01r\x182\x16^acct_[0-9A-Za-z]{22}$R\taccountId\x12O\n" +
+	"\venvironment\x18\x02 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\f\xe2A\x01\x01\xbaH\x05\x82\x01\x02\x10\x01R\venvironment\x12A\n" +
 	"\aui_mode\x18\x03 \x01(\x0e2\x1a.fidraq.payments.v1.UiModeB\f\xe2A\x01\x01\xbaH\x05\x82\x01\x02\x10\x01R\x06uiMode\x12\x1c\n" +
 	"\x06amount\x18\x04 \x01(\tB\x04\xe2A\x01\x02R\x06amount\x12)\n" +
 	"\rcurrency_code\x18\x05 \x01(\tB\x04\xe2A\x01\x02R\fcurrencyCode\x12&\n" +
@@ -416,11 +420,11 @@ const file_fidraq_payments_v1_checkout_sessions_proto_rawDesc = "" +
 	"\x19GetCheckoutSessionRequest\x12O\n" +
 	"\x13checkout_session_id\x18\x01 \x01(\tB\x1f\xe2A\x01\x02\xbaH\x18r\x162\x14^cs_[0-9A-Za-z]{22}$R\x11checkoutSessionId\"o\n" +
 	"\x1cCancelCheckoutSessionRequest\x12O\n" +
-	"\x13checkout_session_id\x18\x01 \x01(\tB\x1f\xe2A\x01\x02\xbaH\x18r\x162\x14^cs_[0-9A-Za-z]{22}$R\x11checkoutSessionId\"\xc7\x03\n" +
-	"\x1bListCheckoutSessionsRequest\x12@\n" +
+	"\x13checkout_session_id\x18\x01 \x01(\tB\x1f\xe2A\x01\x02\xbaH\x18r\x162\x14^cs_[0-9A-Za-z]{22}$R\x11checkoutSessionId\"\xc8\x03\n" +
+	"\x1bListCheckoutSessionsRequest\x12C\n" +
 	"\n" +
-	"account_id\x18\x01 \x01(\tB!\xe2A\x01\x02\xbaH\x1ar\x182\x16^acct_[0-9A-Za-z]{22}$R\taccountId\x12Q\n" +
-	"\venvironment\x18\x02 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\x0e\xe2A\x01\x02\xbaH\a\x82\x01\x04\x10\x01 \x00R\venvironment\x12O\n" +
+	"account_id\x18\x01 \x01(\tB$\xe2A\x01\x01\xbaH\x1d\xd8\x01\x01r\x182\x16^acct_[0-9A-Za-z]{22}$R\taccountId\x12O\n" +
+	"\venvironment\x18\x02 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\f\xe2A\x01\x01\xbaH\x05\x82\x01\x02\x10\x01R\venvironment\x12O\n" +
 	"\x0fpayment_link_id\x18\x03 \x01(\tB\"\xe2A\x01\x01\xbaH\x1br\x192\x17^plink_[0-9A-Za-z]{22}$H\x00R\rpaymentLinkId\x88\x01\x01\x12P\n" +
 	"\x11payment_intent_id\x18\x06 \x01(\tB\x1f\xe2A\x01\x01\xbaH\x18r\x162\x14^pi_[0-9A-Za-z]{22}$H\x01R\x0fpaymentIntentId\x88\x01\x01\x12!\n" +
 	"\tpage_size\x18\x04 \x01(\x05B\x04\xe2A\x01\x01R\bpageSize\x12#\n" +

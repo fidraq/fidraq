@@ -64,7 +64,7 @@ export async function signIn(email: string): Promise<string> {
   throw new Error(`no sign-in email for ${email} in the backend log`);
 }
 
-export type Merchant = { token: string; accountId: string };
+export type Merchant = { token: string; accountId: string; secret: string };
 
 export async function sandboxMerchant(): Promise<Merchant> {
   const token = process.env.KHAZINA_TEST_MERCHANT_SESSION ?? (await signIn(sandboxMerchantEmail));
@@ -74,16 +74,34 @@ export async function sandboxMerchant(): Promise<Merchant> {
     { displayName: 'Sandbox organization', accountDisplayName: 'Sandbox Merchant', idempotencyKey: sandboxOrganizationRequest },
     token,
   );
-  return { token, accountId: organization.accounts[0].id };
+  const accountId = organization.accounts[0].id;
+  const secret = process.env.KHAZINA_TEST_MERCHANT_KEY ?? (await apiKey(token, accountId)).secret;
+  process.env.KHAZINA_TEST_MERCHANT_KEY = secret;
+  return { token, accountId, secret };
+}
+
+export async function apiKey(token: string, accountId: string): Promise<{ id: string; secret: string }> {
+  return call('fidraq.dashboard.developer.v1.ApiKeyService/CreateApiKey', { accountId, environment: 'ENVIRONMENT_TEST', displayName: 'Sandbox shop server' }, token);
+}
+
+export async function server<T>(m: Merchant, method: string, body: object): Promise<T> {
+  const res = await fetch(`${process.env.KHAZINA_TEST_API_URL}/${method}`, {
+    method: 'POST',
+    headers: { ...tunnelHeaders(), 'Content-Type': 'application/json', Authorization: `Bearer ${m.secret}` },
+    body: JSON.stringify(body),
+  });
+  const text = await res.text();
+  if (res.status !== 200) {
+    throw new Error(`${method} answered ${res.status}: ${text}`);
+  }
+  return JSON.parse(text) as T;
 }
 
 export type Session = { id: string; url: string; clientSecret: string };
 export type Mode = 'UI_MODE_HOSTED_PAGE' | 'UI_MODE_EMBEDDED_PAGE' | 'UI_MODE_ELEMENTS';
 
 export async function checkoutSession(m: Merchant, amount: string, description: string, mode: Mode = 'UI_MODE_HOSTED_PAGE', returnUrl = ''): Promise<Session> {
-  return call('fidraq.payments.v1.CheckoutSessionService/CreateCheckoutSession', {
-    accountId: m.accountId,
-    environment: 'ENVIRONMENT_TEST',
+  return server(m, 'fidraq.payments.v1.CheckoutSessionService/CreateCheckoutSession', {
     uiMode: mode,
     amount,
     currencyCode: 'BHD',
@@ -116,7 +134,7 @@ export async function paymentLink(m: Merchant, amount: string, description: stri
 }
 
 export async function checkoutStatus(m: Merchant, sessionId: string): Promise<{ state: string; paymentIntent: { state: string } }> {
-  return call('fidraq.payments.v1.CheckoutSessionService/GetCheckoutSession', { checkoutSessionId: sessionId }, m.token);
+  return server(m, 'fidraq.payments.v1.CheckoutSessionService/GetCheckoutSession', { checkoutSessionId: sessionId });
 }
 
 export async function watchForPolicyViolations(page: Page): Promise<string[]> {

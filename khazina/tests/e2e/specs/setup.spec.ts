@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { test, expect, payerIP, tunnelHeaders } from '../fixtures/test';
-import { checkoutSession, sandboxMerchant, watchForPolicyViolations } from '../fixtures/fidraq';
+import { apiKey, call, checkoutSession, sandboxMerchant, watchForPolicyViolations } from '../fixtures/fidraq';
 
 test('khazina serves on a database migrated by its own step', async ({ request }) => {
   const health = await request.get('/health', { headers: tunnelHeaders() });
@@ -26,6 +26,22 @@ test('the public API host serves no dashboard calls and takes no dashboard sessi
   });
   expect(payments.status).toBe(401);
   expect(await payments.text()).toContain('API_KEY_REQUIRED');
+});
+
+test('a key made in the dashboard works on the public API until it is revoked', async () => {
+  const m = await sandboxMerchant();
+  const { id, secret } = await apiKey(m.token, m.accountId);
+  const list = () => fetch(new URL('/fidraq.payments.v1.PaymentIntentService/ListPaymentIntents', process.env.KHAZINA_TEST_API_URL), {
+    method: 'POST',
+    headers: { ...tunnelHeaders(), 'Content-Type': 'application/json', Authorization: `Bearer ${secret}` },
+    body: '{}',
+  });
+  expect((await list()).status).toBe(200);
+
+  await call('fidraq.dashboard.developer.v1.ApiKeyService/DeleteApiKey', { apiKeyId: id }, m.token);
+  const revoked = await list();
+  expect(revoked.status).toBe(401);
+  expect(await revoked.text()).toContain('API_KEY_INVALID');
 });
 
 test('the checkout host serves the checkout and nothing of the API', async ({ request }) => {

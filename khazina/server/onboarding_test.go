@@ -206,8 +206,9 @@ func (a *api) decodeOrg(id string) uuid.UUID {
 
 func (a *api) join(address string, organization uuid.UUID, role string) {
 	a.t.Helper()
-	_, err := a.db.Exec(a.ctx, "INSERT INTO organization_members (organization_id, user_id, role) SELECT $1, id, $3 FROM users WHERE email = $2", organization, address, role)
+	tag, err := a.db.Exec(a.ctx, "INSERT INTO organization_members (organization_id, user_id, role) SELECT $1, id, $3 FROM users WHERE email = $2", organization, address, role)
 	require.NoError(a.t, err)
+	require.EqualValues(a.t, 1, tag.RowsAffected(), "%s must sign in before joining", address)
 }
 
 func (b *browser) renameAccount(id, name string) (*workspacepbv1.Account, error) {

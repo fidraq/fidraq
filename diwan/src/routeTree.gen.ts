@@ -18,6 +18,7 @@ import { Route as AuthSignInRouteImport } from './routes/_auth/sign-in'
 import { Route as DevCatalogueRouteImport } from './routes/dev/catalogue'
 import { Route as AppAccountIdChar123ModeChar125RouteImport } from './routes/_app/$accountId/{-$mode}'
 import { Route as AppAccountIdChar123ModeChar125IndexRouteImport } from './routes/_app/$accountId/{-$mode}/index'
+import { Route as AppAccountIdChar123ModeChar125DevelopersApiKeysRouteImport } from './routes/_app/$accountId/{-$mode}/developers/api-keys'
 import { Route as AppAccountIdChar123ModeChar125LinksIndexRouteImport } from './routes/_app/$accountId/{-$mode}/links/index'
 import { Route as AppAccountIdChar123ModeChar125LinksLinkIdRouteImport } from './routes/_app/$accountId/{-$mode}/links/$linkId'
 import { Route as AppAccountIdChar123ModeChar125LinksNewRouteImport } from './routes/_app/$accountId/{-$mode}/links/new'
@@ -71,6 +72,12 @@ const AppAccountIdChar123ModeChar125IndexRoute =
     path: '/',
     getParentRoute: () => AppAccountIdChar123ModeChar125Route,
   } as any)
+const AppAccountIdChar123ModeChar125DevelopersApiKeysRoute =
+  AppAccountIdChar123ModeChar125DevelopersApiKeysRouteImport.update({
+    id: '/developers/api-keys',
+    path: '/developers/api-keys',
+    getParentRoute: () => AppAccountIdChar123ModeChar125Route,
+  } as any)
 const AppAccountIdChar123ModeChar125LinksIndexRoute =
   AppAccountIdChar123ModeChar125LinksIndexRouteImport.update({
     id: '/links/',
@@ -122,6 +129,7 @@ export interface FileRoutesByFullPath {
   '/dev/catalogue': typeof DevCatalogueRoute
   '/$accountId/{-$mode}': typeof AppAccountIdChar123ModeChar125RouteWithChildren
   '/$accountId/{-$mode}/': typeof AppAccountIdChar123ModeChar125IndexRoute
+  '/$accountId/{-$mode}/developers/api-keys': typeof AppAccountIdChar123ModeChar125DevelopersApiKeysRoute
   '/$accountId/{-$mode}/links/$linkId': typeof AppAccountIdChar123ModeChar125LinksLinkIdRoute
   '/$accountId/{-$mode}/links/new': typeof AppAccountIdChar123ModeChar125LinksNewRoute
   '/$accountId/{-$mode}/payments/$paymentId': typeof AppAccountIdChar123ModeChar125PaymentsPaymentIdRoute
@@ -137,6 +145,7 @@ export interface FileRoutesByTo {
   '/sign-in': typeof AuthSignInRoute
   '/dev/catalogue': typeof DevCatalogueRoute
   '/$accountId/{-$mode}': typeof AppAccountIdChar123ModeChar125IndexRoute
+  '/$accountId/{-$mode}/developers/api-keys': typeof AppAccountIdChar123ModeChar125DevelopersApiKeysRoute
   '/$accountId/{-$mode}/links/$linkId': typeof AppAccountIdChar123ModeChar125LinksLinkIdRoute
   '/$accountId/{-$mode}/links/new': typeof AppAccountIdChar123ModeChar125LinksNewRoute
   '/$accountId/{-$mode}/payments/$paymentId': typeof AppAccountIdChar123ModeChar125PaymentsPaymentIdRoute
@@ -156,6 +165,7 @@ export interface FileRoutesById {
   '/dev/catalogue': typeof DevCatalogueRoute
   '/_app/$accountId/{-$mode}': typeof AppAccountIdChar123ModeChar125RouteWithChildren
   '/_app/$accountId/{-$mode}/': typeof AppAccountIdChar123ModeChar125IndexRoute
+  '/_app/$accountId/{-$mode}/developers/api-keys': typeof AppAccountIdChar123ModeChar125DevelopersApiKeysRoute
   '/_app/$accountId/{-$mode}/links/$linkId': typeof AppAccountIdChar123ModeChar125LinksLinkIdRoute
   '/_app/$accountId/{-$mode}/links/new': typeof AppAccountIdChar123ModeChar125LinksNewRoute
   '/_app/$accountId/{-$mode}/payments/$paymentId': typeof AppAccountIdChar123ModeChar125PaymentsPaymentIdRoute
@@ -174,6 +184,7 @@ export interface FileRouteTypes {
     | '/dev/catalogue'
     | '/$accountId/{-$mode}'
     | '/$accountId/{-$mode}/'
+    | '/$accountId/{-$mode}/developers/api-keys'
     | '/$accountId/{-$mode}/links/$linkId'
     | '/$accountId/{-$mode}/links/new'
     | '/$accountId/{-$mode}/payments/$paymentId'
@@ -189,6 +200,7 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/dev/catalogue'
     | '/$accountId/{-$mode}'
+    | '/$accountId/{-$mode}/developers/api-keys'
     | '/$accountId/{-$mode}/links/$linkId'
     | '/$accountId/{-$mode}/links/new'
     | '/$accountId/{-$mode}/payments/$paymentId'
@@ -207,6 +219,7 @@ export interface FileRouteTypes {
     | '/dev/catalogue'
     | '/_app/$accountId/{-$mode}'
     | '/_app/$accountId/{-$mode}/'
+    | '/_app/$accountId/{-$mode}/developers/api-keys'
     | '/_app/$accountId/{-$mode}/links/$linkId'
     | '/_app/$accountId/{-$mode}/links/new'
     | '/_app/$accountId/{-$mode}/payments/$paymentId'
@@ -289,6 +302,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAccountIdChar123ModeChar125IndexRouteImport
       parentRoute: typeof AppAccountIdChar123ModeChar125Route
     }
+    '/_app/$accountId/{-$mode}/developers/api-keys': {
+      id: '/_app/$accountId/{-$mode}/developers/api-keys'
+      path: '/developers/api-keys'
+      fullPath: '/$accountId/{-$mode}/developers/api-keys'
+      preLoaderRoute: typeof AppAccountIdChar123ModeChar125DevelopersApiKeysRouteImport
+      parentRoute: typeof AppAccountIdChar123ModeChar125Route
+    }
     '/_app/$accountId/{-$mode}/links/': {
       id: '/_app/$accountId/{-$mode}/links/'
       path: '/links'
@@ -343,6 +363,7 @@ declare module '@tanstack/react-router' {
 
 interface AppAccountIdChar123ModeChar125RouteChildren {
   AppAccountIdChar123ModeChar125IndexRoute: typeof AppAccountIdChar123ModeChar125IndexRoute
+  AppAccountIdChar123ModeChar125DevelopersApiKeysRoute: typeof AppAccountIdChar123ModeChar125DevelopersApiKeysRoute
   AppAccountIdChar123ModeChar125LinksLinkIdRoute: typeof AppAccountIdChar123ModeChar125LinksLinkIdRoute
   AppAccountIdChar123ModeChar125LinksNewRoute: typeof AppAccountIdChar123ModeChar125LinksNewRoute
   AppAccountIdChar123ModeChar125PaymentsPaymentIdRoute: typeof AppAccountIdChar123ModeChar125PaymentsPaymentIdRoute
@@ -356,6 +377,8 @@ const AppAccountIdChar123ModeChar125RouteChildren: AppAccountIdChar123ModeChar12
   {
     AppAccountIdChar123ModeChar125IndexRoute:
       AppAccountIdChar123ModeChar125IndexRoute,
+    AppAccountIdChar123ModeChar125DevelopersApiKeysRoute:
+      AppAccountIdChar123ModeChar125DevelopersApiKeysRoute,
     AppAccountIdChar123ModeChar125LinksLinkIdRoute:
       AppAccountIdChar123ModeChar125LinksLinkIdRoute,
     AppAccountIdChar123ModeChar125LinksNewRoute:

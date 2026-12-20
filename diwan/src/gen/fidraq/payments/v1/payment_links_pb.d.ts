@@ -20,6 +20,7 @@ export declare const file_fidraq_payments_v1_payment_links: GenFile;
 export declare type CreatePaymentLinkRequest = Message<"fidraq.payments.v1.CreatePaymentLinkRequest"> & {
   /**
    * The account that collects the money.
+   * Leave it out when calling with an API key: the key decides.
    *
    * @generated from field: string account_id = 1;
    */
@@ -27,6 +28,7 @@ export declare type CreatePaymentLinkRequest = Message<"fidraq.payments.v1.Creat
 
   /**
    * The environment to create the link in.
+   * Leave it out when calling with an API key: the key decides.
    *
    * @generated from field: fidraq.payments.v1.Environment environment = 2;
    */
@@ -95,6 +97,7 @@ export declare const GetPaymentLinkRequestSchema: GenMessage<GetPaymentLinkReque
 export declare type ListPaymentLinksRequest = Message<"fidraq.payments.v1.ListPaymentLinksRequest"> & {
   /**
    * The account whose links to list.
+   * Leave it out when calling with an API key: the key decides.
    *
    * @generated from field: string account_id = 1;
    */
@@ -102,6 +105,7 @@ export declare type ListPaymentLinksRequest = Message<"fidraq.payments.v1.ListPa
 
   /**
    * The environment to list.
+   * Leave it out when calling with an API key: the key decides.
    *
    * @generated from field: fidraq.payments.v1.Environment environment = 2;
    */

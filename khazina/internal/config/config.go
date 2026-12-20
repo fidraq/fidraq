@@ -32,12 +32,16 @@ type Config struct {
 	CheckoutLimit  int    `mapstructure:"CHECKOUT_CALLS_PER_MINUTE"`
 	LinkOpenLimit  int    `mapstructure:"LINK_OPENS_PER_MINUTE"`
 	SignInLimit    int    `mapstructure:"SIGN_IN_EMAILS_PER_MINUTE"`
+	APIKeyLimit    int    `mapstructure:"API_KEY_CALLS_PER_MINUTE"`
+	APIKeyFailures int    `mapstructure:"API_KEY_FAILURES_PER_MINUTE"`
 }
 
 const (
 	defaultCheckoutLimit = 30
 	defaultLinkOpenLimit = 10
 	defaultSignInLimit   = 10
+	defaultAPIKeyLimit   = 1500
+	defaultKeyFailures   = 20
 	defaultAdminAddr     = "127.0.0.1:9464"
 )
 
@@ -56,6 +60,8 @@ func LoadConfig() (*Config, error) {
 	viper.SetDefault("CHECKOUT_CALLS_PER_MINUTE", defaultCheckoutLimit)
 	viper.SetDefault("LINK_OPENS_PER_MINUTE", defaultLinkOpenLimit)
 	viper.SetDefault("SIGN_IN_EMAILS_PER_MINUTE", defaultSignInLimit)
+	viper.SetDefault("API_KEY_CALLS_PER_MINUTE", defaultAPIKeyLimit)
+	viper.SetDefault("API_KEY_FAILURES_PER_MINUTE", defaultKeyFailures)
 	viper.SetDefault("ADMIN_ADDR", defaultAdminAddr)
 
 	var cfg Config
@@ -96,6 +102,12 @@ func (c *Config) Validate() error {
 	}
 	if c.SignInLimit < 1 {
 		return errors.New("SIGN_IN_EMAILS_PER_MINUTE must be at least 1")
+	}
+	if c.APIKeyLimit < 1 {
+		return errors.New("API_KEY_CALLS_PER_MINUTE must be at least 1")
+	}
+	if c.APIKeyFailures < 1 {
+		return errors.New("API_KEY_FAILURES_PER_MINUTE must be at least 1")
 	}
 	if c.Port == 0 {
 		return errors.New("PORT is required")

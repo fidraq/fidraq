@@ -20,6 +20,7 @@ export declare const file_fidraq_payments_v1_payment_method_domains: GenFile;
 export declare type CreatePaymentMethodDomainRequest = Message<"fidraq.payments.v1.CreatePaymentMethodDomainRequest"> & {
   /**
    * The account the domain is for.
+   * Leave it out when calling with an API key: the key decides.
    *
    * @generated from field: string account_id = 1;
    */
@@ -27,6 +28,7 @@ export declare type CreatePaymentMethodDomainRequest = Message<"fidraq.payments.
 
   /**
    * The environment the domain counts in.
+   * Leave it out when calling with an API key: the key decides.
    *
    * @generated from field: fidraq.payments.v1.Environment environment = 2;
    */
@@ -74,6 +76,7 @@ export declare const GetPaymentMethodDomainRequestSchema: GenMessage<GetPaymentM
 export declare type ListPaymentMethodDomainsRequest = Message<"fidraq.payments.v1.ListPaymentMethodDomainsRequest"> & {
   /**
    * The account whose domains to list.
+   * Leave it out when calling with an API key: the key decides.
    *
    * @generated from field: string account_id = 1;
    */
@@ -81,6 +84,7 @@ export declare type ListPaymentMethodDomainsRequest = Message<"fidraq.payments.v
 
   /**
    * The environment to list.
+   * Leave it out when calling with an API key: the key decides.
    *
    * @generated from field: fidraq.payments.v1.Environment environment = 2;
    */

@@ -55,11 +55,11 @@ type Sessions struct {
 }
 
 func (s *Sessions) Create(ctx context.Context, r CreateCheckoutSessionRequest) (*CheckoutSession, error) {
-	user, err := userFrom(ctx)
+	merchant, err := merchantFrom(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.c.requireAccount(ctx, user, r.AccountID, identity.ManagePayments); err != nil {
+	if err := s.c.requireAccount(ctx, merchant, r.AccountID, r.Environment, identity.ManagePayments); err != nil {
 		return nil, err
 	}
 	if err := validEnvironment(r.Environment); err != nil {
@@ -240,11 +240,11 @@ func (s *Sessions) PrepareMethod(ctx context.Context, r PrepareMethodRequest) (*
 }
 
 func (s *Sessions) Cancel(ctx context.Context, r CancelCheckoutSessionRequest) (*CheckoutSession, error) {
-	user, err := userFrom(ctx)
+	merchant, err := merchantFrom(ctx)
 	if err != nil {
 		return nil, err
 	}
-	row, err := s.c.sessionFor(ctx, user, r.ID, identity.ManagePayments)
+	row, err := s.c.sessionFor(ctx, merchant, r.ID, identity.ManagePayments)
 	if err != nil {
 		return nil, err
 	}
@@ -255,11 +255,11 @@ func (s *Sessions) Cancel(ctx context.Context, r CancelCheckoutSessionRequest) (
 }
 
 func (s *Sessions) Get(ctx context.Context, r GetCheckoutSessionRequest) (*CheckoutSession, error) {
-	user, err := userFrom(ctx)
+	merchant, err := merchantFrom(ctx)
 	if err != nil {
 		return nil, err
 	}
-	row, err := s.c.sessionFor(ctx, user, r.ID, identity.ViewPayments)
+	row, err := s.c.sessionFor(ctx, merchant, r.ID, identity.ViewPayments)
 	if err != nil {
 		return nil, err
 	}
@@ -276,7 +276,7 @@ func (s *Sessions) Get(ctx context.Context, r GetCheckoutSessionRequest) (*Check
 }
 
 func (s *Sessions) List(ctx context.Context, r ListCheckoutSessionsRequest) (List[CheckoutSession], error) {
-	user, err := userFrom(ctx)
+	merchant, err := merchantFrom(ctx)
 	if err != nil {
 		return List[CheckoutSession]{}, err
 	}
@@ -288,7 +288,7 @@ func (s *Sessions) List(ctx context.Context, r ListCheckoutSessionsRequest) (Lis
 		return List[CheckoutSession]{}, err
 	}
 	beforeAt, beforeID := r.Page.before()
-	scope, err := s.c.scope(ctx, user)
+	scope, err := s.c.scope(ctx, merchant, r.Environment)
 	if err != nil {
 		return List[CheckoutSession]{}, err
 	}

@@ -84,3 +84,20 @@ func TestAFullLimiterRefusesNewKeysUntilOldOnesIdle(t *testing.T) {
 	require.True(t, l.Allow("c"), "b idled out and made room")
 	require.Equal(t, 2, l.size())
 }
+
+func TestAFullLimiterLooksForRoomAtMostOnceASecond(t *testing.T) {
+	c := &clock{at: time.Date(2026, 1, 1, 10, 0, 0, 0, time.UTC)}
+	l := New(5, 2, c.now)
+	require.True(t, l.Allow("a"))
+	require.True(t, l.Allow("b"))
+
+	c.at = c.at.Add(2 * time.Second)
+	require.False(t, l.Allow("c"))
+	swept := l.swept
+	require.Equal(t, c.at, swept)
+	c.at = c.at.Add(500 * time.Millisecond)
+	for _, key := range []string{"d", "e", "f"} {
+		require.False(t, l.Allow(key))
+	}
+	require.Equal(t, swept, l.swept, "a flood of new keys can't make every call walk the whole table")
+}

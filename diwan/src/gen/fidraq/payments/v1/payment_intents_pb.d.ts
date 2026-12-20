@@ -39,6 +39,7 @@ export declare const GetPaymentIntentRequestSchema: GenMessage<GetPaymentIntentR
 export declare type ListPaymentIntentsRequest = Message<"fidraq.payments.v1.ListPaymentIntentsRequest"> & {
   /**
    * The account whose intents to list.
+   * Leave it out when calling with an API key: the key decides.
    *
    * @generated from field: string account_id = 1;
    */
@@ -46,6 +47,7 @@ export declare type ListPaymentIntentsRequest = Message<"fidraq.payments.v1.List
 
   /**
    * The environment to list.
+   * Leave it out when calling with an API key: the key decides.
    *
    * @generated from field: fidraq.payments.v1.Environment environment = 2;
    */

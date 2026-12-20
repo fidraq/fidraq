@@ -3,6 +3,7 @@
 -- ============================================================================
 
 CREATE TYPE organization_role AS ENUM ('owner', 'admin', 'member');
+CREATE TYPE environment AS ENUM ('test', 'live');
 
 -- ============================================================================
 -- ORGANIZATIONS & ACCOUNTS
@@ -106,3 +107,25 @@ CREATE TABLE organization_members (
 
     PRIMARY KEY (organization_id, user_id)
 );
+
+-- ============================================================================
+-- API KEYS
+-- ============================================================================
+
+CREATE TABLE api_keys (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    account_id UUID NOT NULL REFERENCES accounts(id),
+    environment environment NOT NULL,
+
+    name VARCHAR(100) NOT NULL,
+    secret_hash BYTEA NOT NULL,
+    secret_hint TEXT NOT NULL,
+
+    created_by UUID NOT NULL REFERENCES users(id),
+    created_at TIMESTAMPTZ NOT NULL,
+    last_used_at TIMESTAMPTZ,
+    revoked_at TIMESTAMPTZ
+);
+
+CREATE UNIQUE INDEX api_keys_secret_hash_idx ON api_keys (secret_hash);
+CREATE INDEX api_keys_account_idx ON api_keys (account_id, environment, created_at) WHERE revoked_at IS NULL;

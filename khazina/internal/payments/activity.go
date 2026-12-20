@@ -53,7 +53,7 @@ type Activity struct {
 }
 
 func (a *Activity) Summary(ctx context.Context, r ActivitySummaryRequest) (*ActivitySummary, error) {
-	user, err := userFrom(ctx)
+	merchant, err := merchantFrom(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -64,7 +64,7 @@ func (a *Activity) Summary(ctx context.Context, r ActivitySummaryRequest) (*Acti
 	if err != nil {
 		return nil, err
 	}
-	if err := a.c.requireAccount(ctx, user, r.AccountID, identity.ViewPayments); err != nil {
+	if err := a.c.requireAccount(ctx, merchant, r.AccountID, r.Environment, identity.ViewPayments); err != nil {
 		return nil, err
 	}
 	now, err := a.now(ctx)

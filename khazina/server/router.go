@@ -60,7 +60,7 @@ func paymentServices(deps *dependencies) paymentsapi.Services {
 }
 
 func mountAPI(r chi.Router, deps *dependencies) {
-	paymentsapi.Mount(r, deps.rpcTracing, paymentServices(deps), paymentsapi.RequireAPIKey())
+	paymentsapi.Mount(r, deps.rpcTracing, paymentServices(deps), paymentsapi.Keys(deps.apiKeys, deps.keyLimits))
 }
 
 func mountCheckout(r chi.Router, deps *dependencies) {

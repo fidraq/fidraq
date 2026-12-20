@@ -24,13 +24,19 @@ var rolePermissions = map[store.OrganizationRole][]Permission{
 	store.OrganizationRoleMember: {ViewPayments, ManagePayments},
 }
 
+var keyPermissions = []Permission{ViewPayments, ManagePayments, ManageDomains}
+
 type Scope struct {
-	roles map[uuid.UUID]store.OrganizationRole
+	grants map[uuid.UUID][]Permission
+}
+
+func KeyScope(accountID uuid.UUID) Scope {
+	return Scope{grants: map[uuid.UUID][]Permission{accountID: keyPermissions}}
 }
 
 func (s Scope) AccountIDs(p Permission) []uuid.UUID {
-	ids := make([]uuid.UUID, 0, len(s.roles))
-	for id := range s.roles {
+	ids := make([]uuid.UUID, 0, len(s.grants))
+	for id := range s.grants {
 		if s.Can(id, p) {
 			ids = append(ids, id)
 		}
@@ -40,11 +46,10 @@ func (s Scope) AccountIDs(p Permission) []uuid.UUID {
 }
 
 func (s Scope) Has(accountID uuid.UUID) bool {
-	_, ok := s.roles[accountID]
+	_, ok := s.grants[accountID]
 	return ok
 }
 
 func (s Scope) Can(accountID uuid.UUID, p Permission) bool {
-	role, ok := s.roles[accountID]
-	return ok && slices.Contains(rolePermissions[role], p)
+	return slices.Contains(s.grants[accountID], p)
 }

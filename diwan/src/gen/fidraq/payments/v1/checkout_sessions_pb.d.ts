@@ -20,6 +20,7 @@ export declare const file_fidraq_payments_v1_checkout_sessions: GenFile;
 export declare type CreateCheckoutSessionRequest = Message<"fidraq.payments.v1.CreateCheckoutSessionRequest"> & {
   /**
    * The account that collects the money.
+   * Leave it out when calling with an API key: the key decides.
    *
    * @generated from field: string account_id = 1;
    */
@@ -27,6 +28,7 @@ export declare type CreateCheckoutSessionRequest = Message<"fidraq.payments.v1.C
 
   /**
    * The environment to create the session in.
+   * Leave it out when calling with an API key: the key decides.
    *
    * @generated from field: fidraq.payments.v1.Environment environment = 2;
    */
@@ -147,6 +149,7 @@ export declare const CancelCheckoutSessionRequestSchema: GenMessage<CancelChecko
 export declare type ListCheckoutSessionsRequest = Message<"fidraq.payments.v1.ListCheckoutSessionsRequest"> & {
   /**
    * The account whose sessions to list.
+   * Leave it out when calling with an API key: the key decides.
    *
    * @generated from field: string account_id = 1;
    */
@@ -154,6 +157,7 @@ export declare type ListCheckoutSessionsRequest = Message<"fidraq.payments.v1.Li
 
   /**
    * The environment to list.
+   * Leave it out when calling with an API key: the key decides.
    *
    * @generated from field: fidraq.payments.v1.Environment environment = 2;
    */

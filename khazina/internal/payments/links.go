@@ -48,11 +48,11 @@ type Links struct {
 }
 
 func (l *Links) Create(ctx context.Context, r CreatePaymentLinkRequest) (*PaymentLink, error) {
-	user, err := userFrom(ctx)
+	merchant, err := merchantFrom(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if err := l.c.requireAccount(ctx, user, r.AccountID, identity.ManagePayments); err != nil {
+	if err := l.c.requireAccount(ctx, merchant, r.AccountID, r.Environment, identity.ManagePayments); err != nil {
 		return nil, err
 	}
 	if err := validEnvironment(r.Environment); err != nil {
@@ -91,11 +91,11 @@ func (l *Links) Create(ctx context.Context, r CreatePaymentLinkRequest) (*Paymen
 }
 
 func (l *Links) Get(ctx context.Context, r GetPaymentLinkRequest) (*PaymentLink, error) {
-	user, err := userFrom(ctx)
+	merchant, err := merchantFrom(ctx)
 	if err != nil {
 		return nil, err
 	}
-	row, err := l.c.linkFor(ctx, user, r.ID, identity.ViewPayments)
+	row, err := l.c.linkFor(ctx, merchant, r.ID, identity.ViewPayments)
 	if err != nil {
 		return nil, err
 	}
@@ -120,7 +120,7 @@ func (l *Links) Show(ctx context.Context, r ShowPaymentLinkRequest) (*LinkPage, 
 }
 
 func (l *Links) List(ctx context.Context, r ListPaymentLinksRequest) (List[PaymentLink], error) {
-	user, err := userFrom(ctx)
+	merchant, err := merchantFrom(ctx)
 	if err != nil {
 		return List[PaymentLink]{}, err
 	}
@@ -132,7 +132,7 @@ func (l *Links) List(ctx context.Context, r ListPaymentLinksRequest) (List[Payme
 		return List[PaymentLink]{}, err
 	}
 	beforeAt, beforeID := r.Page.before()
-	scope, err := l.c.scope(ctx, user)
+	scope, err := l.c.scope(ctx, merchant, r.Environment)
 	if err != nil {
 		return List[PaymentLink]{}, err
 	}
@@ -155,7 +155,7 @@ func (l *Links) List(ctx context.Context, r ListPaymentLinksRequest) (List[Payme
 }
 
 func (l *Links) Update(ctx context.Context, r UpdatePaymentLinkRequest) (*PaymentLink, error) {
-	user, err := userFrom(ctx)
+	merchant, err := merchantFrom(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -165,7 +165,7 @@ func (l *Links) Update(ctx context.Context, r UpdatePaymentLinkRequest) (*Paymen
 	case r.ExpiresAt != nil && r.ClearExpiry:
 		return nil, invalid(reason.ExpirySetAndCleared)
 	}
-	owned, err := l.c.linkFor(ctx, user, r.ID, identity.ManagePayments)
+	owned, err := l.c.linkFor(ctx, merchant, r.ID, identity.ManagePayments)
 	if err != nil {
 		return nil, err
 	}

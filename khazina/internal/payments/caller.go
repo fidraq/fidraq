@@ -5,6 +5,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/fidraq/fidraq/khazina/internal/payments/store"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
 )
 
@@ -15,13 +16,28 @@ type (
 		SessionID uuid.UUID
 		Origin    string
 	}
-	User    struct{ UserID uuid.UUID }
+	User   struct{ UserID uuid.UUID }
+	APIKey struct {
+		KeyID       uuid.UUID
+		AccountID   uuid.UUID
+		Environment store.Environment
+	}
 	Visitor struct{}
 )
 
+type Merchant interface {
+	Caller
+	reaches(env store.Environment) bool
+}
+
 func (Customer) isCaller() {}
 func (User) isCaller()     {}
+func (APIKey) isCaller()   {}
 func (Visitor) isCaller()  {}
+
+func (User) reaches(store.Environment) bool { return true }
+
+func (k APIKey) reaches(env store.Environment) bool { return env == k.Environment }
 
 type callerKey struct{}
 
@@ -50,8 +66,8 @@ func callerAs[T Caller](ctx context.Context) (T, error) {
 	return t, nil
 }
 
-func userFrom(ctx context.Context) (User, error) {
-	return callerAs[User](ctx)
+func merchantFrom(ctx context.Context) (Merchant, error) {
+	return callerAs[Merchant](ctx)
 }
 
 func customerFrom(ctx context.Context) (Customer, error) {

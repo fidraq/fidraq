@@ -52,17 +52,17 @@ message GetPaymentIntentRequest {
 // The request for ListPaymentIntents.
 message ListPaymentIntentsRequest {
   // The account whose intents to list.
+  // Leave it out when calling with an API key: the key decides.
   string account_id = 1 [
-    (google.api.field_behavior) = REQUIRED,
+    (google.api.field_behavior) = OPTIONAL,
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
     (buf.validate.field).string.pattern = "^acct_[0-9A-Za-z]{22}$"
   ];
   // The environment to list.
+  // Leave it out when calling with an API key: the key decides.
   Environment environment = 2 [
-    (google.api.field_behavior) = REQUIRED,
-    (buf.validate.field).enum = {
-      defined_only: true
-      not_in: [0]
-    }
+    (google.api.field_behavior) = OPTIONAL,
+    (buf.validate.field).enum.defined_only = true
   ];
   // Only intents in one of these states. Empty lists every state.
   // (-- api-linter: core::0216::state-field-output-only=disabled

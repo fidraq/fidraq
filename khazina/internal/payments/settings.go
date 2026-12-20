@@ -75,14 +75,14 @@ func (s *Settings) Update(ctx context.Context, r UpdatePaymentSettingsRequest) (
 }
 
 func (s *Settings) allowed(ctx context.Context, accountID uuid.UUID, env store.Environment, need identity.Permission) error {
-	user, err := userFrom(ctx)
+	merchant, err := merchantFrom(ctx)
 	if err != nil {
 		return err
 	}
 	if err := validEnvironment(env); err != nil {
 		return err
 	}
-	return s.c.requireAccount(ctx, user, accountID, need)
+	return s.c.requireAccount(ctx, merchant, accountID, env, need)
 }
 
 func (c *core) settings(ctx context.Context, accountID uuid.UUID, env store.Environment) (*PaymentSettings, error) {

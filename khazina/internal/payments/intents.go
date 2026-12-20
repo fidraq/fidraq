@@ -94,11 +94,11 @@ type Intents struct {
 }
 
 func (i *Intents) Get(ctx context.Context, r GetPaymentIntentRequest) (*PaymentIntent, error) {
-	user, err := userFrom(ctx)
+	merchant, err := merchantFrom(ctx)
 	if err != nil {
 		return nil, err
 	}
-	row, err := i.c.intentFor(ctx, user, r.ID, identity.ViewPayments)
+	row, err := i.c.intentFor(ctx, merchant, r.ID, identity.ViewPayments)
 	if err != nil {
 		return nil, err
 	}
@@ -114,7 +114,7 @@ func (i *Intents) Get(ctx context.Context, r GetPaymentIntentRequest) (*PaymentI
 }
 
 func (i *Intents) List(ctx context.Context, r ListPaymentIntentsRequest) (List[PaymentIntent], error) {
-	user, err := userFrom(ctx)
+	merchant, err := merchantFrom(ctx)
 	if err != nil {
 		return List[PaymentIntent]{}, err
 	}
@@ -141,7 +141,7 @@ func (i *Intents) List(ctx context.Context, r ListPaymentIntentsRequest) (List[P
 		return List[PaymentIntent]{}, err
 	}
 	beforeAt, beforeID := r.Page.before()
-	scope, err := i.c.scope(ctx, user)
+	scope, err := i.c.scope(ctx, merchant, r.Environment)
 	if err != nil {
 		return List[PaymentIntent]{}, err
 	}
@@ -187,11 +187,11 @@ func (i *Intents) List(ctx context.Context, r ListPaymentIntentsRequest) (List[P
 }
 
 func (i *Intents) Cancel(ctx context.Context, r CancelPaymentIntentRequest) (*PaymentIntent, error) {
-	user, err := userFrom(ctx)
+	merchant, err := merchantFrom(ctx)
 	if err != nil {
 		return nil, err
 	}
-	row, err := i.c.intentFor(ctx, user, r.ID, identity.ManagePayments)
+	row, err := i.c.intentFor(ctx, merchant, r.ID, identity.ManagePayments)
 	if err != nil {
 		return nil, err
 	}
@@ -456,11 +456,11 @@ func (i *Intents) CancelAttempt(ctx context.Context, r CancelAttemptRequest) (*C
 }
 
 func (i *Intents) ListAttempts(ctx context.Context, r ListAttemptsRequest) (List[Attempt], error) {
-	user, err := userFrom(ctx)
+	merchant, err := merchantFrom(ctx)
 	if err != nil {
 		return List[Attempt]{}, err
 	}
-	intent, err := i.c.intentFor(ctx, user, r.IntentID, identity.ViewPayments)
+	intent, err := i.c.intentFor(ctx, merchant, r.IntentID, identity.ViewPayments)
 	if err != nil {
 		return List[Attempt]{}, err
 	}
@@ -490,11 +490,11 @@ func (i *Intents) ListAttempts(ctx context.Context, r ListAttemptsRequest) (List
 }
 
 func (i *Intents) ListGatewayRequests(ctx context.Context, r ListGatewayRequestsRequest) (List[GatewayRequest], error) {
-	user, err := userFrom(ctx)
+	merchant, err := merchantFrom(ctx)
 	if err != nil {
 		return List[GatewayRequest]{}, err
 	}
-	intent, err := i.c.intentFor(ctx, user, r.IntentID, identity.ViewGatewayRequests)
+	intent, err := i.c.intentFor(ctx, merchant, r.IntentID, identity.ViewGatewayRequests)
 	if err != nil {
 		return List[GatewayRequest]{}, err
 	}
