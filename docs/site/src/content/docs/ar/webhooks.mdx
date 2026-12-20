@@ -1,0 +1,89 @@
+---
+title: Webhooks
+description: اعرف بالمدفوعات لحظة حدوثها، وتحقّق من توقيع كل رسالة، واستدرك ما فاتك بعد التوقف.
+---
+
+الـ Webhook طلب HTTPS POST يرسله فِضْرَق إلى خادمك عند حدوث شيء. استخدمه لتعليم الطلبات كمدفوعة، فهو يصل حتى لو أغلق العميل الصفحة قبل الوصول إلى `returnUrl`.
+
+## أضف نقطة استقبال
+
+يضيف المالكون والمشرفون نقاط الاستقبال من لوحة التحكم في «المطوّرون» ثم «Webhooks»: عنوان `https` على الإنترنت العام، والأحداث التي يستقبلها. لكل حساب ووضع حتى 16 نقطة استقبال. انسخ سر النقطة، الذي يبدأ بـ `whsec_`، إلى إعدادات خادمك.
+
+## الأحداث
+
+| النوع | متى |
+|---|---|
+| `checkout_session.completed` | دفع العميل الجلسة |
+| `checkout_session.expired` | انتهت الجلسة دون دفع |
+| `checkout_session.canceled` | ألغيت الجلسة |
+| `payment_intent.succeeded` | حُصِّل المبلغ |
+| `payment_intent.payment_failed` | فشلت محاولة واحدة، ويستطيع العميل المحاولة مجددًا |
+| `payment_intent.canceled` | أُلغيت الدفعة |
+
+جسم الطلب هو الحدث بصيغة JSON: `id` (يبدأ بـ `evt_`)، و`type`، و`createTime`، ثم `paymentIntent` أو `checkoutSession` كما كان في تلك اللحظة.
+
+## تحقّق من التوقيع
+
+يوقّع فِضْرَق الرسائل بطريقة [Standard Webhooks](https://www.standardwebhooks.com)، فأي مكتبة تدعمها تعمل. في كل رسالة ثلاث ترويسات:
+
+- `webhook-id`: رقم الحدث، وهو نفسه في كل إعادة إرسال، فاستخدمه لتجاهل التكرار؛
+- `webhook-timestamp`: الثواني منذ 1970؛
+- `webhook-signature`: `v1,` ثم HMAC-SHA256 بترميز base64 لـ `id.timestamp.body`.
+
+مفتاح HMAC هو جزء السر بعد `whsec_` بعد فك ترميز base64. تحقّق من الجسم الخام كما وصل تمامًا قبل تحليله، وارفض أي طابع زمني يبعد أكثر من خمس دقائق عن الآن.
+
+```js title="Node"
+import { createHmac, timingSafeEqual } from 'node:crypto';
+
+export function verify(rawBody, headers, secret) {
+  const id = headers['webhook-id'];
+  const timestamp = headers['webhook-timestamp'];
+  if (Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) return false;
+  const key = Buffer.from(secret.replace(/^whsec_/, ''), 'base64');
+  const expected = createHmac('sha256', key).update(`${id}.${timestamp}.${rawBody}`).digest();
+  return headers['webhook-signature'].split(' ').some((sig) => {
+    const [version, value] = sig.split(',');
+    const given = Buffer.from(value ?? '', 'base64');
+    return version === 'v1' && given.length === expected.length && timingSafeEqual(given, expected);
+  });
+}
+```
+
+```go title="Go"
+func verify(body []byte, h http.Header, secret string) bool {
+	id, ts := h.Get("webhook-id"), h.Get("webhook-timestamp")
+	sec, err := strconv.ParseInt(ts, 10, 64)
+	if err != nil || math.Abs(float64(time.Now().Unix()-sec)) > 300 {
+		return false
+	}
+	key, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(secret, "whsec_"))
+	if err != nil {
+		return false
+	}
+	mac := hmac.New(sha256.New, key)
+	mac.Write([]byte(id + "." + ts + "." + string(body)))
+	expected := mac.Sum(nil)
+	for _, sig := range strings.Fields(h.Get("webhook-signature")) {
+		version, value, _ := strings.Cut(sig, ",")
+		given, err := base64.StdEncoding.DecodeString(value)
+		if err == nil && version == "v1" && hmac.Equal(given, expected) {
+			return true
+		}
+	}
+	return false
+}
+```
+
+## أجِب بسرعة
+
+أي رد 2xx خلال 15 ثانية يُعد تسليمًا ناجحًا. أنجز العمل البطيء بعد الرد. وأي رد آخر يُعاد إرساله حتى 7 مرات إضافية على مدى نحو ثلاثة أيام. نقطة الاستقبال التي تفشل ثلاثة أيام متواصلة تُوقَف، ويصل بريد إلى مالكي الحساب ومشرفيه. تعرض لوحة التحكم رد كل تسليم، وزر «إعادة الإرسال» يرسله مجددًا.
+
+## استدرك ما فاتك
+
+احفظ رقم آخر حدث عالجته. حين يعود خادمك، اطلب ما فاتك من الأقدم إلى الأحدث:
+
+```sh
+curl "https://api.fidraq.com/v1/events?afterEventId=evt_..." -u "$FIDRAQ_SECRET_KEY:"
+```
+
+كرّر الطلب بآخر رقم وصلك ما دامت `hasMore` صحيحة. تُحفظ الأحداث 30 يومًا.

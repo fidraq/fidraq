@@ -1,5 +1,5 @@
 version: v2
 plugins:
-  - local: ../diwan/node_modules/.bin/protoc-gen-es
+  - local: ../node_modules/.bin/protoc-gen-es
     out: ../diwan/src/gen
     opt: target=js+dts

@@ -11,6 +11,7 @@ import (
 	_ "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/validate/v1"
 	_ "github.com/fidraq/fidraq/khazina/internal/transport/proto/gnostic/openapi/v3"
 	_ "google.golang.org/genproto/googleapis/api/annotations"
+	_ "google.golang.org/genproto/googleapis/api/visibility"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	fieldmaskpb "google.golang.org/protobuf/types/known/fieldmaskpb"
@@ -36,9 +37,9 @@ type CreatePaymentLinkRequest struct {
 	// The environment to create the link in.
 	// Leave it out when calling with an API key: the key decides.
 	Environment Environment `protobuf:"varint,2,opt,name=environment,proto3,enum=fidraq.payments.v1.Environment" json:"environment,omitempty"`
-	// The amount as a plain decimal, like 12.500.
+	// The amount as a plain decimal, like 150.00.
 	Amount string `protobuf:"bytes,3,opt,name=amount,proto3" json:"amount,omitempty"`
-	// The ISO 4217 currency, like BHD.
+	// The ISO 4217 currency, like SAR.
 	CurrencyCode string `protobuf:"bytes,4,opt,name=currency_code,json=currencyCode,proto3" json:"currency_code,omitempty"`
 	// What the customer is paying for, shown on the checkout page.
 	Description string `protobuf:"bytes,5,opt,name=description,proto3" json:"description,omitempty"`
@@ -388,27 +389,28 @@ var File_fidraq_payments_v1_payment_links_proto protoreflect.FileDescriptor
 
 const file_fidraq_payments_v1_payment_links_proto_rawDesc = "" +
 	"\n" +
-	"&fidraq/payments/v1/payment_links.proto\x12\x12fidraq.payments.v1\x1a\x1bbuf/validate/validate.proto\x1a!fidraq/validate/v1/metadata.proto\x1a\x1efidraq/payments/v1/types.proto\x1a$gnostic/openapi/v3/annotations.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/api/field_info.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xcb\x04\n" +
-	"\x18CreatePaymentLinkRequest\x12C\n" +
+	"&fidraq/payments/v1/payment_links.proto\x12\x12fidraq.payments.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1efidraq/payments/v1/types.proto\x1a!fidraq/validate/v1/metadata.proto\x1a$gnostic/openapi/v3/annotations.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/api/field_info.proto\x1a\x1bgoogle/api/visibility.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xb3\x05\n" +
+	"\x18CreatePaymentLinkRequest\x12T\n" +
 	"\n" +
-	"account_id\x18\x01 \x01(\tB$\xe2A\x01\x01\xbaH\x1d\xd8\x01\x01r\x182\x16^acct_[0-9A-Za-z]{22}$R\taccountId\x12O\n" +
-	"\venvironment\x18\x02 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\f\xe2A\x01\x01\xbaH\x05\x82\x01\x02\x10\x01R\venvironment\x12\x1c\n" +
-	"\x06amount\x18\x03 \x01(\tB\x04\xe2A\x01\x02R\x06amount\x12)\n" +
-	"\rcurrency_code\x18\x04 \x01(\tB\x04\xe2A\x01\x02R\fcurrencyCode\x12&\n" +
-	"\vdescription\x18\x05 \x01(\tB\x04\xe2A\x01\x02R\vdescription\x12A\n" +
+	"account_id\x18\x01 \x01(\tB5\xe2A\x01\x01\xbaH\x1d\xd8\x01\x01r\x182\x16^acct_[0-9A-Za-z]{22}$\xfa\xd2\xe4\x93\x02\v\x12\tDASHBOARDR\taccountId\x12`\n" +
+	"\venvironment\x18\x02 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\x1d\xe2A\x01\x01\xbaH\x05\x82\x01\x02\x10\x01\xfa\xd2\xe4\x93\x02\v\x12\tDASHBOARDR\venvironment\x12+\n" +
+	"\x06amount\x18\x03 \x01(\tB\x13\xe2A\x01\x02\xbaG\f:\n" +
+	"\x12\b\"250.00\"R\x06amount\x123\n" +
+	"\rcurrency_code\x18\x04 \x01(\tB\x0e\xe2A\x01\x02\xbaG\a:\x05\x12\x03SARR\fcurrencyCode\x12>\n" +
+	"\vdescription\x18\x05 \x01(\tB\x1c\xe2A\x01\x02\xbaG\x15:\x13\x12\x11Annual membershipR\vdescription\x12A\n" +
 	"\vexpire_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x01R\n" +
-	"expireTime\x12f\n" +
-	"\bmetadata\x18\a \x03(\v2:.fidraq.payments.v1.CreatePaymentLinkRequest.MetadataEntryB\x0e\xe2A\x01\x01\xbaH\a\x9a\x01\x04\xa8\xf00\x01R\bmetadata\x12@\n" +
+	"expireTime\x12{\n" +
+	"\bmetadata\x18\a \x03(\v2:.fidraq.payments.v1.CreatePaymentLinkRequest.MetadataEntryB#\xe2A\x01\x01\xbaG\x12:\x10\x12\x0e{plan: annual}\xbaH\a\x9a\x01\x04\xa8\xf00\x01R\bmetadata\x12@\n" +
 	"\x0fidempotency_key\x18\b \x01(\tB\x17\xe2A\x01\x01\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01\xe2\x8c\xcf\xd7\b\x02\b\x01R\x0eidempotencyKey\x1a;\n" +
 	"\rMetadataEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"c\n" +
 	"\x15GetPaymentLinkRequest\x12J\n" +
-	"\x0fpayment_link_id\x18\x01 \x01(\tB\"\xe2A\x01\x02\xbaH\x1br\x192\x17^plink_[0-9A-Za-z]{22}$R\rpaymentLinkId\"\xf7\x01\n" +
-	"\x17ListPaymentLinksRequest\x12C\n" +
+	"\x0fpayment_link_id\x18\x01 \x01(\tB\"\xe2A\x01\x02\xbaH\x1br\x192\x17^plink_[0-9A-Za-z]{22}$R\rpaymentLinkId\"\x99\x02\n" +
+	"\x17ListPaymentLinksRequest\x12T\n" +
 	"\n" +
-	"account_id\x18\x01 \x01(\tB$\xe2A\x01\x01\xbaH\x1d\xd8\x01\x01r\x182\x16^acct_[0-9A-Za-z]{22}$R\taccountId\x12O\n" +
-	"\venvironment\x18\x02 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\f\xe2A\x01\x01\xbaH\x05\x82\x01\x02\x10\x01R\venvironment\x12!\n" +
+	"account_id\x18\x01 \x01(\tB5\xe2A\x01\x01\xbaH\x1d\xd8\x01\x01r\x182\x16^acct_[0-9A-Za-z]{22}$\xfa\xd2\xe4\x93\x02\v\x12\tDASHBOARDR\taccountId\x12`\n" +
+	"\venvironment\x18\x02 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\x1d\xe2A\x01\x01\xbaH\x05\x82\x01\x02\x10\x01\xfa\xd2\xe4\x93\x02\v\x12\tDASHBOARDR\venvironment\x12!\n" +
 	"\tpage_size\x18\x03 \x01(\x05B\x04\xe2A\x01\x01R\bpageSize\x12#\n" +
 	"\n" +
 	"page_token\x18\x04 \x01(\tB\x04\xe2A\x01\x01R\tpageToken\"\x88\x01\n" +
@@ -419,15 +421,15 @@ const file_fidraq_payments_v1_payment_links_proto_rawDesc = "" +
 	"\x0fpayment_link_id\x18\x01 \x01(\tB\"\xe2A\x01\x02\xbaH\x1br\x192\x17^plink_[0-9A-Za-z]{22}$R\rpaymentLinkId\x12H\n" +
 	"\fpayment_link\x18\x02 \x01(\v2\x1f.fidraq.payments.v1.PaymentLinkB\x04\xe2A\x01\x02R\vpaymentLink\x12A\n" +
 	"\vupdate_mask\x18\x03 \x01(\v2\x1a.google.protobuf.FieldMaskB\x04\xe2A\x01\x01R\n" +
-	"updateMask2\x8e\a\n" +
-	"\x12PaymentLinkService\x12\xc3\x03\n" +
-	"\x11CreatePaymentLink\x12,.fidraq.payments.v1.CreatePaymentLinkRequest\x1a\x1f.fidraq.payments.v1.PaymentLink\"\xde\x02\xbaG\xbf\x022\xbc\x02\n" +
+	"updateMask2\xed\a\n" +
+	"\x12PaymentLinkService\x12\xda\x03\n" +
+	"\x11CreatePaymentLink\x12,.fidraq.payments.v1.CreatePaymentLinkRequest\x1a\x1f.fidraq.payments.v1.PaymentLink\"\xf5\x02\xbaG\xd6\x02\x12\x15Create a payment link2\xbc\x02\n" +
 	"\xb9\x02\n" +
 	"\x0fIdempotency-Key\x12\x06header\x1a\x8a\x02A key to retry this create safely, instead of idempotency_key in the body: 1 to 255 printable ASCII characters, kept 24 hours. The same key with the same request returns what the first one made; with a different request it is refused. A UUID key matches in any case.R\x11\n" +
-	"\x0fx\xff\x01\x80\x01\x01\xca\x01\x06string\x82\xd3\xe4\x93\x02\x15:\x01*\"\x10/v1/paymentLinks\x12\x88\x01\n" +
-	"\x0eGetPaymentLink\x12).fidraq.payments.v1.GetPaymentLinkRequest\x1a\x1f.fidraq.payments.v1.PaymentLink\"*\x82\xd3\xe4\x93\x02$\x12\"/v1/paymentLinks/{payment_link_id}\x12\x87\x01\n" +
-	"\x10ListPaymentLinks\x12+.fidraq.payments.v1.ListPaymentLinksRequest\x1a,.fidraq.payments.v1.ListPaymentLinksResponse\"\x18\x82\xd3\xe4\x93\x02\x12\x12\x10/v1/paymentLinks\x12\x9c\x01\n" +
-	"\x11UpdatePaymentLink\x12,.fidraq.payments.v1.UpdatePaymentLinkRequest\x1a\x1f.fidraq.payments.v1.PaymentLink\"8\x82\xd3\xe4\x93\x022:\fpayment_link2\"/v1/paymentLinks/{payment_link_id}B\xee\x01\n" +
+	"\x0fx\xff\x01\x80\x01\x01\xca\x01\x06string\x82\xd3\xe4\x93\x02\x15:\x01*\"\x10/v1/paymentLinks\x12\x9f\x01\n" +
+	"\x0eGetPaymentLink\x12).fidraq.payments.v1.GetPaymentLinkRequest\x1a\x1f.fidraq.payments.v1.PaymentLink\"A\xbaG\x14\x12\x12Get a payment link\x82\xd3\xe4\x93\x02$\x12\"/v1/paymentLinks/{payment_link_id}\x12\x9e\x01\n" +
+	"\x10ListPaymentLinks\x12+.fidraq.payments.v1.ListPaymentLinksRequest\x1a,.fidraq.payments.v1.ListPaymentLinksResponse\"/\xbaG\x14\x12\x12List payment links\x82\xd3\xe4\x93\x02\x12\x12\x10/v1/paymentLinks\x12\xb6\x01\n" +
+	"\x11UpdatePaymentLink\x12,.fidraq.payments.v1.UpdatePaymentLinkRequest\x1a\x1f.fidraq.payments.v1.PaymentLink\"R\xbaG\x17\x12\x15Update a payment link\x82\xd3\xe4\x93\x022:\fpayment_link2\"/v1/paymentLinks/{payment_link_id}B\xee\x01\n" +
 	"\x16com.fidraq.payments.v1B\x11PaymentLinksProtoP\x01ZWgithub.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/payments/v1;paymentsv1\xa2\x02\x03FPX\xaa\x02\x12Fidraq.Payments.V1\xca\x02\x12Fidraq\\Payments\\V1\xe2\x02\x1eFidraq\\Payments\\V1\\GPBMetadata\xea\x02\x14Fidraq::Payments::V1b\x06proto3"
 
 var (

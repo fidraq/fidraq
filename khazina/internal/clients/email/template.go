@@ -60,8 +60,8 @@ var signInCodeCopies = map[language.Base]signInCodeCopy{
 	},
 	base(language.Arabic): {
 		dir:     "rtl",
-		subject: "رمز الدخول إلى فضرق: %s",
-		heading: "تسجيل الدخول إلى فضرق",
+		subject: "رمز الدخول إلى فِضْرَق: %s",
+		heading: "تسجيل الدخول إلى فِضْرَق",
 		intro:   "يُدخَل هذا الرمز في صفحة تسجيل الدخول. وإن لم يكن هناك حساب بهذا البريد بعد، فسيُنشأ واحد.",
 		expiry:  "يعمل الرمز مرة واحدة، وفي المتصفح الذي طلبه فقط، وتنتهي صلاحيته بعد %s. طلب رمز جديد من المتصفح نفسه يلغي هذا الرمز.",
 		minutes: map[plural.Form]string{
@@ -73,7 +73,7 @@ var signInCodeCopies = map[language.Base]signInCodeCopy{
 			plural.Other: "{n} دقيقة",
 		},
 		ignore:  "إن لم تطلب تسجيل الدخول، فيمكنك تجاهل هذه الرسالة. لا يمكن لأحد الدخول دون الرمز.",
-		signOff: "فريق فضرق",
+		signOff: "فريق فِضْرَق",
 	},
 }
 

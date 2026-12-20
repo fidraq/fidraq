@@ -1,3 +1,0 @@
-[install]
-minimumReleaseAge = 1209600
-minimumReleaseAgeExcludes = ["cross-spawn@7.1.1", "minimatch@11.0.10"]

@@ -827,9 +827,9 @@ type Checkout struct {
 	PaymentIntentId string `protobuf:"bytes,5,opt,name=payment_intent_id,json=paymentIntentId,proto3" json:"payment_intent_id,omitempty"`
 	// Where the intent is in its life.
 	PaymentIntentState PaymentIntentState `protobuf:"varint,6,opt,name=payment_intent_state,json=paymentIntentState,proto3,enum=fidraq.checkout.v1.PaymentIntentState" json:"payment_intent_state,omitempty"`
-	// The amount as a plain decimal with every minor digit, like 12.500.
+	// The amount as a plain decimal with every minor digit, like 150.00.
 	Amount string `protobuf:"bytes,7,opt,name=amount,proto3" json:"amount,omitempty"`
-	// The ISO 4217 currency, like BHD.
+	// The ISO 4217 currency, like SAR.
 	CurrencyCode string `protobuf:"bytes,8,opt,name=currency_code,json=currencyCode,proto3" json:"currency_code,omitempty"`
 	// What the customer is paying for.
 	Description string `protobuf:"bytes,9,opt,name=description,proto3" json:"description,omitempty"`

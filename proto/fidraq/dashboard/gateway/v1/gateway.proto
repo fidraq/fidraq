@@ -146,7 +146,7 @@ message Gateway {
   // Why the latest check failed, in the caller's language.
   string check_failure_message = 13 [(google.api.field_behavior) = OUTPUT_ONLY];
   // The ISO 4217 currencies whose payments go through this gateway now, such
-  // as BHD. Empty means the gateway takes no payments. When a check finds the
+  // as SAR. Empty means the gateway takes no payments. When a check finds the
   // gateway no longer accepts a currency, that currency leaves this list;
   // when it finds a new one that no other gateway takes, it joins.
   repeated string routed_currency_codes = 14 [(google.api.field_behavior) = OUTPUT_ONLY];
@@ -193,7 +193,7 @@ message Notifications {
 message Capabilities {
   // The card networks, such as visa and mastercard.
   repeated string card_brands = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // The ISO 4217 currencies, such as BHD.
+  // The ISO 4217 currencies, such as SAR.
   repeated string currency_codes = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 

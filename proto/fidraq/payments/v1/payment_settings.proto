@@ -4,8 +4,10 @@ package fidraq.payments.v1;
 
 import "buf/validate/validate.proto";
 import "fidraq/payments/v1/types.proto";
+import "gnostic/openapi/v3/annotations.proto";
 import "google/api/annotations.proto";
 import "google/api/field_behavior.proto";
+import "google/api/visibility.proto";
 import "google/protobuf/field_mask.proto";
 import "google/protobuf/timestamp.proto";
 
@@ -14,6 +16,7 @@ service PaymentSettingsService {
   // Gets an account's payment settings in one environment.
   rpc GetPaymentSettings(GetPaymentSettingsRequest) returns (PaymentSettings) {
     option (google.api.http) = {get: "/v1/paymentSettings"};
+    option (gnostic.openapi.v3.operation) = {summary: "Get payment settings"};
   }
 
   // Changes the settings named by update_mask.
@@ -22,6 +25,7 @@ service PaymentSettingsService {
       patch: "/v1/paymentSettings"
       body: "payment_settings"
     };
+    option (gnostic.openapi.v3.operation) = {summary: "Update payment settings"};
   }
 }
 
@@ -30,15 +34,23 @@ message PaymentSettings {
   // The account the settings belong to.
   string account_id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
   // The environment the settings apply to.
-  Environment environment = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // The ISO 4217 currency new payments and links start with, such as BHD.
+  Environment environment = 2 [
+    (google.api.field_behavior) = OUTPUT_ONLY,
+    (gnostic.openapi.v3.property) = {
+      example: {yaml: "ENVIRONMENT_TEST"}
+    }
+  ];
+  // The ISO 4217 currency new payments and links start with, such as SAR.
   // It must be one of currency_codes when set. When the account can charge
   // exactly one currency and none was picked, it is that currency. Otherwise
   // it is empty until the merchant picks one, and empty again if no gateway
   // takes the picked currency any more: it is never guessed.
   string default_currency_code = 3 [
     (google.api.field_behavior) = OPTIONAL,
-    (buf.validate.field).string.pattern = "^([A-Z]{3})?$"
+    (buf.validate.field).string.pattern = "^([A-Z]{3})?$",
+    (gnostic.openapi.v3.property) = {
+      example: {yaml: "SAR"}
+    }
   ];
   // The ISO 4217 currencies the account can charge in this environment now:
   // the ones an active gateway takes, in alphabetical order.
@@ -52,6 +64,7 @@ message GetPaymentSettingsRequest {
   // The account whose settings to get.
   // Leave it out when calling with an API key: the key decides.
   string account_id = 1 [
+    (google.api.field_visibility).restriction = "DASHBOARD",
     (google.api.field_behavior) = OPTIONAL,
     (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
     (buf.validate.field).string.pattern = "^acct_[0-9A-Za-z]{22}$"
@@ -59,6 +72,7 @@ message GetPaymentSettingsRequest {
   // The environment whose settings to get.
   // Leave it out when calling with an API key: the key decides.
   Environment environment = 2 [
+    (google.api.field_visibility).restriction = "DASHBOARD",
     (google.api.field_behavior) = OPTIONAL,
     (buf.validate.field).enum.defined_only = true
   ];
@@ -69,6 +83,7 @@ message UpdatePaymentSettingsRequest {
   // The account whose settings to change.
   // Leave it out when calling with an API key: the key decides.
   string account_id = 1 [
+    (google.api.field_visibility).restriction = "DASHBOARD",
     (google.api.field_behavior) = OPTIONAL,
     (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
     (buf.validate.field).string.pattern = "^acct_[0-9A-Za-z]{22}$"
@@ -76,6 +91,7 @@ message UpdatePaymentSettingsRequest {
   // The environment whose settings to change.
   // Leave it out when calling with an API key: the key decides.
   Environment environment = 2 [
+    (google.api.field_visibility).restriction = "DASHBOARD",
     (google.api.field_behavior) = OPTIONAL,
     (buf.validate.field).enum.defined_only = true
   ];

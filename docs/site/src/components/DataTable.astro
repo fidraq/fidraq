@@ -1,0 +1,20 @@
+---
+import type { Table } from '../lib/tables';
+
+interface Props {
+  table: Table;
+  code?: number[];
+}
+const { table, code = [] } = Astro.props;
+---
+
+<table>
+  <thead>
+    <tr>{table.head.map((h) => <th>{h}</th>)}</tr>
+  </thead>
+  <tbody>
+    {table.rows.map((row) => (
+      <tr>{row.map((cell, i) => <td>{code.includes(i) ? <code dir="ltr">{cell}</code> : cell}</td>)}</tr>
+    ))}
+  </tbody>
+</table>

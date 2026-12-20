@@ -1,7 +1,11 @@
 import { Coins } from "@phosphor-icons/react"
 import { cn } from "cn"
 
-const flags = import.meta.glob<string>("/node_modules/flag-icons/flags/1x1/*.svg", { query: "?url", import: "default", eager: true })
+const flags = Object.fromEntries(
+  Object.entries(import.meta.glob<string>("@flag-icons/flags/1x1/*.svg", { query: "?url", import: "default", eager: true })).map(([file, url]) => [file.slice(file.lastIndexOf("/") + 1, -".svg".length), url]),
+)
+
+if (!flags.bh) throw new Error("The currency flags did not load: vite found no files under @flag-icons/flags/1x1")
 
 const countries: Record<string, string> = {
   EUR: "eu",
@@ -12,7 +16,7 @@ const countries: Record<string, string> = {
 function flagOf(currency: string) {
   if (!/^[A-Z]{3}$/.test(currency) || currency.startsWith("X") && !(currency in countries)) return undefined
   const country = countries[currency] ?? currency.slice(0, 2).toLowerCase()
-  return flags[`/node_modules/flag-icons/flags/1x1/${country}.svg`]
+  return flags[country]
 }
 
 export function CurrencyFlag({ currency, className }: { currency: string; className?: string }) {

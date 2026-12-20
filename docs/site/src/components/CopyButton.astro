@@ -1,0 +1,100 @@
+---
+interface Props {
+  label: string;
+  done: string;
+  source?: string;
+  text?: string;
+  primary?: boolean;
+  quiet?: boolean;
+}
+const { label, done, source, text, primary, quiet } = Astro.props;
+---
+
+<fd-copy class:list={['fd-copy', { primary, quiet }]} data-source={source} data-text={text} data-done={done}>
+  <button type="button">
+    <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"></rect><path d="M11 3.5V3a1 1 0 0 0-1-1H3a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h.5" fill="none" stroke="currentColor" stroke-width="1.4"></path></svg>
+    <span class="label">{label}</span>
+  </button>
+  <span class="sr" aria-live="polite"></span>
+</fd-copy>
+
+<script>
+  class FidraqCopy extends HTMLElement {
+    connectedCallback() {
+      const button = this.querySelector('button');
+      const label = this.querySelector('.label');
+      const live = this.querySelector('.sr');
+      if (!button || !label || !live) return;
+      const original = label.textContent ?? '';
+      button.addEventListener('click', async () => {
+        const text = this.dataset.text ?? (await (await fetch(this.dataset.source ?? '')).text());
+        await navigator.clipboard.writeText(text);
+        label.textContent = this.dataset.done ?? '';
+        live.textContent = this.dataset.done ?? '';
+        setTimeout(() => {
+          label.textContent = original;
+          live.textContent = '';
+        }, 1800);
+      });
+    }
+  }
+  customElements.define('fd-copy', FidraqCopy);
+</script>
+
+<style>
+  button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.35rem 0.7rem;
+    border-radius: 8px;
+    border: 1px solid var(--sl-color-gray-5);
+    background: var(--sl-color-black);
+    color: var(--sl-color-gray-2);
+    font: inherit;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  button:hover {
+    color: var(--sl-color-white);
+    border-color: var(--sl-color-gray-4);
+  }
+
+  svg {
+    inline-size: 0.875rem;
+    block-size: 0.875rem;
+  }
+
+  .primary button {
+    padding: 0.6rem 1rem;
+    font-size: 0.9375rem;
+    border-radius: 10px;
+    color: var(--sl-color-white);
+  }
+
+  .quiet button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--sl-color-gray-3);
+  }
+
+  .quiet button:hover {
+    color: var(--sl-color-white);
+  }
+
+  .quiet svg {
+    inline-size: 0.95rem;
+    block-size: 0.95rem;
+  }
+
+  .sr {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+</style>

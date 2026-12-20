@@ -24,6 +24,7 @@ import { m } from "@/paraglide/messages"
 import { useTimeZone } from "@/core/timezone"
 import { useLoaded } from "@/hooks/use-loaded"
 import { placeholderApiKeys } from "@/core/placeholders"
+import agentPrompt from "@/../../docs/agent-prompt.md?raw"
 
 const keysQuery = (accountId: string, mode: Mode) => queryOf(listApiKeys, { accountId, environment: developerEnvironment(mode) })
 
@@ -129,9 +130,32 @@ function KeyList() {
           </ul>
         </Skeletonize>
       )}
+      <AgentPrompt />
       <CreateKeyDialog open={creating} onOpenChange={setCreating} />
       <RevokeDialog apiKey={revoking} onClose={() => setRevoking(undefined)} />
     </>
+  )
+}
+
+function AgentPrompt() {
+  return (
+    <section className="mt-10 rounded-lg border">
+      <div className="flex flex-wrap items-start justify-between gap-4 p-4">
+        <div className="max-w-2xl">
+          <h2 className="font-semibold">{m.api_keys_agent_title()}</h2>
+          <p className="mt-1 text-sm text-muted-foreground">{m.api_keys_agent_body()}</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button variant="ghost" asChild>
+            <a href={m.api_keys_agent_docs_url()} target="_blank" rel="noreferrer">{m.api_keys_agent_docs()}</a>
+          </Button>
+          <CopyButton value={agentPrompt.trim()} label={m.api_keys_agent_copy()} variant="outline">
+            {m.api_keys_agent_copy()}
+          </CopyButton>
+        </div>
+      </div>
+      <pre dir="ltr" className="max-h-56 overflow-auto border-t bg-muted/50 p-4 font-mono text-xs leading-relaxed whitespace-pre-wrap text-muted-foreground">{agentPrompt.trim()}</pre>
+    </section>
   )
 }
 

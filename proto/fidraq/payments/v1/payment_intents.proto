@@ -4,8 +4,10 @@ package fidraq.payments.v1;
 
 import "buf/validate/validate.proto";
 import "fidraq/payments/v1/types.proto";
+import "gnostic/openapi/v3/annotations.proto";
 import "google/api/annotations.proto";
 import "google/api/field_behavior.proto";
+import "google/api/visibility.proto";
 
 // Reads and cancels payment intents. Intents are created through checkout
 // sessions.
@@ -13,11 +15,13 @@ service PaymentIntentService {
   // Gets one intent.
   rpc GetPaymentIntent(GetPaymentIntentRequest) returns (PaymentIntent) {
     option (google.api.http) = {get: "/v1/paymentIntents/{payment_intent_id}"};
+    option (gnostic.openapi.v3.operation) = {summary: "Get a payment intent"};
   }
 
   // Lists an account's intents in one environment, newest first.
   rpc ListPaymentIntents(ListPaymentIntentsRequest) returns (ListPaymentIntentsResponse) {
     option (google.api.http) = {get: "/v1/paymentIntents"};
+    option (gnostic.openapi.v3.operation) = {summary: "List payment intents"};
   }
 
   // Cancels an unpaid intent that has no checkout session. Cancel the session
@@ -27,16 +31,19 @@ service PaymentIntentService {
       post: "/v1/paymentIntents/{payment_intent_id}:cancel"
       body: "*"
     };
+    option (gnostic.openapi.v3.operation) = {summary: "Cancel a payment intent"};
   }
 
   // Lists the attempts made to pay an intent, newest first.
   rpc ListAttempts(ListAttemptsRequest) returns (ListAttemptsResponse) {
     option (google.api.http) = {get: "/v1/paymentIntents/{payment_intent_id}/attempts"};
+    option (gnostic.openapi.v3.operation) = {summary: "List the attempts of a payment"};
   }
 
   // Lists the calls made to the gateway for an intent, newest first.
   rpc ListGatewayRequests(ListGatewayRequestsRequest) returns (ListGatewayRequestsResponse) {
     option (google.api.http) = {get: "/v1/paymentIntents/{payment_intent_id}/gatewayRequests"};
+    option (gnostic.openapi.v3.operation) = {summary: "List the gateway requests of a payment"};
   }
 }
 
@@ -54,6 +61,7 @@ message ListPaymentIntentsRequest {
   // The account whose intents to list.
   // Leave it out when calling with an API key: the key decides.
   string account_id = 1 [
+    (google.api.field_visibility).restriction = "DASHBOARD",
     (google.api.field_behavior) = OPTIONAL,
     (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
     (buf.validate.field).string.pattern = "^acct_[0-9A-Za-z]{22}$"
@@ -61,6 +69,7 @@ message ListPaymentIntentsRequest {
   // The environment to list.
   // Leave it out when calling with an API key: the key decides.
   Environment environment = 2 [
+    (google.api.field_visibility).restriction = "DASHBOARD",
     (google.api.field_behavior) = OPTIONAL,
     (buf.validate.field).enum.defined_only = true
   ];
@@ -90,13 +99,13 @@ message ListPaymentIntentsRequest {
   // Only intents whose customer gave this email, on the checkout or while
   // paying. Case does not matter.
   string payer_email = 7 [(google.api.field_behavior) = OPTIONAL];
-  // Only intents for exactly this amount, as a plain decimal like 12.500.
+  // Only intents for exactly this amount, as a plain decimal like 150.00.
   // Needs currency_code.
   string amount = 8 [
     (google.api.field_behavior) = OPTIONAL,
     (buf.validate.field).string.pattern = "^([0-9]{1,20}(\\.[0-9]{1,20})?)?$"
   ];
-  // Only intents in this ISO 4217 currency, like BHD.
+  // Only intents in this ISO 4217 currency, like SAR.
   string currency_code = 9 [
     (google.api.field_behavior) = OPTIONAL,
     (buf.validate.field).string.pattern = "^([A-Z]{3})?$"

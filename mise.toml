@@ -108,13 +108,13 @@ env = { OTEL_EXPORTER_OTLP_ENDPOINT = "http://localhost:4318", OTEL_EXPORTER_OTL
 run = "mise exec -- bun dev/public.ts"
 
 [tasks."dev:sandbox"]
-description = "Sign in as dev@fidraq.test, connect the MPGS test merchant, add localhost as a domain and print a checkout to pay"
+description = "Sign in as dev@fidraq.test, connect the MPGS test merchant, add localhost as a domain, save a test secret key for the dev shop and print a checkout to pay"
 depends = ["setup"]
 dir = "khazina"
 run = "mise exec -- bun dev/sandbox.ts setup"
 
 [tasks."dev:shop"]
-description = "Run a pretend merchant site on :4242 that uses fidraq.js for embedded checkout and elements"
+description = "Run a pretend merchant site on :4242: its server calls the REST API with the test key mise run dev:sandbox saved, and the pages use fidraq.js for embedded checkout and elements"
 depends = ["setup"]
 dir = "khazina"
 run = "mise exec -- bun dev/sandbox.ts shop"
@@ -129,8 +129,9 @@ echo "The dev database and inbox are empty. mise run dev starts fresh."
 
 [tasks."dev:diwan"]
 description = "Run diwan on :5173"
+depends = ["install"]
 dir = "diwan"
-run = ["bun install --frozen-lockfile", "bun run dev"]
+run = "bun run dev"
 
 # ---------------------------------------------------------------------------
 # test
@@ -154,7 +155,7 @@ run = "go test -tags sandbox -run Sandbox -count=1 -race ./..."
 
 [tasks."test:e2e"]
 description = "Run Playwright e2e tests against khazina in containers"
-depends = ["install:e2e"]
+depends = ["install"]
 dir = "khazina/tests/e2e"
 run = [
   "bun playwright install --with-deps chromium",
@@ -176,19 +177,25 @@ description = "Generate Go from SQL queries (sqlc)"
 dir = "khazina"
 run = "sqlc generate"
 
-[tasks."install:diwan"]
-description = "Install diwan's packages from the lockfile"
-dir = "diwan"
+[tasks.install]
+description = "Install every JavaScript package (diwan, docs, e2e, brand) from the workspace lockfile"
 run = "bun install --frozen-lockfile"
 
-[tasks."install:e2e"]
-description = "Install the e2e tests' packages from the lockfile"
-dir = "khazina/tests/e2e"
-run = "bun install --frozen-lockfile"
+[tasks."dev:docs"]
+description = "Run the docs site on :4321"
+depends = ["install"]
+dir = "docs/site"
+run = "bun run dev"
+
+[tasks."lint:docs"]
+description = "Build the docs site: fails on a broken link, a bad OpenAPI file or a reason with no Arabic message"
+depends = ["install"]
+dir = "docs/site"
+run = "bun run build"
 
 [tasks."gen:i18n"]
 description = "Generate diwan's paraglide messages (Vite also does this in dev and build)"
-depends = ["install:diwan"]
+depends = ["install"]
 dir = "diwan"
 run = "bunx paraglide-js compile --silent --emit-ts-declarations --strategy cookie preferredLanguage baseLocale"
 
@@ -222,7 +229,7 @@ run = [
 
 [tasks."gen:proto"]
 description = "Generate Go + TS from protos, and the public API's OpenAPI file in docs/openapi (buf, with the plugins pinned here and in diwan)"
-depends = ["install:diwan"]
+depends = ["install"]
 dir = "proto"
 run = [
   "buf generate",
@@ -246,12 +253,12 @@ run = "golangci-lint run ./..."
 
 [tasks."lint:checkout"]
 description = "oxlint on the checkout page scripts (no build step, so nothing else checks them)"
-depends = ["install:diwan"]
-run = "diwan/node_modules/.bin/oxlint --deny-warnings khazina/internal/transport/checkout/pages/assets/*.js"
+depends = ["install"]
+run = "node_modules/.bin/oxlint --deny-warnings khazina/internal/transport/checkout/pages/assets/*.js"
 
 [tasks."lint:diwan"]
 description = "oxlint (type-aware, on TypeScript 7) and the type check on diwan"
-depends = ["install:diwan", "gen:i18n"]
+depends = ["install", "gen:i18n"]
 dir = "diwan"
 run = ["bun run lint", "bunx tsc -b"]
 
@@ -269,7 +276,7 @@ api-linter --config=api-linter.yaml --descriptor-set-in="$image" --set-exit-stat
 [tasks."lint:comments"]
 description = "Fail on comments in hand-written code (directives like //go: and //nolint, sqlc -- name: lines and migrations are allowed)"
 run = '''
-files=$(git ls-files --cached --others --exclude-standard 'khazina/*.go' 'khazina/*.js' 'khazina/tests/e2e/*.ts' 'diwan/*.js' 'diwan/*.ts' 'diwan/public/*.js' 'diwan/src/*.ts' 'diwan/src/*.tsx' \
+files=$(git ls-files --cached --others --exclude-standard 'khazina/*.go' 'khazina/*.js' 'khazina/tests/e2e/*.ts' 'diwan/*.js' 'diwan/*.ts' 'diwan/public/*.js' 'diwan/src/*.ts' 'diwan/src/*.tsx' 'docs/site/*.mjs' 'docs/site/src/*.ts' 'docs/site/src/*.astro' 'packages/*.ts' \
   | grep -vE '/src/gen/|/src/paraglide/|routeTree\.gen\.ts$|/components/ui/' \
   | while IFS= read -r f; do [ -f "$f" ] && printf '%s\n' "$f"; done \
   | xargs grep -L 'Code generated .* DO NOT EDIT')
@@ -286,12 +293,11 @@ hits=$(git grep -nE '"alert"' -- 'khazina/*.go' ':!khazina/internal/alerts/*' ':
 '''
 
 [tasks."lint:vulns"]
-description = "Fail on known vulnerabilities: govulncheck on khazina, bun audit on diwan and the e2e tests"
-depends = ["install:diwan", "install:e2e"]
+description = "Fail on known vulnerabilities: govulncheck on khazina and bun audit on every JavaScript package"
+depends = ["install"]
 run = [
   "cd khazina && govulncheck ./...",
-  "cd diwan && bun audit",
-  "cd khazina/tests/e2e && bun audit",
+  "bun audit",
 ]
 
 [tasks."lint:versions"]
@@ -331,7 +337,7 @@ gone=$(comm -23 "$old/before" "$old/after")
 
 [tasks.lint]
 description = "Lint everything"
-depends = ["lint:khazina", "lint:checkout", "lint:diwan", "lint:proto", "lint:breaking", "lint:comments", "lint:alerts", "lint:vulns", "lint:versions", "lint:tidy"]
+depends = ["lint:khazina", "lint:checkout", "lint:diwan", "lint:docs", "lint:proto", "lint:breaking", "lint:comments", "lint:alerts", "lint:vulns", "lint:versions", "lint:tidy"]
 
 [tasks."check:gen"]
 description = "Fail if mise run gen changes any file, so committed generated code is never stale"

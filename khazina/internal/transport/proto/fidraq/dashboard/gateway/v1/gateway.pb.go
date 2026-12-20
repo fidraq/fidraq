@@ -231,7 +231,7 @@ type Gateway struct {
 	// Why the latest check failed, in the caller's language.
 	CheckFailureMessage string `protobuf:"bytes,13,opt,name=check_failure_message,json=checkFailureMessage,proto3" json:"check_failure_message,omitempty"`
 	// The ISO 4217 currencies whose payments go through this gateway now, such
-	// as BHD. Empty means the gateway takes no payments. When a check finds the
+	// as SAR. Empty means the gateway takes no payments. When a check finds the
 	// gateway no longer accepts a currency, that currency leaves this list;
 	// when it finds a new one that no other gateway takes, it joins.
 	RoutedCurrencyCodes []string `protobuf:"bytes,14,rep,name=routed_currency_codes,json=routedCurrencyCodes,proto3" json:"routed_currency_codes,omitempty"`
@@ -455,7 +455,7 @@ type Capabilities struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The card networks, such as visa and mastercard.
 	CardBrands []string `protobuf:"bytes,1,rep,name=card_brands,json=cardBrands,proto3" json:"card_brands,omitempty"`
-	// The ISO 4217 currencies, such as BHD.
+	// The ISO 4217 currencies, such as SAR.
 	CurrencyCodes []string `protobuf:"bytes,2,rep,name=currency_codes,json=currencyCodes,proto3" json:"currency_codes,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

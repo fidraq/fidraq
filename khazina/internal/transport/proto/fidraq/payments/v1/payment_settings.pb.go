@@ -8,7 +8,9 @@ package paymentsv1
 
 import (
 	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
+	_ "github.com/fidraq/fidraq/khazina/internal/transport/proto/gnostic/openapi/v3"
 	_ "google.golang.org/genproto/googleapis/api/annotations"
+	_ "google.golang.org/genproto/googleapis/api/visibility"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	fieldmaskpb "google.golang.org/protobuf/types/known/fieldmaskpb"
@@ -32,7 +34,7 @@ type PaymentSettings struct {
 	AccountId string `protobuf:"bytes,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
 	// The environment the settings apply to.
 	Environment Environment `protobuf:"varint,2,opt,name=environment,proto3,enum=fidraq.payments.v1.Environment" json:"environment,omitempty"`
-	// The ISO 4217 currency new payments and links start with, such as BHD.
+	// The ISO 4217 currency new payments and links start with, such as SAR.
 	// It must be one of currency_codes when set. When the account can charge
 	// exactly one currency and none was picked, it is that currency. Otherwise
 	// it is empty until the merchant picks one, and empty again if no gateway
@@ -250,29 +252,29 @@ var File_fidraq_payments_v1_payment_settings_proto protoreflect.FileDescriptor
 
 const file_fidraq_payments_v1_payment_settings_proto_rawDesc = "" +
 	"\n" +
-	")fidraq/payments/v1/payment_settings.proto\x12\x12fidraq.payments.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1efidraq/payments/v1/types.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xbd\x02\n" +
+	")fidraq/payments/v1/payment_settings.proto\x12\x12fidraq.payments.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1efidraq/payments/v1/types.proto\x1a$gnostic/openapi/v3/annotations.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/api/visibility.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xde\x02\n" +
 	"\x0fPaymentSettings\x12#\n" +
 	"\n" +
-	"account_id\x18\x01 \x01(\tB\x04\xe2A\x01\x03R\taccountId\x12G\n" +
-	"\venvironment\x18\x02 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\x04\xe2A\x01\x03R\venvironment\x12L\n" +
-	"\x15default_currency_code\x18\x03 \x01(\tB\x18\xe2A\x01\x01\xbaH\x11r\x0f2\r^([A-Z]{3})?$R\x13defaultCurrencyCode\x12+\n" +
+	"account_id\x18\x01 \x01(\tB\x04\xe2A\x01\x03R\taccountId\x12^\n" +
+	"\venvironment\x18\x02 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\x1b\xe2A\x01\x03\xbaG\x14:\x12\x12\x10ENVIRONMENT_TESTR\venvironment\x12V\n" +
+	"\x15default_currency_code\x18\x03 \x01(\tB\"\xe2A\x01\x01\xbaG\a:\x05\x12\x03SAR\xbaH\x11r\x0f2\r^([A-Z]{3})?$R\x13defaultCurrencyCode\x12+\n" +
 	"\x0ecurrency_codes\x18\x04 \x03(\tB\x04\xe2A\x01\x03R\rcurrencyCodes\x12A\n" +
 	"\vupdate_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\n" +
-	"updateTime\"\xb1\x01\n" +
-	"\x19GetPaymentSettingsRequest\x12C\n" +
+	"updateTime\"\xd3\x01\n" +
+	"\x19GetPaymentSettingsRequest\x12T\n" +
 	"\n" +
-	"account_id\x18\x01 \x01(\tB$\xe2A\x01\x01\xbaH\x1d\xd8\x01\x01r\x182\x16^acct_[0-9A-Za-z]{22}$R\taccountId\x12O\n" +
-	"\venvironment\x18\x02 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\f\xe2A\x01\x01\xbaH\x05\x82\x01\x02\x10\x01R\venvironment\"\xcd\x02\n" +
-	"\x1cUpdatePaymentSettingsRequest\x12C\n" +
+	"account_id\x18\x01 \x01(\tB5\xe2A\x01\x01\xbaH\x1d\xd8\x01\x01r\x182\x16^acct_[0-9A-Za-z]{22}$\xfa\xd2\xe4\x93\x02\v\x12\tDASHBOARDR\taccountId\x12`\n" +
+	"\venvironment\x18\x02 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\x1d\xe2A\x01\x01\xbaH\x05\x82\x01\x02\x10\x01\xfa\xd2\xe4\x93\x02\v\x12\tDASHBOARDR\venvironment\"\xef\x02\n" +
+	"\x1cUpdatePaymentSettingsRequest\x12T\n" +
 	"\n" +
-	"account_id\x18\x01 \x01(\tB$\xe2A\x01\x01\xbaH\x1d\xd8\x01\x01r\x182\x16^acct_[0-9A-Za-z]{22}$R\taccountId\x12O\n" +
-	"\venvironment\x18\x02 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\f\xe2A\x01\x01\xbaH\x05\x82\x01\x02\x10\x01R\venvironment\x12T\n" +
+	"account_id\x18\x01 \x01(\tB5\xe2A\x01\x01\xbaH\x1d\xd8\x01\x01r\x182\x16^acct_[0-9A-Za-z]{22}$\xfa\xd2\xe4\x93\x02\v\x12\tDASHBOARDR\taccountId\x12`\n" +
+	"\venvironment\x18\x02 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\x1d\xe2A\x01\x01\xbaH\x05\x82\x01\x02\x10\x01\xfa\xd2\xe4\x93\x02\v\x12\tDASHBOARDR\venvironment\x12T\n" +
 	"\x10payment_settings\x18\x03 \x01(\v2#.fidraq.payments.v1.PaymentSettingsB\x04\xe2A\x01\x02R\x0fpaymentSettings\x12A\n" +
 	"\vupdate_mask\x18\x04 \x01(\v2\x1a.google.protobuf.FieldMaskB\x04\xe2A\x01\x01R\n" +
-	"updateMask2\xc0\x02\n" +
-	"\x16PaymentSettingsService\x12\x85\x01\n" +
-	"\x12GetPaymentSettings\x12-.fidraq.payments.v1.GetPaymentSettingsRequest\x1a#.fidraq.payments.v1.PaymentSettings\"\x1b\x82\xd3\xe4\x93\x02\x15\x12\x13/v1/paymentSettings\x12\x9d\x01\n" +
-	"\x15UpdatePaymentSettings\x120.fidraq.payments.v1.UpdatePaymentSettingsRequest\x1a#.fidraq.payments.v1.PaymentSettings\"-\x82\xd3\xe4\x93\x02':\x10payment_settings2\x13/v1/paymentSettingsB\xf1\x01\n" +
+	"updateMask2\xf5\x02\n" +
+	"\x16PaymentSettingsService\x12\x9e\x01\n" +
+	"\x12GetPaymentSettings\x12-.fidraq.payments.v1.GetPaymentSettingsRequest\x1a#.fidraq.payments.v1.PaymentSettings\"4\xbaG\x16\x12\x14Get payment settings\x82\xd3\xe4\x93\x02\x15\x12\x13/v1/paymentSettings\x12\xb9\x01\n" +
+	"\x15UpdatePaymentSettings\x120.fidraq.payments.v1.UpdatePaymentSettingsRequest\x1a#.fidraq.payments.v1.PaymentSettings\"I\xbaG\x19\x12\x17Update payment settings\x82\xd3\xe4\x93\x02':\x10payment_settings2\x13/v1/paymentSettingsB\xf1\x01\n" +
 	"\x16com.fidraq.payments.v1B\x14PaymentSettingsProtoP\x01ZWgithub.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/payments/v1;paymentsv1\xa2\x02\x03FPX\xaa\x02\x12Fidraq.Payments.V1\xca\x02\x12Fidraq\\Payments\\V1\xe2\x02\x1eFidraq\\Payments\\V1\\GPBMetadata\xea\x02\x14Fidraq::Payments::V1b\x06proto3"
 
 var (

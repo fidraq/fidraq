@@ -232,9 +232,9 @@ func (x *ActivitySummary) GetNeedsAttentionCount() int32 {
 // Successful payments in one currency.
 type CurrencyActivity struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The ISO 4217 currency, like BHD.
+	// The ISO 4217 currency, like SAR.
 	CurrencyCode string `protobuf:"bytes,1,opt,name=currency_code,json=currencyCode,proto3" json:"currency_code,omitempty"`
-	// Money taken today, as a plain decimal like 12.500.
+	// Money taken today, as a plain decimal like 150.00.
 	TodayAmount string `protobuf:"bytes,2,opt,name=today_amount,json=todayAmount,proto3" json:"today_amount,omitempty"`
 	// Money taken yesterday, as a plain decimal.
 	YesterdayAmount string `protobuf:"bytes,3,opt,name=yesterday_amount,json=yesterdayAmount,proto3" json:"yesterday_amount,omitempty"`

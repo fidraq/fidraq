@@ -1,0 +1,51 @@
+---
+title: أنماط صفحة الدفع
+description: اعرض الدفع في صفحة فِضْرَق، أو داخل صفحتك، أو نموذج بطاقة داخل صفحتك الخاصة.
+---
+
+يحدد الحقل `uiMode` في الجلسة من يرسم الصفحة.
+
+| `uiMode` | ما يراه العميل | ما تحصل عليه | `returnUrl` |
+|---|---|---|---|
+| `UI_MODE_HOSTED_PAGE` (الافتراضي) | صفحة الدفع من فِضْرَق | `url` للتوجيه إليه | اختياري |
+| `UI_MODE_EMBEDDED_PAGE` | صفحة فِضْرَق داخل صفحتك | `clientSecret` لـ fidraq.js | مطلوب |
+| `UI_MODE_ELEMENTS` | صفحتك أنت، مع نموذج البطاقة من فِضْرَق | `clientSecret` لـ fidraq.js | مطلوب |
+
+`returnUrl` هو المكان الذي يذهب إليه العميل بعد الدفع. يجب أن يكون `https` (أو `http` لـ `localhost`)، ويُستبدل `{CHECKOUT_SESSION_ID}` فيه برقم الجلسة. وفي كل الأنماط تأكّد من الدفع على خادمك عبر الواجهة البرمجية أو [Webhook](/ar/webhooks/)، لا من الزيارة.
+
+## الصفحة المستضافة
+
+وجّه العميل إلى `url` الجلسة. لا حاجة لشيء آخر، ولا يلمس موقعك بيانات البطاقة.
+
+## الصفحة المضمّنة والعناصر
+
+يعمل النمطان داخل صفحتك عبر fidraq.js، لذا يجب أولًا أن يكون الموقع من نطاقات حسابك: أضِفه من لوحة التحكم («الإعدادات» ثم «النطاقات») أو عبر `POST /v1/paymentMethodDomains`. ويعمل `localhost` في الوضع التجريبي.
+
+مرّر `clientSecret` الجلسة إلى المتصفح. فهو لا يفتح إلا تلك الجلسة، لذا وجوده في صفحتك آمن، بخلاف مفتاحك السري.
+
+```html
+<script src="https://checkout.fidraq.com/v1/fidraq.js"></script>
+<div id="checkout"></div>
+<script>
+  const fidraq = Fidraq({ locale: 'ar' });
+  const checkout = await fidraq.initEmbeddedCheckout({ clientSecret });
+  checkout.mount('#checkout');
+</script>
+```
+
+مع العناصر ترسم أنت الصفحة ويضيف فِضْرَق نموذج البطاقة فقط:
+
+```js
+const fidraq = Fidraq({ locale: 'ar' });
+const checkout = await fidraq.initCheckout({ clientSecret, appearance: { variables: { colorPrimary: '#0b6e4f' } } });
+checkout.on('change', (e) => { payButton.disabled = e.status !== 'open'; });
+checkout.createPaymentElement().mount('#payment');
+payButton.onclick = async () => {
+  const result = await checkout.confirm({ customer: { name: nameInput.value } });
+  if (result.type === 'error') showError(result.error.message);
+};
+```
+
+تُرجع `confirm` إما `{ type: 'success' }` أو `{ type: 'error', error: { code, message } }`، والرسالة بلغة العميل. وعند النجاح تنقل العميل إلى `returnUrl`. يُفتح التحقق 3-D Secure في نافذة فوق صفحتك ويُغلق وحده. تعيش حقول البطاقة في إطارات البوابة نفسها داخل إطار فِضْرَق، فلا تصل أرقام البطاقات إلى صفحتك أبدًا.
+
+يُطلق العنصر الأحداث `ready` و`change` و`focus` و`blur`، و`loaderror` إن لم يتمكن من التحميل خلال 30 ثانية، وغالبًا لأن الموقع ليس من نطاقات الحساب. الأنواع متاحة في `/v1/fidraq.d.ts`.

@@ -4,8 +4,10 @@ package fidraq.payments.v1;
 
 import "buf/validate/validate.proto";
 import "fidraq/payments/v1/types.proto";
+import "gnostic/openapi/v3/annotations.proto";
 import "google/api/annotations.proto";
 import "google/api/field_behavior.proto";
+import "google/api/visibility.proto";
 
 // Reads the events of the last 30 days, the same ones webhooks send. Use it to
 // catch up after your server was unreachable for longer than webhooks retry.
@@ -13,11 +15,13 @@ service EventService {
   // Gets one event.
   rpc GetEvent(GetEventRequest) returns (Event) {
     option (google.api.http) = {get: "/v1/events/{event_id}"};
+    option (gnostic.openapi.v3.operation) = {summary: "Get an event"};
   }
 
   // Lists events oldest first, starting after the last one you have.
   rpc ListEvents(ListEventsRequest) returns (ListEventsResponse) {
     option (google.api.http) = {get: "/v1/events"};
+    option (gnostic.openapi.v3.operation) = {summary: "List events"};
   }
 }
 
@@ -31,6 +35,7 @@ message GetEventRequest {
   // The account the event belongs to.
   // Leave it out when calling with an API key: the key decides.
   string account_id = 2 [
+    (google.api.field_visibility).restriction = "DASHBOARD",
     (google.api.field_behavior) = OPTIONAL,
     (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
     (buf.validate.field).string.pattern = "^acct_[0-9A-Za-z]{22}$"
@@ -38,6 +43,7 @@ message GetEventRequest {
   // The environment the event belongs to.
   // Leave it out when calling with an API key: the key decides.
   Environment environment = 3 [
+    (google.api.field_visibility).restriction = "DASHBOARD",
     (google.api.field_behavior) = OPTIONAL,
     (buf.validate.field).enum.defined_only = true
   ];
@@ -54,6 +60,7 @@ message ListEventsRequest {
   // The account whose events to list.
   // Leave it out when calling with an API key: the key decides.
   string account_id = 1 [
+    (google.api.field_visibility).restriction = "DASHBOARD",
     (google.api.field_behavior) = OPTIONAL,
     (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
     (buf.validate.field).string.pattern = "^acct_[0-9A-Za-z]{22}$"
@@ -61,6 +68,7 @@ message ListEventsRequest {
   // The environment to list.
   // Leave it out when calling with an API key: the key decides.
   Environment environment = 2 [
+    (google.api.field_visibility).restriction = "DASHBOARD",
     (google.api.field_behavior) = OPTIONAL,
     (buf.validate.field).enum.defined_only = true
   ];

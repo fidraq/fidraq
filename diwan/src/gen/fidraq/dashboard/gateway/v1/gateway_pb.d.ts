@@ -110,7 +110,7 @@ export declare type Gateway = Message<"fidraq.dashboard.gateway.v1.Gateway"> & {
 
   /**
    * The ISO 4217 currencies whose payments go through this gateway now, such
-   * as BHD. Empty means the gateway takes no payments. When a check finds the
+   * as SAR. Empty means the gateway takes no payments. When a check finds the
    * gateway no longer accepts a currency, that currency leaves this list;
    * when it finds a new one that no other gateway takes, it joins.
    *
@@ -279,7 +279,7 @@ export declare type Capabilities = Message<"fidraq.dashboard.gateway.v1.Capabili
   cardBrands: string[];
 
   /**
-   * The ISO 4217 currencies, such as BHD.
+   * The ISO 4217 currencies, such as SAR.
    *
    * @generated from field: repeated string currency_codes = 2;
    */

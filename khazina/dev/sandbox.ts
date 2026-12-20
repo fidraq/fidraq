@@ -1,11 +1,14 @@
 import fs from 'fs';
 import path from 'path';
+import testCards from '../../docs/test-cards.json' with { type: 'json' };
 
 const dashboard = `${process.env.DASHBOARD_URL ?? 'http://localhost:5173'}/api`;
 const mailpit = process.env.MAILPIT_URL ?? 'http://localhost:8025';
 const email = process.env.DEV_EMAIL ?? 'dev@fidraq.test';
 const shopPort = Number(process.env.DEV_SHOP_PORT ?? '4242');
 const shop = `http://localhost:${shopPort}`;
+const api = process.env.API_URL ?? 'http://localhost:8080';
+const keyFile = path.resolve(import.meta.dir, '.shop-key');
 
 type Merchant = { token: string; accountId: string };
 
@@ -116,36 +119,82 @@ async function addLocalhost(m: Merchant) {
 
 type Mode = 'UI_MODE_HOSTED_PAGE' | 'UI_MODE_EMBEDDED_PAGE' | 'UI_MODE_ELEMENTS';
 
-async function session(m: Merchant, mode: Mode, description: string, amount: string) {
-  return call<{ id: string; url?: string; clientSecret?: string }>('fidraq.payments.v1.CheckoutSessionService/CreateCheckoutSession', {
+async function rest<T>(secret: string, method: string, route: string, body?: object, headers: Record<string, string> = {}): Promise<T> {
+  const res = await fetch(new URL(route, api), {
+    method,
+    headers: { Authorization: `Bearer ${secret}`, ...(body ? { 'Content-Type': 'application/json' } : {}), ...headers },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const text = await res.text();
+  if (!res.ok) throw new CallError(`${method} ${route}`, res.status, text);
+  return JSON.parse(text) as T;
+}
+
+async function keyWorks(secret: string): Promise<boolean> {
+  try {
+    await rest(secret, 'GET', '/v1/checkoutSessions?pageSize=1');
+    return true;
+  } catch (err) {
+    if (err instanceof CallError && err.status === 401) return false;
+    throw err;
+  }
+}
+
+async function shopKey(m: Merchant) {
+  if (fs.existsSync(keyFile) && (await keyWorks(fs.readFileSync(keyFile, 'utf8').trim()))) {
+    console.log('✓ the dev shop already has a working test secret key');
+    return;
+  }
+  const key = await call<{ secret: string }>('fidraq.dashboard.developer.v1.ApiKeyService/CreateApiKey', {
     accountId: m.accountId,
     environment: 'ENVIRONMENT_TEST',
+    displayName: 'Dev shop server',
+  }, m.token);
+  const fresh = `${keyFile}.${process.pid}`;
+  fs.writeFileSync(fresh, `${key.secret}\n`, { mode: 0o600 });
+  fs.renameSync(fresh, keyFile);
+  console.log(`✓ made a test secret key for the dev shop and saved it in ${path.relative(process.cwd(), keyFile)} (git ignores it)`);
+}
+
+function readShopKey(): string {
+  if (!fs.existsSync(keyFile)) throw new Error('The dev shop has no secret key yet. Run mise run dev:sandbox first.');
+  return fs.readFileSync(keyFile, 'utf8').trim();
+}
+
+async function session(secret: string, mode: Mode, description: string, amount: string) {
+  const order = {
     uiMode: mode,
     amount,
     currencyCode: 'BHD',
     description,
-    returnUrl: mode === 'UI_MODE_HOSTED_PAGE' ? '' : `${shop}/thanks?session={CHECKOUT_SESSION_ID}`,
-  }, m.token);
+    ...(mode === 'UI_MODE_HOSTED_PAGE' ? {} : { returnUrl: `${shop}/thanks?session={CHECKOUT_SESSION_ID}` }),
+  };
+  const attempt = { 'Idempotency-Key': crypto.randomUUID() };
+  const create = () => rest<{ id: string; url?: string; clientSecret?: string }>(secret, 'POST', '/v1/checkoutSessions', order, attempt);
+  try {
+    return await create();
+  } catch (err) {
+    if (err instanceof CallError && err.status < 500) throw err;
+    return create();
+  }
 }
 
 const sharedCheckout = path.resolve(import.meta.dir, '.checkout-url');
 const checkoutBase = fs.existsSync(sharedCheckout) ? fs.readFileSync(sharedCheckout, 'utf8').trim() : (process.env.CHECKOUT_URL ?? process.env.API_URL ?? 'http://localhost:8080');
 const publicCheckout = checkoutBase.startsWith('https://');
-const challengeLine = publicCheckout
-  ? '  5123 4500 0000 0008  01/39  asks for 3-D Secure, then pays'
-  : '  5123 4500 0000 0008  01/39  asks for 3-D Secure, which only finishes on a public https checkout: run mise run dev:public';
-const cards = `
-Test cards (any name, CVC 100):
-${challengeLine}
-  5123 4567 8901 2346  01/39  pays without a challenge
-  5123 4567 8901 2346  05/39  declined
-`;
+const spaced = (number: string) => number.replace(/(\d{4})(?=\d)/g, '$1 ');
+const cardLines = testCards.cards.map((card) => {
+  const result = card.name === 'challenge' && !publicCheckout ? `${card.result.en}, which only finishes on a public https checkout: run mise run dev:public` : card.result.en;
+  return `  ${spaced(card.number)}  ${card.month}/${card.year}  CVC ${card.cvc}  ${result}`;
+});
+const cards = `\nTest cards on the ${testCards.gateway} (any name):\n${cardLines.join('\n')}\n`;
 
 async function setup() {
   const merchant = await signIn();
   await connectGateway(merchant);
   await addLocalhost(merchant);
-  const hosted = await session(merchant, 'UI_MODE_HOSTED_PAGE', 'Dev order', '1.250');
+  await shopKey(merchant);
+  const hosted = await session(readShopKey(), 'UI_MODE_HOSTED_PAGE', 'Dev order', '1.250');
   console.log(`\nHosted checkout: ${hosted.url}`);
   console.log(`Dashboard:       ${process.env.DASHBOARD_URL ?? 'http://localhost:5173'} (sign in as ${email}, the link lands in ${mailpit})`);
   console.log(`Dev shop:        mise run dev:shop, then open ${shop} for embedded and elements`);
@@ -159,17 +208,8 @@ function page(title: string, body: string) {
 }
 
 async function serveShop() {
-  let merchant: Merchant | null = null;
-  const fresh = async <T>(work: (m: Merchant) => Promise<T>): Promise<T> => {
-    merchant ??= await signIn();
-    try {
-      return await work(merchant);
-    } catch (err) {
-      if (!(err instanceof CallError && err.status === 401)) throw err;
-      merchant = await signIn();
-      return work(merchant);
-    }
-  };
+  const secret = readShopKey();
+  if (!(await keyWorks(secret))) throw new Error('The dev shop key no longer works, maybe after mise run dev:reset. Run mise run dev:sandbox to make a new one.');
   const sdk = new URL('/v1/fidraq.js', checkoutBase).href;
 
   Bun.serve({
@@ -186,7 +226,7 @@ async function serveShop() {
         return html(page('Thanks', `<h1>Thanks for your order</h1><p>The checkout sent you back here with session <code>${(url.searchParams.get('session') ?? '').replace(/[^\w]/g, '')}</code>.</p><p><a href="/">Back to the shop</a></p>`));
       }
       if (url.pathname === '/embedded') {
-        const s = await fresh((m) => session(m, 'UI_MODE_EMBEDDED_PAGE', 'Dev shop order', '6.000'));
+        const s = await session(secret, 'UI_MODE_EMBEDDED_PAGE', 'Dev shop order', '6.000');
         return html(page('Embedded checkout', `<h1>Checkout</h1><div id="checkout"></div>
 <script src="${sdk}"></script>
 <script>
@@ -194,7 +234,7 @@ Fidraq().initEmbeddedCheckout({ clientSecret: ${JSON.stringify(s.clientSecret)} 
 </script>`));
       }
       if (url.pathname === '/elements') {
-        const s = await fresh((m) => session(m, 'UI_MODE_ELEMENTS', 'Dev shop basket', '4.500'));
+        const s = await session(secret, 'UI_MODE_ELEMENTS', 'Dev shop basket', '4.500');
         return html(page('Elements', `<h1>Your basket</h1><p>One coffee grinder, 4.500 BHD</p>
 <div id="payment"></div><button id="pay" disabled>Pay 4.500 BHD</button><p class="error" id="error"></p>
 <script src="${sdk}"></script>

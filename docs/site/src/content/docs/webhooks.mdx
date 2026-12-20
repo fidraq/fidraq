@@ -1,0 +1,89 @@
+---
+title: Webhooks
+description: Hear about payments as they happen, check each delivery's signature, and catch up after downtime.
+---
+
+A webhook is an HTTPS POST from Fidraq to your server when something happens. Use it to mark orders paid: it arrives even if the customer closes the tab before reaching your `returnUrl`.
+
+## Add an endpoint
+
+Owners and admins add endpoints in the dashboard under Developers, then Webhooks: an `https` address on the public internet and the events it should get. Each account and mode can have up to 16 endpoints. Copy the endpoint's secret, which starts with `whsec_`, into your server's settings.
+
+## Events
+
+| Type | When |
+|---|---|
+| `checkout_session.completed` | the customer paid the session |
+| `checkout_session.expired` | the session ran out unpaid |
+| `checkout_session.canceled` | you canceled the session |
+| `payment_intent.succeeded` | the money was taken |
+| `payment_intent.payment_failed` | one try failed; the customer may try again |
+| `payment_intent.canceled` | the payment was canceled |
+
+The body is the event as JSON: `id` (starting with `evt_`), `type`, `createTime`, and either `paymentIntent` or `checkoutSession` as it was at that moment.
+
+## Check the signature
+
+Fidraq signs deliveries the [Standard Webhooks](https://www.standardwebhooks.com) way, so any Standard Webhooks library works. Each delivery has three headers:
+
+- `webhook-id`: the event id, the same on every retry, so use it to skip duplicates;
+- `webhook-timestamp`: seconds since 1970;
+- `webhook-signature`: `v1,` and a base64 HMAC-SHA256 of `id.timestamp.body`.
+
+The HMAC key is the part of the secret after `whsec_`, base64-decoded. Check the raw body exactly as received, before parsing it, and refuse timestamps more than five minutes away from now.
+
+```js title="Node"
+import { createHmac, timingSafeEqual } from 'node:crypto';
+
+export function verify(rawBody, headers, secret) {
+  const id = headers['webhook-id'];
+  const timestamp = headers['webhook-timestamp'];
+  if (Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) return false;
+  const key = Buffer.from(secret.replace(/^whsec_/, ''), 'base64');
+  const expected = createHmac('sha256', key).update(`${id}.${timestamp}.${rawBody}`).digest();
+  return headers['webhook-signature'].split(' ').some((sig) => {
+    const [version, value] = sig.split(',');
+    const given = Buffer.from(value ?? '', 'base64');
+    return version === 'v1' && given.length === expected.length && timingSafeEqual(given, expected);
+  });
+}
+```
+
+```go title="Go"
+func verify(body []byte, h http.Header, secret string) bool {
+	id, ts := h.Get("webhook-id"), h.Get("webhook-timestamp")
+	sec, err := strconv.ParseInt(ts, 10, 64)
+	if err != nil || math.Abs(float64(time.Now().Unix()-sec)) > 300 {
+		return false
+	}
+	key, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(secret, "whsec_"))
+	if err != nil {
+		return false
+	}
+	mac := hmac.New(sha256.New, key)
+	mac.Write([]byte(id + "." + ts + "." + string(body)))
+	expected := mac.Sum(nil)
+	for _, sig := range strings.Fields(h.Get("webhook-signature")) {
+		version, value, _ := strings.Cut(sig, ",")
+		given, err := base64.StdEncoding.DecodeString(value)
+		if err == nil && version == "v1" && hmac.Equal(given, expected) {
+			return true
+		}
+	}
+	return false
+}
+```
+
+## Answer quickly
+
+Any 2xx answer within 15 seconds counts as delivered. Do slow work after answering. Anything else is retried up to 7 more times over about three days. An endpoint that keeps failing for three days is turned off, and its owners and admins get an email. The dashboard shows each delivery's answer, and Resend sends one again.
+
+## Catch up after downtime
+
+Store the id of the last event you handled. When your server comes back, list what you missed, oldest first:
+
+```sh
+curl "https://api.fidraq.com/v1/events?afterEventId=evt_..." -u "$FIDRAQ_SECRET_KEY:"
+```
+
+Keep calling with the last id you got while `hasMore` is true. Events are kept 30 days.

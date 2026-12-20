@@ -1,0 +1,132 @@
+---
+import { routeLang, translator } from '../lib/i18n';
+import type { Field } from '../lib/openapi';
+
+interface Props {
+  fields: Field[];
+  nested?: boolean;
+}
+const { fields, nested } = Astro.props;
+const t = translator(routeLang(Astro.url));
+---
+
+<ul class:list={['fd-fields', { nested }]}>
+  {fields.map((f) => (
+    <li>
+      <div class="fd-field-head">
+        <code class="fd-field-name">{f.name}</code>
+        <span class="fd-field-type">{f.type}</span>
+        {f.required && <span class="fd-badge required">{t('field.required')}</span>}
+        {f.immutable && <span class="fd-badge">{t('field.immutable')}</span>}
+      </div>
+      {f.description && <p class="fd-field-text">{f.description}</p>}
+      {f.values.length > 0 && (
+        <p class="fd-values">
+          {f.values.map((v) => <code>{v}</code>)}
+        </p>
+      )}
+      {f.children.length > 0 && (
+        <details>
+          <summary>Fields of {f.name}</summary>
+          <Astro.self fields={f.children} nested />
+        </details>
+      )}
+    </li>
+  ))}
+</ul>
+
+<style>
+  .fd-fields {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    border-top: 1px solid var(--sl-color-hairline);
+  }
+
+  .fd-fields > li {
+    margin: 0;
+    padding: 0.875rem 0;
+    border-bottom: 1px solid var(--sl-color-hairline);
+  }
+
+  .fd-field-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 0.5rem;
+  }
+
+  .fd-field-name {
+    font-family: var(--sl-font-mono);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--sl-color-white);
+    background: none !important;
+    border: 0 !important;
+    padding: 0 !important;
+  }
+
+  .fd-field-type {
+    font-size: 0.75rem;
+    color: var(--sl-color-gray-3);
+  }
+
+  .fd-badge {
+    font-size: 0.6875rem;
+    font-weight: 500;
+    color: var(--sl-color-gray-3);
+  }
+
+  .fd-badge.required {
+    color: var(--sl-color-accent);
+  }
+
+  .fd-field-text {
+    margin: 0.3rem 0 0;
+    font-size: 0.875rem;
+    line-height: 1.6;
+    color: var(--sl-color-gray-2);
+  }
+
+  .fd-values {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    margin: 0.5rem 0 0;
+  }
+
+  .fd-values code {
+    font-size: 0.6875rem !important;
+  }
+
+  details {
+    margin-top: 0.625rem;
+    border: 1px solid var(--sl-color-hairline);
+    border-radius: 8px;
+  }
+
+  summary {
+    cursor: pointer;
+    padding: 0.4rem 0.75rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--sl-color-gray-3);
+  }
+
+  summary:hover {
+    color: var(--sl-color-white);
+  }
+
+  details[open] summary {
+    border-bottom: 1px solid var(--sl-color-hairline);
+  }
+
+  .nested {
+    border-top: 0;
+    padding-inline: 0.875rem;
+  }
+
+  .nested > li:last-child {
+    border-bottom: 0;
+  }
+</style>

@@ -212,7 +212,7 @@ func TestTheMerchantsDetailsAreLockedAndEverythingIsEscaped(t *testing.T) {
 	cs, err := a.sessions.CreateCheckoutSession(a.asMerchant(), &paymentspbv1.CreateCheckoutSessionRequest{
 		AccountId: a.accountID(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST, Amount: "3", CurrencyCode: "BHD",
 		Description: "Tea & <b>cakes</b>",
-		Customer:    &paymentspbv1.CustomerDetails{Name: "Sara <script>alert(1)</script>"},
+		Customer:    &paymentspbv1.CustomerDetails{Name: "Faisal <script>alert(1)</script>"},
 		Ttl:         durationpb.New(time.Hour),
 	})
 	require.NoError(t, err)
@@ -221,7 +221,7 @@ func TestTheMerchantsDetailsAreLockedAndEverythingIsEscaped(t *testing.T) {
 
 	require.Contains(t, got.body, "Tea &amp; &lt;b&gt;cakes&lt;/b&gt;")
 	require.NotContains(t, got.body, "<script>alert(1)")
-	require.Regexp(t, `name="name" value="Sara &lt;script&gt;alert\(1\)&lt;/script&gt;" readonly data-locked`, got.body, "what the merchant fixed is read-only")
+	require.Regexp(t, `name="name" value="Faisal &lt;script&gt;alert\(1\)&lt;/script&gt;" readonly data-locked`, got.body, "what the merchant fixed is read-only")
 	require.Regexp(t, `name="phone" value="" autocomplete="tel"`, got.body, "what the merchant left empty is the customer's to fill")
 }
 
@@ -406,7 +406,7 @@ func TestOpeningALinkGoesToANewCheckout(t *testing.T) {
 	a := newAPI(t, 30)
 	link := a.link(true)
 
-	got := a.visit(http.MethodPost, "/l/"+link.Id+"?lang=ar", nil, url.Values{"name": {"Sara"}, "phone": {"+973 3600 0000"}, "email": {""}})
+	got := a.visit(http.MethodPost, "/l/"+link.Id+"?lang=ar", nil, url.Values{"name": {"Faisal"}, "phone": {"+966 55 000 0000"}, "email": {""}})
 
 	require.Equal(t, http.StatusSeeOther, got.status)
 	location, err := url.Parse(got.header.Get("Location"))
@@ -414,8 +414,8 @@ func TestOpeningALinkGoesToANewCheckout(t *testing.T) {
 	require.True(t, strings.HasPrefix(location.Path, "/c/cs_"))
 	require.Equal(t, "ar", location.Query().Get("lang"), "the language the customer chose follows them")
 	checkout := a.visit(http.MethodGet, location.Path, nil, nil)
-	require.Regexp(t, `name="name" value="Sara" readonly data-locked`, checkout.body, "what they typed on the link page is fixed on the checkout")
-	require.Regexp(t, `name="phone" value="\+97336000000" readonly data-locked`, checkout.body)
+	require.Regexp(t, `name="name" value="Faisal" readonly data-locked`, checkout.body, "what they typed on the link page is fixed on the checkout")
+	require.Regexp(t, `name="phone" value="\+966550000000" readonly data-locked`, checkout.body)
 }
 
 func TestALinkWithNoGatewayTellsThePayerNotTheMerchant(t *testing.T) {
@@ -424,7 +424,7 @@ func TestALinkWithNoGatewayTellsThePayerNotTheMerchant(t *testing.T) {
 	_, err := a.gateways.DeactivateGateway(a.asMerchant(), &gatewaypbv1.DeactivateGatewayRequest{GatewayId: publicid.Encode(publicid.Gateway, a.gateway.ID)})
 	require.NoError(t, err)
 
-	got := a.visit(http.MethodPost, "/l/"+link.Id, nil, url.Values{"name": {"Sara"}, "phone": {"+973 3600 0000"}})
+	got := a.visit(http.MethodPost, "/l/"+link.Id, nil, url.Values{"name": {"Faisal"}, "phone": {"+966 55 000 0000"}})
 
 	require.Equal(t, http.StatusConflict, got.status)
 	require.Contains(t, got.body, "can&#39;t accept card payments at the moment")
@@ -435,17 +435,17 @@ func TestABadLinkFormSaysWhatIsWrongInTheCustomersLanguage(t *testing.T) {
 	a := newAPI(t, 30)
 	link := a.link(true)
 
-	got := a.visit(http.MethodPost, "/l/"+link.Id, map[string]string{"Accept-Language": "ar"}, url.Values{"name": {"Sara"}, "phone": {"call me"}})
+	got := a.visit(http.MethodPost, "/l/"+link.Id, map[string]string{"Accept-Language": "ar"}, url.Values{"name": {"Faisal"}, "phone": {"call me"}})
 
 	require.Equal(t, http.StatusUnprocessableEntity, got.status)
 	require.Contains(t, got.body, "يجب أن يتكون رقم الهاتف")
-	require.Contains(t, got.body, `name="name" value="Sara"`, "what they typed stays in the form")
+	require.Contains(t, got.body, `name="name" value="Faisal"`, "what they typed stays in the form")
 }
 
 func TestALinkRefusesFormsFromOtherSites(t *testing.T) {
 	a := newAPI(t, 30)
 	link := a.link(true)
-	form := url.Values{"name": {"Sara"}, "phone": {"+97336000000"}}
+	form := url.Values{"name": {"Faisal"}, "phone": {"+966550000000"}}
 
 	for name, headers := range map[string]map[string]string{
 		"other origin":     {"Origin": "https://evil.example"},
@@ -470,7 +470,7 @@ func TestAnInactiveLinkSaysSo(t *testing.T) {
 func TestOpeningLinksIsLimitedPerNetwork(t *testing.T) {
 	a := newAPI(t, 2)
 	link := a.link(true)
-	form := url.Values{"name": {"Sara"}, "phone": {"+97336000000"}}
+	form := url.Values{"name": {"Faisal"}, "phone": {"+966550000000"}}
 
 	for range 2 {
 		require.Equal(t, http.StatusSeeOther, a.visit(http.MethodPost, "/l/"+link.Id, nil, form).status)

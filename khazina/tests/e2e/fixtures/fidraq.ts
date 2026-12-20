@@ -2,9 +2,17 @@ import fs from 'fs';
 import { expect, FrameLocator, Page } from '@playwright/test';
 import { tunnelHeaders } from './edge';
 
-export const challengeCard = { number: '5123450000000008', month: '01', year: '39', cvc: '100' };
-export const declinedCard = { number: '5123456789012346', month: '05', year: '39', cvc: '100' };
-export const frictionlessCard = { number: '5123456789012346', month: '01', year: '39', cvc: '100' };
+import testCards from '../../../../docs/test-cards.json' with { type: 'json' };
+
+const card = (name: string) => {
+  const found = testCards.cards.find((c) => c.name === name);
+  if (!found) throw new Error(`docs/test-cards.json has no ${name} card`);
+  return { number: found.number, month: found.month, year: found.year, cvc: found.cvc };
+};
+
+export const challengeCard = card('challenge');
+export const declinedCard = card('declined');
+export const frictionlessCard = card('frictionless');
 
 const sessionCookie = '__Host-fidraq_session';
 const signInCookie = '__Host-fidraq_sign_in';

@@ -35,14 +35,14 @@ export declare type CreatePaymentLinkRequest = Message<"fidraq.payments.v1.Creat
   environment: Environment;
 
   /**
-   * The amount as a plain decimal, like 12.500.
+   * The amount as a plain decimal, like 150.00.
    *
    * @generated from field: string amount = 3;
    */
   amount: string;
 
   /**
-   * The ISO 4217 currency, like BHD.
+   * The ISO 4217 currency, like SAR.
    *
    * @generated from field: string currency_code = 4;
    */

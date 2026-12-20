@@ -331,7 +331,7 @@ func attemptRequest(intentID, token string) *checkoutpbv1.CreateAttemptRequest {
 		IdempotencyKey:  uuid.NewString(),
 		Browser:         &checkoutpbv1.BrowserDetails{AcceptHeader: "text/html", LanguageCode: "en", ScreenWidth: 390, ScreenHeight: 844, ColorDepth: 24, TimeZoneOffset: -180},
 		Method:          &checkoutpbv1.CreateAttemptRequest_Card{Card: &checkoutpbv1.CardInput{Source: &checkoutpbv1.CardInput_Token{Token: token}}},
-		Customer:        &checkoutpbv1.CustomerDetails{Email: "sara@example.com"},
+		Customer:        &checkoutpbv1.CustomerDetails{Email: "faisal@example.com"},
 	}
 }
 
@@ -389,7 +389,7 @@ func TestAPaymentThroughTheAPI(t *testing.T) {
 	intent, err := a.intents.GetPaymentIntent(a.asMerchant(), &paymentspbv1.GetPaymentIntentRequest{PaymentIntentId: cs.PaymentIntent.Id})
 	require.NoError(t, err)
 	require.Equal(t, paymentspbv1.PaymentIntent_STATE_SUCCEEDED, intent.State)
-	require.Equal(t, "sara@example.com", intent.Payer.Email)
+	require.Equal(t, "faisal@example.com", intent.Payer.Email)
 	require.NotNil(t, intent.SucceedTime)
 
 	attempts, err := a.intents.ListAttempts(a.asMerchant(), &paymentspbv1.ListAttemptsRequest{PaymentIntentId: cs.PaymentIntent.Id})
@@ -769,10 +769,10 @@ func TestUpdateMasksAndPagesThroughTheAPI(t *testing.T) {
 func TestTheSignInEmailIsInTheCallersLanguage(t *testing.T) {
 	a := newAPI(t, 30)
 
-	_, err := a.auth.StartEmailSignIn(with(a.ctx, map[string]string{"Accept-Language": "ar"}), &authpbv1.StartEmailSignInRequest{Email: "sara@example.com"})
+	_, err := a.auth.StartEmailSignIn(with(a.ctx, map[string]string{"Accept-Language": "ar"}), &authpbv1.StartEmailSignInRequest{Email: "faisal@example.com"})
 	require.NoError(t, err)
 	arabic := a.mail.last(t)
-	require.True(t, strings.HasPrefix(arabic.Subject, "رمز الدخول إلى فضرق: "))
+	require.True(t, strings.HasPrefix(arabic.Subject, "رمز الدخول إلى فِضْرَق: "))
 	require.Contains(t, arabic.HTML, `dir="rtl"`)
 	require.Contains(t, arabic.Text, "10 دقائق")
 
@@ -871,12 +871,12 @@ func TestCreateAndGetAgreeOnThePayer(t *testing.T) {
 	a := newAPI(t, 30)
 	created, err := a.sessions.CreateCheckoutSession(a.asMerchant(), &paymentspbv1.CreateCheckoutSessionRequest{
 		AccountId: a.accountID(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST, Amount: "1", CurrencyCode: "BHD",
-		Customer: &paymentspbv1.CustomerDetails{Name: "Sara", Email: "sara@example.com"},
+		Customer: &paymentspbv1.CustomerDetails{Name: "Faisal", Email: "faisal@example.com"},
 	})
 	require.NoError(t, err)
 	got, err := a.sessions.GetCheckoutSession(a.asMerchant(), &paymentspbv1.GetCheckoutSessionRequest{CheckoutSessionId: created.Id})
 	require.NoError(t, err)
-	require.Equal(t, "Sara", created.PaymentIntent.Payer.GetName())
+	require.Equal(t, "Faisal", created.PaymentIntent.Payer.GetName())
 	require.True(t, proto.Equal(got.PaymentIntent.Payer, created.PaymentIntent.Payer))
 }
 

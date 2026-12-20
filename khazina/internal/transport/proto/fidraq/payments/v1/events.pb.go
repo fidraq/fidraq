@@ -8,7 +8,9 @@ package paymentsv1
 
 import (
 	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
+	_ "github.com/fidraq/fidraq/khazina/internal/transport/proto/gnostic/openapi/v3"
 	_ "google.golang.org/genproto/googleapis/api/annotations"
+	_ "google.golang.org/genproto/googleapis/api/visibility"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
@@ -239,25 +241,25 @@ var File_fidraq_payments_v1_events_proto protoreflect.FileDescriptor
 
 const file_fidraq_payments_v1_events_proto_rawDesc = "" +
 	"\n" +
-	"\x1ffidraq/payments/v1/events.proto\x12\x12fidraq.payments.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1efidraq/payments/v1/types.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\"\xe4\x01\n" +
+	"\x1ffidraq/payments/v1/events.proto\x12\x12fidraq.payments.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1efidraq/payments/v1/types.proto\x1a$gnostic/openapi/v3/annotations.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/api/visibility.proto\"\x86\x02\n" +
 	"\x0fGetEventRequest\x12;\n" +
-	"\bevent_id\x18\x01 \x01(\tB \xe2A\x01\x02\xbaH\x19r\x172\x15^evt_[0-9A-Za-z]{22}$R\aeventId\x12C\n" +
+	"\bevent_id\x18\x01 \x01(\tB \xe2A\x01\x02\xbaH\x19r\x172\x15^evt_[0-9A-Za-z]{22}$R\aeventId\x12T\n" +
 	"\n" +
-	"account_id\x18\x02 \x01(\tB$\xe2A\x01\x01\xbaH\x1d\xd8\x01\x01r\x182\x16^acct_[0-9A-Za-z]{22}$R\taccountId\x12O\n" +
-	"\venvironment\x18\x03 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\f\xe2A\x01\x01\xbaH\x05\x82\x01\x02\x10\x01R\venvironment\"\x97\x02\n" +
-	"\x11ListEventsRequest\x12C\n" +
+	"account_id\x18\x02 \x01(\tB5\xe2A\x01\x01\xbaH\x1d\xd8\x01\x01r\x182\x16^acct_[0-9A-Za-z]{22}$\xfa\xd2\xe4\x93\x02\v\x12\tDASHBOARDR\taccountId\x12`\n" +
+	"\venvironment\x18\x03 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\x1d\xe2A\x01\x01\xbaH\x05\x82\x01\x02\x10\x01\xfa\xd2\xe4\x93\x02\v\x12\tDASHBOARDR\venvironment\"\xb9\x02\n" +
+	"\x11ListEventsRequest\x12T\n" +
 	"\n" +
-	"account_id\x18\x01 \x01(\tB$\xe2A\x01\x01\xbaH\x1d\xd8\x01\x01r\x182\x16^acct_[0-9A-Za-z]{22}$R\taccountId\x12O\n" +
-	"\venvironment\x18\x02 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\f\xe2A\x01\x01\xbaH\x05\x82\x01\x02\x10\x01R\venvironment\x12I\n" +
+	"account_id\x18\x01 \x01(\tB5\xe2A\x01\x01\xbaH\x1d\xd8\x01\x01r\x182\x16^acct_[0-9A-Za-z]{22}$\xfa\xd2\xe4\x93\x02\v\x12\tDASHBOARDR\taccountId\x12`\n" +
+	"\venvironment\x18\x02 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\x1d\xe2A\x01\x01\xbaH\x05\x82\x01\x02\x10\x01\xfa\xd2\xe4\x93\x02\v\x12\tDASHBOARDR\venvironment\x12I\n" +
 	"\x0eafter_event_id\x18\x03 \x01(\tB#\xe2A\x01\x01\xbaH\x1c\xd8\x01\x01r\x172\x15^evt_[0-9A-Za-z]{22}$R\fafterEventId\x12!\n" +
 	"\tpage_size\x18\x04 \x01(\x05B\x04\xe2A\x01\x01R\bpageSize\"b\n" +
 	"\x12ListEventsResponse\x121\n" +
 	"\x06events\x18\x01 \x03(\v2\x19.fidraq.payments.v1.EventR\x06events\x12\x19\n" +
-	"\bhas_more\x18\x02 \x01(\bR\ahasMore2\xea\x01\n" +
-	"\fEventService\x12i\n" +
-	"\bGetEvent\x12#.fidraq.payments.v1.GetEventRequest\x1a\x19.fidraq.payments.v1.Event\"\x1d\x82\xd3\xe4\x93\x02\x17\x12\x15/v1/events/{event_id}\x12o\n" +
+	"\bhas_more\x18\x02 \x01(\bR\ahasMore2\x8b\x02\n" +
+	"\fEventService\x12z\n" +
+	"\bGetEvent\x12#.fidraq.payments.v1.GetEventRequest\x1a\x19.fidraq.payments.v1.Event\".\xbaG\x0e\x12\fGet an event\x82\xd3\xe4\x93\x02\x17\x12\x15/v1/events/{event_id}\x12\x7f\n" +
 	"\n" +
-	"ListEvents\x12%.fidraq.payments.v1.ListEventsRequest\x1a&.fidraq.payments.v1.ListEventsResponse\"\x12\x82\xd3\xe4\x93\x02\f\x12\n" +
+	"ListEvents\x12%.fidraq.payments.v1.ListEventsRequest\x1a&.fidraq.payments.v1.ListEventsResponse\"\"\xbaG\r\x12\vList events\x82\xd3\xe4\x93\x02\f\x12\n" +
 	"/v1/eventsB\xe8\x01\n" +
 	"\x16com.fidraq.payments.v1B\vEventsProtoP\x01ZWgithub.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/payments/v1;paymentsv1\xa2\x02\x03FPX\xaa\x02\x12Fidraq.Payments.V1\xca\x02\x12Fidraq\\Payments\\V1\xe2\x02\x1eFidraq\\Payments\\V1\\GPBMetadata\xea\x02\x14Fidraq::Payments::V1b\x06proto3"
 

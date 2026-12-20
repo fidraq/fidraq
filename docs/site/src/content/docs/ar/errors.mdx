@@ -1,0 +1,31 @@
+---
+title: الأخطاء
+description: شكل الأخطاء في REST، وكل رموز الأسباب مع رسائلها.
+---
+
+import Reasons from '../../../components/Reasons.astro';
+import HttpStatuses from '../../../components/HttpStatuses.astro';
+
+يُجيب الطلب المرفوض برمز حالة HTTP وجسم بصيغة أخطاء Google:
+
+```json
+{
+  "code": 3,
+  "message": "There is no field named \"metdata\".",
+  "details": [
+    { "@type": "type.googleapis.com/google.rpc.ErrorInfo", "reason": "FIELD_UNKNOWN", "domain": "fidraq.com", "metadata": { "field": "metdata" } },
+    { "@type": "type.googleapis.com/google.rpc.LocalizedMessage", "locale": "ar", "message": "لا يوجد حقل باسم \"metdata\"." }
+  ]
+}
+```
+
+- **اتخذ قرارك بناءً على `reason`،** وهو الرمز الثابت في `ErrorInfo`. الأسباب تُضاف فقط ولا تتغير، أما الرسائل فقد تتغير.
+- **اعرض `LocalizedMessage`** للناس. أرسل `Accept-Language: ar` للعربية، وأي قيمة أخرى تُعطي الإنجليزية. أما `message` فهو بالإنجليزية دائمًا للسجلات.
+- **الطلب الذي يخالف قاعدة حقل** يحمل أيضًا `BadRequest` يسمّي كل حقل خاطئ.
+- **رفض البطاقة ليس خطأ.** تفشل محاولة الدفع برمز فشل، ويستطيع العميل المحاولة مجددًا.
+
+<HttpStatuses />
+
+## كل الأسباب
+
+<Reasons />

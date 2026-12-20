@@ -64,13 +64,13 @@ test('a customer opens a payment link in Arabic and lands on its checkout', asyn
   await expect(page.getByText('اشتراك النادي الشهري')).toBeVisible();
   await page.screenshot({ path: info.outputPath('link-ar.png'), fullPage: true });
 
-  await page.locator('input[name="name"]').fill('سارة أحمد');
-  await page.locator('input[name="phone"]').fill('+973 3600 0000');
+  await page.locator('input[name="name"]').fill('فيصل أحمد');
+  await page.locator('input[name="phone"]').fill('+966 55 000 0000');
   await page.locator('form.pay button[type="submit"]').click();
 
   await expect(page).toHaveURL(/\/c\/cs_[^?]+\?lang=ar$/);
   await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
-  await expect(page.locator('input[name="name"]')).toHaveValue('سارة أحمد');
+  await expect(page.locator('input[name="name"]')).toHaveValue('فيصل أحمد');
   await cardFormReady(page);
   await expect(paymentElement(page).locator('html')).toHaveAttribute('dir', 'rtl');
   await page.screenshot({ path: info.outputPath('checkout-ar.png'), fullPage: true });

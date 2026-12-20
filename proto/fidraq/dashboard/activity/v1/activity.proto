@@ -62,9 +62,9 @@ message ActivitySummary {
 
 // Successful payments in one currency.
 message CurrencyActivity {
-  // The ISO 4217 currency, like BHD.
+  // The ISO 4217 currency, like SAR.
   string currency_code = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Money taken today, as a plain decimal like 12.500.
+  // Money taken today, as a plain decimal like 150.00.
   string today_amount = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
   // Money taken yesterday, as a plain decimal.
   string yesterday_amount = 3 [(google.api.field_behavior) = OUTPUT_ONLY];

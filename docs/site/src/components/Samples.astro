@@ -1,0 +1,16 @@
+---
+import { Code, TabItem, Tabs } from '@astrojs/starlight/components';
+import type { Samples } from '../lib/openapi';
+
+interface Props {
+  samples: Samples;
+}
+const { samples } = Astro.props;
+---
+
+<Tabs syncKey="lang">
+  <TabItem label="curl"><Code code={samples.curl} lang="sh" /></TabItem>
+  <TabItem label="Node"><Code code={samples.node} lang="js" /></TabItem>
+  <TabItem label="Python"><Code code={samples.python} lang="python" /></TabItem>
+  <TabItem label="Go"><Code code={samples.go} lang="go" /></TabItem>
+</Tabs>

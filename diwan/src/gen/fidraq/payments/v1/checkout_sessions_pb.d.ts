@@ -42,7 +42,7 @@ export declare type CreateCheckoutSessionRequest = Message<"fidraq.payments.v1.C
   uiMode: UiMode;
 
   /**
-   * The amount as a plain decimal, like 12.500. At most as many decimals as
+   * The amount as a plain decimal, like 150.00. At most as many decimals as
    * the currency has.
    *
    * @generated from field: string amount = 4;
@@ -50,7 +50,7 @@ export declare type CreateCheckoutSessionRequest = Message<"fidraq.payments.v1.C
   amount: string;
 
   /**
-   * The ISO 4217 currency, like BHD. The active gateway must accept it.
+   * The ISO 4217 currency, like SAR. The active gateway must accept it.
    *
    * @generated from field: string currency_code = 5;
    */

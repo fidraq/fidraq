@@ -1,0 +1,37 @@
+---
+title: Building with an AI agent
+description: A prompt that tells a coding agent how to integrate Fidraq correctly, and how to give it a key without pasting secrets into the chat.
+---
+
+import AgentPrompt from '../../components/AgentPrompt.astro';
+
+Coding agents like Claude Code, Cursor and Codex can write a Fidraq integration in minutes, as long as they know the rules that matter for money: where the key lives, how to retry safely and when an order is really paid. This prompt tells them.
+
+<AgentPrompt />
+
+## Give the agent a test key, not the chat
+
+The prompt reads the key from `FIDRAQ_SECRET_KEY`, so you never paste it into the chat, where it would stay in the conversation's history:
+
+```sh title="Your shell"
+export FIDRAQ_SECRET_KEY=sk_test_...
+export FIDRAQ_WEBHOOK_SECRET=whsec_...
+```
+
+Or keep them in a `.env` file that your `.gitignore` already excludes. A coding agent runs commands on your machine, so it can still read that variable or file. That is why the agent only ever gets a test key: it can't move real money, and you can revoke it from the dashboard at any time. Put a live key only on your server, never where an agent works.
+
+## What agents can read
+
+- [`/llms.txt`](/llms.txt): a short index of the docs, made for language models.
+- [`/llms-full.txt`](/llms-full.txt): every guide in one file.
+- Any page as Markdown: add `.md` to its address, like [`/webhooks.md`](/webhooks.md), or use **Copy page as Markdown** at the top of each page.
+- [`/openapi/payments-v1.yaml`](/openapi/payments-v1.yaml): the full API in OpenAPI 3.1, generated from the same source as the server.
+
+## Check the agent's work
+
+Before going live, make sure the code:
+
+- never sends the secret key to a browser or app, and never logs it;
+- sends an `Idempotency-Key` on every create;
+- marks orders paid only from a verified webhook or an API read, never from the return visit;
+- checks the webhook signature on the raw body and skips event ids it has already handled.

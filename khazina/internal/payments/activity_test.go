@@ -100,12 +100,12 @@ func TestTheSummaryRefusesWhatItCannotCount(t *testing.T) {
 func TestTheListFindsPaymentsByEmailAndAmount(t *testing.T) {
 	s := newShop(t)
 	locked := s.session(func(r *CreateCheckoutSessionRequest) {
-		r.Customer.Email = "Sara@Example.com"
+		r.Customer.Email = "Faisal@Example.com"
 		r.Money = Money{Amount: "12.500", Currency: "BHD"}
 	})
 	typed := s.session(func(r *CreateCheckoutSessionRequest) { r.Money = Money{Amount: "3.000", Currency: "BHD"} })
 	r := s.attemptRequest(typed, "tok-typed")
-	r.Customer.Email = "sara@example.com"
+	r.Customer.Email = "faisal@example.com"
 	s.fake.WillForToken("tok-typed", gatewaytest.Decline)
 	_, err := s.intents.CreateAttempt(s.asCustomer(typed), r)
 	require.NoError(t, err)
@@ -114,11 +114,11 @@ func TestTheListFindsPaymentsByEmailAndAmount(t *testing.T) {
 		r.Money = Money{Amount: "12.500", Currency: "BHD"}
 	})
 
-	require.ElementsMatch(t, []uuid.UUID{locked.Intent.ID, typed.Intent.ID}, s.listed(ListPaymentIntentsRequest{PayerEmail: " SARA@example.com "}), "the email on the checkout and the one typed while paying, case ignored")
+	require.ElementsMatch(t, []uuid.UUID{locked.Intent.ID, typed.Intent.ID}, s.listed(ListPaymentIntentsRequest{PayerEmail: " FAISAL@example.com "}), "the email on the checkout and the one typed while paying, case ignored")
 	require.ElementsMatch(t, []uuid.UUID{locked.Intent.ID, stranger.Intent.ID}, s.listed(ListPaymentIntentsRequest{Amount: "12.5", Currency: "BHD"}))
-	require.Equal(t, []uuid.UUID{locked.Intent.ID}, s.listed(ListPaymentIntentsRequest{Amount: "12.500", Currency: "BHD", PayerEmail: "sara@example.com"}))
+	require.Equal(t, []uuid.UUID{locked.Intent.ID}, s.listed(ListPaymentIntentsRequest{Amount: "12.500", Currency: "BHD", PayerEmail: "faisal@example.com"}))
 	require.Len(t, s.listed(ListPaymentIntentsRequest{Currency: "BHD"}), 3, "every session here is in BHD")
-	live, err := s.intents.List(s.asUser(), ListPaymentIntentsRequest{AccountID: s.account.ID, Environment: store.EnvironmentLive, PayerEmail: "sara@example.com"})
+	live, err := s.intents.List(s.asUser(), ListPaymentIntentsRequest{AccountID: s.account.ID, Environment: store.EnvironmentLive, PayerEmail: "faisal@example.com"})
 	require.NoError(t, err)
 	require.Empty(t, live.Items, "test payments never match a live search")
 

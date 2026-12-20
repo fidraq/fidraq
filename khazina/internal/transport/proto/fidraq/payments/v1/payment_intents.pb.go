@@ -8,7 +8,9 @@ package paymentsv1
 
 import (
 	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
+	_ "github.com/fidraq/fidraq/khazina/internal/transport/proto/gnostic/openapi/v3"
 	_ "google.golang.org/genproto/googleapis/api/annotations"
+	_ "google.golang.org/genproto/googleapis/api/visibility"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
@@ -92,10 +94,10 @@ type ListPaymentIntentsRequest struct {
 	// Only intents whose customer gave this email, on the checkout or while
 	// paying. Case does not matter.
 	PayerEmail string `protobuf:"bytes,7,opt,name=payer_email,json=payerEmail,proto3" json:"payer_email,omitempty"`
-	// Only intents for exactly this amount, as a plain decimal like 12.500.
+	// Only intents for exactly this amount, as a plain decimal like 150.00.
 	// Needs currency_code.
 	Amount string `protobuf:"bytes,8,opt,name=amount,proto3" json:"amount,omitempty"`
-	// Only intents in this ISO 4217 currency, like BHD.
+	// Only intents in this ISO 4217 currency, like SAR.
 	CurrencyCode string `protobuf:"bytes,9,opt,name=currency_code,json=currencyCode,proto3" json:"currency_code,omitempty"`
 	// Only intents from the last 24 hours that need a look: the customer's
 	// card was declined and they have not paid since, or the payment has waited
@@ -550,13 +552,13 @@ var File_fidraq_payments_v1_payment_intents_proto protoreflect.FileDescriptor
 
 const file_fidraq_payments_v1_payment_intents_proto_rawDesc = "" +
 	"\n" +
-	"(fidraq/payments/v1/payment_intents.proto\x12\x12fidraq.payments.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1efidraq/payments/v1/types.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\"f\n" +
+	"(fidraq/payments/v1/payment_intents.proto\x12\x12fidraq.payments.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1efidraq/payments/v1/types.proto\x1a$gnostic/openapi/v3/annotations.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/api/visibility.proto\"f\n" +
 	"\x17GetPaymentIntentRequest\x12K\n" +
-	"\x11payment_intent_id\x18\x01 \x01(\tB\x1f\xe2A\x01\x02\xbaH\x18r\x162\x14^pi_[0-9A-Za-z]{22}$R\x0fpaymentIntentId\"\xd4\x04\n" +
-	"\x19ListPaymentIntentsRequest\x12C\n" +
+	"\x11payment_intent_id\x18\x01 \x01(\tB\x1f\xe2A\x01\x02\xbaH\x18r\x162\x14^pi_[0-9A-Za-z]{22}$R\x0fpaymentIntentId\"\xf6\x04\n" +
+	"\x19ListPaymentIntentsRequest\x12T\n" +
 	"\n" +
-	"account_id\x18\x01 \x01(\tB$\xe2A\x01\x01\xbaH\x1d\xd8\x01\x01r\x182\x16^acct_[0-9A-Za-z]{22}$R\taccountId\x12O\n" +
-	"\venvironment\x18\x02 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\f\xe2A\x01\x01\xbaH\x05\x82\x01\x02\x10\x01R\venvironment\x12X\n" +
+	"account_id\x18\x01 \x01(\tB5\xe2A\x01\x01\xbaH\x1d\xd8\x01\x01r\x182\x16^acct_[0-9A-Za-z]{22}$\xfa\xd2\xe4\x93\x02\v\x12\tDASHBOARDR\taccountId\x12`\n" +
+	"\venvironment\x18\x02 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\x1d\xe2A\x01\x01\xbaH\x05\x82\x01\x02\x10\x01\xfa\xd2\xe4\x93\x02\v\x12\tDASHBOARDR\venvironment\x12X\n" +
 	"\x06states\x18\x03 \x03(\x0e2'.fidraq.payments.v1.PaymentIntent.StateB\x17\xe2A\x01\x01\xbaH\x10\x92\x01\r\x10\b\x18\x01\"\a\x82\x01\x04\x10\x01 \x00R\x06states\x12%\n" +
 	"\vexternal_id\x18\x04 \x01(\tB\x04\xe2A\x01\x01R\n" +
 	"externalId\x12!\n" +
@@ -589,13 +591,13 @@ const file_fidraq_payments_v1_payment_intents_proto_rawDesc = "" +
 	"page_token\x18\x03 \x01(\tB\x04\xe2A\x01\x01R\tpageToken\"\x94\x01\n" +
 	"\x1bListGatewayRequestsResponse\x12M\n" +
 	"\x10gateway_requests\x18\x01 \x03(\v2\".fidraq.payments.v1.GatewayRequestR\x0fgatewayRequests\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken2\xb8\x06\n" +
-	"\x14PaymentIntentService\x12\x92\x01\n" +
-	"\x10GetPaymentIntent\x12+.fidraq.payments.v1.GetPaymentIntentRequest\x1a!.fidraq.payments.v1.PaymentIntent\".\x82\xd3\xe4\x93\x02(\x12&/v1/paymentIntents/{payment_intent_id}\x12\x8f\x01\n" +
-	"\x12ListPaymentIntents\x12-.fidraq.payments.v1.ListPaymentIntentsRequest\x1a..fidraq.payments.v1.ListPaymentIntentsResponse\"\x1a\x82\xd3\xe4\x93\x02\x14\x12\x12/v1/paymentIntents\x12\xa2\x01\n" +
-	"\x13CancelPaymentIntent\x12..fidraq.payments.v1.CancelPaymentIntentRequest\x1a!.fidraq.payments.v1.PaymentIntent\"8\x82\xd3\xe4\x93\x022:\x01*\"-/v1/paymentIntents/{payment_intent_id}:cancel\x12\x9a\x01\n" +
-	"\fListAttempts\x12'.fidraq.payments.v1.ListAttemptsRequest\x1a(.fidraq.payments.v1.ListAttemptsResponse\"7\x82\xd3\xe4\x93\x021\x12//v1/paymentIntents/{payment_intent_id}/attempts\x12\xb6\x01\n" +
-	"\x13ListGatewayRequests\x12..fidraq.payments.v1.ListGatewayRequestsRequest\x1a/.fidraq.payments.v1.ListGatewayRequestsResponse\">\x82\xd3\xe4\x93\x028\x126/v1/paymentIntents/{payment_intent_id}/gatewayRequestsB\xf0\x01\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken2\xd4\a\n" +
+	"\x14PaymentIntentService\x12\xab\x01\n" +
+	"\x10GetPaymentIntent\x12+.fidraq.payments.v1.GetPaymentIntentRequest\x1a!.fidraq.payments.v1.PaymentIntent\"G\xbaG\x16\x12\x14Get a payment intent\x82\xd3\xe4\x93\x02(\x12&/v1/paymentIntents/{payment_intent_id}\x12\xa8\x01\n" +
+	"\x12ListPaymentIntents\x12-.fidraq.payments.v1.ListPaymentIntentsRequest\x1a..fidraq.payments.v1.ListPaymentIntentsResponse\"3\xbaG\x16\x12\x14List payment intents\x82\xd3\xe4\x93\x02\x14\x12\x12/v1/paymentIntents\x12\xbe\x01\n" +
+	"\x13CancelPaymentIntent\x12..fidraq.payments.v1.CancelPaymentIntentRequest\x1a!.fidraq.payments.v1.PaymentIntent\"T\xbaG\x19\x12\x17Cancel a payment intent\x82\xd3\xe4\x93\x022:\x01*\"-/v1/paymentIntents/{payment_intent_id}:cancel\x12\xbd\x01\n" +
+	"\fListAttempts\x12'.fidraq.payments.v1.ListAttemptsRequest\x1a(.fidraq.payments.v1.ListAttemptsResponse\"Z\xbaG \x12\x1eList the attempts of a payment\x82\xd3\xe4\x93\x021\x12//v1/paymentIntents/{payment_intent_id}/attempts\x12\xe1\x01\n" +
+	"\x13ListGatewayRequests\x12..fidraq.payments.v1.ListGatewayRequestsRequest\x1a/.fidraq.payments.v1.ListGatewayRequestsResponse\"i\xbaG(\x12&List the gateway requests of a payment\x82\xd3\xe4\x93\x028\x126/v1/paymentIntents/{payment_intent_id}/gatewayRequestsB\xf0\x01\n" +
 	"\x16com.fidraq.payments.v1B\x13PaymentIntentsProtoP\x01ZWgithub.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/payments/v1;paymentsv1\xa2\x02\x03FPX\xaa\x02\x12Fidraq.Payments.V1\xca\x02\x12Fidraq\\Payments\\V1\xe2\x02\x1eFidraq\\Payments\\V1\\GPBMetadata\xea\x02\x14Fidraq::Payments::V1b\x06proto3"
 
 var (

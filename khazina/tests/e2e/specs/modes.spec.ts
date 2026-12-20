@@ -45,7 +45,7 @@ function elementsPage(baseURL: string, clientSecret: string) {
   element.on('loaderror', (e) => { document.getElementById('error').textContent = e.error.code })
   element.mount('#payment')
   document.getElementById('pay').addEventListener('click', async () => {
-    const result = await checkout.confirm({ customer: { name: 'Sara Ahmed' } })
+    const result = await checkout.confirm({ customer: { name: 'Faisal Ahmed' } })
     if (result.type === 'error') document.getElementById('error').textContent = result.error.code
   })
 })()

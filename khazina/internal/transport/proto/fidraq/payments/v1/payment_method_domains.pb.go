@@ -8,7 +8,9 @@ package paymentsv1
 
 import (
 	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
+	_ "github.com/fidraq/fidraq/khazina/internal/transport/proto/gnostic/openapi/v3"
 	_ "google.golang.org/genproto/googleapis/api/annotations"
+	_ "google.golang.org/genproto/googleapis/api/visibility"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	fieldmaskpb "google.golang.org/protobuf/types/known/fieldmaskpb"
@@ -334,19 +336,19 @@ var File_fidraq_payments_v1_payment_method_domains_proto protoreflect.FileDescri
 
 const file_fidraq_payments_v1_payment_method_domains_proto_rawDesc = "" +
 	"\n" +
-	"/fidraq/payments/v1/payment_method_domains.proto\x12\x12fidraq.payments.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1efidraq/payments/v1/types.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a google/protobuf/field_mask.proto\"\xa1\x02\n" +
-	" CreatePaymentMethodDomainRequest\x12C\n" +
+	"/fidraq/payments/v1/payment_method_domains.proto\x12\x12fidraq.payments.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1efidraq/payments/v1/types.proto\x1a$gnostic/openapi/v3/annotations.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/api/visibility.proto\x1a google/protobuf/field_mask.proto\"\xc3\x02\n" +
+	" CreatePaymentMethodDomainRequest\x12T\n" +
 	"\n" +
-	"account_id\x18\x01 \x01(\tB$\xe2A\x01\x01\xbaH\x1d\xd8\x01\x01r\x182\x16^acct_[0-9A-Za-z]{22}$R\taccountId\x12O\n" +
-	"\venvironment\x18\x02 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\f\xe2A\x01\x01\xbaH\x05\x82\x01\x02\x10\x01R\venvironment\x12g\n" +
+	"account_id\x18\x01 \x01(\tB5\xe2A\x01\x01\xbaH\x1d\xd8\x01\x01r\x182\x16^acct_[0-9A-Za-z]{22}$\xfa\xd2\xe4\x93\x02\v\x12\tDASHBOARDR\taccountId\x12`\n" +
+	"\venvironment\x18\x02 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\x1d\xe2A\x01\x01\xbaH\x05\x82\x01\x02\x10\x01\xfa\xd2\xe4\x93\x02\v\x12\tDASHBOARDR\venvironment\x12g\n" +
 	"\x15payment_method_domain\x18\x03 \x01(\v2'.fidraq.payments.v1.PaymentMethodDomainB\n" +
 	"\xe2A\x01\x02\xbaH\x03\xc8\x01\x01R\x13paymentMethodDomain\"z\n" +
 	"\x1dGetPaymentMethodDomainRequest\x12Y\n" +
-	"\x18payment_method_domain_id\x18\x01 \x01(\tB \xe2A\x01\x02\xbaH\x19r\x172\x15^pmd_[0-9A-Za-z]{22}$R\x15paymentMethodDomainId\"\xff\x01\n" +
-	"\x1fListPaymentMethodDomainsRequest\x12C\n" +
+	"\x18payment_method_domain_id\x18\x01 \x01(\tB \xe2A\x01\x02\xbaH\x19r\x172\x15^pmd_[0-9A-Za-z]{22}$R\x15paymentMethodDomainId\"\xa1\x02\n" +
+	"\x1fListPaymentMethodDomainsRequest\x12T\n" +
 	"\n" +
-	"account_id\x18\x01 \x01(\tB$\xe2A\x01\x01\xbaH\x1d\xd8\x01\x01r\x182\x16^acct_[0-9A-Za-z]{22}$R\taccountId\x12O\n" +
-	"\venvironment\x18\x02 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\f\xe2A\x01\x01\xbaH\x05\x82\x01\x02\x10\x01R\venvironment\x12!\n" +
+	"account_id\x18\x01 \x01(\tB5\xe2A\x01\x01\xbaH\x1d\xd8\x01\x01r\x182\x16^acct_[0-9A-Za-z]{22}$\xfa\xd2\xe4\x93\x02\v\x12\tDASHBOARDR\taccountId\x12`\n" +
+	"\venvironment\x18\x02 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\x1d\xe2A\x01\x01\xbaH\x05\x82\x01\x02\x10\x01\xfa\xd2\xe4\x93\x02\v\x12\tDASHBOARDR\venvironment\x12!\n" +
 	"\tpage_size\x18\x03 \x01(\x05B\x04\xe2A\x01\x01R\bpageSize\x12#\n" +
 	"\n" +
 	"page_token\x18\x04 \x01(\tB\x04\xe2A\x01\x01R\tpageToken\"\xa9\x01\n" +
@@ -358,12 +360,12 @@ const file_fidraq_payments_v1_payment_method_domains_proto_rawDesc = "" +
 	"\x15payment_method_domain\x18\x02 \x01(\v2'.fidraq.payments.v1.PaymentMethodDomainB\n" +
 	"\xe2A\x01\x02\xbaH\x03\xc8\x01\x01R\x13paymentMethodDomain\x12A\n" +
 	"\vupdate_mask\x18\x03 \x01(\v2\x1a.google.protobuf.FieldMaskB\x04\xe2A\x01\x01R\n" +
-	"updateMask2\x81\x06\n" +
-	"\x1aPaymentMethodDomainService\x12\xb3\x01\n" +
-	"\x19CreatePaymentMethodDomain\x124.fidraq.payments.v1.CreatePaymentMethodDomainRequest\x1a'.fidraq.payments.v1.PaymentMethodDomain\"7\x82\xd3\xe4\x93\x021:\x15payment_method_domain\"\x18/v1/paymentMethodDomains\x12\xb1\x01\n" +
-	"\x16GetPaymentMethodDomain\x121.fidraq.payments.v1.GetPaymentMethodDomainRequest\x1a'.fidraq.payments.v1.PaymentMethodDomain\";\x82\xd3\xe4\x93\x025\x123/v1/paymentMethodDomains/{payment_method_domain_id}\x12\xa7\x01\n" +
-	"\x18ListPaymentMethodDomains\x123.fidraq.payments.v1.ListPaymentMethodDomainsRequest\x1a4.fidraq.payments.v1.ListPaymentMethodDomainsResponse\" \x82\xd3\xe4\x93\x02\x1a\x12\x18/v1/paymentMethodDomains\x12\xce\x01\n" +
-	"\x19UpdatePaymentMethodDomain\x124.fidraq.payments.v1.UpdatePaymentMethodDomainRequest\x1a'.fidraq.payments.v1.PaymentMethodDomain\"R\x82\xd3\xe4\x93\x02L:\x15payment_method_domain23/v1/paymentMethodDomains/{payment_method_domain_id}B\xf6\x01\n" +
+	"updateMask2\xc8\x06\n" +
+	"\x1aPaymentMethodDomainService\x12\xc4\x01\n" +
+	"\x19CreatePaymentMethodDomain\x124.fidraq.payments.v1.CreatePaymentMethodDomainRequest\x1a'.fidraq.payments.v1.PaymentMethodDomain\"H\xbaG\x0e\x12\fAdd a domain\x82\xd3\xe4\x93\x021:\x15payment_method_domain\"\x18/v1/paymentMethodDomains\x12\xc2\x01\n" +
+	"\x16GetPaymentMethodDomain\x121.fidraq.payments.v1.GetPaymentMethodDomainRequest\x1a'.fidraq.payments.v1.PaymentMethodDomain\"L\xbaG\x0e\x12\fGet a domain\x82\xd3\xe4\x93\x025\x123/v1/paymentMethodDomains/{payment_method_domain_id}\x12\xb8\x01\n" +
+	"\x18ListPaymentMethodDomains\x123.fidraq.payments.v1.ListPaymentMethodDomainsRequest\x1a4.fidraq.payments.v1.ListPaymentMethodDomainsResponse\"1\xbaG\x0e\x12\fList domains\x82\xd3\xe4\x93\x02\x1a\x12\x18/v1/paymentMethodDomains\x12\xe2\x01\n" +
+	"\x19UpdatePaymentMethodDomain\x124.fidraq.payments.v1.UpdatePaymentMethodDomainRequest\x1a'.fidraq.payments.v1.PaymentMethodDomain\"f\xbaG\x11\x12\x0fUpdate a domain\x82\xd3\xe4\x93\x02L:\x15payment_method_domain23/v1/paymentMethodDomains/{payment_method_domain_id}B\xf6\x01\n" +
 	"\x16com.fidraq.payments.v1B\x19PaymentMethodDomainsProtoP\x01ZWgithub.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/payments/v1;paymentsv1\xa2\x02\x03FPX\xaa\x02\x12Fidraq.Payments.V1\xca\x02\x12Fidraq\\Payments\\V1\xe2\x02\x1eFidraq\\Payments\\V1\\GPBMetadata\xea\x02\x14Fidraq::Payments::V1b\x06proto3"
 
 var (

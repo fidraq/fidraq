@@ -213,7 +213,7 @@ CREATE TABLE checkout_sessions (
     -- Set by the merchant or by the link page before the session exists, and locked for the customer.
     customer_email VARCHAR(320),
     customer_name VARCHAR(100),
-    -- E.164, for example +97333123456.
+    -- E.164, for example +966501234567.
     customer_phone VARCHAR(20),
 
     -- No default: the service sets it from the database clock, 24 hours or the link's expiry.

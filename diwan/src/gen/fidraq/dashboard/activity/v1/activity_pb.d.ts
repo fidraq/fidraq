@@ -106,14 +106,14 @@ export declare const ActivitySummarySchema: GenMessage<ActivitySummary>;
  */
 export declare type CurrencyActivity = Message<"fidraq.dashboard.activity.v1.CurrencyActivity"> & {
   /**
-   * The ISO 4217 currency, like BHD.
+   * The ISO 4217 currency, like SAR.
    *
    * @generated from field: string currency_code = 1;
    */
   currencyCode: string;
 
   /**
-   * Money taken today, as a plain decimal like 12.500.
+   * Money taken today, as a plain decimal like 150.00.
    *
    * @generated from field: string today_amount = 2;
    */

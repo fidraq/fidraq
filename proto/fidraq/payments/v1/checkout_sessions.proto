@@ -3,12 +3,13 @@ syntax = "proto3";
 package fidraq.payments.v1;
 
 import "buf/validate/validate.proto";
-import "fidraq/validate/v1/metadata.proto";
 import "fidraq/payments/v1/types.proto";
+import "fidraq/validate/v1/metadata.proto";
 import "gnostic/openapi/v3/annotations.proto";
 import "google/api/annotations.proto";
 import "google/api/field_behavior.proto";
 import "google/api/field_info.proto";
+import "google/api/visibility.proto";
 import "google/protobuf/duration.proto";
 
 // Creates hosted checkout pages. Each session creates its own payment intent.
@@ -20,6 +21,7 @@ service CheckoutSessionService {
       body: "*"
     };
     option (gnostic.openapi.v3.operation) = {
+      summary: "Create a checkout session"
       parameters: [
         {
           parameter: {
@@ -28,7 +30,11 @@ service CheckoutSessionService {
             description: "A key to retry this create safely, instead of idempotency_key in the body: 1 to 255 printable ASCII characters, kept 24 hours. The same key with the same request returns what the first one made; with a different request it is refused. A UUID key matches in any case."
             required: false
             schema: {
-              schema: {type: "string", min_length: 1, max_length: 255}
+              schema: {
+                type: "string"
+                min_length: 1
+                max_length: 255
+              }
             }
           }
         }
@@ -39,6 +45,7 @@ service CheckoutSessionService {
   // Gets one session.
   rpc GetCheckoutSession(GetCheckoutSessionRequest) returns (CheckoutSession) {
     option (google.api.http) = {get: "/v1/checkoutSessions/{checkout_session_id}"};
+    option (gnostic.openapi.v3.operation) = {summary: "Get a checkout session"};
   }
 
   // Cancels an open session and its intent. Fails while a payment is being
@@ -48,11 +55,13 @@ service CheckoutSessionService {
       post: "/v1/checkoutSessions/{checkout_session_id}:cancel"
       body: "*"
     };
+    option (gnostic.openapi.v3.operation) = {summary: "Cancel a checkout session"};
   }
 
   // Lists an account's sessions in one environment, newest first.
   rpc ListCheckoutSessions(ListCheckoutSessionsRequest) returns (ListCheckoutSessionsResponse) {
     option (google.api.http) = {get: "/v1/checkoutSessions"};
+    option (gnostic.openapi.v3.operation) = {summary: "List checkout sessions"};
   }
 }
 
@@ -61,6 +70,7 @@ message CreateCheckoutSessionRequest {
   // The account that collects the money.
   // Leave it out when calling with an API key: the key decides.
   string account_id = 1 [
+    (google.api.field_visibility).restriction = "DASHBOARD",
     (google.api.field_behavior) = OPTIONAL,
     (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
     (buf.validate.field).string.pattern = "^acct_[0-9A-Za-z]{22}$"
@@ -68,6 +78,7 @@ message CreateCheckoutSessionRequest {
   // The environment to create the session in.
   // Leave it out when calling with an API key: the key decides.
   Environment environment = 2 [
+    (google.api.field_visibility).restriction = "DASHBOARD",
     (google.api.field_behavior) = OPTIONAL,
     (buf.validate.field).enum.defined_only = true
   ];
@@ -76,15 +87,35 @@ message CreateCheckoutSessionRequest {
     (google.api.field_behavior) = OPTIONAL,
     (buf.validate.field).enum.defined_only = true
   ];
-  // The amount as a plain decimal, like 12.500. At most as many decimals as
+  // The amount as a plain decimal, like 150.00. At most as many decimals as
   // the currency has.
-  string amount = 4 [(google.api.field_behavior) = REQUIRED];
-  // The ISO 4217 currency, like BHD. The active gateway must accept it.
-  string currency_code = 5 [(google.api.field_behavior) = REQUIRED];
+  string amount = 4 [
+    (google.api.field_behavior) = REQUIRED,
+    (gnostic.openapi.v3.property) = {
+      example: {yaml: "\"150.00\""}
+    }
+  ];
+  // The ISO 4217 currency, like SAR. The active gateway must accept it.
+  string currency_code = 5 [
+    (google.api.field_behavior) = REQUIRED,
+    (gnostic.openapi.v3.property) = {
+      example: {yaml: "SAR"}
+    }
+  ];
   // What the customer is paying for, shown on the checkout page.
-  string description = 6 [(google.api.field_behavior) = OPTIONAL];
+  string description = 6 [
+    (google.api.field_behavior) = OPTIONAL,
+    (gnostic.openapi.v3.property) = {
+      example: {yaml: "Order 1001"}
+    }
+  ];
   // The merchant's own reference, such as an order number.
-  string external_id = 7 [(google.api.field_behavior) = OPTIONAL];
+  string external_id = 7 [
+    (google.api.field_behavior) = OPTIONAL,
+    (gnostic.openapi.v3.property) = {
+      example: {yaml: "order_1001"}
+    }
+  ];
   // Customer details to fix on the page; the customer cannot change them.
   CustomerDetails customer = 8 [(google.api.field_behavior) = OPTIONAL];
   // Where to send the customer after paying, an https address on your site.
@@ -93,7 +124,12 @@ message CreateCheckoutSessionRequest {
   // UI_MODE_EMBEDDED_PAGE and UI_MODE_ELEMENTS. Optional for
   // UI_MODE_HOSTED_PAGE, which then also links back to it; without it the
   // hosted page shows its own paid screen.
-  string return_url = 9 [(google.api.field_behavior) = OPTIONAL];
+  string return_url = 9 [
+    (google.api.field_behavior) = OPTIONAL,
+    (gnostic.openapi.v3.property) = {
+      example: {yaml: "https://shop.example/orders/{CHECKOUT_SESSION_ID}"}
+    }
+  ];
   // How long the session stays open, from 15 minutes to 30 days. Unset means
   // 24 hours.
   google.protobuf.Duration ttl = 10 [
@@ -105,7 +141,10 @@ message CreateCheckoutSessionRequest {
   // up to 500.
   map<string, string> metadata = 11 [
     (google.api.field_behavior) = OPTIONAL,
-    (buf.validate.field).map.(fidraq.validate.v1.metadata) = true
+    (buf.validate.field).map.(fidraq.validate.v1.metadata) = true,
+    (gnostic.openapi.v3.property) = {
+      example: {yaml: "{order_id: \"1001\"}"}
+    }
   ];
   // A fresh UUID for each new session. Sending it again with the same request
   // returns the session it created; with a different request it is refused.
@@ -141,6 +180,7 @@ message ListCheckoutSessionsRequest {
   // The account whose sessions to list.
   // Leave it out when calling with an API key: the key decides.
   string account_id = 1 [
+    (google.api.field_visibility).restriction = "DASHBOARD",
     (google.api.field_behavior) = OPTIONAL,
     (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
     (buf.validate.field).string.pattern = "^acct_[0-9A-Za-z]{22}$"
@@ -148,6 +188,7 @@ message ListCheckoutSessionsRequest {
   // The environment to list.
   // Leave it out when calling with an API key: the key decides.
   Environment environment = 2 [
+    (google.api.field_visibility).restriction = "DASHBOARD",
     (google.api.field_behavior) = OPTIONAL,
     (buf.validate.field).enum.defined_only = true
   ];

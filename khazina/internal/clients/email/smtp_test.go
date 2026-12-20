@@ -21,7 +21,7 @@ import (
 )
 
 func TestAnEmailCarriesBothBodiesAndAnArabicSubject(t *testing.T) {
-	built, err := message(FromEmail_NoReplyEmail, "sara@shop.example", Template{Subject: "رابط الدخول إلى فدراق", Text: "ادخل: https://dashboard.example/auth?token=abc", HTML: "<p dir=\"rtl\">ادخل</p>"})
+	built, err := message(FromEmail_NoReplyEmail, "faisal@shop.example", Template{Subject: "رابط الدخول إلى فدراق", Text: "ادخل: https://dashboard.example/auth?token=abc", HTML: "<p dir=\"rtl\">ادخل</p>"})
 	require.NoError(t, err)
 	var raw bytes.Buffer
 	_, err = built.WriteTo(&raw)
@@ -32,7 +32,7 @@ func TestAnEmailCarriesBothBodiesAndAnArabicSubject(t *testing.T) {
 	subject, err := new(mime.WordDecoder).DecodeHeader(msg.Header.Get("Subject"))
 	require.NoError(t, err)
 	require.Equal(t, "رابط الدخول إلى فدراق", subject)
-	require.Equal(t, "<sara@shop.example>", msg.Header.Get("To"))
+	require.Equal(t, "<faisal@shop.example>", msg.Header.Get("To"))
 	_, params, err := mime.ParseMediaType(msg.Header.Get("Content-Type"))
 	require.NoError(t, err)
 	parts := multipart.NewReader(msg.Body, params["boundary"])
@@ -90,7 +90,7 @@ func TestAMailServerOffTheMachineMustOfferTLS(t *testing.T) {
 	require.NoError(t, err)
 	mailer.(*smtpEmailer).dial = server.dial
 
-	err = mailer.Send(context.Background(), FromEmail_NoReplyEmail, "sara@shop.example", Template{Subject: "Sign in", Text: "token", HTML: "<p>token</p>"})
+	err = mailer.Send(context.Background(), FromEmail_NoReplyEmail, "faisal@shop.example", Template{Subject: "Sign in", Text: "token", HTML: "<p>token</p>"})
 
 	require.Error(t, err)
 	require.Empty(t, server.data(), "nothing is sent in the clear")
@@ -102,10 +102,10 @@ func TestALocalMailServerReceivesTheMessage(t *testing.T) {
 	require.NoError(t, err)
 	mailer.(*smtpEmailer).dial = server.dial
 
-	err = mailer.Send(context.Background(), FromEmail_NoReplyEmail, "sara@shop.example", Template{Subject: "رابط الدخول", Text: "ادخل", HTML: "<p>ادخل</p>"})
+	err = mailer.Send(context.Background(), FromEmail_NoReplyEmail, "faisal@shop.example", Template{Subject: "رابط الدخول", Text: "ادخل", HTML: "<p>ادخل</p>"})
 
 	require.NoError(t, err)
-	require.Equal(t, "<sara@shop.example>", server.rcpt())
+	require.Equal(t, "<faisal@shop.example>", server.rcpt())
 	msg, err := mail.ReadMessage(strings.NewReader(server.data()))
 	require.NoError(t, err)
 	subject, err := new(mime.WordDecoder).DecodeHeader(msg.Header.Get("Subject"))
@@ -132,7 +132,7 @@ func TestAStalledMailServerNeverHoldsASignInForever(t *testing.T) {
 	defer cancel()
 
 	started := time.Now()
-	err = mailer.Send(ctx, FromEmail_NoReplyEmail, "sara@shop.example", Template{Subject: "Sign in", Text: "hi", HTML: "<p>hi</p>"})
+	err = mailer.Send(ctx, FromEmail_NoReplyEmail, "faisal@shop.example", Template{Subject: "Sign in", Text: "hi", HTML: "<p>hi</p>"})
 
 	require.Error(t, err)
 	require.Less(t, time.Since(started), 2*time.Second)

@@ -19,7 +19,7 @@ func TestTheSignInCodeEmailIsInTheCallersLanguage(t *testing.T) {
 
 	ar, err := NewTemplates().SignInCode(language.Arabic, "042917", 10*time.Minute)
 	require.NoError(t, err)
-	require.Equal(t, "رمز الدخول إلى فضرق: 042917", ar.Subject)
+	require.Equal(t, "رمز الدخول إلى فِضْرَق: 042917", ar.Subject)
 	require.Contains(t, ar.HTML, `<html lang="ar" dir="rtl">`)
 	require.Contains(t, ar.HTML, "text-align:right")
 	require.Contains(t, ar.Text, "تنتهي صلاحيته بعد 10 دقائق.")

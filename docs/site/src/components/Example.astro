@@ -1,0 +1,11 @@
+---
+import { operationById } from '../lib/openapi';
+import Samples from './Samples.astro';
+
+interface Props {
+  op: string;
+}
+const op = operationById(Astro.props.op);
+---
+
+<Samples samples={op.samples} />

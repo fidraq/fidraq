@@ -260,14 +260,14 @@ export declare type Checkout = Message<"fidraq.checkout.v1.Checkout"> & {
   paymentIntentState: PaymentIntentState;
 
   /**
-   * The amount as a plain decimal with every minor digit, like 12.500.
+   * The amount as a plain decimal with every minor digit, like 150.00.
    *
    * @generated from field: string amount = 7;
    */
   amount: string;
 
   /**
-   * The ISO 4217 currency, like BHD.
+   * The ISO 4217 currency, like SAR.
    *
    * @generated from field: string currency_code = 8;
    */

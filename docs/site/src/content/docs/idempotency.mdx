@@ -1,0 +1,22 @@
+---
+title: Retrying safely
+description: Send an idempotency key with a create, so a retry after a timeout never charges twice.
+---
+
+import Example from '../../components/Example.astro';
+
+
+A network can drop the answer to a request that worked. If you retry a create without a key, you may make a second session. With an idempotency key, the retry returns what the first request made.
+
+Send it as a header, like Stripe:
+
+<Example op="create-a-checkout-session" />
+
+Or as `idempotencyKey` in the body, which must then be a version 4 UUID. Send one or the other; if you send both, they must be the same key.
+
+- **What counts.** Creating a checkout session or a payment link. Other calls are safe to repeat on their own and ignore the header.
+- **Format.** 1 to 255 printable ASCII characters, with no space at either end. A UUID matches in any letter case; any other key is compared exactly.
+- **One key per attempt.** Make a new key, a UUID is easiest, each time the customer starts a checkout, and save it with that pending checkout before you call. Retry with the saved key; when the customer changes the cart or starts again, make a new one. A key taken from the order id alone would return the old session for a day, even after it expired or was canceled.
+- **24 hours.** Within a day, the same key with the same request returns the first result. The same key with a different request, or for the other kind of create, is refused with `IDEMPOTENCY_KEY_REUSED`. After 24 hours the key is free again, so you can make a new session for the same order the next day.
+- **Failures are not kept.** If a create is refused, fix the request and send it again with the same key.
+- **Keys belong to one account and mode,** so they never collide with anyone else's. Within your account, a key used for a checkout session cannot also create a payment link.

@@ -48,10 +48,10 @@ func (templates) WebhookTurnedOff(n WebhookTurnedOff) (*Template, error) {
 				Lang: "ar", Dir: "rtl", Align: "right",
 				Heading: "تم إيقاف نقطة استقبال webhook",
 				Paragraphs: []string{
-					fmt.Sprintf("فشل تسليم الأحداث إلى نقطة الاستقبال هذه في حساب «%s» (%s) لمدة ثلاثة أيام متواصلة، فأوقفها فضرق ولن يرسل إليها شيئًا حتى تُشغَّل من جديد.", n.AccountName, modeAr),
+					fmt.Sprintf("فشل تسليم الأحداث إلى نقطة الاستقبال هذه في حساب «%s» (%s) لمدة ثلاثة أيام متواصلة، فأوقفها فِضْرَق ولن يرسل إليها شيئًا حتى تُشغَّل من جديد.", n.AccountName, modeAr),
 					"بعد إصلاح الخادم، يمكن تشغيل نقطة الاستقبال من لوحة التحكم وإعادة إرسال الأحداث الفائتة، أو جلبها من واجهة الأحداث خلال 30 يومًا.",
 				},
-				Detail: n.URL, Action: "فتح نقطة الاستقبال", Link: n.Link, SignOff: "فريق فضرق",
+				Detail: n.URL, Action: "فتح نقطة الاستقبال", Link: n.Link, SignOff: "فريق فِضْرَق",
 			},
 			{
 				Lang: "en", Dir: "ltr", Align: "left",

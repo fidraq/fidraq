@@ -74,14 +74,14 @@ export declare type PaymentIntent = Message<"fidraq.payments.v1.PaymentIntent"> 
   environment: Environment;
 
   /**
-   * The amount as a plain decimal with every minor digit, like 12.500.
+   * The amount as a plain decimal with every minor digit, like 150.00.
    *
    * @generated from field: string amount = 4;
    */
   amount: string;
 
   /**
-   * The ISO 4217 currency, like BHD.
+   * The ISO 4217 currency, like SAR.
    *
    * @generated from field: string currency_code = 5;
    */
@@ -524,14 +524,14 @@ export declare type PaymentLink = Message<"fidraq.payments.v1.PaymentLink"> & {
   environment: Environment;
 
   /**
-   * The amount as a plain decimal with every minor digit, like 12.500.
+   * The amount as a plain decimal with every minor digit, like 150.00.
    *
    * @generated from field: string amount = 4;
    */
   amount: string;
 
   /**
-   * The ISO 4217 currency, like BHD.
+   * The ISO 4217 currency, like SAR.
    *
    * @generated from field: string currency_code = 5;
    */

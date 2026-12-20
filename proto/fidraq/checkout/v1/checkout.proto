@@ -183,9 +183,9 @@ message Checkout {
   string payment_intent_id = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
   // Where the intent is in its life.
   PaymentIntentState payment_intent_state = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // The amount as a plain decimal with every minor digit, like 12.500.
+  // The amount as a plain decimal with every minor digit, like 150.00.
   string amount = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // The ISO 4217 currency, like BHD.
+  // The ISO 4217 currency, like SAR.
   string currency_code = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
   // What the customer is paying for.
   string description = 9 [(google.api.field_behavior) = OUTPUT_ONLY];

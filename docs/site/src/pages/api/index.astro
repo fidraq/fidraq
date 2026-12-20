@@ -1,0 +1,167 @@
+---
+import { Code } from '@astrojs/starlight/components';
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import { apiBase, resources } from '../../lib/openapi';
+
+const auth = `curl ${apiBase}/v1/paymentIntents \\\n  -u "$FIDRAQ_SECRET_KEY:"`;
+const error = JSON.stringify(
+  {
+    code: 3,
+    message: 'There is no field named "metdata".',
+    details: [
+      { '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'FIELD_UNKNOWN', domain: 'fidraq.com', metadata: { field: 'metdata' } },
+      { '@type': 'type.googleapis.com/google.rpc.LocalizedMessage', locale: 'en', message: 'There is no field named "metdata".' },
+    ],
+  },
+  null,
+  2,
+);
+---
+
+<StarlightPage
+  frontmatter={{
+    title: 'API reference',
+    description: 'A REST API with JSON bodies. Every call takes your secret key and answers in JSON; field names are lowerCamelCase.',
+    tableOfContents: false,
+  }}
+>
+  <div class="fd-reference">
+    <section class="fd-intro">
+      <div>
+        <h2>Base address</h2>
+        <p><code>{apiBase}</code>. If you run Fidraq yourself, use your own API address.</p>
+        <h2>Authentication</h2>
+        <p>
+          Send your secret key as a bearer token, or as the basic-auth username with an empty password. A <code>sk_test_</code> key works in test mode and a <code>sk_live_</code> key in live mode; the key decides the account and the mode. See <a href="/api-keys/">API keys</a>.
+        </p>
+        <h2>Retries</h2>
+        <p>Send an <code>Idempotency-Key</code> header on creates, so a retry never makes a second object. See <a href="/idempotency/">Retrying safely</a>.</p>
+        <h2>Errors</h2>
+        <p>A refused call answers with an HTTP status and a Google-style status body. Decide on <code>details[].reason</code>; show the localized message. See <a href="/errors/">Errors</a>.</p>
+        <h2>For agents</h2>
+        <p>The whole API is described in <a href="/openapi/payments-v1.yaml">OpenAPI 3.1</a>, and every page here is also plain Markdown: add <code>.md</code> to its address.</p>
+      </div>
+      <div class="fd-intro-code">
+        <Code code={auth} lang="sh" title="Authenticated request" />
+        <Code code={error} lang="json" title="Error" />
+      </div>
+    </section>
+    <section class="fd-resources">
+      {resources.map((r) => (
+        <div class="fd-resource">
+          <h2><a href={`/api/${r.slug}/`}>{r.title}</a></h2>
+          <p>{r.description}</p>
+          <ul>
+            {r.operations.map((o) => (
+              <li>
+                <a href={`/api/${r.slug}/#${o.slug}`}>
+                  <span class="fd-m" data-method={o.method}>{o.method}</span>
+                  <span class="fd-p">{o.path}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </section>
+  </div>
+</StarlightPage>
+
+<style>
+  .fd-intro {
+    display: grid;
+    gap: 2rem 3rem;
+  }
+
+  .fd-intro h2 {
+    font-size: 1rem;
+    margin-top: 1.75rem;
+  }
+
+  .fd-intro h2:first-child {
+    margin-top: 0;
+  }
+
+  .fd-intro-code > :global(* + *) {
+    margin-top: 1rem;
+  }
+
+  .fd-resources {
+    display: grid;
+    gap: 0;
+    margin-top: 3rem;
+    border-top: 1px solid var(--sl-color-hairline);
+  }
+
+  .fd-resource {
+    padding-block: 1.75rem;
+    border-bottom: 1px solid var(--sl-color-hairline);
+  }
+
+  .fd-resource h2 {
+    margin: 0;
+    font-size: 1.0625rem;
+  }
+
+  .fd-resource h2 a {
+    color: var(--sl-color-white) !important;
+  }
+
+  .fd-resource p {
+    margin-top: 0.375rem;
+    color: var(--sl-color-gray-3);
+    font-size: 0.875rem;
+  }
+
+  .fd-resource ul {
+    list-style: none;
+    padding: 0;
+    margin-top: 0.875rem;
+    display: grid;
+    gap: 0.125rem;
+  }
+
+  .fd-resource li {
+    margin: 0;
+  }
+
+  .fd-resource li a {
+    display: flex;
+    gap: 0.75rem;
+    padding: 0.25rem 0;
+    font-family: var(--sl-font-mono);
+    font-size: 0.8125rem;
+    font-weight: 400 !important;
+    color: var(--sl-color-gray-2) !important;
+    direction: ltr;
+  }
+
+  .fd-resource li a:hover .fd-p {
+    color: var(--sl-color-accent);
+  }
+
+  .fd-m {
+    inline-size: 3rem;
+    color: var(--fd-method-get);
+    font-weight: 500;
+  }
+
+  .fd-m[data-method='POST'] {
+    color: var(--fd-method-post);
+  }
+
+  .fd-m[data-method='PATCH'] {
+    color: var(--fd-method-patch);
+  }
+
+  @media (min-width: 72rem) {
+    .fd-intro {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+
+    .fd-resources {
+      grid-template-columns: 1fr 1fr;
+      column-gap: 3rem;
+    }
+  }
+</style>

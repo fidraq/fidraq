@@ -33,7 +33,7 @@ export declare type PaymentSettings = Message<"fidraq.payments.v1.PaymentSetting
   environment: Environment;
 
   /**
-   * The ISO 4217 currency new payments and links start with, such as BHD.
+   * The ISO 4217 currency new payments and links start with, such as SAR.
    * It must be one of currency_codes when set. When the account can charge
    * exactly one currency and none was picked, it is that currency. Otherwise
    * it is empty until the merchant picks one, and empty again if no gateway

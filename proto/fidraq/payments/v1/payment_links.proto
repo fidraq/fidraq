@@ -3,12 +3,13 @@ syntax = "proto3";
 package fidraq.payments.v1;
 
 import "buf/validate/validate.proto";
-import "fidraq/validate/v1/metadata.proto";
 import "fidraq/payments/v1/types.proto";
+import "fidraq/validate/v1/metadata.proto";
 import "gnostic/openapi/v3/annotations.proto";
 import "google/api/annotations.proto";
 import "google/api/field_behavior.proto";
 import "google/api/field_info.proto";
+import "google/api/visibility.proto";
 import "google/protobuf/field_mask.proto";
 import "google/protobuf/timestamp.proto";
 
@@ -21,6 +22,7 @@ service PaymentLinkService {
       body: "*"
     };
     option (gnostic.openapi.v3.operation) = {
+      summary: "Create a payment link"
       parameters: [
         {
           parameter: {
@@ -29,7 +31,11 @@ service PaymentLinkService {
             description: "A key to retry this create safely, instead of idempotency_key in the body: 1 to 255 printable ASCII characters, kept 24 hours. The same key with the same request returns what the first one made; with a different request it is refused. A UUID key matches in any case."
             required: false
             schema: {
-              schema: {type: "string", min_length: 1, max_length: 255}
+              schema: {
+                type: "string"
+                min_length: 1
+                max_length: 255
+              }
             }
           }
         }
@@ -40,11 +46,13 @@ service PaymentLinkService {
   // Gets one link.
   rpc GetPaymentLink(GetPaymentLinkRequest) returns (PaymentLink) {
     option (google.api.http) = {get: "/v1/paymentLinks/{payment_link_id}"};
+    option (gnostic.openapi.v3.operation) = {summary: "Get a payment link"};
   }
 
   // Lists an account's links in one environment, newest first.
   rpc ListPaymentLinks(ListPaymentLinksRequest) returns (ListPaymentLinksResponse) {
     option (google.api.http) = {get: "/v1/paymentLinks"};
+    option (gnostic.openapi.v3.operation) = {summary: "List payment links"};
   }
 
   // Changes whether a link is active and when it expires.
@@ -53,6 +61,7 @@ service PaymentLinkService {
       patch: "/v1/paymentLinks/{payment_link_id}"
       body: "payment_link"
     };
+    option (gnostic.openapi.v3.operation) = {summary: "Update a payment link"};
   }
 }
 
@@ -61,6 +70,7 @@ message CreatePaymentLinkRequest {
   // The account that collects the money.
   // Leave it out when calling with an API key: the key decides.
   string account_id = 1 [
+    (google.api.field_visibility).restriction = "DASHBOARD",
     (google.api.field_behavior) = OPTIONAL,
     (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
     (buf.validate.field).string.pattern = "^acct_[0-9A-Za-z]{22}$"
@@ -68,22 +78,41 @@ message CreatePaymentLinkRequest {
   // The environment to create the link in.
   // Leave it out when calling with an API key: the key decides.
   Environment environment = 2 [
+    (google.api.field_visibility).restriction = "DASHBOARD",
     (google.api.field_behavior) = OPTIONAL,
     (buf.validate.field).enum.defined_only = true
   ];
-  // The amount as a plain decimal, like 12.500.
-  string amount = 3 [(google.api.field_behavior) = REQUIRED];
-  // The ISO 4217 currency, like BHD.
-  string currency_code = 4 [(google.api.field_behavior) = REQUIRED];
+  // The amount as a plain decimal, like 150.00.
+  string amount = 3 [
+    (google.api.field_behavior) = REQUIRED,
+    (gnostic.openapi.v3.property) = {
+      example: {yaml: "\"250.00\""}
+    }
+  ];
+  // The ISO 4217 currency, like SAR.
+  string currency_code = 4 [
+    (google.api.field_behavior) = REQUIRED,
+    (gnostic.openapi.v3.property) = {
+      example: {yaml: "SAR"}
+    }
+  ];
   // What the customer is paying for, shown on the checkout page.
-  string description = 5 [(google.api.field_behavior) = REQUIRED];
+  string description = 5 [
+    (google.api.field_behavior) = REQUIRED,
+    (gnostic.openapi.v3.property) = {
+      example: {yaml: "Annual membership"}
+    }
+  ];
   // When the link stops opening checkout sessions. Unset means never.
   google.protobuf.Timestamp expire_time = 6 [(google.api.field_behavior) = OPTIONAL];
   // Your own key-value pairs, copied onto every payment intent the link
   // makes. At most 20 keys of up to 40 characters, and values of up to 500.
   map<string, string> metadata = 7 [
     (google.api.field_behavior) = OPTIONAL,
-    (buf.validate.field).map.(fidraq.validate.v1.metadata) = true
+    (buf.validate.field).map.(fidraq.validate.v1.metadata) = true,
+    (gnostic.openapi.v3.property) = {
+      example: {yaml: "{plan: annual}"}
+    }
   ];
   // A fresh UUID for each new link. Sending it again with the same request
   // returns the link it created; with a different request it is refused.
@@ -110,6 +139,7 @@ message ListPaymentLinksRequest {
   // The account whose links to list.
   // Leave it out when calling with an API key: the key decides.
   string account_id = 1 [
+    (google.api.field_visibility).restriction = "DASHBOARD",
     (google.api.field_behavior) = OPTIONAL,
     (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
     (buf.validate.field).string.pattern = "^acct_[0-9A-Za-z]{22}$"
@@ -117,6 +147,7 @@ message ListPaymentLinksRequest {
   // The environment to list.
   // Leave it out when calling with an API key: the key decides.
   Environment environment = 2 [
+    (google.api.field_visibility).restriction = "DASHBOARD",
     (google.api.field_behavior) = OPTIONAL,
     (buf.validate.field).enum.defined_only = true
   ];

@@ -21,11 +21,15 @@ components:
       properties:
         id:
           type: string
+          examples:
+            - att_5Lw9RcT2xQm8JvN4kB7yHs
           title: id
           description: The attempt's id, starting with att_.
           readOnly: true
         paymentIntentId:
           type: string
+          examples:
+            - pi_8Jd2KwQ5nVx7LmR3pT9sYb
           title: payment_intent_id
           description: The intent the attempt pays.
           readOnly: true
@@ -35,11 +39,15 @@ components:
           description: The gateway the attempt went through.
           readOnly: true
         method:
+          examples:
+            - METHOD_CARD
           title: method
           description: How the customer paid.
           readOnly: true
           $ref: '#/components/schemas/fidraq.payments.v1.Attempt.Method'
         state:
+          examples:
+            - STATE_FAILED
           title: state
           description: Where the attempt is in its life.
           readOnly: true
@@ -61,6 +69,8 @@ components:
           $ref: '#/components/schemas/fidraq.payments.v1.Authentication'
         failureCode:
           type: string
+          examples:
+            - card_declined
           title: failure_code
           description: Why the attempt failed, such as card_declined or insufficient_funds.
           readOnly: true
@@ -200,6 +210,8 @@ components:
       properties:
         brand:
           type: string
+          examples:
+            - mastercard
           title: brand
           description: The card network, such as visa or mastercard.
           readOnly: true
@@ -210,6 +222,8 @@ components:
           readOnly: true
         last4:
           type: string
+          examples:
+            - "2346"
           title: last4
           description: The card number's last four digits.
           readOnly: true
@@ -243,15 +257,21 @@ components:
       properties:
         id:
           type: string
+          examples:
+            - cs_4Vq8hT2mXkP9nR7wLcB3dZ
           title: id
           description: The session's id, starting with cs_.
           readOnly: true
         accountId:
           type: string
+          examples:
+            - acct_6Mb2Wq9RtX4kLp7NvH3cZy
           title: account_id
           description: The account the session belongs to.
           readOnly: true
         environment:
+          examples:
+            - ENVIRONMENT_TEST
           title: environment
           description: The environment the session lives in.
           readOnly: true
@@ -267,11 +287,15 @@ components:
           description: The payment link the session was opened from, if any.
           readOnly: true
         state:
+          examples:
+            - STATE_OPEN
           title: state
           description: Where the session is in its life.
           readOnly: true
           $ref: '#/components/schemas/fidraq.payments.v1.CheckoutSession.State'
         uiMode:
+          examples:
+            - UI_MODE_HOSTED_PAGE
           title: ui_mode
           description: How the customer sees the checkout.
           readOnly: true
@@ -283,6 +307,8 @@ components:
           $ref: '#/components/schemas/fidraq.payments.v1.CustomerDetails'
         url:
           type: string
+          examples:
+            - https://checkout.fidraq.com/c/cs_4Vq8hT2mXkP9nR7wLcB3dZ
           title: url
           description: The Fidraq page to send the customer to. Set only for UI_MODE_HOSTED_PAGE.
           readOnly: true
@@ -296,6 +322,8 @@ components:
           readOnly: true
         returnUrl:
           type: string
+          examples:
+            - https://shop.example/orders/{CHECKOUT_SESSION_ID}
           title: return_url
           description: |-
             Where the customer lands on the merchant's site after paying. Set only for
@@ -344,41 +372,34 @@ components:
     fidraq.payments.v1.CreateCheckoutSessionRequest:
       type: object
       properties:
-        accountId:
-          type: string
-          anyOf:
-            - pattern: ^acct_[0-9A-Za-z]{22}$
-            - const: ""
-          title: account_id
-          description: |-
-            (OPTIONAL) The account that collects the money.
-             Leave it out when calling with an API key: the key decides.
-        environment:
-          title: environment
-          description: |-
-            (OPTIONAL) The environment to create the session in.
-             Leave it out when calling with an API key: the key decides.
-          $ref: '#/components/schemas/fidraq.payments.v1.Environment'
         uiMode:
           title: ui_mode
           description: (OPTIONAL) How the customer sees the checkout. Unset means UI_MODE_HOSTED_PAGE.
           $ref: '#/components/schemas/fidraq.payments.v1.UiMode'
         amount:
           type: string
+          examples:
+            - "150.00"
           title: amount
           description: |-
-            The amount as a plain decimal, like 12.500. At most as many decimals as
+            The amount as a plain decimal, like 150.00. At most as many decimals as
              the currency has.
         currencyCode:
           type: string
+          examples:
+            - SAR
           title: currency_code
-          description: The ISO 4217 currency, like BHD. The active gateway must accept it.
+          description: The ISO 4217 currency, like SAR. The active gateway must accept it.
         description:
           type: string
+          examples:
+            - Order 1001
           title: description
           description: (OPTIONAL) What the customer is paying for, shown on the checkout page.
         externalId:
           type: string
+          examples:
+            - order_1001
           title: external_id
           description: (OPTIONAL) The merchant's own reference, such as an order number.
         customer:
@@ -387,6 +408,8 @@ components:
           $ref: '#/components/schemas/fidraq.payments.v1.CustomerDetails'
         returnUrl:
           type: string
+          examples:
+            - https://shop.example/orders/{CHECKOUT_SESSION_ID}
           title: return_url
           description: |-
             (OPTIONAL) Where to send the customer after paying, an https address on your site.
@@ -404,6 +427,9 @@ components:
           $ref: '#/components/schemas/google.protobuf.Duration'
         metadata:
           type: object
+          examples:
+            - order_id: "1001"
+            - order_id: "1001"
           title: metadata
           additionalProperties:
             type: string
@@ -431,31 +457,22 @@ components:
     fidraq.payments.v1.CreatePaymentLinkRequest:
       type: object
       properties:
-        accountId:
-          type: string
-          anyOf:
-            - pattern: ^acct_[0-9A-Za-z]{22}$
-            - const: ""
-          title: account_id
-          description: |-
-            (OPTIONAL) The account that collects the money.
-             Leave it out when calling with an API key: the key decides.
-        environment:
-          title: environment
-          description: |-
-            (OPTIONAL) The environment to create the link in.
-             Leave it out when calling with an API key: the key decides.
-          $ref: '#/components/schemas/fidraq.payments.v1.Environment'
         amount:
           type: string
+          examples:
+            - "250.00"
           title: amount
-          description: The amount as a plain decimal, like 12.500.
+          description: The amount as a plain decimal, like 150.00.
         currencyCode:
           type: string
+          examples:
+            - SAR
           title: currency_code
-          description: The ISO 4217 currency, like BHD.
+          description: The ISO 4217 currency, like SAR.
         description:
           type: string
+          examples:
+            - Annual membership
           title: description
           description: What the customer is paying for, shown on the checkout page.
         expireTime:
@@ -464,6 +481,9 @@ components:
           $ref: '#/components/schemas/google.protobuf.Timestamp'
         metadata:
           type: object
+          examples:
+            - plan: annual
+            - plan: annual
           title: metadata
           additionalProperties:
             type: string
@@ -491,21 +511,6 @@ components:
     fidraq.payments.v1.CreatePaymentMethodDomainRequest:
       type: object
       properties:
-        accountId:
-          type: string
-          anyOf:
-            - pattern: ^acct_[0-9A-Za-z]{22}$
-            - const: ""
-          title: account_id
-          description: |-
-            (OPTIONAL) The account the domain is for.
-             Leave it out when calling with an API key: the key decides.
-        environment:
-          title: environment
-          description: |-
-            (OPTIONAL) The environment the domain counts in.
-             Leave it out when calling with an API key: the key decides.
-          $ref: '#/components/schemas/fidraq.payments.v1.Environment'
         paymentMethodDomain:
           title: payment_method_domain
           description: The domain to add.
@@ -520,14 +525,20 @@ components:
       properties:
         name:
           type: string
+          examples:
+            - Abdullah Al-Qahtani
           title: name
           description: (OPTIONAL) The customer's full name.
         phone:
           type: string
+          examples:
+            - "+966501234567"
           title: phone
           description: '(OPTIONAL) The customer''s phone number: 6 to 15 digits, optionally starting with +.'
         email:
           type: string
+          examples:
+            - abdullah@example.com
           title: email
           description: (OPTIONAL) The customer's email address.
       title: CustomerDetails
@@ -552,6 +563,8 @@ components:
       properties:
         id:
           type: string
+          examples:
+            - evt_3Xk7MwP2vRn9TbL5qJ8cYd
           title: id
           description: |-
             The event's id, starting with evt_. The webhook-id header carries the same
@@ -559,15 +572,21 @@ components:
           readOnly: true
         type:
           type: string
+          examples:
+            - payment_intent.payment_failed
           title: type
           description: What happened, like payment_intent.succeeded.
           readOnly: true
         accountId:
           type: string
+          examples:
+            - acct_6Mb2Wq9RtX4kLp7NvH3cZy
           title: account_id
           description: The account it happened in.
           readOnly: true
         environment:
+          examples:
+            - ENVIRONMENT_TEST
           title: environment
           description: The environment it happened in.
           readOnly: true
@@ -683,21 +702,6 @@ components:
           title: event_id
           pattern: ^evt_[0-9A-Za-z]{22}$
           description: The event's id, starting with evt_.
-        accountId:
-          type: string
-          anyOf:
-            - pattern: ^acct_[0-9A-Za-z]{22}$
-            - const: ""
-          title: account_id
-          description: |-
-            (OPTIONAL) The account the event belongs to.
-             Leave it out when calling with an API key: the key decides.
-        environment:
-          title: environment
-          description: |-
-            (OPTIONAL) The environment the event belongs to.
-             Leave it out when calling with an API key: the key decides.
-          $ref: '#/components/schemas/fidraq.payments.v1.Environment'
       title: GetEventRequest
       required:
         - eventId
@@ -744,22 +748,6 @@ components:
       description: The request for GetPaymentMethodDomain.
     fidraq.payments.v1.GetPaymentSettingsRequest:
       type: object
-      properties:
-        accountId:
-          type: string
-          anyOf:
-            - pattern: ^acct_[0-9A-Za-z]{22}$
-            - const: ""
-          title: account_id
-          description: |-
-            (OPTIONAL) The account whose settings to get.
-             Leave it out when calling with an API key: the key decides.
-        environment:
-          title: environment
-          description: |-
-            (OPTIONAL) The environment whose settings to get.
-             Leave it out when calling with an API key: the key decides.
-          $ref: '#/components/schemas/fidraq.payments.v1.Environment'
       title: GetPaymentSettingsRequest
       additionalProperties: false
       description: The request for GetPaymentSettings.
@@ -804,21 +792,6 @@ components:
     fidraq.payments.v1.ListCheckoutSessionsRequest:
       type: object
       properties:
-        accountId:
-          type: string
-          anyOf:
-            - pattern: ^acct_[0-9A-Za-z]{22}$
-            - const: ""
-          title: account_id
-          description: |-
-            (OPTIONAL) The account whose sessions to list.
-             Leave it out when calling with an API key: the key decides.
-        environment:
-          title: environment
-          description: |-
-            (OPTIONAL) The environment to list.
-             Leave it out when calling with an API key: the key decides.
-          $ref: '#/components/schemas/fidraq.payments.v1.Environment'
         paymentLinkId:
           type:
             - string
@@ -864,21 +837,6 @@ components:
     fidraq.payments.v1.ListEventsRequest:
       type: object
       properties:
-        accountId:
-          type: string
-          anyOf:
-            - pattern: ^acct_[0-9A-Za-z]{22}$
-            - const: ""
-          title: account_id
-          description: |-
-            (OPTIONAL) The account whose events to list.
-             Leave it out when calling with an API key: the key decides.
-        environment:
-          title: environment
-          description: |-
-            (OPTIONAL) The environment to list.
-             Leave it out when calling with an API key: the key decides.
-          $ref: '#/components/schemas/fidraq.payments.v1.Environment'
         afterEventId:
           type: string
           anyOf:
@@ -956,21 +914,6 @@ components:
     fidraq.payments.v1.ListPaymentIntentsRequest:
       type: object
       properties:
-        accountId:
-          type: string
-          anyOf:
-            - pattern: ^acct_[0-9A-Za-z]{22}$
-            - const: ""
-          title: account_id
-          description: |-
-            (OPTIONAL) The account whose intents to list.
-             Leave it out when calling with an API key: the key decides.
-        environment:
-          title: environment
-          description: |-
-            (OPTIONAL) The environment to list.
-             Leave it out when calling with an API key: the key decides.
-          $ref: '#/components/schemas/fidraq.payments.v1.Environment'
         states:
           type: array
           items:
@@ -1003,13 +946,13 @@ components:
           title: amount
           pattern: ^([0-9]{1,20}(\.[0-9]{1,20})?)?$
           description: |-
-            (OPTIONAL) Only intents for exactly this amount, as a plain decimal like 12.500.
+            (OPTIONAL) Only intents for exactly this amount, as a plain decimal like 150.00.
              Needs currency_code.
         currencyCode:
           type: string
           title: currency_code
           pattern: ^([A-Z]{3})?$
-          description: (OPTIONAL) Only intents in this ISO 4217 currency, like BHD.
+          description: (OPTIONAL) Only intents in this ISO 4217 currency, like SAR.
         needsAttention:
           type: boolean
           title: needs_attention
@@ -1041,21 +984,6 @@ components:
     fidraq.payments.v1.ListPaymentLinksRequest:
       type: object
       properties:
-        accountId:
-          type: string
-          anyOf:
-            - pattern: ^acct_[0-9A-Za-z]{22}$
-            - const: ""
-          title: account_id
-          description: |-
-            (OPTIONAL) The account whose links to list.
-             Leave it out when calling with an API key: the key decides.
-        environment:
-          title: environment
-          description: |-
-            (OPTIONAL) The environment to list.
-             Leave it out when calling with an API key: the key decides.
-          $ref: '#/components/schemas/fidraq.payments.v1.Environment'
         pageSize:
           type: integer
           title: page_size
@@ -1087,21 +1015,6 @@ components:
     fidraq.payments.v1.ListPaymentMethodDomainsRequest:
       type: object
       properties:
-        accountId:
-          type: string
-          anyOf:
-            - pattern: ^acct_[0-9A-Za-z]{22}$
-            - const: ""
-          title: account_id
-          description: |-
-            (OPTIONAL) The account whose domains to list.
-             Leave it out when calling with an API key: the key decides.
-        environment:
-          title: environment
-          description: |-
-            (OPTIONAL) The environment to list.
-             Leave it out when calling with an API key: the key decides.
-          $ref: '#/components/schemas/fidraq.payments.v1.Environment'
         pageSize:
           type: integer
           title: page_size
@@ -1135,30 +1048,42 @@ components:
       properties:
         id:
           type: string
+          examples:
+            - pi_8Jd2KwQ5nVx7LmR3pT9sYb
           title: id
           description: The intent's id, starting with pi_.
           readOnly: true
         accountId:
           type: string
+          examples:
+            - acct_6Mb2Wq9RtX4kLp7NvH3cZy
           title: account_id
           description: The account the intent belongs to.
           readOnly: true
         environment:
+          examples:
+            - ENVIRONMENT_TEST
           title: environment
           description: The environment the intent lives in.
           readOnly: true
           $ref: '#/components/schemas/fidraq.payments.v1.Environment'
         amount:
           type: string
+          examples:
+            - "150.00"
           title: amount
-          description: The amount as a plain decimal with every minor digit, like 12.500.
+          description: The amount as a plain decimal with every minor digit, like 150.00.
           readOnly: true
         currencyCode:
           type: string
+          examples:
+            - SAR
           title: currency_code
-          description: The ISO 4217 currency, like BHD.
+          description: The ISO 4217 currency, like SAR.
           readOnly: true
         state:
+          examples:
+            - STATE_REQUIRES_PAYMENT_METHOD
           title: state
           description: Where the intent is in its life.
           readOnly: true
@@ -1170,11 +1095,15 @@ components:
           $ref: '#/components/schemas/fidraq.payments.v1.PaymentIntent.CancellationReason'
         description:
           type: string
+          examples:
+            - Order 1001
           title: description
           description: What the customer is paying for.
           readOnly: true
         externalId:
           type: string
+          examples:
+            - order_1001
           title: external_id
           description: The merchant's own reference, such as an order number.
           readOnly: true
@@ -1207,6 +1136,9 @@ components:
           $ref: '#/components/schemas/google.protobuf.Timestamp'
         metadata:
           type: object
+          examples:
+            - order_id: "1001"
+            - order_id: "1001"
           title: metadata
           additionalProperties:
             type: string
@@ -1244,40 +1176,56 @@ components:
       properties:
         id:
           type: string
+          examples:
+            - plink_2Rt6YbN8kWq3XzL5mJ7vHd
           title: id
           description: The link's id, starting with plink_.
           readOnly: true
         accountId:
           type: string
+          examples:
+            - acct_6Mb2Wq9RtX4kLp7NvH3cZy
           title: account_id
           description: The account the link belongs to.
           readOnly: true
         environment:
+          examples:
+            - ENVIRONMENT_TEST
           title: environment
           description: The environment the link lives in.
           readOnly: true
           $ref: '#/components/schemas/fidraq.payments.v1.Environment'
         amount:
           type: string
+          examples:
+            - "250.00"
           title: amount
-          description: The amount as a plain decimal with every minor digit, like 12.500.
+          description: The amount as a plain decimal with every minor digit, like 150.00.
           readOnly: true
         currencyCode:
           type: string
+          examples:
+            - SAR
           title: currency_code
-          description: The ISO 4217 currency, like BHD.
+          description: The ISO 4217 currency, like SAR.
           readOnly: true
         description:
           type: string
+          examples:
+            - Annual membership
           title: description
           description: What the customer is paying for, shown on the checkout page.
           readOnly: true
         active:
           type: boolean
+          examples:
+            - false
           title: active
           description: (OPTIONAL) Whether the link opens new checkout sessions.
         url:
           type: string
+          examples:
+            - https://checkout.fidraq.com/l/plink_2Rt6YbN8kWq3XzL5mJ7vHd
           title: url
           description: The link to share with customers.
           readOnly: true
@@ -1325,27 +1273,37 @@ components:
       properties:
         id:
           type: string
+          examples:
+            - pmd_7Hn3QxW9bLk2TrV5mY8cPd
           title: id
           description: The domain's id, starting with pmd_.
           readOnly: true
         accountId:
           type: string
+          examples:
+            - acct_6Mb2Wq9RtX4kLp7NvH3cZy
           title: account_id
           description: The account the domain belongs to.
           readOnly: true
         environment:
+          examples:
+            - ENVIRONMENT_TEST
           title: environment
           description: The environment the domain counts in.
           readOnly: true
           $ref: '#/components/schemas/fidraq.payments.v1.Environment'
         domainName:
           type: string
+          examples:
+            - shop.example.com
           title: domain_name
           description: (IMMUTABLE) The host name, like shop.example.com. Each subdomain is added on its own.
         enabled:
           type:
             - boolean
             - "null"
+          examples:
+            - true
           title: enabled
           description: (OPTIONAL) Whether checkouts work on the domain. Defaults to true.
         createTime:
@@ -1374,16 +1332,20 @@ components:
           description: The account the settings belong to.
           readOnly: true
         environment:
+          examples:
+            - ENVIRONMENT_TEST
           title: environment
           description: The environment the settings apply to.
           readOnly: true
           $ref: '#/components/schemas/fidraq.payments.v1.Environment'
         defaultCurrencyCode:
           type: string
+          examples:
+            - SAR
           title: default_currency_code
           pattern: ^([A-Z]{3})?$
           description: |-
-            (OPTIONAL) The ISO 4217 currency new payments and links start with, such as BHD.
+            (OPTIONAL) The ISO 4217 currency new payments and links start with, such as SAR.
              It must be one of currency_codes when set. When the account can charge
              exactly one currency and none was picked, it is that currency. Otherwise
              it is empty until the merchant picks one, and empty again if no gateway
@@ -1466,21 +1428,6 @@ components:
     fidraq.payments.v1.UpdatePaymentSettingsRequest:
       type: object
       properties:
-        accountId:
-          type: string
-          anyOf:
-            - pattern: ^acct_[0-9A-Za-z]{22}$
-            - const: ""
-          title: account_id
-          description: |-
-            (OPTIONAL) The account whose settings to change.
-             Leave it out when calling with an API key: the key decides.
-        environment:
-          title: environment
-          description: |-
-            (OPTIONAL) The environment whose settings to change.
-             Leave it out when calling with an API key: the key decides.
-          $ref: '#/components/schemas/fidraq.payments.v1.Environment'
         paymentSettings:
           title: payment_settings
           description: The new values, in the fields named by update_mask.
@@ -1776,31 +1723,10 @@ paths:
     get:
       tags:
         - CheckoutSessionService
-      summary: ListCheckoutSessions
+      summary: List checkout sessions
       description: Lists an account's sessions in one environment, newest first.
       operationId: CheckoutSessionService_ListCheckoutSessions
       parameters:
-        - name: accountId
-          in: query
-          description: |-
-            (OPTIONAL) The account whose sessions to list.
-             Leave it out when calling with an API key: the key decides.
-          required: false
-          schema:
-            type: string
-            anyOf:
-              - pattern: ^acct_[0-9A-Za-z]{22}$
-              - const: ""
-            title: account_id
-        - name: environment
-          in: query
-          description: |-
-            (OPTIONAL) The environment to list.
-             Leave it out when calling with an API key: the key decides.
-          required: false
-          schema:
-            title: environment
-            $ref: '#/components/schemas/fidraq.payments.v1.Environment'
         - name: paymentLinkId
           in: query
           description: (OPTIONAL) Only sessions opened from this payment link.
@@ -1848,7 +1774,7 @@ paths:
     post:
       tags:
         - CheckoutSessionService
-      summary: CreateCheckoutSession
+      summary: Create a checkout session
       description: Creates a session and its intent. Send the customer to the session's url.
       operationId: CheckoutSessionService_CreateCheckoutSession
       parameters:
@@ -1882,7 +1808,7 @@ paths:
     get:
       tags:
         - CheckoutSessionService
-      summary: GetCheckoutSession
+      summary: Get a checkout session
       description: Gets one session.
       operationId: CheckoutSessionService_GetCheckoutSession
       parameters:
@@ -1911,7 +1837,7 @@ paths:
     post:
       tags:
         - CheckoutSessionService
-      summary: CancelCheckoutSession
+      summary: Cancel a checkout session
       description: |-
         Cancels an open session and its intent. Fails while a payment is being
          captured. Canceling a canceled session changes nothing.
@@ -1942,31 +1868,10 @@ paths:
     get:
       tags:
         - EventService
-      summary: ListEvents
+      summary: List events
       description: Lists events oldest first, starting after the last one you have.
       operationId: EventService_ListEvents
       parameters:
-        - name: accountId
-          in: query
-          description: |-
-            (OPTIONAL) The account whose events to list.
-             Leave it out when calling with an API key: the key decides.
-          required: false
-          schema:
-            type: string
-            anyOf:
-              - pattern: ^acct_[0-9A-Za-z]{22}$
-              - const: ""
-            title: account_id
-        - name: environment
-          in: query
-          description: |-
-            (OPTIONAL) The environment to list.
-             Leave it out when calling with an API key: the key decides.
-          required: false
-          schema:
-            title: environment
-            $ref: '#/components/schemas/fidraq.payments.v1.Environment'
         - name: afterEventId
           in: query
           description: |-
@@ -2004,7 +1909,7 @@ paths:
     get:
       tags:
         - EventService
-      summary: GetEvent
+      summary: Get an event
       description: Gets one event.
       operationId: EventService_GetEvent
       parameters:
@@ -2016,27 +1921,6 @@ paths:
             type: string
             title: event_id
             pattern: ^evt_[0-9A-Za-z]{22}$
-        - name: accountId
-          in: query
-          description: |-
-            (OPTIONAL) The account the event belongs to.
-             Leave it out when calling with an API key: the key decides.
-          required: false
-          schema:
-            type: string
-            anyOf:
-              - pattern: ^acct_[0-9A-Za-z]{22}$
-              - const: ""
-            title: account_id
-        - name: environment
-          in: query
-          description: |-
-            (OPTIONAL) The environment the event belongs to.
-             Leave it out when calling with an API key: the key decides.
-          required: false
-          schema:
-            title: environment
-            $ref: '#/components/schemas/fidraq.payments.v1.Environment'
       responses:
         default:
           description: An unexpected error response.
@@ -2054,31 +1938,10 @@ paths:
     get:
       tags:
         - PaymentIntentService
-      summary: ListPaymentIntents
+      summary: List payment intents
       description: Lists an account's intents in one environment, newest first.
       operationId: PaymentIntentService_ListPaymentIntents
       parameters:
-        - name: accountId
-          in: query
-          description: |-
-            (OPTIONAL) The account whose intents to list.
-             Leave it out when calling with an API key: the key decides.
-          required: false
-          schema:
-            type: string
-            anyOf:
-              - pattern: ^acct_[0-9A-Za-z]{22}$
-              - const: ""
-            title: account_id
-        - name: environment
-          in: query
-          description: |-
-            (OPTIONAL) The environment to list.
-             Leave it out when calling with an API key: the key decides.
-          required: false
-          schema:
-            title: environment
-            $ref: '#/components/schemas/fidraq.payments.v1.Environment'
         - name: states
           in: query
           description: (OPTIONAL) Only intents in one of these states. Empty lists every state.
@@ -2124,7 +1987,7 @@ paths:
         - name: amount
           in: query
           description: |-
-            (OPTIONAL) Only intents for exactly this amount, as a plain decimal like 12.500.
+            (OPTIONAL) Only intents for exactly this amount, as a plain decimal like 150.00.
              Needs currency_code.
           required: false
           schema:
@@ -2133,7 +1996,7 @@ paths:
             pattern: ^([0-9]{1,20}(\.[0-9]{1,20})?)?$
         - name: currencyCode
           in: query
-          description: (OPTIONAL) Only intents in this ISO 4217 currency, like BHD.
+          description: (OPTIONAL) Only intents in this ISO 4217 currency, like SAR.
           required: false
           schema:
             type: string
@@ -2168,7 +2031,7 @@ paths:
     get:
       tags:
         - PaymentIntentService
-      summary: GetPaymentIntent
+      summary: Get a payment intent
       description: Gets one intent.
       operationId: PaymentIntentService_GetPaymentIntent
       parameters:
@@ -2197,7 +2060,7 @@ paths:
     get:
       tags:
         - PaymentIntentService
-      summary: ListAttempts
+      summary: List the attempts of a payment
       description: Lists the attempts made to pay an intent, newest first.
       operationId: PaymentIntentService_ListAttempts
       parameters:
@@ -2241,7 +2104,7 @@ paths:
     get:
       tags:
         - PaymentIntentService
-      summary: ListGatewayRequests
+      summary: List the gateway requests of a payment
       description: Lists the calls made to the gateway for an intent, newest first.
       operationId: PaymentIntentService_ListGatewayRequests
       parameters:
@@ -2285,7 +2148,7 @@ paths:
     post:
       tags:
         - PaymentIntentService
-      summary: CancelPaymentIntent
+      summary: Cancel a payment intent
       description: |-
         Cancels an unpaid intent that has no checkout session. Cancel the session
          instead when it has one. Canceling a canceled intent changes nothing.
@@ -2316,31 +2179,10 @@ paths:
     get:
       tags:
         - PaymentLinkService
-      summary: ListPaymentLinks
+      summary: List payment links
       description: Lists an account's links in one environment, newest first.
       operationId: PaymentLinkService_ListPaymentLinks
       parameters:
-        - name: accountId
-          in: query
-          description: |-
-            (OPTIONAL) The account whose links to list.
-             Leave it out when calling with an API key: the key decides.
-          required: false
-          schema:
-            type: string
-            anyOf:
-              - pattern: ^acct_[0-9A-Za-z]{22}$
-              - const: ""
-            title: account_id
-        - name: environment
-          in: query
-          description: |-
-            (OPTIONAL) The environment to list.
-             Leave it out when calling with an API key: the key decides.
-          required: false
-          schema:
-            title: environment
-            $ref: '#/components/schemas/fidraq.payments.v1.Environment'
         - name: pageSize
           in: query
           description: (OPTIONAL) The most links to return, 1 to 100. Unset returns 25.
@@ -2372,7 +2214,7 @@ paths:
     post:
       tags:
         - PaymentLinkService
-      summary: CreatePaymentLink
+      summary: Create a payment link
       description: Creates a link.
       operationId: PaymentLinkService_CreatePaymentLink
       parameters:
@@ -2406,7 +2248,7 @@ paths:
     get:
       tags:
         - PaymentLinkService
-      summary: GetPaymentLink
+      summary: Get a payment link
       description: Gets one link.
       operationId: PaymentLinkService_GetPaymentLink
       parameters:
@@ -2434,7 +2276,7 @@ paths:
     patch:
       tags:
         - PaymentLinkService
-      summary: UpdatePaymentLink
+      summary: Update a payment link
       description: Changes whether a link is active and when it expires.
       operationId: PaymentLinkService_UpdatePaymentLink
       parameters:
@@ -2481,31 +2323,10 @@ paths:
     get:
       tags:
         - PaymentMethodDomainService
-      summary: ListPaymentMethodDomains
+      summary: List domains
       description: Lists an account's domains in one environment, newest first.
       operationId: PaymentMethodDomainService_ListPaymentMethodDomains
       parameters:
-        - name: accountId
-          in: query
-          description: |-
-            (OPTIONAL) The account whose domains to list.
-             Leave it out when calling with an API key: the key decides.
-          required: false
-          schema:
-            type: string
-            anyOf:
-              - pattern: ^acct_[0-9A-Za-z]{22}$
-              - const: ""
-            title: account_id
-        - name: environment
-          in: query
-          description: |-
-            (OPTIONAL) The environment to list.
-             Leave it out when calling with an API key: the key decides.
-          required: false
-          schema:
-            title: environment
-            $ref: '#/components/schemas/fidraq.payments.v1.Environment'
         - name: pageSize
           in: query
           description: (OPTIONAL) At most this many domains; 0 means the default.
@@ -2537,31 +2358,9 @@ paths:
     post:
       tags:
         - PaymentMethodDomainService
-      summary: CreatePaymentMethodDomain
+      summary: Add a domain
       description: Adds a domain.
       operationId: PaymentMethodDomainService_CreatePaymentMethodDomain
-      parameters:
-        - name: accountId
-          in: query
-          description: |-
-            (OPTIONAL) The account the domain is for.
-             Leave it out when calling with an API key: the key decides.
-          required: false
-          schema:
-            type: string
-            anyOf:
-              - pattern: ^acct_[0-9A-Za-z]{22}$
-              - const: ""
-            title: account_id
-        - name: environment
-          in: query
-          description: |-
-            (OPTIONAL) The environment the domain counts in.
-             Leave it out when calling with an API key: the key decides.
-          required: false
-          schema:
-            title: environment
-            $ref: '#/components/schemas/fidraq.payments.v1.Environment'
       requestBody:
         description: The domain to add.
         content:
@@ -2587,7 +2386,7 @@ paths:
     get:
       tags:
         - PaymentMethodDomainService
-      summary: GetPaymentMethodDomain
+      summary: Get a domain
       description: Gets one domain.
       operationId: PaymentMethodDomainService_GetPaymentMethodDomain
       parameters:
@@ -2615,7 +2414,7 @@ paths:
     patch:
       tags:
         - PaymentMethodDomainService
-      summary: UpdatePaymentMethodDomain
+      summary: Update a domain
       description: Turns a domain on or off.
       operationId: PaymentMethodDomainService_UpdatePaymentMethodDomain
       parameters:
@@ -2658,31 +2457,9 @@ paths:
     get:
       tags:
         - PaymentSettingsService
-      summary: GetPaymentSettings
+      summary: Get payment settings
       description: Gets an account's payment settings in one environment.
       operationId: PaymentSettingsService_GetPaymentSettings
-      parameters:
-        - name: accountId
-          in: query
-          description: |-
-            (OPTIONAL) The account whose settings to get.
-             Leave it out when calling with an API key: the key decides.
-          required: false
-          schema:
-            type: string
-            anyOf:
-              - pattern: ^acct_[0-9A-Za-z]{22}$
-              - const: ""
-            title: account_id
-        - name: environment
-          in: query
-          description: |-
-            (OPTIONAL) The environment whose settings to get.
-             Leave it out when calling with an API key: the key decides.
-          required: false
-          schema:
-            title: environment
-            $ref: '#/components/schemas/fidraq.payments.v1.Environment'
       responses:
         default:
           description: An unexpected error response.
@@ -2699,31 +2476,10 @@ paths:
     patch:
       tags:
         - PaymentSettingsService
-      summary: UpdatePaymentSettings
+      summary: Update payment settings
       description: Changes the settings named by update_mask.
       operationId: PaymentSettingsService_UpdatePaymentSettings
       parameters:
-        - name: accountId
-          in: query
-          description: |-
-            (OPTIONAL) The account whose settings to change.
-             Leave it out when calling with an API key: the key decides.
-          required: false
-          schema:
-            type: string
-            anyOf:
-              - pattern: ^acct_[0-9A-Za-z]{22}$
-              - const: ""
-            title: account_id
-        - name: environment
-          in: query
-          description: |-
-            (OPTIONAL) The environment whose settings to change.
-             Leave it out when calling with an API key: the key decides.
-          required: false
-          schema:
-            title: environment
-            $ref: '#/components/schemas/fidraq.payments.v1.Environment'
         - name: updateMask
           in: query
           description: |-

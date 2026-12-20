@@ -147,7 +147,7 @@ function PaymentForm({ onCreated }: { onCreated: (session: CheckoutSession) => v
               <form.AppField name="name">{(f) => <f.TextField id="payment-name" label={m.payment_customer_name()} maxLength={200} autoComplete="off" />}</form.AppField>
               <div className="grid gap-4 sm:grid-cols-2">
                 <form.AppField name="email">{(f) => <f.TextField id="payment-email" label={m.payment_customer_email()} type="email" inputMode="email" dir="ltr" maxLength={254} autoComplete="off" />}</form.AppField>
-                <form.AppField name="phone">{(f) => <f.TextField id="payment-phone" label={m.payment_customer_phone()} type="tel" inputMode="tel" dir="ltr" maxLength={20} placeholder="+973" autoComplete="off" />}</form.AppField>
+                <form.AppField name="phone">{(f) => <f.TextField id="payment-phone" label={m.payment_customer_phone()} type="tel" inputMode="tel" dir="ltr" maxLength={20} placeholder="+966" autoComplete="off" />}</form.AppField>
               </div>
             </FieldGroup>
           </FieldSet>

@@ -1,0 +1,39 @@
+---
+title: Quickstart
+description: Create a checkout session with a test key, pay it with a test card, and read the result.
+---
+
+import { Steps } from '@astrojs/starlight/components';
+import Example from '../../components/Example.astro';
+import TestCards from '../../components/TestCards.astro';
+
+You need a Fidraq account with a test gateway. Everything here happens in test mode: no real money moves.
+
+<Steps>
+
+1. **Get a test key.** In the dashboard, open Developers, then API keys, and create a key. It starts with `sk_test_`. Keep it on your server: it can create and cancel payments, so it must never reach a browser or a mobile app.
+
+2. **Create a checkout session.** A session is one payment page for one order. Send the amount as a decimal string in the currency's own units.
+
+   <Example op="create-a-checkout-session" />
+
+   The answer is the session. Its `url` is the payment page, its `id` starts with `cs_`, and `paymentIntent` is the payment it will collect.
+
+3. **Send the customer to `url`.** Redirect the browser there. Fidraq shows your business name, the amount and a card form, and runs 3-D Secure with the customer's bank when the bank asks for it.
+
+4. **Pay with a test card.** On a test gateway, use your gateway's test cards. These work on the Mastercard Gateway (MPGS) test system, with any name:
+
+   <TestCards />
+
+5. **Read the result on your server.** After paying, the customer lands on your `returnUrl` with the session id in it. Anyone can type that address, so never trust the visit itself: ask Fidraq.
+
+   <Example op="get-a-checkout-session" />
+
+   `paymentIntent.state` is `STATE_SUCCEEDED` once the money is taken.
+
+</Steps>
+
+Next, set up [webhooks](/webhooks/) so your server hears about payments even when the customer closes the tab before returning.
+
+
+If you run Fidraq yourself, use your own API address instead of `https://api.fidraq.com`.

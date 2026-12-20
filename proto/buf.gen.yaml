@@ -15,10 +15,10 @@ plugins:
   - local: protoc-gen-connect-go
     out: ../khazina/internal/transport/proto
     opt: module=github.com/fidraq/fidraq/khazina/internal/transport/proto
-  - local: ../diwan/node_modules/.bin/protoc-gen-es
+  - local: ../node_modules/.bin/protoc-gen-es
     out: ../diwan/src/gen
     opt: target=js+dts
     include_imports: true
-  - local: ../diwan/node_modules/.bin/protoc-gen-connect-query
+  - local: ../node_modules/.bin/protoc-gen-connect-query
     out: ../diwan/src/gen
     opt: target=ts

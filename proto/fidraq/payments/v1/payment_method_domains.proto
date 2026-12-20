@@ -4,8 +4,10 @@ package fidraq.payments.v1;
 
 import "buf/validate/validate.proto";
 import "fidraq/payments/v1/types.proto";
+import "gnostic/openapi/v3/annotations.proto";
 import "google/api/annotations.proto";
 import "google/api/field_behavior.proto";
+import "google/api/visibility.proto";
 import "google/protobuf/field_mask.proto";
 
 // Manages the sites where an account's customers may pay through an embedded
@@ -17,16 +19,19 @@ service PaymentMethodDomainService {
       post: "/v1/paymentMethodDomains"
       body: "payment_method_domain"
     };
+    option (gnostic.openapi.v3.operation) = {summary: "Add a domain"};
   }
 
   // Gets one domain.
   rpc GetPaymentMethodDomain(GetPaymentMethodDomainRequest) returns (PaymentMethodDomain) {
     option (google.api.http) = {get: "/v1/paymentMethodDomains/{payment_method_domain_id}"};
+    option (gnostic.openapi.v3.operation) = {summary: "Get a domain"};
   }
 
   // Lists an account's domains in one environment, newest first.
   rpc ListPaymentMethodDomains(ListPaymentMethodDomainsRequest) returns (ListPaymentMethodDomainsResponse) {
     option (google.api.http) = {get: "/v1/paymentMethodDomains"};
+    option (gnostic.openapi.v3.operation) = {summary: "List domains"};
   }
 
   // Turns a domain on or off.
@@ -35,6 +40,7 @@ service PaymentMethodDomainService {
       patch: "/v1/paymentMethodDomains/{payment_method_domain_id}"
       body: "payment_method_domain"
     };
+    option (gnostic.openapi.v3.operation) = {summary: "Update a domain"};
   }
 }
 
@@ -43,6 +49,7 @@ message CreatePaymentMethodDomainRequest {
   // The account the domain is for.
   // Leave it out when calling with an API key: the key decides.
   string account_id = 1 [
+    (google.api.field_visibility).restriction = "DASHBOARD",
     (google.api.field_behavior) = OPTIONAL,
     (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
     (buf.validate.field).string.pattern = "^acct_[0-9A-Za-z]{22}$"
@@ -50,6 +57,7 @@ message CreatePaymentMethodDomainRequest {
   // The environment the domain counts in.
   // Leave it out when calling with an API key: the key decides.
   Environment environment = 2 [
+    (google.api.field_visibility).restriction = "DASHBOARD",
     (google.api.field_behavior) = OPTIONAL,
     (buf.validate.field).enum.defined_only = true
   ];
@@ -74,6 +82,7 @@ message ListPaymentMethodDomainsRequest {
   // The account whose domains to list.
   // Leave it out when calling with an API key: the key decides.
   string account_id = 1 [
+    (google.api.field_visibility).restriction = "DASHBOARD",
     (google.api.field_behavior) = OPTIONAL,
     (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
     (buf.validate.field).string.pattern = "^acct_[0-9A-Za-z]{22}$"
@@ -81,6 +90,7 @@ message ListPaymentMethodDomainsRequest {
   // The environment to list.
   // Leave it out when calling with an API key: the key decides.
   Environment environment = 2 [
+    (google.api.field_visibility).restriction = "DASHBOARD",
     (google.api.field_behavior) = OPTIONAL,
     (buf.validate.field).enum.defined_only = true
   ];

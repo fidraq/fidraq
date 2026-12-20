@@ -7,6 +7,7 @@
 package paymentsv1
 
 import (
+	_ "github.com/fidraq/fidraq/khazina/internal/transport/proto/gnostic/openapi/v3"
 	_ "google.golang.org/genproto/googleapis/api/annotations"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
@@ -690,9 +691,9 @@ type PaymentIntent struct {
 	AccountId string `protobuf:"bytes,2,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
 	// The environment the intent lives in.
 	Environment Environment `protobuf:"varint,3,opt,name=environment,proto3,enum=fidraq.payments.v1.Environment" json:"environment,omitempty"`
-	// The amount as a plain decimal with every minor digit, like 12.500.
+	// The amount as a plain decimal with every minor digit, like 150.00.
 	Amount string `protobuf:"bytes,4,opt,name=amount,proto3" json:"amount,omitempty"`
-	// The ISO 4217 currency, like BHD.
+	// The ISO 4217 currency, like SAR.
 	CurrencyCode string `protobuf:"bytes,5,opt,name=currency_code,json=currencyCode,proto3" json:"currency_code,omitempty"`
 	// Where the intent is in its life.
 	State PaymentIntent_State `protobuf:"varint,6,opt,name=state,proto3,enum=fidraq.payments.v1.PaymentIntent_State" json:"state,omitempty"`
@@ -1154,9 +1155,9 @@ type PaymentLink struct {
 	AccountId string `protobuf:"bytes,2,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
 	// The environment the link lives in.
 	Environment Environment `protobuf:"varint,3,opt,name=environment,proto3,enum=fidraq.payments.v1.Environment" json:"environment,omitempty"`
-	// The amount as a plain decimal with every minor digit, like 12.500.
+	// The amount as a plain decimal with every minor digit, like 150.00.
 	Amount string `protobuf:"bytes,4,opt,name=amount,proto3" json:"amount,omitempty"`
-	// The ISO 4217 currency, like BHD.
+	// The ISO 4217 currency, like SAR.
 	CurrencyCode string `protobuf:"bytes,5,opt,name=currency_code,json=currencyCode,proto3" json:"currency_code,omitempty"`
 	// What the customer is paying for, shown on the checkout page.
 	Description string `protobuf:"bytes,6,opt,name=description,proto3" json:"description,omitempty"`
@@ -1981,22 +1982,25 @@ var File_fidraq_payments_v1_types_proto protoreflect.FileDescriptor
 
 const file_fidraq_payments_v1_types_proto_rawDesc = "" +
 	"\n" +
-	"\x1efidraq/payments/v1/types.proto\x12\x12fidraq.payments.v1\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"c\n" +
-	"\x0fCustomerDetails\x12\x18\n" +
-	"\x04name\x18\x01 \x01(\tB\x04\xe2A\x01\x01R\x04name\x12\x1a\n" +
-	"\x05phone\x18\x02 \x01(\tB\x04\xe2A\x01\x01R\x05phone\x12\x1a\n" +
-	"\x05email\x18\x03 \x01(\tB\x04\xe2A\x01\x01R\x05email\"\xe2\t\n" +
-	"\rPaymentIntent\x12\x14\n" +
-	"\x02id\x18\x01 \x01(\tB\x04\xe2A\x01\x03R\x02id\x12#\n" +
+	"\x1efidraq/payments/v1/types.proto\x12\x12fidraq.payments.v1\x1a$gnostic/openapi/v3/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xae\x01\n" +
+	"\x0fCustomerDetails\x122\n" +
+	"\x04name\x18\x01 \x01(\tB\x1e\xe2A\x01\x01\xbaG\x17:\x15\x12\x13Abdullah Al-QahtaniR\x04name\x120\n" +
+	"\x05phone\x18\x02 \x01(\tB\x1a\xe2A\x01\x01\xbaG\x13:\x11\x12\x0f\"+966501234567\"R\x05phone\x125\n" +
+	"\x05email\x18\x03 \x01(\tB\x1f\xe2A\x01\x01\xbaG\x18:\x16\x12\x14abdullah@example.comR\x05email\"\xb3\v\n" +
+	"\rPaymentIntent\x124\n" +
+	"\x02id\x18\x01 \x01(\tB$\xe2A\x01\x03\xbaG\x1d:\x1b\x12\x19pi_8Jd2KwQ5nVx7LmR3pT9sYbR\x02id\x12E\n" +
 	"\n" +
-	"account_id\x18\x02 \x01(\tB\x04\xe2A\x01\x03R\taccountId\x12G\n" +
-	"\venvironment\x18\x03 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\x04\xe2A\x01\x03R\venvironment\x12\x1c\n" +
-	"\x06amount\x18\x04 \x01(\tB\x04\xe2A\x01\x03R\x06amount\x12)\n" +
-	"\rcurrency_code\x18\x05 \x01(\tB\x04\xe2A\x01\x03R\fcurrencyCode\x12C\n" +
-	"\x05state\x18\x06 \x01(\x0e2'.fidraq.payments.v1.PaymentIntent.StateB\x04\xe2A\x01\x03R\x05state\x12k\n" +
-	"\x13cancellation_reason\x18\a \x01(\x0e24.fidraq.payments.v1.PaymentIntent.CancellationReasonB\x04\xe2A\x01\x03R\x12cancellationReason\x12&\n" +
-	"\vdescription\x18\b \x01(\tB\x04\xe2A\x01\x03R\vdescription\x12%\n" +
-	"\vexternal_id\x18\t \x01(\tB\x04\xe2A\x01\x03R\n" +
+	"account_id\x18\x02 \x01(\tB&\xe2A\x01\x03\xbaG\x1f:\x1d\x12\x1bacct_6Mb2Wq9RtX4kLp7NvH3cZyR\taccountId\x12^\n" +
+	"\venvironment\x18\x03 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\x1b\xe2A\x01\x03\xbaG\x14:\x12\x12\x10ENVIRONMENT_TESTR\venvironment\x12+\n" +
+	"\x06amount\x18\x04 \x01(\tB\x13\xe2A\x01\x03\xbaG\f:\n" +
+	"\x12\b\"150.00\"R\x06amount\x123\n" +
+	"\rcurrency_code\x18\x05 \x01(\tB\x0e\xe2A\x01\x03\xbaG\a:\x05\x12\x03SARR\fcurrencyCode\x12g\n" +
+	"\x05state\x18\x06 \x01(\x0e2'.fidraq.payments.v1.PaymentIntent.StateB(\xe2A\x01\x03\xbaG!:\x1f\x12\x1dSTATE_REQUIRES_PAYMENT_METHODR\x05state\x12k\n" +
+	"\x13cancellation_reason\x18\a \x01(\x0e24.fidraq.payments.v1.PaymentIntent.CancellationReasonB\x04\xe2A\x01\x03R\x12cancellationReason\x127\n" +
+	"\vdescription\x18\b \x01(\tB\x15\xe2A\x01\x03\xbaG\x0e:\f\x12\n" +
+	"Order 1001R\vdescription\x126\n" +
+	"\vexternal_id\x18\t \x01(\tB\x15\xe2A\x01\x03\xbaG\x0e:\f\x12\n" +
+	"order_1001R\n" +
 	"externalId\x12?\n" +
 	"\x05payer\x18\n" +
 	" \x01(\v2#.fidraq.payments.v1.CustomerDetailsB\x04\xe2A\x01\x03R\x05payer\x12C\n" +
@@ -2006,8 +2010,8 @@ const file_fidraq_payments_v1_types_proto_rawDesc = "" +
 	"\vcreate_time\x18\r \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\n" +
 	"createTime\x12A\n" +
 	"\vupdate_time\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\n" +
-	"updateTime\x12Q\n" +
-	"\bmetadata\x18\x0f \x03(\v2/.fidraq.payments.v1.PaymentIntent.MetadataEntryB\x04\xe2A\x01\x03R\bmetadata\x1a;\n" +
+	"updateTime\x12j\n" +
+	"\bmetadata\x18\x0f \x03(\v2/.fidraq.payments.v1.PaymentIntent.MetadataEntryB\x1d\xe2A\x01\x03\xbaG\x16:\x14\x12\x12{order_id: \"1001\"}R\bmetadata\x1a;\n" +
 	"\rMetadataEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x9b\x01\n" +
@@ -2021,22 +2025,23 @@ const file_fidraq_payments_v1_types_proto_rawDesc = "" +
 	"\x12CancellationReason\x12#\n" +
 	"\x1fCANCELLATION_REASON_UNSPECIFIED\x10\x00\x12)\n" +
 	"%CANCELLATION_REASON_MERCHANT_CANCELED\x10\x01\x12\x1f\n" +
-	"\x1bCANCELLATION_REASON_EXPIRED\x10\x02\"\x82\b\n" +
-	"\x0fCheckoutSession\x12\x14\n" +
-	"\x02id\x18\x01 \x01(\tB\x04\xe2A\x01\x03R\x02id\x12#\n" +
+	"\x1bCANCELLATION_REASON_EXPIRED\x10\x02\"\xfc\t\n" +
+	"\x0fCheckoutSession\x124\n" +
+	"\x02id\x18\x01 \x01(\tB$\xe2A\x01\x03\xbaG\x1d:\x1b\x12\x19cs_4Vq8hT2mXkP9nR7wLcB3dZR\x02id\x12E\n" +
 	"\n" +
-	"account_id\x18\x02 \x01(\tB\x04\xe2A\x01\x03R\taccountId\x12G\n" +
-	"\venvironment\x18\x03 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\x04\xe2A\x01\x03R\venvironment\x12N\n" +
+	"account_id\x18\x02 \x01(\tB&\xe2A\x01\x03\xbaG\x1f:\x1d\x12\x1bacct_6Mb2Wq9RtX4kLp7NvH3cZyR\taccountId\x12^\n" +
+	"\venvironment\x18\x03 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\x1b\xe2A\x01\x03\xbaG\x14:\x12\x12\x10ENVIRONMENT_TESTR\venvironment\x12N\n" +
 	"\x0epayment_intent\x18\x04 \x01(\v2!.fidraq.payments.v1.PaymentIntentB\x04\xe2A\x01\x03R\rpaymentIntent\x12,\n" +
-	"\x0fpayment_link_id\x18\x05 \x01(\tB\x04\xe2A\x01\x03R\rpaymentLinkId\x12E\n" +
-	"\x05state\x18\x06 \x01(\x0e2).fidraq.payments.v1.CheckoutSession.StateB\x04\xe2A\x01\x03R\x05state\x129\n" +
-	"\aui_mode\x18\a \x01(\x0e2\x1a.fidraq.payments.v1.UiModeB\x04\xe2A\x01\x03R\x06uiMode\x12E\n" +
-	"\bcustomer\x18\b \x01(\v2#.fidraq.payments.v1.CustomerDetailsB\x04\xe2A\x01\x03R\bcustomer\x12\x16\n" +
-	"\x03url\x18\t \x01(\tB\x04\xe2A\x01\x03R\x03url\x12)\n" +
+	"\x0fpayment_link_id\x18\x05 \x01(\tB\x04\xe2A\x01\x03R\rpaymentLinkId\x12V\n" +
+	"\x05state\x18\x06 \x01(\x0e2).fidraq.payments.v1.CheckoutSession.StateB\x15\xe2A\x01\x03\xbaG\x0e:\f\x12\n" +
+	"STATE_OPENR\x05state\x12S\n" +
+	"\aui_mode\x18\a \x01(\x0e2\x1a.fidraq.payments.v1.UiModeB\x1e\xe2A\x01\x03\xbaG\x17:\x15\x12\x13UI_MODE_HOSTED_PAGER\x06uiMode\x12E\n" +
+	"\bcustomer\x18\b \x01(\v2#.fidraq.payments.v1.CustomerDetailsB\x04\xe2A\x01\x03R\bcustomer\x12T\n" +
+	"\x03url\x18\t \x01(\tBB\xe2A\x01\x03\xbaG;:9\x127https://checkout.fidraq.com/c/cs_4Vq8hT2mXkP9nR7wLcB3dZR\x03url\x12)\n" +
 	"\rclient_secret\x18\n" +
-	" \x01(\tB\x04\xe2A\x01\x03R\fclientSecret\x12#\n" +
+	" \x01(\tB\x04\xe2A\x01\x03R\fclientSecret\x12[\n" +
 	"\n" +
-	"return_url\x18\v \x01(\tB\x04\xe2A\x01\x03R\treturnUrl\x12A\n" +
+	"return_url\x18\v \x01(\tB<\xe2A\x01\x03\xbaG5:3\x121https://shop.example/orders/{CHECKOUT_SESSION_ID}R\treturnUrl\x12A\n" +
 	"\vexpire_time\x18\f \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\n" +
 	"expireTime\x12E\n" +
 	"\rcomplete_time\x18\r \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\fcompleteTime\x12A\n" +
@@ -2052,31 +2057,32 @@ const file_fidraq_payments_v1_types_proto_rawDesc = "" +
 	"STATE_OPEN\x10\x01\x12\x12\n" +
 	"\x0eSTATE_COMPLETE\x10\x02\x12\x11\n" +
 	"\rSTATE_EXPIRED\x10\x03\x12\x12\n" +
-	"\x0eSTATE_CANCELED\x10\x04\"\xf8\x02\n" +
-	"\x13PaymentMethodDomain\x12\x14\n" +
-	"\x02id\x18\x01 \x01(\tB\x04\xe2A\x01\x03R\x02id\x12#\n" +
+	"\x0eSTATE_CANCELED\x10\x04\"\xf4\x03\n" +
+	"\x13PaymentMethodDomain\x125\n" +
+	"\x02id\x18\x01 \x01(\tB%\xe2A\x01\x03\xbaG\x1e:\x1c\x12\x1apmd_7Hn3QxW9bLk2TrV5mY8cPdR\x02id\x12E\n" +
 	"\n" +
-	"account_id\x18\x02 \x01(\tB\x04\xe2A\x01\x03R\taccountId\x12G\n" +
-	"\venvironment\x18\x03 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\x04\xe2A\x01\x03R\venvironment\x12&\n" +
-	"\vdomain_name\x18\x04 \x01(\tB\x05\xe2A\x02\x02\x05R\n" +
-	"domainName\x12#\n" +
-	"\aenabled\x18\x05 \x01(\bB\x04\xe2A\x01\x01H\x00R\aenabled\x88\x01\x01\x12A\n" +
+	"account_id\x18\x02 \x01(\tB&\xe2A\x01\x03\xbaG\x1f:\x1d\x12\x1bacct_6Mb2Wq9RtX4kLp7NvH3cZyR\taccountId\x12^\n" +
+	"\venvironment\x18\x03 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\x1b\xe2A\x01\x03\xbaG\x14:\x12\x12\x10ENVIRONMENT_TESTR\venvironment\x12=\n" +
+	"\vdomain_name\x18\x04 \x01(\tB\x1c\xe2A\x02\x02\x05\xbaG\x14:\x12\x12\x10shop.example.comR\n" +
+	"domainName\x12.\n" +
+	"\aenabled\x18\x05 \x01(\bB\x0f\xe2A\x01\x01\xbaG\b:\x06\x12\x04trueH\x00R\aenabled\x88\x01\x01\x12A\n" +
 	"\vcreate_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\n" +
 	"createTime\x12A\n" +
 	"\vupdate_time\x18\a \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\n" +
 	"updateTimeB\n" +
 	"\n" +
-	"\b_enabled\"\x8f\x05\n" +
-	"\vPaymentLink\x12\x14\n" +
-	"\x02id\x18\x01 \x01(\tB\x04\xe2A\x01\x03R\x02id\x12#\n" +
+	"\b_enabled\"\xe9\x06\n" +
+	"\vPaymentLink\x127\n" +
+	"\x02id\x18\x01 \x01(\tB'\xe2A\x01\x03\xbaG :\x1e\x12\x1cplink_2Rt6YbN8kWq3XzL5mJ7vHdR\x02id\x12E\n" +
 	"\n" +
-	"account_id\x18\x02 \x01(\tB\x04\xe2A\x01\x03R\taccountId\x12G\n" +
-	"\venvironment\x18\x03 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\x04\xe2A\x01\x03R\venvironment\x12\x1c\n" +
-	"\x06amount\x18\x04 \x01(\tB\x04\xe2A\x01\x03R\x06amount\x12)\n" +
-	"\rcurrency_code\x18\x05 \x01(\tB\x04\xe2A\x01\x03R\fcurrencyCode\x12&\n" +
-	"\vdescription\x18\x06 \x01(\tB\x04\xe2A\x01\x03R\vdescription\x12\x1c\n" +
-	"\x06active\x18\a \x01(\bB\x04\xe2A\x01\x01R\x06active\x12\x16\n" +
-	"\x03url\x18\b \x01(\tB\x04\xe2A\x01\x03R\x03url\x12A\n" +
+	"account_id\x18\x02 \x01(\tB&\xe2A\x01\x03\xbaG\x1f:\x1d\x12\x1bacct_6Mb2Wq9RtX4kLp7NvH3cZyR\taccountId\x12^\n" +
+	"\venvironment\x18\x03 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\x1b\xe2A\x01\x03\xbaG\x14:\x12\x12\x10ENVIRONMENT_TESTR\venvironment\x12+\n" +
+	"\x06amount\x18\x04 \x01(\tB\x13\xe2A\x01\x03\xbaG\f:\n" +
+	"\x12\b\"250.00\"R\x06amount\x123\n" +
+	"\rcurrency_code\x18\x05 \x01(\tB\x0e\xe2A\x01\x03\xbaG\a:\x05\x12\x03SARR\fcurrencyCode\x12>\n" +
+	"\vdescription\x18\x06 \x01(\tB\x1c\xe2A\x01\x03\xbaG\x15:\x13\x12\x11Annual membershipR\vdescription\x12(\n" +
+	"\x06active\x18\a \x01(\bB\x10\xe2A\x01\x01\xbaG\t:\a\x12\x05falseR\x06active\x12W\n" +
+	"\x03url\x18\b \x01(\tBE\xe2A\x01\x03\xbaG>:<\x12:https://checkout.fidraq.com/l/plink_2Rt6YbN8kWq3XzL5mJ7vHdR\x03url\x12A\n" +
 	"\vexpire_time\x18\t \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x01R\n" +
 	"expireTime\x12A\n" +
 	"\vcreate_time\x18\n" +
@@ -2087,19 +2093,18 @@ const file_fidraq_payments_v1_types_proto_rawDesc = "" +
 	"\bmetadata\x18\f \x03(\v2-.fidraq.payments.v1.PaymentLink.MetadataEntryB\x04\xe2A\x01\x03R\bmetadata\x1a;\n" +
 	"\rMetadataEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xaa\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xa4\v\n" +
+	"\aAttempt\x125\n" +
+	"\x02id\x18\x01 \x01(\tB%\xe2A\x01\x03\xbaG\x1e:\x1c\x12\x1aatt_5Lw9RcT2xQm8JvN4kB7yHsR\x02id\x12P\n" +
+	"\x11payment_intent_id\x18\x02 \x01(\tB$\xe2A\x01\x03\xbaG\x1d:\x1b\x12\x19pi_8Jd2KwQ5nVx7LmR3pT9sYbR\x0fpaymentIntentId\x12#\n" +
 	"\n" +
-	"\aAttempt\x12\x14\n" +
-	"\x02id\x18\x01 \x01(\tB\x04\xe2A\x01\x03R\x02id\x120\n" +
-	"\x11payment_intent_id\x18\x02 \x01(\tB\x04\xe2A\x01\x03R\x0fpaymentIntentId\x12#\n" +
-	"\n" +
-	"gateway_id\x18\x03 \x01(\tB\x04\xe2A\x01\x03R\tgatewayId\x12@\n" +
-	"\x06method\x18\x04 \x01(\x0e2\".fidraq.payments.v1.Attempt.MethodB\x04\xe2A\x01\x03R\x06method\x12=\n" +
-	"\x05state\x18\x05 \x01(\x0e2!.fidraq.payments.v1.Attempt.StateB\x04\xe2A\x01\x03R\x05state\x12e\n" +
+	"gateway_id\x18\x03 \x01(\tB\x04\xe2A\x01\x03R\tgatewayId\x12R\n" +
+	"\x06method\x18\x04 \x01(\x0e2\".fidraq.payments.v1.Attempt.MethodB\x16\xe2A\x01\x03\xbaG\x0f:\r\x12\vMETHOD_CARDR\x06method\x12P\n" +
+	"\x05state\x18\x05 \x01(\x0e2!.fidraq.payments.v1.Attempt.StateB\x17\xe2A\x01\x03\xbaG\x10:\x0e\x12\fSTATE_FAILEDR\x05state\x12e\n" +
 	"\x13cancellation_reason\x18\x06 \x01(\x0e2..fidraq.payments.v1.Attempt.CancellationReasonB\x04\xe2A\x01\x03R\x12cancellationReason\x12d\n" +
 	"\x16payment_method_details\x18\a \x01(\v2(.fidraq.payments.v1.PaymentMethodDetailsB\x04\xe2A\x01\x03R\x14paymentMethodDetails\x12P\n" +
-	"\x0eauthentication\x18\b \x01(\v2\".fidraq.payments.v1.AuthenticationB\x04\xe2A\x01\x03R\x0eauthentication\x12'\n" +
-	"\ffailure_code\x18\t \x01(\tB\x04\xe2A\x01\x03R\vfailureCode\x126\n" +
+	"\x0eauthentication\x18\b \x01(\v2\".fidraq.payments.v1.AuthenticationB\x04\xe2A\x01\x03R\x0eauthentication\x12;\n" +
+	"\ffailure_code\x18\t \x01(\tB\x18\xe2A\x01\x03\xbaG\x11:\x0f\x12\rcard_declinedR\vfailureCode\x126\n" +
 	"\x14gateway_failure_code\x18\n" +
 	" \x01(\tB\x04\xe2A\x01\x03R\x12gatewayFailureCode\x12E\n" +
 	"\bcustomer\x18\v \x01(\v2#.fidraq.payments.v1.CustomerDetailsB\x04\xe2A\x01\x03R\bcustomer\x12A\n" +
@@ -2129,12 +2134,14 @@ const file_fidraq_payments_v1_types_proto_rawDesc = "" +
 	"\x10METHOD_APPLE_PAY\x10\x02\"X\n" +
 	"\x14PaymentMethodDetails\x125\n" +
 	"\x04card\x18\x01 \x01(\v2\x1f.fidraq.payments.v1.CardDetailsH\x00R\x04cardB\t\n" +
-	"\adetails\"\x83\x02\n" +
-	"\vCardDetails\x12\x1a\n" +
-	"\x05brand\x18\x01 \x01(\tB\x04\xe2A\x01\x03R\x05brand\x12%\n" +
+	"\adetails\"\xa1\x02\n" +
+	"\vCardDetails\x12+\n" +
+	"\x05brand\x18\x01 \x01(\tB\x15\xe2A\x01\x03\xbaG\x0e:\f\x12\n" +
+	"mastercardR\x05brand\x12%\n" +
 	"\vlocal_brand\x18\x02 \x01(\tB\x04\xe2A\x01\x03R\n" +
-	"localBrand\x12\x1a\n" +
-	"\x05last4\x18\x03 \x01(\tB\x04\xe2A\x01\x03R\x05last4\x12'\n" +
+	"localBrand\x12'\n" +
+	"\x05last4\x18\x03 \x01(\tB\x11\xe2A\x01\x03\xbaG\n" +
+	":\b\x12\x06\"2346\"R\x05last4\x12'\n" +
 	"\fexpiry_month\x18\x04 \x01(\x05B\x04\xe2A\x01\x03R\vexpiryMonth\x12%\n" +
 	"\vexpiry_year\x18\x05 \x01(\x05B\x04\xe2A\x01\x03R\n" +
 	"expiryYear\x12\x1e\n" +
@@ -2176,13 +2183,13 @@ const file_fidraq_payments_v1_types_proto_rawDesc = "" +
 	"\n" +
 	"start_time\x18\v \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\tstartTime\x12A\n" +
 	"\vfinish_time\x18\f \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\n" +
-	"finishTime\"\x9c\x03\n" +
-	"\x05Event\x12\x14\n" +
-	"\x02id\x18\x01 \x01(\tB\x04\xe2A\x01\x03R\x02id\x12\x18\n" +
-	"\x04type\x18\x02 \x01(\tB\x04\xe2A\x01\x03R\x04type\x12#\n" +
+	"finishTime\"\x9a\x04\n" +
+	"\x05Event\x125\n" +
+	"\x02id\x18\x01 \x01(\tB%\xe2A\x01\x03\xbaG\x1e:\x1c\x12\x1aevt_3Xk7MwP2vRn9TbL5qJ8cYdR\x02id\x12<\n" +
+	"\x04type\x18\x02 \x01(\tB(\xe2A\x01\x03\xbaG!:\x1f\x12\x1dpayment_intent.payment_failedR\x04type\x12E\n" +
 	"\n" +
-	"account_id\x18\x03 \x01(\tB\x04\xe2A\x01\x03R\taccountId\x12G\n" +
-	"\venvironment\x18\x04 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\x04\xe2A\x01\x03R\venvironment\x12A\n" +
+	"account_id\x18\x03 \x01(\tB&\xe2A\x01\x03\xbaG\x1f:\x1d\x12\x1bacct_6Mb2Wq9RtX4kLp7NvH3cZyR\taccountId\x12^\n" +
+	"\venvironment\x18\x04 \x01(\x0e2\x1f.fidraq.payments.v1.EnvironmentB\x1b\xe2A\x01\x03\xbaG\x14:\x12\x12\x10ENVIRONMENT_TESTR\venvironment\x12A\n" +
 	"\vcreate_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\n" +
 	"createTime\x12P\n" +
 	"\x0epayment_intent\x18\x06 \x01(\v2!.fidraq.payments.v1.PaymentIntentB\x04\xe2A\x01\x03H\x00R\rpaymentIntent\x12V\n" +

@@ -1,0 +1,15 @@
+{
+  "name": "fidraq",
+  "private": true,
+  "workspaces": [
+    "diwan",
+    "docs/site",
+    "khazina/tests/e2e",
+    "packages/*"
+  ],
+  "overrides": {
+    "css-what": "8.1.0",
+    "glob": "14.0.6",
+    "minimatch": "11.0.10"
+  }
+}

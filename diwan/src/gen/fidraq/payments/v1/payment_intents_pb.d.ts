@@ -93,7 +93,7 @@ export declare type ListPaymentIntentsRequest = Message<"fidraq.payments.v1.List
   payerEmail: string;
 
   /**
-   * Only intents for exactly this amount, as a plain decimal like 12.500.
+   * Only intents for exactly this amount, as a plain decimal like 150.00.
    * Needs currency_code.
    *
    * @generated from field: string amount = 8;
@@ -101,7 +101,7 @@ export declare type ListPaymentIntentsRequest = Message<"fidraq.payments.v1.List
   amount: string;
 
   /**
-   * Only intents in this ISO 4217 currency, like BHD.
+   * Only intents in this ISO 4217 currency, like SAR.
    *
    * @generated from field: string currency_code = 9;
    */
