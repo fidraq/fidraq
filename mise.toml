@@ -197,7 +197,7 @@ run = "bun run build"
 description = "Generate diwan's paraglide messages (Vite also does this in dev and build)"
 depends = ["install"]
 dir = "diwan"
-run = "bunx paraglide-js compile --silent --emit-ts-declarations --strategy cookie preferredLanguage baseLocale"
+run = "bun run i18n"
 
 [tasks."check:templ"]
 description = "Fail if the templ CLI and the templ library in khazina/go.mod differ"

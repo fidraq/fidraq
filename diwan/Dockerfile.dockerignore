@@ -20,3 +20,4 @@ khazina/tests/e2e/*
 **/node_modules
 **/dist
 diwan/.env*
+diwan/src/paraglide
