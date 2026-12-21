@@ -184,12 +184,27 @@ func validEnvironment(env store.Environment) error {
 	return nil
 }
 
+var phoneMarks = strings.NewReplacer("-", "", "(", "", ")", "", ".", "")
+
+func PlainPhone(phone string) string {
+	digits := strings.Map(func(r rune) rune {
+		switch {
+		case r >= '٠' && r <= '٩':
+			return '0' + r - '٠'
+		case r >= '۰' && r <= '۹':
+			return '0' + r - '۰'
+		}
+		return r
+	}, phone)
+	return phoneMarks.Replace(strings.Join(strings.Fields(digits), ""))
+}
+
 func (d CustomerDetails) clean() (CustomerDetails, error) {
 	var err error
 	if d.Name, err = validText("customer.name", d.Name, maxCustomerName); err != nil {
 		return d, err
 	}
-	d.Phone = strings.Join(strings.Fields(d.Phone), "")
+	d.Phone = PlainPhone(d.Phone)
 	if !plainText(d.Email, false) {
 		return d, invalid(reason.EmailInvalid)
 	}
@@ -234,6 +249,7 @@ type newCheckout struct {
 	UIMode      store.CheckoutUiMode
 	ReturnURL   *string
 	Metadata    metadata.Metadata
+	Fields      CustomerFields
 }
 
 func (c *core) createCheckout(ctx context.Context, q *store.Queries, n newCheckout) (CheckoutSession, error) {
@@ -249,6 +265,7 @@ func (c *core) createCheckout(ctx context.Context, q *store.Queries, n newChecko
 	if err != nil {
 		return CheckoutSession{}, fmt.Errorf("create intent: %w", err)
 	}
+	nameField, emailField, phoneField := n.Fields.columns()
 	session, err := q.CreateCheckoutSession(ctx, store.CreateCheckoutSessionParams{
 		AccountID:       n.AccountID,
 		Environment:     n.Environment,
@@ -260,6 +277,9 @@ func (c *core) createCheckout(ctx context.Context, q *store.Queries, n newChecko
 		ExpiresAt:       n.ExpiresAt,
 		UiMode:          n.UIMode,
 		ReturnUrl:       n.ReturnURL,
+		NameField:       nameField,
+		EmailField:      emailField,
+		PhoneField:      phoneField,
 	})
 	if err != nil {
 		return CheckoutSession{}, fmt.Errorf("create session: %w", err)

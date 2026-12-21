@@ -2,6 +2,7 @@ package payments
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/netip"
@@ -237,10 +238,15 @@ func (c *core) start(ctx context.Context, attemptID uuid.UUID, in gateway.StartI
 	return c.afterAuthentication(ctx, cl, step, err)
 }
 
-func (c *core) resume(ctx context.Context, attemptID uuid.UUID) (store.PaymentAttempt, error) {
+func (c *core) resume(ctx context.Context, attemptID uuid.UUID, by resumer) (store.PaymentAttempt, error) {
 	var a store.PaymentAttempt
+	var waiting time.Duration
 	err := c.inAttempt(ctx, attemptID, func(l *locked, current store.PaymentAttempt) error {
 		a = current
+		if wait, ok := deviceCheckWait(current); ok && by == resumedByServer && l.now.Before(current.UpdatedAt.Add(wait)) {
+			waiting = current.UpdatedAt.Add(wait).Sub(l.now)
+			return nil
+		}
 		if !isOpen(current.Status) || current.ExpiresAt.After(l.now) {
 			return nil
 		}
@@ -250,6 +256,9 @@ func (c *core) resume(ctx context.Context, attemptID uuid.UUID) (store.PaymentAt
 	})
 	if err != nil {
 		return a, err
+	}
+	if waiting > 0 {
+		return a, stillChecking{left: waiting}
 	}
 	if a.Status != requiresAction && a.Status != processing {
 		return a, nil
@@ -317,7 +326,13 @@ func (c *core) afterAuthentication(ctx context.Context, cl call, step gateway.St
 }
 
 func final(p attemptChange, callErr, err error) bool {
-	return callErr == nil && err == nil && p.next.Status != p.from.Status && (p.next.Status == capturing || isEnded(p.next.Status))
+	if callErr != nil || err != nil || p.next.Status == p.from.Status {
+		return false
+	}
+	if p.next.Status == failed && ptr.Deref(p.next.FailureCode) == string(gateway.FailureProcessingError) {
+		return false
+	}
+	return p.next.Status == capturing || isEnded(p.next.Status)
 }
 
 func authenticationUpdate(current store.PaymentAttempt, step gateway.Step, now time.Time) (attemptChange, bool, error) {
@@ -474,6 +489,15 @@ func (c *core) prepareCall(ctx context.Context, a store.PaymentAttempt) (call, e
 	if err != nil {
 		return call{}, fmt.Errorf("resolve gateway %s: %w", g.ID, err)
 	}
+	sessions, err := c.queries.ListCheckoutSessionsByPaymentIntentIDs(ctx, []uuid.UUID{a.PaymentIntentID})
+	if err != nil {
+		return call{}, fmt.Errorf("list sessions: %w", err)
+	}
+	var locked CustomerDetails
+	if len(sessions) > 0 {
+		locked = sessionCustomer(sessions[0])
+	}
+	who := payer(locked, attemptCustomer(a))
 	return call{
 		attempt: a,
 		adapter: adapter,
@@ -486,6 +510,7 @@ func (c *core) prepareCall(ctx context.Context, a store.PaymentAttempt) (call, e
 			GatewayData:    a.GatewayData,
 			PayerIP:        a.PayerIP,
 			PayerUserAgent: a.PayerUserAgent,
+			Payer:          gateway.Payer{Name: who.Name, Email: who.Email, Phone: who.Phone},
 		},
 	}, nil
 }
@@ -524,4 +549,32 @@ func gatewayReference(t store.GatewayType, attemptID uuid.UUID) *string {
 		return ptr.To(mpgs.OrderID(attemptID))
 	}
 	return nil
+}
+
+type resumer int
+
+const (
+	resumedByServer resumer = iota
+	resumedByCustomer
+)
+
+const deviceCheckGrace = 5 * time.Second
+
+type stillChecking struct {
+	left time.Duration
+}
+
+func (s stillChecking) Error() string {
+	return fmt.Sprintf("the customer's device check has %s left", s.left)
+}
+
+func deviceCheckWait(a store.PaymentAttempt) (time.Duration, bool) {
+	if a.Status != requiresAction || len(a.NextAction) == 0 {
+		return 0, false
+	}
+	var n gateway.NextAction
+	if err := json.Unmarshal(a.NextAction, &n); err != nil || n.DeviceCheck == nil {
+		return 0, false
+	}
+	return n.DeviceCheck.WaitLimit, true
 }

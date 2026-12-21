@@ -25,6 +25,7 @@ import { useTimeZone } from "@/core/timezone"
 import { useLoaded } from "@/hooks/use-loaded"
 import { placeholderApiKeys } from "@/core/placeholders"
 import agentPrompt from "@/../../docs/agent-prompt.md?raw"
+import { isolate } from "@/lib/bidi"
 
 const keysQuery = (accountId: string, mode: Mode) => queryOf(listApiKeys, { accountId, environment: developerEnvironment(mode) })
 
@@ -169,7 +170,7 @@ function MaskedKey({ apiKey, mode }: { apiKey: ApiKey; mode: Mode }) {
 
 function RevokeButton({ apiKey, onClick }: { apiKey: ApiKey; onClick: () => void }) {
   return (
-    <Button variant="ghost" size="icon-sm" aria-label={m.api_key_revoke_label({ name: apiKey.displayName })} onClick={onClick}>
+    <Button variant="ghost" size="icon-sm" aria-label={m.api_key_revoke_label({ name: isolate(apiKey.displayName) })} onClick={onClick}>
       <Trash />
     </Button>
   )
@@ -273,7 +274,7 @@ function RevokeDialog({ apiKey, onClose }: { apiKey: ApiKey | undefined; onClose
     <AlertDialog open={apiKey !== undefined} onOpenChange={(open) => !open && onClose()}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>{m.api_key_revoke_title({ name })}</AlertDialogTitle>
+          <AlertDialogTitle>{m.api_key_revoke_title({ name: isolate(name) })}</AlertDialogTitle>
           <AlertDialogDescription>{m.api_key_revoke_body()}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
@@ -288,7 +289,7 @@ function RevokeDialog({ apiKey, onClose }: { apiKey: ApiKey | undefined; onClose
                 { apiKeyId: apiKey.id },
                 {
                   onSuccess: async () => {
-                    toast.success(m.api_key_revoked({ name }))
+                    toast.success(m.api_key_revoked({ name: isolate(name) }))
                     onClose()
                     await refresh()
                   },

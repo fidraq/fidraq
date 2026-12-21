@@ -24,6 +24,7 @@ type (
 		ExpiresAt   *time.Time
 		Metadata    map[string]string
 		Key         string
+		Fields      CustomerFields
 	}
 	GetPaymentLinkRequest struct {
 		ID uuid.UUID
@@ -93,6 +94,7 @@ func (l *Links) Create(ctx context.Context, r CreatePaymentLinkRequest) (*Paymen
 	var row store.PaymentLink
 	err = l.c.inTx(ctx, func(q *store.Queries) error {
 		var err error
+		nameField, emailField, phoneField := in.Fields.columns()
 		row, err = q.CreatePaymentLink(ctx, store.CreatePaymentLinkParams{
 			AccountID:   r.AccountID,
 			Environment: r.Environment,
@@ -101,6 +103,9 @@ func (l *Links) Create(ctx context.Context, r CreatePaymentLinkRequest) (*Paymen
 			Description: in.Description,
 			Metadata:    in.Metadata,
 			ExpiresAt:   r.ExpiresAt,
+			NameField:   nameField,
+			EmailField:  emailField,
+			PhoneField:  phoneField,
 		})
 		if err != nil {
 			return fmt.Errorf("create link: %w", err)
@@ -126,6 +131,7 @@ type linkInput struct {
 	Description string
 	ExpiresAt   *time.Time
 	Metadata    metadata.Metadata
+	Fields      CustomerFields
 }
 
 func (r CreatePaymentLinkRequest) clean() (linkInput, error) {
@@ -140,6 +146,9 @@ func (r CreatePaymentLinkRequest) clean() (linkInput, error) {
 	if in.Description == "" {
 		return in, invalid(reason.DescriptionRequired)
 	}
+	if in.Fields, err = r.Fields.clean(); err != nil {
+		return in, err
+	}
 	in.Metadata, err = validMetadata(r.Metadata)
 	return in, err
 }
@@ -151,7 +160,8 @@ func (in linkInput) fingerprint() ([]byte, error) {
 		Description string            `json:"description"`
 		ExpiresAt   *time.Time        `json:"expires_at,omitempty"`
 		Metadata    metadata.Metadata `json:"metadata,omitempty"`
-	}{in.Amount, in.Currency, in.Description, in.ExpiresAt, in.Metadata})
+		Fields      CustomerFields    `json:"customer_fields,omitzero"`
+	}{in.Amount, in.Currency, in.Description, in.ExpiresAt, in.Metadata, in.Fields})
 }
 
 func (l *Links) byKey(ctx context.Context, accountID uuid.UUID, env store.Environment, key idempotent, now time.Time) (*PaymentLink, error) {
@@ -193,7 +203,7 @@ func (l *Links) Show(ctx context.Context, r ShowPaymentLinkRequest) (*LinkPage, 
 		return nil, err
 	}
 	_, closed := openUntil(row, now)
-	return &LinkPage{ID: row.ID, MerchantName: account.Name, Amount: row.AmountMinor, Currency: row.Currency, Description: row.Description, TestMode: row.Environment == store.EnvironmentTest, Available: closed == nil}, nil
+	return &LinkPage{ID: row.ID, MerchantName: account.Name, Amount: row.AmountMinor, Currency: row.Currency, Description: row.Description, TestMode: row.Environment == store.EnvironmentTest, Available: closed == nil, Form: fieldsOf(row.NameField, row.EmailField, row.PhoneField).Form()}, nil
 }
 
 func (l *Links) List(ctx context.Context, r ListPaymentLinksRequest) (List[PaymentLink], error) {
@@ -290,8 +300,8 @@ func (l *Links) Open(ctx context.Context, r OpenPaymentLinkRequest) (*CheckoutSe
 	if err != nil {
 		return nil, err
 	}
-	if customer.Name == "" || customer.Phone == "" {
-		return nil, invalid(reason.CustomerDetailsRequired)
+	if err := fieldsOf(shown.NameField, shown.EmailField, shown.PhoneField).Form().check(customer); err != nil {
+		return nil, err
 	}
 	if _, err := l.c.routedGateway(ctx, shown.AccountID, shown.Environment, shown.Currency); err != nil {
 		return nil, err
@@ -319,6 +329,7 @@ func (l *Links) Open(ctx context.Context, r OpenPaymentLinkRequest) (*CheckoutSe
 			Metadata:    link.Metadata,
 			LinkID:      &link.ID,
 			Customer:    customer,
+			Fields:      fieldsOf(link.NameField, link.EmailField, link.PhoneField),
 			ExpiresAt:   expiresAt,
 			UIMode:      store.CheckoutUiModeHostedPage,
 		})

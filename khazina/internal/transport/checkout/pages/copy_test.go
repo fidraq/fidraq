@@ -84,8 +84,12 @@ func everyPage(c Copy) []templ.Component {
 	out = append(out, CheckoutPage(Checkout{Copy: c, Summary: back, Screen: ScreenPay, Customer: customer, Data: map[string]any{}}))
 	out = append(out, ElementPage(Element{Copy: c, Brands: Brands(brandOrder), Data: map[string]any{}}), ChallengePage(Challenge{Copy: c}))
 	for _, available := range []bool{true, false} {
-		out = append(out, LinkPage(Link{Copy: c, Summary: summary, Available: available, Error: "error", Action: "/l/plink_x"}))
+		out = append(out, LinkPage(Link{Copy: c, Summary: summary, Available: available, Customer: Customer{Name: Field{Ask: "required"}, Contact: Field{Ask: "required"}}, Error: "error", Action: "/l/plink_x"}))
 	}
+	asked := Customer{Name: Field{Ask: "required"}, Email: Field{Ask: "optional"}, Phone: Field{Ask: "required"}}
+	plain := summary
+	plain.Description = ""
+	out = append(out, CheckoutPage(Checkout{Copy: c, Summary: plain, Screen: ScreenPay, Customer: asked, Data: map[string]any{}}))
 	return out
 }
 

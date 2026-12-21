@@ -8,7 +8,11 @@
   const SLOW_POLL_MS = 6000
   const CONTINUE_MS = 5000
   const NETWORK_RETRIES = 2
-  const CARD_FORM_LIMIT_MS = 20000
+  const HELLO_MS = 250
+  const HELLO_LIMIT = 120
+  const CARD_FORM_IDLE_MS = 20000
+  const CARD_FORM_LIMIT_MS = 90000
+  const DEVICE_CHECK_LIMIT_MS = 10000
   const TRANSPORT_FAILURES = [408, 502, 503, 504]
   const OPEN = new Set(["STATE_CREATED", "STATE_REQUIRES_ACTION", "STATE_PROCESSING", "STATE_CAPTURING"])
   const SESSION_ENDED = new Set(["SESSION_EXPIRED", "SESSION_CANCELED", "SESSION_COMPLETE", "INTENT_PAID", "INTENT_CANCELED"])
@@ -44,6 +48,8 @@
     pending: null,
     pollTimer: 0,
     lastContinue: 0,
+    checking: null,
+    canceling: null,
     confirming: null,
     customer: {},
     validity: {},
@@ -127,6 +133,7 @@
 
   const own = idSet("attempts")
   const returned = idSet("returned")
+  const checkedDevices = new Set()
 
   function post(message) {
     if (state.parent) {
@@ -160,6 +167,41 @@
     })
   }
 
+  function watchLoading() {
+    let fail = () => {}
+    const stalled = new Promise((_, reject) => {
+      fail = () => reject(new Error("the card form stopped loading"))
+    })
+    let idle = setTimeout(fail, CARD_FORM_IDLE_MS)
+    const limit = setTimeout(fail, CARD_FORM_LIMIT_MS)
+    const progress = () => {
+      clearTimeout(idle)
+      idle = setTimeout(fail, CARD_FORM_IDLE_MS)
+    }
+    const seen = new WeakSet()
+    const frames = new MutationObserver(() => {
+      for (const frame of document.querySelectorAll("iframe")) {
+        if (!seen.has(frame)) {
+          seen.add(frame)
+          progress()
+          frame.addEventListener("load", progress, { once: true })
+        }
+      }
+    })
+    frames.observe(document.body, { childList: true, subtree: true })
+    return {
+      progress,
+      until(work) {
+        return Promise.race([work, stalled])
+      },
+      stop() {
+        clearTimeout(idle)
+        clearTimeout(limit)
+        frames.disconnect()
+      },
+    }
+  }
+
   const drivers = {
     mpgsHostedSession: {
       async load(config, ui) {
@@ -167,7 +209,16 @@
         if (!config.scriptUrl || !session) {
           throw new Error("the gateway sent no card form")
         }
-        await loadScript(config.scriptUrl)
+        const loading = watchLoading()
+        try {
+          await loading.until(loadScript(config.scriptUrl))
+          loading.progress()
+          return await loading.until(this.start(session, ui))
+        } finally {
+          loading.stop()
+        }
+      },
+      async start(session, ui) {
         const gateway = window.PaymentSession
         if (typeof gateway === "undefined") {
           throw new Error("the card form script did not start")
@@ -180,18 +231,17 @@
         }
         const fields = ROLES.map((role) => `card.${role}`)
         const roleOf = (field) => ROLES.find((role) => field === role || field === `card.${role}` || field === selectors[role])
-        const next = { expiryMonth: "card.expiryYear" }
+        const next = { number: "card.expiryMonth", expiryMonth: "card.expiryYear", expiryYear: "card.securityCode" }
+        const longNumbers = new Set(["maestro", "unionpay"])
         let updated = null
         pinSizes()
         await new Promise((resolve, reject) => {
-          const limit = setTimeout(() => reject(new Error("the card form took too long to start")), CARD_FORM_LIMIT_MS)
           gateway.configure({
             session,
             fields: { card: selectors },
             frameEmbeddingMitigation: ["javascript"],
             callbacks: {
               initialized(response) {
-                clearTimeout(limit)
                 if (response?.status && response.status !== "ok") {
                   reject(new Error("the card form did not start"))
                   return
@@ -244,7 +294,10 @@
             return
           }
           ui.validity(role, verdictOf(result))
-          if (result.isValid && next[role] && ui.focused(role)) {
+          if (!result.isValid || !ui.focused(role)) {
+            return
+          }
+          if (next[role] && !(role === "number" && longNumbers.has(state.brand))) {
             gateway.setFocus(next[role])
           }
         })
@@ -307,6 +360,7 @@
       post({ type: "complete", complete: ROLES.every((r) => state.validity[r]?.valid) })
     },
     brand(id) {
+      state.brand = id
       const brands = $("[data-brands]")
       if (!brands) {
         return
@@ -412,13 +466,17 @@
     emit("unavailable", { error: errorOf("card_form_unavailable", message ?? t("card_unavailable")) })
   }
 
-  async function openCard() {
+  function prepareCard() {
+    return call("PrepareMethod", { checkoutSessionId: data.sessionId, method: "PAYMENT_METHOD_CARD" })
+  }
+
+  async function openCard(prepared) {
     if (state.card) {
       return
     }
     let config
     try {
-      config = await call("PrepareMethod", { checkoutSessionId: data.sessionId, method: "PAYMENT_METHOD_CARD" })
+      config = await (prepared ?? prepareCard())
     } catch (error) {
       if (SESSION_ENDED.has(error.reason)) {
         await refreshCheckout()
@@ -581,6 +639,11 @@
         emit("processing", { cancelable: attempt.state === "STATE_PROCESSING" })
         break
       case "STATE_REQUIRES_ACTION":
+        if (attempt.nextAction?.deviceCheck) {
+          emit("processing", { cancelable: true })
+          checkDevice(attempt)
+          return
+        }
         if (returned.has(attempt.id)) {
           post({ type: "challenge_close" })
           emit("processing", { cancelable: true })
@@ -626,6 +689,101 @@
       }
     }
     schedulePoll(POLL_MS)
+  }
+
+  async function checkDevice(attempt) {
+    if (state.checking === attempt.id) {
+      return
+    }
+    state.checking = attempt.id
+    let next = null
+    try {
+      if (!checkedDevices.has(attempt.id)) {
+        await runDeviceCheck(attempt.nextAction.deviceCheck)
+        checkedDevices.add(attempt.id)
+      }
+      if (state.attempt?.id === attempt.id && state.canceling !== attempt.id) {
+        next = await callFor(attempt, "ContinueAttempt")
+      }
+    } catch {
+      schedulePoll(SLOW_POLL_MS)
+      return
+    } finally {
+      state.checking = null
+    }
+    if (!next || state.canceling === attempt.id) {
+      return
+    }
+    if (next.nextAction?.deviceCheck) {
+      state.attempt = next
+      schedulePoll(POLL_MS)
+      return
+    }
+    follow(next)
+  }
+
+  function runDeviceCheck(check) {
+    return new Promise((resolve) => {
+      let target
+      try {
+        target = new URL(check.url)
+      } catch {
+        resolve()
+        return
+      }
+      if (target.protocol !== "https:") {
+        resolve()
+        return
+      }
+      const name = `fidraq-device-${crypto.randomUUID()}`
+      const frame = document.createElement("iframe")
+      frame.name = name
+      frame.title = ""
+      frame.tabIndex = -1
+      frame.className = "device-check"
+      frame.setAttribute("aria-hidden", "true")
+      const form = document.createElement("form")
+      form.method = "POST"
+      form.action = target.href
+      form.target = name
+      form.className = "device-check"
+      for (const [field, value] of Object.entries(check.fields ?? {})) {
+        const input = document.createElement("input")
+        input.type = "hidden"
+        input.name = field
+        input.value = String(value)
+        form.append(input)
+      }
+      let loads = 0
+      const done = () => {
+        clearTimeout(limit)
+        frame.remove()
+        form.remove()
+        resolve()
+      }
+      const limit = setTimeout(done, waitLimitMs(check.waitLimit))
+      frame.addEventListener("load", () => {
+        try {
+          if (frame.contentWindow.location.href === "about:blank") {
+            return
+          }
+        } catch {}
+        loads++
+        if (loads >= 2) {
+          done()
+        }
+      })
+      document.body.append(frame, form)
+      form.submit()
+    })
+  }
+
+  function waitLimitMs(raw) {
+    const seconds = Number.parseFloat(String(raw ?? ""))
+    if (!Number.isFinite(seconds) || seconds <= 0) {
+      return DEVICE_CHECK_LIMIT_MS
+    }
+    return Math.min(seconds * 1000, DEVICE_CHECK_LIMIT_MS)
   }
 
   async function endedAttempt() {
@@ -721,6 +879,9 @@
     if (state.watching) {
       return false
     }
+    if (attempt.state === "STATE_REQUIRES_ACTION" && attempt.nextAction?.deviceCheck) {
+      return checkedDevices.has(attempt.id)
+    }
     return attempt.state === "STATE_PROCESSING" || (attempt.state === "STATE_REQUIRES_ACTION" && returned.has(attempt.id))
   }
 
@@ -747,12 +908,17 @@
     if (!next) {
       return
     }
-    if (next.state === current.state) {
+    if (next.state === current.state && actionOf(next) === actionOf(current)) {
       state.attempt = next
       schedulePoll(POLL_MS)
       return
     }
     follow(next)
+  }
+
+  function actionOf(attempt) {
+    const action = attempt.nextAction ?? {}
+    return ["deviceCheck", "formPost", "redirect"].find((kind) => action[kind]) ?? ""
   }
 
   async function refreshAttempt() {
@@ -779,13 +945,16 @@
       return
     }
     stopPolling()
+    state.canceling = current.id
     try {
       const next = await callFor(current, "CancelAttempt")
+      state.canceling = null
       if (next) {
         follow(next)
       }
       post({ type: "result", id, result: { type: "success" } })
     } catch (error) {
+      state.canceling = null
       schedulePoll(POLL_MS)
       post({ type: "result", id, result: { type: "error", error: errorOf("api_error", error.message) } })
     }
@@ -831,13 +1000,16 @@
       return
     }
     state.parent = origin
+    clearInterval(state.hello)
     state.secret = message.secret
     applyAppearance(message.appearance)
     compact(message.compact)
     watchSize()
+    const prepared = prepareCard()
+    prepared.catch(() => {})
     const open = await refreshCheckout()
     if (state.checkout?.state === "STATE_OPEN") {
-      await openCard()
+      await openCard(prepared)
     }
     post({ type: "ready" })
     if (open && state.cardReady) {
@@ -871,12 +1043,15 @@
         onReturned(message.attemptId)
         break
       case "focus":
-        state.card?.focus(message.role)
+        state.card?.focus(ROLES.includes(message.role) ? message.role : undefined)
         break
       case "compact":
         compact(message.compact)
         break
     }
   })
-  window.parent.postMessage({ fidraq: CHANNEL, type: "hello" }, "*")
+  const hello = () => window.parent.postMessage({ fidraq: CHANNEL, type: "hello" }, "*")
+  let hellos = 0
+  state.hello = setInterval(() => (state.parent || ++hellos > HELLO_LIMIT ? clearInterval(state.hello) : hello()), HELLO_MS)
+  hello()
 })()

@@ -191,6 +191,7 @@ func TestFailureCodes(t *testing.T) {
 		"INSUFFICIENT_FUNDS":    gateway.FailureInsufficientFunds,
 		"AUTHENTICATION_FAILED": gateway.FailureAuthenticationFailed,
 		"CANCELLED":             gateway.FailureCustomerAborted,
+		"BLOCKED":               gateway.FailureBlocked,
 	} {
 		require.Equal(t, want, failureCode(gatewayCode), gatewayCode)
 	}
@@ -300,4 +301,10 @@ func TestRedactionHidesTheSessionKey(t *testing.T) {
 	got := Redaction.ResponseBody([]byte(`{"session":{"aes256Key" : "GxFt/c1aF=","id":"SESSION1"}}`))
 	require.Equal(t, `{"session":{"aes256Key":"[redacted]","id":"SESSION1"}}`, string(got))
 	require.Nil(t, Redaction.RequestBody)
+}
+
+func TestAPhoneWithoutACountryCodeIsLeftOut(t *testing.T) {
+	require.Nil(t, customerOf(gateway.Payer{Phone: "0501234567"}))
+	require.Equal(t, &mpgs.Customer{MobilePhone: "+966501234567"}, customerOf(gateway.Payer{Phone: "+966501234567"}))
+	require.Nil(t, nameOf(gateway.Payer{}))
 }

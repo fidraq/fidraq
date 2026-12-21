@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
+	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
 )
 
 const dataVersion = 1
@@ -12,6 +14,14 @@ type data struct {
 	V         int        `json:"v"`
 	Session   string     `json:"session"`
 	Challenge *challenge `json:"challenge,omitempty"`
+	Payer     *payer     `json:"payer,omitempty"`
+}
+
+type payer struct {
+	ReturnURL string          `json:"return_url"`
+	Browser   gateway.Browser `json:"browser"`
+	MethodURL string          `json:"method_url"`
+	Method    string          `json:"method_data"`
 }
 
 type challenge struct {

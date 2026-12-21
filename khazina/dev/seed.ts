@@ -154,6 +154,7 @@ async function session(secret: string, mode: Mode, description: string, amount: 
     currencyCode: 'BHD',
     description,
     ...(mode === 'UI_MODE_HOSTED_PAGE' ? {} : { returnUrl: `${shop}/thanks?session={CHECKOUT_SESSION_ID}` }),
+    ...(mode === 'UI_MODE_ELEMENTS' ? { customer: { name: 'Faisal Alqahtani', email: 'faisal@example.com' } } : {}),
   };
   const attempt = { 'Idempotency-Key': crypto.randomUUID() };
   const create = () => rest<{ id: string; url?: string; clientSecret?: string }>(secret, 'POST', '/v1/checkoutSessions', order, attempt);

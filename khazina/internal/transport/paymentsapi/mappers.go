@@ -178,20 +178,21 @@ func toSession(s payments.CheckoutSession) (*paymentspbv1.CheckoutSession, error
 		return nil, err
 	}
 	out := &paymentspbv1.CheckoutSession{
-		UiMode:        mode,
-		ReturnUrl:     s.ReturnURL,
-		Id:            publicid.Encode(publicid.Session, s.ID),
-		AccountId:     publicid.Encode(publicid.Account, s.AccountID),
-		Environment:   env,
-		PaymentIntent: intent,
-		State:         state,
-		Customer:      toCustomer(s.Customer),
-		Url:           s.URL,
-		ExpireTime:    timestamppb.New(s.ExpiresAt),
-		CompleteTime:  rpc.Timestamp(s.CompletedAt),
-		CancelTime:    rpc.Timestamp(s.CanceledAt),
-		CreateTime:    timestamppb.New(s.CreatedAt),
-		UpdateTime:    timestamppb.New(s.UpdatedAt),
+		UiMode:         mode,
+		ReturnUrl:      s.ReturnURL,
+		Id:             publicid.Encode(publicid.Session, s.ID),
+		AccountId:      publicid.Encode(publicid.Account, s.AccountID),
+		Environment:    env,
+		PaymentIntent:  intent,
+		State:          state,
+		Customer:       toCustomer(s.Customer),
+		CustomerFields: toFields(s.Fields),
+		Url:            s.URL,
+		ExpireTime:     timestamppb.New(s.ExpiresAt),
+		CompleteTime:   rpc.Timestamp(s.CompletedAt),
+		CancelTime:     rpc.Timestamp(s.CanceledAt),
+		CreateTime:     timestamppb.New(s.CreatedAt),
+		UpdateTime:     timestamppb.New(s.UpdatedAt),
 	}
 	if s.LinkID != nil {
 		out.PaymentLinkId = publicid.Encode(publicid.Link, *s.LinkID)
@@ -212,18 +213,19 @@ func toLink(l payments.PaymentLink) (*paymentspbv1.PaymentLink, error) {
 		return nil, err
 	}
 	return &paymentspbv1.PaymentLink{
-		Id:           publicid.Encode(publicid.Link, l.ID),
-		AccountId:    publicid.Encode(publicid.Account, l.AccountID),
-		Environment:  env,
-		Amount:       amount,
-		CurrencyCode: string(l.Currency),
-		Description:  l.Description,
-		Metadata:     l.Metadata,
-		Active:       l.IsActive,
-		Url:          l.URL,
-		ExpireTime:   rpc.Timestamp(l.ExpiresAt),
-		CreateTime:   timestamppb.New(l.CreatedAt),
-		UpdateTime:   timestamppb.New(l.UpdatedAt),
+		Id:             publicid.Encode(publicid.Link, l.ID),
+		AccountId:      publicid.Encode(publicid.Account, l.AccountID),
+		Environment:    env,
+		Amount:         amount,
+		CurrencyCode:   string(l.Currency),
+		Description:    l.Description,
+		Metadata:       l.Metadata,
+		Active:         l.IsActive,
+		Url:            l.URL,
+		ExpireTime:     rpc.Timestamp(l.ExpiresAt),
+		CreateTime:     timestamppb.New(l.CreatedAt),
+		UpdateTime:     timestamppb.New(l.UpdatedAt),
+		CustomerFields: toFields(l.Fields),
 	}, nil
 }
 
@@ -356,4 +358,35 @@ func keyOf(ctx context.Context, field string) (string, error) {
 		return "", apierr.New(ctx, connect.CodeInvalidArgument, reason.IdempotencyKeysDiffer)
 	}
 	return header, nil
+}
+
+var requirements = map[paymentspbv1.CustomerFields_Requirement]payments.Requirement{
+	paymentspbv1.CustomerFields_REQUIREMENT_UNSPECIFIED: payments.RequirementDefault,
+	paymentspbv1.CustomerFields_REQUIREMENT_OFF:         payments.RequirementOff,
+	paymentspbv1.CustomerFields_REQUIREMENT_OPTIONAL:    payments.RequirementOptional,
+	paymentspbv1.CustomerFields_REQUIREMENT_REQUIRED:    payments.RequirementRequired,
+}
+
+func requirementOf(r paymentspbv1.CustomerFields_Requirement) payments.Requirement {
+	if got, ok := requirements[r]; ok {
+		return got
+	}
+	return payments.Requirement(r.String())
+}
+
+func fieldsOf(f *paymentspbv1.CustomerFields) payments.CustomerFields {
+	return payments.CustomerFields{Name: requirementOf(f.GetName()), Email: requirementOf(f.GetEmail()), Phone: requirementOf(f.GetPhone())}
+}
+
+func toRequirement(r payments.Requirement) paymentspbv1.CustomerFields_Requirement {
+	for pb, got := range requirements {
+		if got == r {
+			return pb
+		}
+	}
+	return paymentspbv1.CustomerFields_REQUIREMENT_UNSPECIFIED
+}
+
+func toFields(f payments.CustomerFields) *paymentspbv1.CustomerFields {
+	return &paymentspbv1.CustomerFields{Name: toRequirement(f.Name), Email: toRequirement(f.Email), Phone: toRequirement(f.Phone)}
 }

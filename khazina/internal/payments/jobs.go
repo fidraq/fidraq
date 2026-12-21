@@ -292,7 +292,10 @@ func (w *checkAttempt) Work(ctx context.Context, job *river.Job[CheckAttemptArgs
 	}
 	switch {
 	case a.Status == requiresAction || a.Status == processing:
-		_, err = w.c.resume(ctx, a.ID)
+		_, err = w.c.resume(ctx, a.ID, resumedByServer)
+		if waiting, ok := errors.AsType[stillChecking](err); ok {
+			return river.JobSnooze(waiting.left + deviceCheckGrace)
+		}
 	case a.Status == capturing:
 		_, err = w.c.reconcile(ctx, a.ID)
 	case isEnded(a.Status) && a.CaptureSentAt != nil:

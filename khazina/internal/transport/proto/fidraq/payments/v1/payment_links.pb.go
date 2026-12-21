@@ -52,6 +52,9 @@ type CreatePaymentLinkRequest struct {
 	// returns the link it created; with a different request it is refused.
 	// Keys are kept per account and environment.
 	IdempotencyKey string `protobuf:"bytes,8,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	// Which customer details the link's checkout asks for. Unset asks for the
+	// name on the card and one "Email or phone" box, both required.
+	CustomerFields *CustomerFields `protobuf:"bytes,9,opt,name=customer_fields,json=customerFields,proto3" json:"customer_fields,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -140,6 +143,13 @@ func (x *CreatePaymentLinkRequest) GetIdempotencyKey() string {
 		return x.IdempotencyKey
 	}
 	return ""
+}
+
+func (x *CreatePaymentLinkRequest) GetCustomerFields() *CustomerFields {
+	if x != nil {
+		return x.CustomerFields
+	}
+	return nil
 }
 
 // The request for GetPaymentLink.
@@ -389,7 +399,7 @@ var File_fidraq_payments_v1_payment_links_proto protoreflect.FileDescriptor
 
 const file_fidraq_payments_v1_payment_links_proto_rawDesc = "" +
 	"\n" +
-	"&fidraq/payments/v1/payment_links.proto\x12\x12fidraq.payments.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1efidraq/payments/v1/types.proto\x1a!fidraq/validate/v1/metadata.proto\x1a$gnostic/openapi/v3/annotations.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/api/field_info.proto\x1a\x1bgoogle/api/visibility.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xb3\x05\n" +
+	"&fidraq/payments/v1/payment_links.proto\x12\x12fidraq.payments.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1efidraq/payments/v1/types.proto\x1a!fidraq/validate/v1/metadata.proto\x1a$gnostic/openapi/v3/annotations.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/api/field_info.proto\x1a\x1bgoogle/api/visibility.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x86\x06\n" +
 	"\x18CreatePaymentLinkRequest\x12T\n" +
 	"\n" +
 	"account_id\x18\x01 \x01(\tB5\xe2A\x01\x01\xbaH\x1d\xd8\x01\x01r\x182\x16^acct_[0-9A-Za-z]{22}$\xfa\xd2\xe4\x93\x02\v\x12\tDASHBOARDR\taccountId\x12`\n" +
@@ -401,7 +411,8 @@ const file_fidraq_payments_v1_payment_links_proto_rawDesc = "" +
 	"\vexpire_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x01R\n" +
 	"expireTime\x12{\n" +
 	"\bmetadata\x18\a \x03(\v2:.fidraq.payments.v1.CreatePaymentLinkRequest.MetadataEntryB#\xe2A\x01\x01\xbaG\x12:\x10\x12\x0e{plan: annual}\xbaH\a\x9a\x01\x04\xa8\xf00\x01R\bmetadata\x12@\n" +
-	"\x0fidempotency_key\x18\b \x01(\tB\x17\xe2A\x01\x01\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01\xe2\x8c\xcf\xd7\b\x02\b\x01R\x0eidempotencyKey\x1a;\n" +
+	"\x0fidempotency_key\x18\b \x01(\tB\x17\xe2A\x01\x01\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01\xe2\x8c\xcf\xd7\b\x02\b\x01R\x0eidempotencyKey\x12Q\n" +
+	"\x0fcustomer_fields\x18\t \x01(\v2\".fidraq.payments.v1.CustomerFieldsB\x04\xe2A\x01\x01R\x0ecustomerFields\x1a;\n" +
 	"\rMetadataEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"c\n" +
@@ -454,30 +465,32 @@ var file_fidraq_payments_v1_payment_links_proto_goTypes = []any{
 	nil,                              // 5: fidraq.payments.v1.CreatePaymentLinkRequest.MetadataEntry
 	(Environment)(0),                 // 6: fidraq.payments.v1.Environment
 	(*timestamppb.Timestamp)(nil),    // 7: google.protobuf.Timestamp
-	(*PaymentLink)(nil),              // 8: fidraq.payments.v1.PaymentLink
-	(*fieldmaskpb.FieldMask)(nil),    // 9: google.protobuf.FieldMask
+	(*CustomerFields)(nil),           // 8: fidraq.payments.v1.CustomerFields
+	(*PaymentLink)(nil),              // 9: fidraq.payments.v1.PaymentLink
+	(*fieldmaskpb.FieldMask)(nil),    // 10: google.protobuf.FieldMask
 }
 var file_fidraq_payments_v1_payment_links_proto_depIdxs = []int32{
 	6,  // 0: fidraq.payments.v1.CreatePaymentLinkRequest.environment:type_name -> fidraq.payments.v1.Environment
 	7,  // 1: fidraq.payments.v1.CreatePaymentLinkRequest.expire_time:type_name -> google.protobuf.Timestamp
 	5,  // 2: fidraq.payments.v1.CreatePaymentLinkRequest.metadata:type_name -> fidraq.payments.v1.CreatePaymentLinkRequest.MetadataEntry
-	6,  // 3: fidraq.payments.v1.ListPaymentLinksRequest.environment:type_name -> fidraq.payments.v1.Environment
-	8,  // 4: fidraq.payments.v1.ListPaymentLinksResponse.payment_links:type_name -> fidraq.payments.v1.PaymentLink
-	8,  // 5: fidraq.payments.v1.UpdatePaymentLinkRequest.payment_link:type_name -> fidraq.payments.v1.PaymentLink
-	9,  // 6: fidraq.payments.v1.UpdatePaymentLinkRequest.update_mask:type_name -> google.protobuf.FieldMask
-	0,  // 7: fidraq.payments.v1.PaymentLinkService.CreatePaymentLink:input_type -> fidraq.payments.v1.CreatePaymentLinkRequest
-	1,  // 8: fidraq.payments.v1.PaymentLinkService.GetPaymentLink:input_type -> fidraq.payments.v1.GetPaymentLinkRequest
-	2,  // 9: fidraq.payments.v1.PaymentLinkService.ListPaymentLinks:input_type -> fidraq.payments.v1.ListPaymentLinksRequest
-	4,  // 10: fidraq.payments.v1.PaymentLinkService.UpdatePaymentLink:input_type -> fidraq.payments.v1.UpdatePaymentLinkRequest
-	8,  // 11: fidraq.payments.v1.PaymentLinkService.CreatePaymentLink:output_type -> fidraq.payments.v1.PaymentLink
-	8,  // 12: fidraq.payments.v1.PaymentLinkService.GetPaymentLink:output_type -> fidraq.payments.v1.PaymentLink
-	3,  // 13: fidraq.payments.v1.PaymentLinkService.ListPaymentLinks:output_type -> fidraq.payments.v1.ListPaymentLinksResponse
-	8,  // 14: fidraq.payments.v1.PaymentLinkService.UpdatePaymentLink:output_type -> fidraq.payments.v1.PaymentLink
-	11, // [11:15] is the sub-list for method output_type
-	7,  // [7:11] is the sub-list for method input_type
-	7,  // [7:7] is the sub-list for extension type_name
-	7,  // [7:7] is the sub-list for extension extendee
-	0,  // [0:7] is the sub-list for field type_name
+	8,  // 3: fidraq.payments.v1.CreatePaymentLinkRequest.customer_fields:type_name -> fidraq.payments.v1.CustomerFields
+	6,  // 4: fidraq.payments.v1.ListPaymentLinksRequest.environment:type_name -> fidraq.payments.v1.Environment
+	9,  // 5: fidraq.payments.v1.ListPaymentLinksResponse.payment_links:type_name -> fidraq.payments.v1.PaymentLink
+	9,  // 6: fidraq.payments.v1.UpdatePaymentLinkRequest.payment_link:type_name -> fidraq.payments.v1.PaymentLink
+	10, // 7: fidraq.payments.v1.UpdatePaymentLinkRequest.update_mask:type_name -> google.protobuf.FieldMask
+	0,  // 8: fidraq.payments.v1.PaymentLinkService.CreatePaymentLink:input_type -> fidraq.payments.v1.CreatePaymentLinkRequest
+	1,  // 9: fidraq.payments.v1.PaymentLinkService.GetPaymentLink:input_type -> fidraq.payments.v1.GetPaymentLinkRequest
+	2,  // 10: fidraq.payments.v1.PaymentLinkService.ListPaymentLinks:input_type -> fidraq.payments.v1.ListPaymentLinksRequest
+	4,  // 11: fidraq.payments.v1.PaymentLinkService.UpdatePaymentLink:input_type -> fidraq.payments.v1.UpdatePaymentLinkRequest
+	9,  // 12: fidraq.payments.v1.PaymentLinkService.CreatePaymentLink:output_type -> fidraq.payments.v1.PaymentLink
+	9,  // 13: fidraq.payments.v1.PaymentLinkService.GetPaymentLink:output_type -> fidraq.payments.v1.PaymentLink
+	3,  // 14: fidraq.payments.v1.PaymentLinkService.ListPaymentLinks:output_type -> fidraq.payments.v1.ListPaymentLinksResponse
+	9,  // 15: fidraq.payments.v1.PaymentLinkService.UpdatePaymentLink:output_type -> fidraq.payments.v1.PaymentLink
+	12, // [12:16] is the sub-list for method output_type
+	8,  // [8:12] is the sub-list for method input_type
+	8,  // [8:8] is the sub-list for extension type_name
+	8,  // [8:8] is the sub-list for extension extendee
+	0,  // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_fidraq_payments_v1_payment_links_proto_init() }

@@ -26,7 +26,7 @@ import (
 
 type GatewayResolver interface {
 	Adapter(ctx context.Context, g store.Gateway) (gateway.Adapter, error)
-	Origins(g store.Gateway) ([]string, error)
+	ClientAssets(g store.Gateway) (gateway.ClientAssets, error)
 }
 
 type core struct {
@@ -250,6 +250,11 @@ func (l *locked) scheduleChecks(ctx context.Context, from, to store.PaymentAttem
 		return l.queue(ctx, WatchCaptureArgs{AttemptID: to.ID}, l.now.Add(unresolvedAfter))
 	case from.Status == capturing && to.Status == failed && to.CaptureSentAt != nil:
 		return l.queue(ctx, RecheckCaptureArgs{AttemptID: to.ID}, l.now.Add(firstRecheck))
+	}
+	if wait, ok := deviceCheckWait(to); ok {
+		if _, was := deviceCheckWait(from); !was {
+			return l.queue(ctx, CheckAttemptArgs{AttemptID: to.ID}, l.now.Add(wait+deviceCheckGrace))
+		}
 	}
 	return nil
 }

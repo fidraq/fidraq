@@ -8,6 +8,7 @@ import { CalendarBlank, CircleNotch } from "@phosphor-icons/react"
 import { toast } from "sonner"
 import { createPaymentLink } from "@fidraq/proto/fidraq/payments/v1/payment_links-PaymentLinkService_connectquery"
 import { PaymentLinkService } from "@fidraq/proto/fidraq/payments/v1/payment_links_pb"
+import { CustomerFields_Requirement as Ask } from "@fidraq/proto/fidraq/payments/v1/types_pb"
 import { fieldProblems, problemOf } from "@/core/errors"
 import { paymentsEnvironment } from "@/core/mode"
 import { checkoutHost, checkoutUrl } from "@/core/config"
@@ -18,6 +19,7 @@ import { LocalCalendar } from "@/components/app/LocalCalendar"
 import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { AmountInput } from "@/components/app/AmountInput"
@@ -38,6 +40,27 @@ export const Route = createFileRoute("/_app/$accountId/{-$mode}/links/new")({
 
 const maxDescription = 500
 
+const contacts = {
+  either: { email: Ask.UNSPECIFIED, phone: Ask.UNSPECIFIED, label: () => m.link_ask_either() },
+  email: { email: Ask.REQUIRED, phone: Ask.OFF, label: () => m.link_ask_email() },
+  phone: { email: Ask.OFF, phone: Ask.REQUIRED, label: () => m.link_ask_phone() },
+  both: { email: Ask.REQUIRED, phone: Ask.REQUIRED, label: () => m.link_ask_both() },
+} as const
+
+type Contact = keyof typeof contacts
+
+const contactKeys: Contact[] = ["either", "email", "phone", "both"]
+
+function isContact(value: string): value is Contact {
+  return value in contacts
+}
+
+const askNames: Record<Ask, string> = { [Ask.UNSPECIFIED]: "", [Ask.OFF]: "off", [Ask.OPTIONAL]: "optional", [Ask.REQUIRED]: "required" }
+
+function customerFields(contact: Contact, askName: boolean) {
+  return { name: askName ? Ask.UNSPECIFIED : Ask.OFF, email: contacts[contact].email, phone: contacts[contact].phone }
+}
+
 function NewLink() {
   useTimeZone()
   const { accountId, mode: segment } = Route.useParams()
@@ -54,7 +77,7 @@ function NewLink() {
 
   const [serverError, setServerError] = useState<string | undefined>(undefined)
   const form = useAppForm({
-    defaultValues: { description: "", amount: "", currency: "", expires: false, expireDay: undefined as Date | undefined },
+    defaultValues: { description: "", amount: "", currency: "", expires: false, expireDay: undefined as Date | undefined, contact: "either" as Contact, askName: true },
     validationLogic: liveValidation(),
     listeners: {
       onChange: ({ fieldApi }) => {
@@ -82,6 +105,7 @@ function NewLink() {
           amount: value.amount.trim(),
           currencyCode: value.currency || defaultCurrency,
           expireTime: value.expires && value.expireDay ? timestampFromDate(endOfDayIn(dayFromCalendar(value.expireDay))) : undefined,
+          customerFields: customerFields(value.contact, value.askName),
         }
         const sent = JSON.stringify({ ...request, expireTime: request.expireTime?.seconds.toString() })
         const idempotencyKey = keys.current.get(sent) ?? crypto.randomUUID()
@@ -127,6 +151,7 @@ function NewLink() {
     amount: amountProblem(values.amount, currency) ? exactAmount("0", currency) : exactAmount(values.amount, currency),
     currency,
     testMode: mode === "test",
+    fields: Object.fromEntries(Object.entries(customerFields(values.contact, values.askName)).map(([k, v]) => [k, askNames[v]])),
   }
 
   return (
@@ -237,6 +262,40 @@ function NewLink() {
                 </form.Field>
               )}
             </section>
+            <section className="flex flex-col gap-4 border-t border-border-subtle pt-6">
+              <h2 className="text-sm font-semibold">{m.link_ask_title()}</h2>
+              <form.Field name="contact">
+                {(field) => (
+                  <Field>
+                    <FieldLabel htmlFor="contact">{m.link_ask_contact()}</FieldLabel>
+                    <Select value={field.state.value} onValueChange={(v) => isContact(v) && field.handleChange(v)}>
+                      <SelectTrigger id="contact" className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {contactKeys.map((key) => (
+                          <SelectItem key={key} value={key}>
+                            {contacts[key].label()}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FieldDescription>{m.link_ask_contact_hint()}</FieldDescription>
+                  </Field>
+                )}
+              </form.Field>
+              <form.Field name="askName">
+                {(field) => (
+                  <label className="flex cursor-pointer items-start gap-3">
+                    <Switch checked={field.state.value} onCheckedChange={field.handleChange} className="mt-0.5" />
+                    <span className="grid gap-0.5">
+                      <span className="text-sm font-medium">{m.link_ask_name()}</span>
+                      <span className="text-sm text-muted-foreground">{m.link_ask_name_hint()}</span>
+                    </span>
+                  </label>
+                )}
+              </form.Field>
+            </section>
             {serverError && (
               <p role="alert" className="text-sm text-destructive">
                 {serverError}
@@ -252,7 +311,7 @@ function NewLink() {
   )
 }
 
-type PreviewValues = { merchant: string; description: string; amount: string; currency: string; testMode: boolean }
+type PreviewValues = { merchant: string; description: string; amount: string; currency: string; testMode: boolean; fields: Record<string, string> }
 
 function LinkPreview({ values }: { values: PreviewValues }) {
   const frame = useRef<HTMLIFrameElement>(null)

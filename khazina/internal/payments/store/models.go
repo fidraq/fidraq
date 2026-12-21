@@ -266,6 +266,67 @@ func AllCheckoutUiModeValues() []CheckoutUiMode {
 	}
 }
 
+type CustomerField string
+
+const (
+	CustomerFieldOff      CustomerField = "off"
+	CustomerFieldOptional CustomerField = "optional"
+	CustomerFieldRequired CustomerField = "required"
+)
+
+func (e *CustomerField) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = CustomerField(s)
+	case string:
+		*e = CustomerField(s)
+	default:
+		return fmt.Errorf("unsupported scan type for CustomerField: %T", src)
+	}
+	return nil
+}
+
+type NullCustomerField struct {
+	CustomerField CustomerField
+	Valid         bool // Valid is true if CustomerField is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullCustomerField) Scan(value interface{}) error {
+	if value == nil {
+		ns.CustomerField, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.CustomerField.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullCustomerField) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.CustomerField), nil
+}
+
+func (e CustomerField) Valid() bool {
+	switch e {
+	case CustomerFieldOff,
+		CustomerFieldOptional,
+		CustomerFieldRequired:
+		return true
+	}
+	return false
+}
+
+func AllCustomerFieldValues() []CustomerField {
+	return []CustomerField{
+		CustomerFieldOff,
+		CustomerFieldOptional,
+		CustomerFieldRequired,
+	}
+}
+
 type Environment string
 
 const (
@@ -776,6 +837,9 @@ type CheckoutSession struct {
 	CustomerEmail   *string
 	CustomerName    *string
 	CustomerPhone   *string
+	NameField       *CustomerField
+	EmailField      *CustomerField
+	PhoneField      *CustomerField
 	ExpiresAt       time.Time
 	CompletedAt     *time.Time
 	CanceledAt      *time.Time
@@ -917,6 +981,9 @@ type PaymentLink struct {
 	Metadata    metadata.Metadata
 	IsActive    bool
 	ExpiresAt   *time.Time
+	NameField   *CustomerField
+	EmailField  *CustomerField
+	PhoneField  *CustomerField
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 }

@@ -4,7 +4,7 @@
 
 import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import type { Message } from "@bufbuild/protobuf";
-import type { Timestamp } from "@bufbuild/protobuf/wkt";
+import type { Duration, Timestamp } from "@bufbuild/protobuf/wkt";
 
 /**
  * Describes the file fidraq/checkout/v1/checkout.proto.
@@ -616,6 +616,14 @@ export declare type NextAction = Message<"fidraq.checkout.v1.NextAction"> & {
      */
     value: Redirect;
     case: "redirect";
+  } | {
+    /**
+     * Let the card issuer look at the browser in a hidden frame, then go on.
+     *
+     * @generated from field: fidraq.checkout.v1.DeviceCheck device_check = 3;
+     */
+    value: DeviceCheck;
+    case: "deviceCheck";
   } | { case: undefined; value?: undefined };
 };
 
@@ -624,6 +632,43 @@ export declare type NextAction = Message<"fidraq.checkout.v1.NextAction"> & {
  * Use `create(NextActionSchema)` to create a new message.
  */
 export declare const NextActionSchema: GenMessage<NextAction>;
+
+/**
+ * A form to post in a hidden frame so the card issuer can recognize the
+ * customer's browser. The page waits until the frame has loaded or wait_limit
+ * has passed, whichever comes first, and then calls ContinueAttempt. The
+ * customer sees nothing.
+ *
+ * @generated from message fidraq.checkout.v1.DeviceCheck
+ */
+export declare type DeviceCheck = Message<"fidraq.checkout.v1.DeviceCheck"> & {
+  /**
+   * Where to post the form.
+   *
+   * @generated from field: string url = 1;
+   */
+  url: string;
+
+  /**
+   * The form's fields.
+   *
+   * @generated from field: map<string, string> fields = 2;
+   */
+  fields: { [key: string]: string };
+
+  /**
+   * The longest to wait for the frame before going on.
+   *
+   * @generated from field: google.protobuf.Duration wait_limit = 3;
+   */
+  waitLimit?: Duration | undefined;
+};
+
+/**
+ * Describes the message fidraq.checkout.v1.DeviceCheck.
+ * Use `create(DeviceCheckSchema)` to create a new message.
+ */
+export declare const DeviceCheckSchema: GenMessage<DeviceCheck>;
 
 /**
  * A form to post from the customer's browser.

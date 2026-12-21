@@ -13,6 +13,7 @@ DROP TABLE IF EXISTS payment_intents;
 DROP TABLE IF EXISTS gateways;
 
 DROP TYPE IF EXISTS webhook_delivery_status;
+DROP TYPE IF EXISTS customer_field;
 DROP TYPE IF EXISTS authentication_status;
 DROP TYPE IF EXISTS authentication_method;
 DROP TYPE IF EXISTS payment_attempt_cancellation_reason;

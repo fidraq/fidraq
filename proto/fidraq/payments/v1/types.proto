@@ -2,9 +2,46 @@ syntax = "proto3";
 
 package fidraq.payments.v1;
 
+import "buf/validate/validate.proto";
 import "gnostic/openapi/v3/annotations.proto";
 import "google/api/field_behavior.proto";
 import "google/protobuf/timestamp.proto";
+
+// Which customer details the checkout page asks for. Details you set on the
+// session yourself are shown locked whatever these say.
+message CustomerFields {
+  // Whether the page asks for a detail.
+  enum Requirement {
+    // Fidraq's default for the field.
+    REQUIREMENT_UNSPECIFIED = 0;
+    // Not asked for.
+    REQUIREMENT_OFF = 1;
+    // Asked for; the customer may leave it empty.
+    REQUIREMENT_OPTIONAL = 2;
+    // Asked for; the customer cannot pay without it.
+    REQUIREMENT_REQUIRED = 3;
+  }
+
+  // The cardholder's name, asked for as "Name on card". Unset means
+  // required: card networks expect it for 3-D Secure, so turning it off can
+  // mean more customers are asked for a code by their bank.
+  Requirement name = 1 [
+    (google.api.field_behavior) = OPTIONAL,
+    (buf.validate.field).enum.defined_only = true
+  ];
+  // The customer's email. When email and phone are both unset, the page asks
+  // for one box, "Email or phone", and needs one of the two: card networks
+  // expect one for 3-D Secure. When only one of them is set, the other is off.
+  Requirement email = 2 [
+    (google.api.field_behavior) = OPTIONAL,
+    (buf.validate.field).enum.defined_only = true
+  ];
+  // The customer's phone number. See email for how the two work together.
+  Requirement phone = 3 [
+    (google.api.field_behavior) = OPTIONAL,
+    (buf.validate.field).enum.defined_only = true
+  ];
+}
 
 // Who is paying, as the merchant or the customer gave it.
 message CustomerDetails {
@@ -226,6 +263,8 @@ message CheckoutSession {
   google.protobuf.Timestamp create_time = 15 [(google.api.field_behavior) = OUTPUT_ONLY];
   // When the session last changed.
   google.protobuf.Timestamp update_time = 16 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Which customer details the page asks for, as the session was created with.
+  CustomerFields customer_fields = 17 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 // A site where an account's customers may pay through an embedded page or
@@ -341,6 +380,9 @@ message PaymentLink {
   google.protobuf.Timestamp create_time = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
   // When the link last changed.
   google.protobuf.Timestamp update_time = 11 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Which customer details the link's checkout asks for, as the link was
+  // created with. Every session the link opens asks for the same.
+  CustomerFields customer_fields = 13 [(google.api.field_behavior) = OUTPUT_ONLY];
   // The merchant's own key-value pairs, copied onto every payment intent the
   // link makes.
   map<string, string> metadata = 12 [(google.api.field_behavior) = OUTPUT_ONLY];

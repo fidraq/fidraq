@@ -25,6 +25,8 @@ const (
 	inspect      action = "inspect"
 	start        action = "start"
 	resume       action = "continue"
+	lost         action = "continue_after_a_lost_answer"
+	answerFirst  action = "challenge_from_the_first_answer"
 	answer       action = "challenge"
 	capture      action = "capture"
 	status       action = "status"
@@ -91,6 +93,16 @@ func wantChallenge(t *testing.T, o outcome) {
 	require.NotEmpty(t, o.step.NextAction.FormPost.Fields["creq"])
 }
 
+func wantDeviceCheck(t *testing.T, o outcome) {
+	t.Helper()
+	wantStatus(gateway.StatusRequiresAction)(t, o)
+	require.Equal(t, "device_check", o.step.NextAction.Kind())
+	require.True(t, strings.HasPrefix(o.step.NextAction.DeviceCheck.URL, "https://"))
+	require.NotEmpty(t, o.step.NextAction.DeviceCheck.Fields["threeDSMethodData"])
+	require.Equal(t, gateway.MaxDeviceCheckWait, o.step.NextAction.DeviceCheck.WaitLimit)
+	require.NotNil(t, o.step.PaymentMethodDetails)
+}
+
 func wantSession(t *testing.T, o outcome) {
 	t.Helper()
 	require.NoError(t, o.err)
@@ -120,7 +132,8 @@ func wantErr(target error) func(*testing.T, outcome) {
 func payFailure(name string, expiry mpgstest.Expiry, code gateway.FailureCode, gatewayCode string) scenario {
 	return scenario{name: name, card: mpgstest.FrictionlessCard, expiry: expiry, calls: []call{
 		{do: prepare, want: wantSession},
-		{do: start, want: wantAuthenticated, vsFake: true},
+		{do: start, want: wantDeviceCheck, vsFake: true},
+		{do: resume, want: wantAuthenticated, vsFake: true},
 		{do: capture, want: wantFailure(code, gatewayCode), vsFake: true},
 		{do: status, want: wantFailure(code, gatewayCode)},
 	}}
@@ -130,27 +143,49 @@ var scenarios = []scenario{
 	{name: "frictionless_approved", card: mpgstest.FrictionlessCard, expiry: mpgstest.Approved, calls: []call{
 		{do: prepare, want: wantSession},
 		{do: inspect, want: wantCard("mastercard", "", "2346")},
-		{do: start, want: wantAuthenticated, vsFake: true},
+		{do: start, want: wantDeviceCheck, vsFake: true},
+		{do: resume, want: wantAuthenticated, vsFake: true},
 		{do: capture, want: wantStatus(gateway.StatusSucceeded), vsFake: true},
 		{do: status, want: wantStatus(gateway.StatusSucceeded)},
 	}},
 	{name: "challenge_authenticated", card: mpgstest.ChallengeCard, expiry: mpgstest.Approved, calls: []call{
 		{do: prepare, want: wantSession},
-		{do: start, want: wantChallenge, vsFake: true},
+		{do: start, want: wantDeviceCheck, vsFake: true},
+		{do: resume, want: wantChallenge, vsFake: true},
 		{do: resume, want: wantChallenge},
 		{do: answer, result: mpgstest.Authenticated},
 		{do: resume, want: wantAuthenticated, vsFake: true},
 		{do: capture, want: wantStatus(gateway.StatusSucceeded), vsFake: true},
 	}},
+	{name: "payer_answer_lost", card: mpgstest.ChallengeCard, expiry: mpgstest.Approved, calls: []call{
+		{do: prepare, want: wantSession},
+		{do: start, want: wantDeviceCheck},
+		{do: resume, want: wantChallenge},
+		{do: lost, want: wantChallenge},
+		{do: answer, result: mpgstest.Authenticated},
+		{do: resume, want: wantAuthenticated},
+		{do: capture, want: wantStatus(gateway.StatusSucceeded)},
+	}},
+	{name: "payer_answer_lost_first_challenge", card: mpgstest.ChallengeCard, expiry: mpgstest.Approved, calls: []call{
+		{do: prepare, want: wantSession},
+		{do: start, want: wantDeviceCheck},
+		{do: resume, want: wantChallenge},
+		{do: lost, want: wantChallenge},
+		{do: answerFirst, result: mpgstest.Authenticated},
+		{do: resume, want: wantAuthenticated},
+		{do: capture, want: wantStatus(gateway.StatusSucceeded)},
+	}},
 	{name: "challenge_unauthenticated", card: mpgstest.ChallengeCard, expiry: mpgstest.Approved, calls: []call{
 		{do: prepare, want: wantSession},
-		{do: start, want: wantChallenge, vsFake: true},
+		{do: start, want: wantDeviceCheck, vsFake: true},
+		{do: resume, want: wantChallenge, vsFake: true},
 		{do: answer, result: mpgstest.Unauthenticated},
 		{do: resume, want: wantFailure(gateway.FailureAuthenticationFailed, "AUTHENTICATION_FAILED"), vsFake: true},
 	}},
 	{name: "challenge_cancelled", card: mpgstest.ChallengeCard, expiry: mpgstest.Approved, calls: []call{
 		{do: prepare, want: wantSession},
-		{do: start, want: wantChallenge, vsFake: true},
+		{do: start, want: wantDeviceCheck, vsFake: true},
+		{do: resume, want: wantChallenge, vsFake: true},
 		{do: answer, result: mpgstest.Cancelled},
 		{do: resume, want: wantFailure(gateway.FailureAuthenticationFailed, "AUTHENTICATION_FAILED"), vsFake: true},
 	}},
@@ -162,12 +197,14 @@ var scenarios = []scenario{
 	payFailure("pay_unknown", mpgstest.Unknown, gateway.FailureProcessingError, "UNKNOWN"),
 	{name: "pay_from_private_ip", card: mpgstest.FrictionlessCard, expiry: mpgstest.Approved, payerIP: "127.0.0.1", calls: []call{
 		{do: prepare, want: wantSession},
-		{do: start, want: wantAuthenticated},
-		{do: capture, want: wantFailure(gateway.FailureBlocked, "BLOCKED")},
+		{do: start, want: wantDeviceCheck},
+		{do: resume, want: wantAuthenticated},
+		{do: capture, want: wantStatus(gateway.StatusSucceeded)},
 	}},
 	{name: "capture_not_found", card: mpgstest.FrictionlessCard, expiry: mpgstest.Approved, calls: []call{
 		{do: prepare, want: wantSession},
-		{do: start, want: wantAuthenticated, vsFake: true},
+		{do: start, want: wantDeviceCheck, vsFake: true},
+		{do: resume, want: wantAuthenticated, vsFake: true},
 		{do: status, want: wantErr(gateway.ErrTransactionNotFound), vsFake: true},
 	}},
 	{name: "mada_mastercard", card: mpgstest.MadaMastercard, expiry: mpgstest.Approved, calls: []call{
@@ -196,6 +233,10 @@ type runner struct {
 	last    gateway.Step
 	fill    func(session string) error
 	solve   func(step gateway.Step, result mpgstest.ChallengeResult) error
+	look    func(check *gateway.DeviceCheck) error
+	looked  bool
+	before  json.RawMessage
+	first   gateway.Step
 }
 
 func newAttempt(id uuid.UUID, payerIP string) gateway.Attempt {
@@ -205,6 +246,7 @@ func newAttempt(id uuid.UUID, payerIP string) gateway.Attempt {
 		AmountMinor:    money.MinorAmount(1000),
 		Currency:       money.Currency("BHD"),
 		Reference:      "order-1001",
+		Payer:          gateway.Payer{Name: "Faisal Alqahtani", Email: "faisal@example.com", Phone: "+966501234567"},
 		PayerUserAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
 	}
 	at.PayerIP = netip.MustParseAddr(mpgstest.PublicIP)
@@ -233,7 +275,19 @@ func (r *runner) run(c call) outcome {
 			ReturnURL: returnURL,
 			Browser:   gateway.Browser{AcceptHeader: "text/html", Language: "en-US", ScreenWidth: 1920, ScreenHeight: 1080, ColorDepth: 24, TimeZoneOffset: -180},
 		})
+	case answerFirst:
+		require.NoError(r.t, r.solve(r.first, c.result))
+		return o
+	case lost:
+		r.first = r.last
+		r.attempt.GatewayData = r.before
+		o.step, o.err = r.a.Continue(r.ctx, r.attempt)
 	case resume:
+		r.before = r.attempt.GatewayData
+		if check := r.last.NextAction; check != nil && check.DeviceCheck != nil && r.look != nil {
+			require.NoError(r.t, r.look(check.DeviceCheck))
+			r.looked = true
+		}
 		o.step, o.err = r.a.Continue(r.ctx, r.attempt)
 	case answer:
 		require.NoError(r.t, r.solve(r.last, c.result))

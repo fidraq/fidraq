@@ -21,17 +21,58 @@ type Assets struct {
 	Challenge string
 	Return    string
 	Preview   string
+	Refused   string
 }
 
 type Field struct {
 	Value  string
 	Locked bool
+	Ask    string
+}
+
+func (f Field) Shown() bool {
+	return f.Locked || (f.Ask != "" && f.Ask != "off")
+}
+
+func (f Field) Required() bool {
+	return f.Ask == "required"
 }
 
 type Customer struct {
-	Name  Field
-	Phone Field
-	Email Field
+	Name    Field
+	Phone   Field
+	Email   Field
+	Contact Field
+}
+
+func (c Customer) AsksAnything() bool {
+	return c.AsksContact() || c.Name.Shown()
+}
+
+func (c Customer) AsksContact() bool {
+	return c.Contact.Shown() || c.Email.Shown() || c.Phone.Shown()
+}
+
+type Share struct {
+	Site        string
+	Title       string
+	Description string
+	Locale      string
+}
+
+func shareOf(c Copy, s Summary) *Share {
+	if s.Preview || s.Merchant == "" {
+		return nil
+	}
+	title := c.F("share_title", map[string]string{"amount": s.Amount, "merchant": s.Merchant})
+	if s.TestMode {
+		title = c.F("share_title_test", map[string]string{"title": title})
+	}
+	description := s.Description
+	if description == "" {
+		description = c.T("share_description")
+	}
+	return &Share{Site: s.Merchant, Title: title, Description: description, Locale: c.T("share_locale")}
 }
 
 type Summary struct {
@@ -52,14 +93,17 @@ type Checkout struct {
 	Customer Customer
 	Brands   []Brand
 	Embedded bool
+	Element  string
 	Data     any
 }
 
 type Element struct {
-	Copy   Copy
-	Assets Assets
-	Brands []Brand
-	Data   any
+	Device  bool
+	Copy    Copy
+	Assets  Assets
+	Brands  []Brand
+	Preload []string
+	Data    any
 }
 
 type Challenge struct {
@@ -72,9 +116,10 @@ func (c Checkout) shows(s Screen) bool {
 }
 
 type LinkForm struct {
-	Name  string
-	Phone string
-	Email string
+	Name    string
+	Phone   string
+	Email   string
+	Contact string
 }
 
 type Link struct {
@@ -82,7 +127,7 @@ type Link struct {
 	Assets    Assets
 	Summary   Summary
 	Available bool
-	Form      LinkForm
+	Customer  Customer
 	Error     string
 	Action    string
 
@@ -98,10 +143,11 @@ type Return struct {
 }
 
 type Message struct {
-	Copy   Copy
-	Assets Assets
-	Title  string
-	Body   string
+	Copy    Copy
+	Assets  Assets
+	Title   string
+	Body    string
+	Refused string
 }
 
 func direction(kind string) string {
@@ -111,9 +157,11 @@ func direction(kind string) string {
 	return "auto"
 }
 
+const deviceTheme = "device"
+
 func linkBody(previewOrigin string) templ.Attributes {
 	if previewOrigin == "" {
-		return nil
+		return templ.Attributes{"data-theme": deviceTheme}
 	}
 	return templ.Attributes{"data-preview-origin": previewOrigin}
 }
@@ -122,5 +170,19 @@ func bodyClass(embedded bool) templ.Attributes {
 	if embedded {
 		return templ.Attributes{"class": "embedded"}
 	}
-	return nil
+	return templ.Attributes{"data-theme": deviceTheme}
+}
+
+func messageBody(refused string) templ.Attributes {
+	if refused == "" {
+		return templ.Attributes{"class": "lone", "data-theme": deviceTheme}
+	}
+	return templ.Attributes{"class": "lone", "data-refused": refused}
+}
+
+func elementBody(device bool) templ.Attributes {
+	if device {
+		return templ.Attributes{"class": "element", "data-theme": deviceTheme}
+	}
+	return templ.Attributes{"class": "element"}
 }

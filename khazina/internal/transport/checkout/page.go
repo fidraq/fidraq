@@ -1,6 +1,7 @@
 package checkout
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -131,33 +132,66 @@ type elementData struct {
 	Text         map[string]string `json:"text"`
 }
 
-func (p *Pages) view(w http.ResponseWriter, r *http.Request) (context.Context, pages.Copy, *payments.CheckoutView, bool) {
+const (
+	refusedNotFound = "not_found"
+	refusedTooMany  = "too_many_requests"
+	refusedError    = "error"
+)
+
+func (p *Pages) view(w http.ResponseWriter, r *http.Request, framed bool) (context.Context, pages.Copy, *payments.CheckoutView, bool) {
 	ctx, c := p.language(r)
 	sessionID, err := publicid.Decode(publicid.Session, chi.URLParam(r, "session"))
 	if err != nil {
-		p.notFound(w, ctx, c)
+		p.refuse(w, ctx, c, framed, refusedNotFound, nil)
 		return ctx, c, nil, false
 	}
 	allowed, err := p.allowCheckout(r, sessionID)
 	if err != nil {
-		p.failed(w, ctx, c, err)
+		p.refuse(w, ctx, c, framed, refusedError, err)
 		return ctx, c, nil, false
 	}
 	if !allowed {
-		p.tooMany(w, ctx, c)
+		p.refuse(w, ctx, c, framed, refusedTooMany, nil)
 		return ctx, c, nil, false
 	}
 	ctx = payments.WithCaller(ctx, payments.Customer{SessionID: sessionID})
 	view, err := p.sessions.View(ctx, payments.ViewCheckoutSessionRequest{ID: sessionID})
 	if err != nil {
-		p.failed(w, ctx, c, err)
+		p.refuse(w, ctx, c, framed, refusedError, err)
 		return ctx, c, nil, false
 	}
 	return ctx, c, view, true
 }
 
+func (p *Pages) refuse(w http.ResponseWriter, ctx context.Context, c pages.Copy, framed bool, reason string, err error) {
+	if !framed {
+		switch reason {
+		case refusedNotFound:
+			p.notFound(w, ctx, c)
+		case refusedTooMany:
+			p.tooMany(w, ctx, c)
+		default:
+			p.failed(w, ctx, c, err)
+		}
+		return
+	}
+	status, title, body := http.StatusNotFound, c.T("not_found_title"), c.T("not_found_body")
+	switch reason {
+	case refusedTooMany:
+		status, title, body = http.StatusTooManyRequests, c.T("too_many_requests"), ""
+	case refusedError:
+		code, message := apierr.Explain(ctx, err)
+		if code == connect.CodeNotFound {
+			reason = refusedNotFound
+		} else {
+			status, title, body = statusOf(code), c.T("error_generic"), message
+		}
+	}
+	p.render(w, ctx, status, nil, "*", pages.MessagePage(pages.Message{Copy: c, Assets: p.assets.Paths, Title: title, Body: body, Refused: reason}))
+}
+
 func (p *Pages) hosted(w http.ResponseWriter, r *http.Request) {
-	ctx, c, view, ok := p.view(w, r)
+	ctx, c, view, ok := p.view(w, r, false)
 	if !ok {
 		return
 	}
@@ -169,12 +203,12 @@ func (p *Pages) hosted(w http.ResponseWriter, r *http.Request) {
 }
 
 func (p *Pages) embedded(w http.ResponseWriter, r *http.Request) {
-	ctx, c, view, ok := p.view(w, r)
+	ctx, c, view, ok := p.view(w, r, true)
 	if !ok {
 		return
 	}
 	if view.UIMode != store.CheckoutUiModeEmbeddedPage {
-		p.notFound(w, ctx, c)
+		p.refuse(w, ctx, c, true, refusedNotFound, nil)
 		return
 	}
 	p.page(w, r, ctx, c, view, true)
@@ -215,21 +249,35 @@ func (p *Pages) page(w http.ResponseWriter, r *http.Request, ctx context.Context
 			BackURL:       back,
 		},
 		Screen:   screen,
-		Customer: customerFields(view.Customer, view.Entered),
+		Customer: customerFields(view.Customer, view.Entered, view.Form),
 		Embedded: embedded,
+		Element:  elementSource(screen, data.SessionID, c.Lang.String(), !embedded),
 		Data:     data,
 	}))
 }
 
+func elementSource(screen pages.Screen, sessionID, lang string, device bool) string {
+	if screen != pages.ScreenPay {
+		return ""
+	}
+	source := "/c/" + sessionID + "/element?lang=" + url.QueryEscape(lang)
+	if device {
+		source += "&theme=device"
+	}
+	return source
+}
+
 func (p *Pages) element(w http.ResponseWriter, r *http.Request) {
-	ctx, c, view, ok := p.view(w, r)
+	ctx, c, view, ok := p.view(w, r, true)
 	if !ok {
 		return
 	}
 	p.render(w, ctx, http.StatusOK, view.ClientOrigins, frameAncestors(view), pages.ElementPage(pages.Element{
-		Copy:   c,
-		Assets: p.assets.Paths,
-		Brands: pages.Brands(view.CardBrands),
+		Device:  r.URL.Query().Get("theme") == "device",
+		Copy:    c,
+		Assets:  p.assets.Paths,
+		Brands:  pages.Brands(view.CardBrands),
+		Preload: view.ClientScripts,
 		Data: elementData{
 			SessionID:    publicid.Encode(publicid.Session, view.SessionID),
 			IntentID:     publicid.Encode(publicid.Intent, view.IntentID),
@@ -241,7 +289,7 @@ func (p *Pages) element(w http.ResponseWriter, r *http.Request) {
 }
 
 func (p *Pages) challenge(w http.ResponseWriter, r *http.Request) {
-	ctx, c, view, ok := p.view(w, r)
+	ctx, c, view, ok := p.view(w, r, true)
 	if !ok {
 		return
 	}
@@ -296,18 +344,22 @@ func sources(hosts []string) string {
 	return strings.Join(out, " ")
 }
 
-func customerFields(locked, entered payments.CustomerDetails) pages.Customer {
-	field := func(lockedValue, enteredValue string) pages.Field {
+func customerFields(locked, entered payments.CustomerDetails, form payments.CustomerForm) pages.Customer {
+	field := func(lockedValue, enteredValue string, ask payments.Ask) pages.Field {
 		if lockedValue != "" {
 			return pages.Field{Value: lockedValue, Locked: true}
 		}
-		return pages.Field{Value: enteredValue}
+		return pages.Field{Value: enteredValue, Ask: string(ask)}
 	}
-	return pages.Customer{
-		Name:  field(locked.Name, entered.Name),
-		Phone: field(locked.Phone, entered.Phone),
-		Email: field(locked.Email, entered.Email),
+	c := pages.Customer{
+		Name:  field(locked.Name, entered.Name, form.Name),
+		Phone: field(locked.Phone, entered.Phone, form.Phone),
+		Email: field(locked.Email, entered.Email, form.Email),
 	}
+	if form.EmailOrPhone && locked.Email == "" && locked.Phone == "" {
+		c.Contact = pages.Field{Value: cmp.Or(entered.Email, entered.Phone), Ask: string(payments.AskRequired)}
+	}
+	return c
 }
 
 func (p *Pages) returned(w http.ResponseWriter, r *http.Request) {
@@ -395,9 +447,10 @@ func (p *Pages) openLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	form := pages.LinkForm{
-		Name:  r.PostForm.Get("name"),
-		Phone: r.PostForm.Get("phone"),
-		Email: r.PostForm.Get("email"),
+		Name:    r.PostForm.Get("name"),
+		Phone:   r.PostForm.Get("phone"),
+		Email:   r.PostForm.Get("email"),
+		Contact: r.PostForm.Get("contact"),
 	}
 	ip, err := rpc.PeerIP(r.Context())
 	if err != nil {
@@ -410,7 +463,7 @@ func (p *Pages) openLink(w http.ResponseWriter, r *http.Request) {
 	}
 	session, err := p.links.Open(payments.WithCaller(ctx, payments.Visitor{}), payments.OpenPaymentLinkRequest{
 		ID:       linkID,
-		Customer: payments.CustomerDetails{Name: form.Name, Phone: form.Phone, Email: form.Email},
+		Customer: linkDetails(form),
 	})
 	if perr := (*payments.Error)(nil); errors.As(err, &perr) && (perr.Reason == reason.NoActiveGateway || perr.Reason == reason.CurrencyNotAccepted) {
 		p.renderLink(w, r, ctx, c, http.StatusConflict, page, linkID, form, c.F("unavailable_body", map[string]string{"merchant": page.MerchantName}))
@@ -463,7 +516,7 @@ func (p *Pages) renderLink(w http.ResponseWriter, r *http.Request, ctx context.C
 			OtherLanguage: withLanguage(r.URL, c.Other()),
 		},
 		Available: page.Available,
-		Form:      form,
+		Customer:  customerFields(payments.CustomerDetails{}, linkDetails(form), page.Form),
 		Error:     problem,
 		Action:    action.String(),
 	}))
@@ -613,4 +666,14 @@ func reportMissingText(lang language.Tag, key string, found bool) {
 
 func returnTarget(returnURL string, sessionID uuid.UUID) string {
 	return strings.ReplaceAll(returnURL, "{CHECKOUT_SESSION_ID}", publicid.Encode(publicid.Session, sessionID))
+}
+
+func linkDetails(f pages.LinkForm) payments.CustomerDetails {
+	d := payments.CustomerDetails{Name: f.Name, Phone: f.Phone, Email: f.Email}
+	if email, phone := payments.SplitContact(f.Contact); email != "" {
+		d.Email = email
+	} else if phone != "" {
+		d.Phone = phone
+	}
+	return d
 }

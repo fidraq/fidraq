@@ -13,6 +13,7 @@ CREATE TYPE payment_intent_status AS ENUM (
 );
 CREATE TYPE checkout_session_status AS ENUM ('open', 'complete', 'expired', 'canceled');
 CREATE TYPE checkout_ui_mode AS ENUM ('hosted_page', 'embedded_page', 'elements');
+CREATE TYPE customer_field AS ENUM ('off', 'optional', 'required');
 CREATE TYPE payment_method_type AS ENUM ('card', 'apple_pay');
 CREATE TYPE payment_attempt_status AS ENUM (
     'created',
@@ -170,6 +171,10 @@ CREATE TABLE payment_links (
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
     expires_at TIMESTAMPTZ,
 
+    name_field customer_field,
+    email_field customer_field,
+    phone_field customer_field,
+
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
@@ -215,6 +220,10 @@ CREATE TABLE checkout_sessions (
     customer_name VARCHAR(100),
     -- E.164, for example +966501234567.
     customer_phone VARCHAR(20),
+
+    name_field customer_field,
+    email_field customer_field,
+    phone_field customer_field,
 
     -- No default: the service sets it from the database clock, 24 hours or the link's expiry.
     expires_at TIMESTAMPTZ NOT NULL,

@@ -155,6 +155,10 @@ func TestRequestsCarryWhatMPGSNeeds(t *testing.T) {
 	require.Equal(t, returnURL, payer["authentication"].(map[string]any)["redirectResponseUrl"])
 	require.Equal(t, mpgstest.PublicIP, payer["device"].(map[string]any)["ipAddress"])
 	require.Equal(t, "1.000", payer["order"].(map[string]any)["amount"])
+	browser := payer["device"].(map[string]any)["browserDetails"].(map[string]any)
+	require.EqualValues(t, 1920, browser["screenWidth"], "the browser details from the start survive the device check")
+	require.Equal(t, "en-US", browser["language"])
+	require.Equal(t, "text/html", browser["acceptHeaders"])
 
 	pay := rp.sent[4]
 	require.True(t, strings.HasSuffix(pay.path, "/transaction/capture"))
@@ -169,12 +173,38 @@ func TestRequestsCarryWhatMPGSNeeds(t *testing.T) {
 	require.Equal(t, payer["session"], pay.body["session"])
 }
 
+func TestAPrivatePayerAddressIsNeverSent(t *testing.T) {
+	_, rp := replayScenario(t, scenarioNamed(t, "pay_from_private_ip"))
+	sent := 0
+	for _, r := range rp.sent {
+		if device, ok := r.body["device"].(map[string]any); ok {
+			require.NotContains(t, device, "ipAddress", "%s %s", r.method, r.path)
+			sent++
+		}
+	}
+	require.Equal(t, 1, sent, "Authenticate Payer still describes the browser; Pay leaves the device out when it has no address")
+}
+
+func TestTheBankHearsWhoIsPaying(t *testing.T) {
+	_, rp := replayScenario(t, scenarioNamed(t, "frictionless_approved"))
+	for _, r := range rp.sent {
+		if r.body["apiOperation"] != "AUTHENTICATE_PAYER" {
+			continue
+		}
+		require.Equal(t, map[string]any{"email": "faisal@example.com", "mobilePhone": "+966501234567"}, r.body["customer"])
+		require.Equal(t, map[string]any{"provided": map[string]any{"card": map[string]any{"nameOnCard": "Faisal Alqahtani"}}}, r.body["sourceOfFunds"])
+		return
+	}
+	t.Fatal("no Authenticate Payer was sent")
+}
+
 func TestChallengeIsKeptForALaterContinue(t *testing.T) {
 	outcomes, _ := replayScenario(t, scenarioNamed(t, "challenge_authenticated"))
 
-	first, again := outcomes[1].step, outcomes[2].step
+	first, again := outcomes[2].step, outcomes[3].step
 	require.Equal(t, first.NextAction, again.NextAction)
 	d := gatewayData(t, again)
+	require.NotContains(t, d, "payer", "the device check is over once the payer is authenticated")
 	require.EqualValues(t, 1, d["v"])
 	require.NotEmpty(t, d["session"])
 	require.NotEmpty(t, d["challenge"])
@@ -196,4 +226,44 @@ func TestRecordingsKeepNoSecrets(t *testing.T) {
 			require.NotContains(t, string(raw), mid, e.Name())
 		}
 	}
+}
+
+func TestARefusedPayerCallEndsTheAttemptSoTheCustomerCanTryAgain(t *testing.T) {
+	f := loadFixture(t, "challenge_authenticated")
+	refused := recordedAnswer{Method: http.MethodPut, Path: f.Answers[2].Path, Status: http.StatusBadRequest, Body: json.RawMessage(`{"result":"ERROR","error":{"cause":"INVALID_REQUEST","explanation":"Value is invalid"}}`)}
+	a, rp := replayed(t, fixture{AttemptID: f.AttemptID, Answers: []recordedAnswer{f.Answers[1], refused}})
+	at := newAttempt(f.AttemptID, "")
+	started, err := a.Start(context.Background(), at, gateway.StartInput{Token: "SESSION0000000000000000000000001", ReturnURL: returnURL})
+	require.NoError(t, err)
+	at.GatewayData = started.GatewayData
+
+	step, err := a.Continue(context.Background(), at)
+
+	require.NoError(t, err)
+	require.Equal(t, gateway.StatusFailed, step.Status)
+	require.Equal(t, gateway.FailureProcessingError, step.Failure.Code)
+	require.Nil(t, step.NextAction)
+	require.NotContains(t, gatewayData(t, step), "payer", "a refused call is not sent again")
+	require.Empty(t, rp.answers)
+}
+
+func TestABusyGatewayLeavesTheAttemptOpenToTryAgain(t *testing.T) {
+	f := loadFixture(t, "challenge_authenticated")
+	busy := recordedAnswer{Method: http.MethodPut, Path: f.Answers[2].Path, Status: http.StatusInternalServerError, Body: json.RawMessage(`{"result":"ERROR","error":{"cause":"SERVER_BUSY"}}`)}
+	a, rp := replayed(t, fixture{AttemptID: f.AttemptID, Answers: []recordedAnswer{f.Answers[1], busy}})
+	at := newAttempt(f.AttemptID, "")
+	started, err := a.Start(context.Background(), at, gateway.StartInput{Token: "SESSION0000000000000000000000001", ReturnURL: returnURL})
+	require.NoError(t, err)
+	at.GatewayData = started.GatewayData
+
+	step, err := a.Continue(context.Background(), at)
+
+	require.Error(t, err, "a busy gateway is not a verdict on the payment")
+	require.Empty(t, step.Status)
+	require.Empty(t, rp.answers)
+}
+
+func TestAPayerAnswerThatWasLostIsAskedForAgain(t *testing.T) {
+	outcomes, _ := replayScenario(t, scenarioNamed(t, "payer_answer_lost"))
+	require.Equal(t, "form_post", outcomes[3].step.NextAction.Kind(), "the gateway hands out a fresh challenge for the same payment")
 }

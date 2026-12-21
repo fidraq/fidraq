@@ -123,6 +123,9 @@ message CreatePaymentLinkRequest {
     (buf.validate.field).string.uuid = true,
     (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE
   ];
+  // Which customer details the link's checkout asks for. Unset asks for the
+  // name on the card and one "Email or phone" box, both required.
+  CustomerFields customer_fields = 9 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // The request for GetPaymentLink.

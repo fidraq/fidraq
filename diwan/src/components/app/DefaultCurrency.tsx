@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { m } from "@/paraglide/messages"
 import { CurrencyFlag } from "@/components/app/CurrencyFlag"
+import { isolate } from "@/lib/bidi"
 
 export function DefaultCurrency({ accountId, mode }: { accountId: string; mode: Mode }) {
   const queryClient = useQueryClient()
@@ -18,7 +19,7 @@ export function DefaultCurrency({ accountId, mode }: { accountId: string; mode: 
   const pick = async (code: string) => {
     try {
       await update.mutateAsync({ accountId, environment: paymentsEnvironment(mode), paymentSettings: { defaultCurrencyCode: code }, updateMask: { paths: ["default_currency_code"] } })
-      toast.success(m.default_currency_saved({ currency: code }))
+      toast.success(m.default_currency_saved({ currency: isolate(code) }))
     } catch (err) {
       toast.error(problemOf(err).message)
     }

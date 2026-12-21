@@ -13,6 +13,7 @@ import {
   expectPaid,
   failChallenge,
   fillCard,
+  fillDetails,
   frictionlessCard,
   passChallenge,
   paymentElement,
@@ -33,10 +34,24 @@ test('a customer pays a checkout with a 3-D Secure card through the MPGS sandbox
   await cardFormReady(page);
   await page.screenshot({ path: info.outputPath('checkout-en.png'), fullPage: true });
 
+  await fillDetails(page);
+
   await fillCard(paymentElement(page), challengeCard);
+  const deviceChecks: { at: number; data: string | null }[] = [];
+  page.on('request', (req) => {
+    if (req.method() === 'POST' && req.frame().name().startsWith('fidraq-device-')) {
+      deviceChecks.push({ at: Date.now(), data: new URLSearchParams(req.postData() ?? '').get('threeDSMethodData') });
+    }
+  });
+  const pressed = Date.now();
   await page.locator('[data-pay]').click();
 
   await expect(page.getByRole('dialog')).toBeVisible({ timeout: 60000 });
+  const bankShown = Date.now();
+  expect(deviceChecks.length, 'the card issuer looked at the browser before the bank page').toBeGreaterThanOrEqual(1);
+  expect(deviceChecks[0].data, 'the device check carries the data MPGS gave').toBeTruthy();
+  await expect(paymentElement(page).locator('iframe.device-check'), 'the hidden frame is gone once the check is over').toHaveCount(0);
+  info.annotations.push({ type: 'pay-to-bank-page-ms', description: String(bankShown - pressed) });
   await expect(challengeWindow(page).locator('#acssubmit')).toBeVisible({ timeout: 60000 });
   await page.screenshot({ path: info.outputPath('challenge-en.png') });
   await passChallenge(page);
@@ -68,7 +83,7 @@ test('a customer opens a payment link in Arabic and lands on its checkout', asyn
   await page.screenshot({ path: info.outputPath('link-ar.png'), fullPage: true });
 
   await page.locator('input[name="name"]').fill('فيصل أحمد');
-  await page.locator('input[name="phone"]').fill('+966 55 000 0000');
+  await page.locator('input[name="contact"]').fill('+966 55 000 0000');
   await page.locator('form.pay button[type="submit"]').click();
 
   await expect(page).toHaveURL(/\/c\/cs_[^?]+\?lang=ar$/);
@@ -87,6 +102,7 @@ test('a declined card says why and lets the customer try again', async ({ page }
 
   await page.goto(session.url);
   await cardFormReady(page);
+  await fillDetails(page);
   await fillCard(paymentElement(page), declinedCard);
   await page.locator('[data-pay]').click();
 
@@ -107,6 +123,7 @@ test('a customer who fails the bank check is told so and can pay on a second try
 
   await page.goto(session.url);
   await cardFormReady(page);
+  await fillDetails(page);
   await fillCard(paymentElement(page), challengeCard);
   await page.locator('[data-pay]').click();
   await failChallenge(page);
@@ -134,6 +151,7 @@ test('a second tab sees the payment in progress and takes over after the first c
 
   await first.goto(session.url);
   await cardFormReady(first);
+  await fillDetails(first);
   await fillCard(paymentElement(first), challengeCard);
   await first.locator('[data-pay]').click();
   await expect(challengeWindow(first).locator('#acssubmit')).toBeVisible({ timeout: 60000 });
@@ -196,7 +214,11 @@ test('the card fields light up, move on by themselves and say what is wrong', as
   await month.pressSequentially('2', { delay: 20 });
   await expect(element.locator('[data-cell~="expiryYear"]')).toHaveAttribute('data-focus', 'expiryYear', { timeout: 5000 });
   await page.keyboard.type('39', { delay: 20 });
-  await expect(element.locator('[data-cell~="expiryYear"]'), 'like Stripe, the cursor stays put once the date is done').toHaveAttribute('data-focus', 'expiryYear');
+  const code = element.locator('[data-cell~="securityCode"]');
+  await expect(code, 'a full date moves on to the security code').toHaveAttribute('data-focus', 'securityCode', { timeout: 5000 });
+  await page.keyboard.type('123', { delay: 20 });
+  await expect(code, 'the cursor stays in the security code: the gateway cannot say when it is complete').toHaveAttribute('data-focus', 'securityCode');
+  await expect(page.locator('input[name="name"]')).toHaveValue('');
 });
 
 test('Escape closes the bank window and cancels the attempt, so the customer can pay again', async ({ page }) => {
@@ -204,6 +226,7 @@ test('Escape closes the bank window and cancels the attempt, so the customer can
   const session = await checkoutSession(merchant, '1.500', 'Order 3002');
   await page.goto(session.url);
   await cardFormReady(page);
+  await fillDetails(page);
   await fillCard(paymentElement(page), challengeCard);
   await page.locator('[data-pay]').click();
   await expect(challengeWindow(page).locator('#acssubmit')).toBeVisible({ timeout: 60000 });
@@ -214,6 +237,8 @@ test('Escape closes the bank window and cancels the attempt, so the customer can
   await expect(page.locator('[data-screen="pay"]')).toBeVisible({ timeout: 30000 });
   await expect(page.locator('[data-pay]')).toBeEnabled({ timeout: 30000 });
   expect((await checkoutStatus(merchant, session.id)).state).toBe(CheckoutSession_State.OPEN);
+
+  await fillDetails(page);
 
   await fillCard(paymentElement(page), frictionlessCard);
   await page.locator('[data-pay]').click();
@@ -234,6 +259,7 @@ test('a correct card typed fast never flashes red while the bank checks the numb
       if (cell.hasAttribute('data-invalid')) top.sawRed = true;
     }).observe(cell, { attributes: true, attributeFilter: ['data-invalid'] });
   });
+  await fillDetails(page);
 
   for (const [id, value] of [['card-number', frictionlessCard.number], ['expiry-month', frictionlessCard.month], ['expiry-year', frictionlessCard.year], ['security-code', frictionlessCard.cvc]]) {
     const input = cardField(element, id);
@@ -255,6 +281,7 @@ test('after paying on the hosted page the customer lands back on the shop with t
   await page.goto(session.url);
   await expect(page.getByRole('link', { name: /^Back to .?Sandbox Merchant.?$/ })).toHaveAttribute('href', landing);
   await cardFormReady(page);
+  await fillDetails(page);
   await fillCard(paymentElement(page), frictionlessCard);
   await page.locator('[data-pay]').click();
 
@@ -272,4 +299,37 @@ test('after paying on the hosted page the customer lands back on the shop with t
   await page.waitForTimeout(3000);
   await expect(page, 'a paid checkout opened later stays put and offers the way back').toHaveURL(session.url);
   await expect(page.getByRole('link', { name: /^Back to .?Sandbox Merchant.?$/ })).toHaveAttribute('href', landing);
+});
+
+test('the details boxes speak up only on leave or pay, and the card moves on by itself', async ({ page }) => {
+  const merchant = await sandboxMerchant();
+  const session = await checkoutSession(merchant, '1.500', 'Order 1010');
+  await page.goto(session.url);
+  await cardFormReady(page);
+  const contact = page.locator('input[name="contact"]');
+  const contactError = page.locator('[data-error-for="contact"]');
+  const name = page.locator('input[name="name"]');
+
+  await contact.pressSequentially('faisal@example', { delay: 40 });
+  await expect(contactError, 'nothing while the customer is still typing').toBeHidden();
+  await name.focus();
+  await expect(contactError).toHaveText('Check the email, like faisal@example.com.');
+  await contact.press('End');
+  await contact.pressSequentially('.com', { delay: 40 });
+  await expect(contactError, 'gone the moment it is right').toBeHidden();
+
+  await contact.fill('');
+  await page.locator('[data-pay]').click({ force: true });
+  await expect(contactError).toHaveText('Enter an email or a phone number.');
+  await expect(page.locator('[data-error-for="name"]')).toHaveText('Enter the name on the card.');
+  await expect(contact).toBeFocused();
+
+  const element = paymentElement(page);
+  await cardField(element, 'card-number').pressSequentially(frictionlessCard.number, { delay: 80 });
+  await expect(element.locator('[data-cell~="expiryMonth"][data-focus="expiryMonth"]'), 'a full card number moves on to the expiry').toBeAttached();
+
+  await name.focus();
+  await name.press('Backspace');
+  await expect(element.locator('[data-cell~="securityCode"][data-focus="securityCode"]'), 'Backspace in the empty name goes back into the card').toBeAttached();
+  expect((await checkoutStatus(merchant, session.id)).state).toBe(CheckoutSession_State.OPEN);
 });

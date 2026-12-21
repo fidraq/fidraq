@@ -895,11 +895,14 @@ func TestTheCheckoutLoadsScriptsOnlyFromTheGatewaysOwnHost(t *testing.T) {
 	w := newConnectWorld(t)
 	gw := w.connect("pass")
 
-	origins, err := w.adapters.Origins(w.row(gw.ID))
+	assets, err := w.adapters.ClientAssets(w.row(gw.ID))
 
 	require.NoError(t, err)
-	require.Equal(t, []string{"https://credimax.gateway.mastercard.com"}, origins)
-	require.Empty(t, w.builtPasswords()[1:], "naming the origins builds no adapter and calls nothing")
+	require.Equal(t, []string{"https://credimax.gateway.mastercard.com"}, assets.Origins)
+	require.Len(t, assets.Scripts, 1)
+	require.True(t, strings.HasPrefix(assets.Scripts[0], "https://credimax.gateway.mastercard.com/form/version/"), assets.Scripts[0])
+	require.True(t, strings.HasSuffix(assets.Scripts[0], "/session.js"), assets.Scripts[0])
+	require.Empty(t, w.builtPasswords()[1:], "naming the origins and scripts builds no adapter and calls nothing")
 }
 
 func TestTheDailyRefreshChecksEveryActiveGateway(t *testing.T) {

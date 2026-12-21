@@ -11,6 +11,7 @@ import (
 	_ "google.golang.org/genproto/googleapis/api/annotations"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	durationpb "google.golang.org/protobuf/types/known/durationpb"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
@@ -1168,6 +1169,7 @@ type NextAction struct {
 	//
 	//	*NextAction_FormPost
 	//	*NextAction_Redirect
+	//	*NextAction_DeviceCheck
 	Action        isNextAction_Action `protobuf_oneof:"action"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1228,6 +1230,15 @@ func (x *NextAction) GetRedirect() *Redirect {
 	return nil
 }
 
+func (x *NextAction) GetDeviceCheck() *DeviceCheck {
+	if x != nil {
+		if x, ok := x.Action.(*NextAction_DeviceCheck); ok {
+			return x.DeviceCheck
+		}
+	}
+	return nil
+}
+
 type isNextAction_Action interface {
 	isNextAction_Action()
 }
@@ -1242,9 +1253,83 @@ type NextAction_Redirect struct {
 	Redirect *Redirect `protobuf:"bytes,2,opt,name=redirect,proto3,oneof"`
 }
 
+type NextAction_DeviceCheck struct {
+	// Let the card issuer look at the browser in a hidden frame, then go on.
+	DeviceCheck *DeviceCheck `protobuf:"bytes,3,opt,name=device_check,json=deviceCheck,proto3,oneof"`
+}
+
 func (*NextAction_FormPost) isNextAction_Action() {}
 
 func (*NextAction_Redirect) isNextAction_Action() {}
+
+func (*NextAction_DeviceCheck) isNextAction_Action() {}
+
+// A form to post in a hidden frame so the card issuer can recognize the
+// customer's browser. The page waits until the frame has loaded or wait_limit
+// has passed, whichever comes first, and then calls ContinueAttempt. The
+// customer sees nothing.
+type DeviceCheck struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Where to post the form.
+	Url string `protobuf:"bytes,1,opt,name=url,proto3" json:"url,omitempty"`
+	// The form's fields.
+	Fields map[string]string `protobuf:"bytes,2,rep,name=fields,proto3" json:"fields,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// The longest to wait for the frame before going on.
+	WaitLimit     *durationpb.Duration `protobuf:"bytes,3,opt,name=wait_limit,json=waitLimit,proto3" json:"wait_limit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeviceCheck) Reset() {
+	*x = DeviceCheck{}
+	mi := &file_fidraq_checkout_v1_checkout_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeviceCheck) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeviceCheck) ProtoMessage() {}
+
+func (x *DeviceCheck) ProtoReflect() protoreflect.Message {
+	mi := &file_fidraq_checkout_v1_checkout_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeviceCheck.ProtoReflect.Descriptor instead.
+func (*DeviceCheck) Descriptor() ([]byte, []int) {
+	return file_fidraq_checkout_v1_checkout_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *DeviceCheck) GetUrl() string {
+	if x != nil {
+		return x.Url
+	}
+	return ""
+}
+
+func (x *DeviceCheck) GetFields() map[string]string {
+	if x != nil {
+		return x.Fields
+	}
+	return nil
+}
+
+func (x *DeviceCheck) GetWaitLimit() *durationpb.Duration {
+	if x != nil {
+		return x.WaitLimit
+	}
+	return nil
+}
 
 // A form to post from the customer's browser.
 type FormPost struct {
@@ -1259,7 +1344,7 @@ type FormPost struct {
 
 func (x *FormPost) Reset() {
 	*x = FormPost{}
-	mi := &file_fidraq_checkout_v1_checkout_proto_msgTypes[11]
+	mi := &file_fidraq_checkout_v1_checkout_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1271,7 +1356,7 @@ func (x *FormPost) String() string {
 func (*FormPost) ProtoMessage() {}
 
 func (x *FormPost) ProtoReflect() protoreflect.Message {
-	mi := &file_fidraq_checkout_v1_checkout_proto_msgTypes[11]
+	mi := &file_fidraq_checkout_v1_checkout_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1284,7 +1369,7 @@ func (x *FormPost) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FormPost.ProtoReflect.Descriptor instead.
 func (*FormPost) Descriptor() ([]byte, []int) {
-	return file_fidraq_checkout_v1_checkout_proto_rawDescGZIP(), []int{11}
+	return file_fidraq_checkout_v1_checkout_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *FormPost) GetUrl() string {
@@ -1312,7 +1397,7 @@ type Redirect struct {
 
 func (x *Redirect) Reset() {
 	*x = Redirect{}
-	mi := &file_fidraq_checkout_v1_checkout_proto_msgTypes[12]
+	mi := &file_fidraq_checkout_v1_checkout_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1324,7 +1409,7 @@ func (x *Redirect) String() string {
 func (*Redirect) ProtoMessage() {}
 
 func (x *Redirect) ProtoReflect() protoreflect.Message {
-	mi := &file_fidraq_checkout_v1_checkout_proto_msgTypes[12]
+	mi := &file_fidraq_checkout_v1_checkout_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1337,7 +1422,7 @@ func (x *Redirect) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Redirect.ProtoReflect.Descriptor instead.
 func (*Redirect) Descriptor() ([]byte, []int) {
-	return file_fidraq_checkout_v1_checkout_proto_rawDescGZIP(), []int{12}
+	return file_fidraq_checkout_v1_checkout_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *Redirect) GetUrl() string {
@@ -1362,7 +1447,7 @@ type PaymentMethodDetails struct {
 
 func (x *PaymentMethodDetails) Reset() {
 	*x = PaymentMethodDetails{}
-	mi := &file_fidraq_checkout_v1_checkout_proto_msgTypes[13]
+	mi := &file_fidraq_checkout_v1_checkout_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1374,7 +1459,7 @@ func (x *PaymentMethodDetails) String() string {
 func (*PaymentMethodDetails) ProtoMessage() {}
 
 func (x *PaymentMethodDetails) ProtoReflect() protoreflect.Message {
-	mi := &file_fidraq_checkout_v1_checkout_proto_msgTypes[13]
+	mi := &file_fidraq_checkout_v1_checkout_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1387,7 +1472,7 @@ func (x *PaymentMethodDetails) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PaymentMethodDetails.ProtoReflect.Descriptor instead.
 func (*PaymentMethodDetails) Descriptor() ([]byte, []int) {
-	return file_fidraq_checkout_v1_checkout_proto_rawDescGZIP(), []int{13}
+	return file_fidraq_checkout_v1_checkout_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *PaymentMethodDetails) GetDetails() isPaymentMethodDetails_Details {
@@ -1440,7 +1525,7 @@ type CardDetails struct {
 
 func (x *CardDetails) Reset() {
 	*x = CardDetails{}
-	mi := &file_fidraq_checkout_v1_checkout_proto_msgTypes[14]
+	mi := &file_fidraq_checkout_v1_checkout_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1452,7 +1537,7 @@ func (x *CardDetails) String() string {
 func (*CardDetails) ProtoMessage() {}
 
 func (x *CardDetails) ProtoReflect() protoreflect.Message {
-	mi := &file_fidraq_checkout_v1_checkout_proto_msgTypes[14]
+	mi := &file_fidraq_checkout_v1_checkout_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1465,7 +1550,7 @@ func (x *CardDetails) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CardDetails.ProtoReflect.Descriptor instead.
 func (*CardDetails) Descriptor() ([]byte, []int) {
-	return file_fidraq_checkout_v1_checkout_proto_rawDescGZIP(), []int{14}
+	return file_fidraq_checkout_v1_checkout_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *CardDetails) GetBrand() string {
@@ -1532,7 +1617,7 @@ type CardConfig struct {
 
 func (x *CardConfig) Reset() {
 	*x = CardConfig{}
-	mi := &file_fidraq_checkout_v1_checkout_proto_msgTypes[15]
+	mi := &file_fidraq_checkout_v1_checkout_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1544,7 +1629,7 @@ func (x *CardConfig) String() string {
 func (*CardConfig) ProtoMessage() {}
 
 func (x *CardConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_fidraq_checkout_v1_checkout_proto_msgTypes[15]
+	mi := &file_fidraq_checkout_v1_checkout_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1557,7 +1642,7 @@ func (x *CardConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CardConfig.ProtoReflect.Descriptor instead.
 func (*CardConfig) Descriptor() ([]byte, []int) {
-	return file_fidraq_checkout_v1_checkout_proto_rawDescGZIP(), []int{15}
+	return file_fidraq_checkout_v1_checkout_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *CardConfig) GetForm() isCardConfig_Form {
@@ -1600,7 +1685,7 @@ type MpgsHostedSession struct {
 
 func (x *MpgsHostedSession) Reset() {
 	*x = MpgsHostedSession{}
-	mi := &file_fidraq_checkout_v1_checkout_proto_msgTypes[16]
+	mi := &file_fidraq_checkout_v1_checkout_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1612,7 +1697,7 @@ func (x *MpgsHostedSession) String() string {
 func (*MpgsHostedSession) ProtoMessage() {}
 
 func (x *MpgsHostedSession) ProtoReflect() protoreflect.Message {
-	mi := &file_fidraq_checkout_v1_checkout_proto_msgTypes[16]
+	mi := &file_fidraq_checkout_v1_checkout_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1625,7 +1710,7 @@ func (x *MpgsHostedSession) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MpgsHostedSession.ProtoReflect.Descriptor instead.
 func (*MpgsHostedSession) Descriptor() ([]byte, []int) {
-	return file_fidraq_checkout_v1_checkout_proto_rawDescGZIP(), []int{16}
+	return file_fidraq_checkout_v1_checkout_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *MpgsHostedSession) GetScriptUrl() string {
@@ -1657,7 +1742,7 @@ type CardInput struct {
 
 func (x *CardInput) Reset() {
 	*x = CardInput{}
-	mi := &file_fidraq_checkout_v1_checkout_proto_msgTypes[17]
+	mi := &file_fidraq_checkout_v1_checkout_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1669,7 +1754,7 @@ func (x *CardInput) String() string {
 func (*CardInput) ProtoMessage() {}
 
 func (x *CardInput) ProtoReflect() protoreflect.Message {
-	mi := &file_fidraq_checkout_v1_checkout_proto_msgTypes[17]
+	mi := &file_fidraq_checkout_v1_checkout_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1682,7 +1767,7 @@ func (x *CardInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CardInput.ProtoReflect.Descriptor instead.
 func (*CardInput) Descriptor() ([]byte, []int) {
-	return file_fidraq_checkout_v1_checkout_proto_rawDescGZIP(), []int{17}
+	return file_fidraq_checkout_v1_checkout_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *CardInput) GetSource() isCardInput_Source {
@@ -1734,7 +1819,7 @@ type BrowserDetails struct {
 
 func (x *BrowserDetails) Reset() {
 	*x = BrowserDetails{}
-	mi := &file_fidraq_checkout_v1_checkout_proto_msgTypes[18]
+	mi := &file_fidraq_checkout_v1_checkout_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1746,7 +1831,7 @@ func (x *BrowserDetails) String() string {
 func (*BrowserDetails) ProtoMessage() {}
 
 func (x *BrowserDetails) ProtoReflect() protoreflect.Message {
-	mi := &file_fidraq_checkout_v1_checkout_proto_msgTypes[18]
+	mi := &file_fidraq_checkout_v1_checkout_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1759,7 +1844,7 @@ func (x *BrowserDetails) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BrowserDetails.ProtoReflect.Descriptor instead.
 func (*BrowserDetails) Descriptor() ([]byte, []int) {
-	return file_fidraq_checkout_v1_checkout_proto_rawDescGZIP(), []int{18}
+	return file_fidraq_checkout_v1_checkout_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *BrowserDetails) GetAcceptHeader() string {
@@ -1819,7 +1904,7 @@ type CustomerDetails struct {
 
 func (x *CustomerDetails) Reset() {
 	*x = CustomerDetails{}
-	mi := &file_fidraq_checkout_v1_checkout_proto_msgTypes[19]
+	mi := &file_fidraq_checkout_v1_checkout_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1831,7 +1916,7 @@ func (x *CustomerDetails) String() string {
 func (*CustomerDetails) ProtoMessage() {}
 
 func (x *CustomerDetails) ProtoReflect() protoreflect.Message {
-	mi := &file_fidraq_checkout_v1_checkout_proto_msgTypes[19]
+	mi := &file_fidraq_checkout_v1_checkout_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1844,7 +1929,7 @@ func (x *CustomerDetails) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CustomerDetails.ProtoReflect.Descriptor instead.
 func (*CustomerDetails) Descriptor() ([]byte, []int) {
-	return file_fidraq_checkout_v1_checkout_proto_rawDescGZIP(), []int{19}
+	return file_fidraq_checkout_v1_checkout_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *CustomerDetails) GetName() string {
@@ -1872,7 +1957,7 @@ var File_fidraq_checkout_v1_checkout_proto protoreflect.FileDescriptor
 
 const file_fidraq_checkout_v1_checkout_proto_rawDesc = "" +
 	"\n" +
-	"!fidraq/checkout/v1/checkout.proto\x12\x12fidraq.checkout.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/api/field_info.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"e\n" +
+	"!fidraq/checkout/v1/checkout.proto\x12\x12fidraq.checkout.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/api/field_info.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"e\n" +
 	"\x12GetCheckoutRequest\x12O\n" +
 	"\x13checkout_session_id\x18\x01 \x01(\tB\x1f\xe2A\x01\x02\xbaH\x18r\x162\x14^cs_[0-9A-Za-z]{22}$R\x11checkoutSessionId\"\xb2\x01\n" +
 	"\x14PrepareMethodRequest\x12O\n" +
@@ -1955,12 +2040,21 @@ const file_fidraq_checkout_v1_checkout_proto_rawDesc = "" +
 	"%CANCELLATION_REASON_MERCHANT_CANCELED\x10\x01\x12)\n" +
 	"%CANCELLATION_REASON_CUSTOMER_CANCELED\x10\x02\"L\n" +
 	"\rActiveAttempt\x12;\n" +
-	"\aattempt\x18\x01 \x01(\v2\x1b.fidraq.checkout.v1.AttemptB\x04\xe2A\x01\x03R\aattempt\"\x8f\x01\n" +
+	"\aattempt\x18\x01 \x01(\v2\x1b.fidraq.checkout.v1.AttemptB\x04\xe2A\x01\x03R\aattempt\"\xd5\x01\n" +
 	"\n" +
 	"NextAction\x12;\n" +
 	"\tform_post\x18\x01 \x01(\v2\x1c.fidraq.checkout.v1.FormPostH\x00R\bformPost\x12:\n" +
-	"\bredirect\x18\x02 \x01(\v2\x1c.fidraq.checkout.v1.RedirectH\x00R\bredirectB\b\n" +
-	"\x06action\"\xa5\x01\n" +
+	"\bredirect\x18\x02 \x01(\v2\x1c.fidraq.checkout.v1.RedirectH\x00R\bredirect\x12D\n" +
+	"\fdevice_check\x18\x03 \x01(\v2\x1f.fidraq.checkout.v1.DeviceCheckH\x00R\vdeviceCheckB\b\n" +
+	"\x06action\"\xeb\x01\n" +
+	"\vDeviceCheck\x12\x16\n" +
+	"\x03url\x18\x01 \x01(\tB\x04\xe2A\x01\x03R\x03url\x12I\n" +
+	"\x06fields\x18\x02 \x03(\v2+.fidraq.checkout.v1.DeviceCheck.FieldsEntryB\x04\xe2A\x01\x03R\x06fields\x12>\n" +
+	"\n" +
+	"wait_limit\x18\x03 \x01(\v2\x19.google.protobuf.DurationB\x04\xe2A\x01\x03R\twaitLimit\x1a9\n" +
+	"\vFieldsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xa5\x01\n" +
 	"\bFormPost\x12\x16\n" +
 	"\x03url\x18\x01 \x01(\tB\x04\xe2A\x01\x03R\x03url\x12F\n" +
 	"\x06fields\x18\x02 \x03(\v2(.fidraq.checkout.v1.FormPost.FieldsEntryB\x04\xe2A\x01\x03R\x06fields\x1a9\n" +
@@ -2045,7 +2139,7 @@ func file_fidraq_checkout_v1_checkout_proto_rawDescGZIP() []byte {
 }
 
 var file_fidraq_checkout_v1_checkout_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
-var file_fidraq_checkout_v1_checkout_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
+var file_fidraq_checkout_v1_checkout_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
 var file_fidraq_checkout_v1_checkout_proto_goTypes = []any{
 	(PaymentMethod)(0),              // 0: fidraq.checkout.v1.PaymentMethod
 	(PaymentIntentState)(0),         // 1: fidraq.checkout.v1.PaymentIntentState
@@ -2064,61 +2158,67 @@ var file_fidraq_checkout_v1_checkout_proto_goTypes = []any{
 	(*Attempt)(nil),                 // 14: fidraq.checkout.v1.Attempt
 	(*ActiveAttempt)(nil),           // 15: fidraq.checkout.v1.ActiveAttempt
 	(*NextAction)(nil),              // 16: fidraq.checkout.v1.NextAction
-	(*FormPost)(nil),                // 17: fidraq.checkout.v1.FormPost
-	(*Redirect)(nil),                // 18: fidraq.checkout.v1.Redirect
-	(*PaymentMethodDetails)(nil),    // 19: fidraq.checkout.v1.PaymentMethodDetails
-	(*CardDetails)(nil),             // 20: fidraq.checkout.v1.CardDetails
-	(*CardConfig)(nil),              // 21: fidraq.checkout.v1.CardConfig
-	(*MpgsHostedSession)(nil),       // 22: fidraq.checkout.v1.MpgsHostedSession
-	(*CardInput)(nil),               // 23: fidraq.checkout.v1.CardInput
-	(*BrowserDetails)(nil),          // 24: fidraq.checkout.v1.BrowserDetails
-	(*CustomerDetails)(nil),         // 25: fidraq.checkout.v1.CustomerDetails
-	nil,                             // 26: fidraq.checkout.v1.FormPost.FieldsEntry
-	(*timestamppb.Timestamp)(nil),   // 27: google.protobuf.Timestamp
+	(*DeviceCheck)(nil),             // 17: fidraq.checkout.v1.DeviceCheck
+	(*FormPost)(nil),                // 18: fidraq.checkout.v1.FormPost
+	(*Redirect)(nil),                // 19: fidraq.checkout.v1.Redirect
+	(*PaymentMethodDetails)(nil),    // 20: fidraq.checkout.v1.PaymentMethodDetails
+	(*CardDetails)(nil),             // 21: fidraq.checkout.v1.CardDetails
+	(*CardConfig)(nil),              // 22: fidraq.checkout.v1.CardConfig
+	(*MpgsHostedSession)(nil),       // 23: fidraq.checkout.v1.MpgsHostedSession
+	(*CardInput)(nil),               // 24: fidraq.checkout.v1.CardInput
+	(*BrowserDetails)(nil),          // 25: fidraq.checkout.v1.BrowserDetails
+	(*CustomerDetails)(nil),         // 26: fidraq.checkout.v1.CustomerDetails
+	nil,                             // 27: fidraq.checkout.v1.DeviceCheck.FieldsEntry
+	nil,                             // 28: fidraq.checkout.v1.FormPost.FieldsEntry
+	(*timestamppb.Timestamp)(nil),   // 29: google.protobuf.Timestamp
+	(*durationpb.Duration)(nil),     // 30: google.protobuf.Duration
 }
 var file_fidraq_checkout_v1_checkout_proto_depIdxs = []int32{
 	0,  // 0: fidraq.checkout.v1.PrepareMethodRequest.method:type_name -> fidraq.checkout.v1.PaymentMethod
-	21, // 1: fidraq.checkout.v1.PrepareMethodResponse.card:type_name -> fidraq.checkout.v1.CardConfig
-	24, // 2: fidraq.checkout.v1.CreateAttemptRequest.browser:type_name -> fidraq.checkout.v1.BrowserDetails
-	23, // 3: fidraq.checkout.v1.CreateAttemptRequest.card:type_name -> fidraq.checkout.v1.CardInput
-	25, // 4: fidraq.checkout.v1.CreateAttemptRequest.customer:type_name -> fidraq.checkout.v1.CustomerDetails
+	22, // 1: fidraq.checkout.v1.PrepareMethodResponse.card:type_name -> fidraq.checkout.v1.CardConfig
+	25, // 2: fidraq.checkout.v1.CreateAttemptRequest.browser:type_name -> fidraq.checkout.v1.BrowserDetails
+	24, // 3: fidraq.checkout.v1.CreateAttemptRequest.card:type_name -> fidraq.checkout.v1.CardInput
+	26, // 4: fidraq.checkout.v1.CreateAttemptRequest.customer:type_name -> fidraq.checkout.v1.CustomerDetails
 	2,  // 5: fidraq.checkout.v1.Checkout.ui_mode:type_name -> fidraq.checkout.v1.UiMode
 	3,  // 6: fidraq.checkout.v1.Checkout.state:type_name -> fidraq.checkout.v1.Checkout.State
-	27, // 7: fidraq.checkout.v1.Checkout.expire_time:type_name -> google.protobuf.Timestamp
+	29, // 7: fidraq.checkout.v1.Checkout.expire_time:type_name -> google.protobuf.Timestamp
 	1,  // 8: fidraq.checkout.v1.Checkout.payment_intent_state:type_name -> fidraq.checkout.v1.PaymentIntentState
-	25, // 9: fidraq.checkout.v1.Checkout.customer:type_name -> fidraq.checkout.v1.CustomerDetails
-	25, // 10: fidraq.checkout.v1.Checkout.entered:type_name -> fidraq.checkout.v1.CustomerDetails
+	26, // 9: fidraq.checkout.v1.Checkout.customer:type_name -> fidraq.checkout.v1.CustomerDetails
+	26, // 10: fidraq.checkout.v1.Checkout.entered:type_name -> fidraq.checkout.v1.CustomerDetails
 	0,  // 11: fidraq.checkout.v1.Checkout.methods:type_name -> fidraq.checkout.v1.PaymentMethod
 	14, // 12: fidraq.checkout.v1.Checkout.active_attempt:type_name -> fidraq.checkout.v1.Attempt
 	4,  // 13: fidraq.checkout.v1.Attempt.state:type_name -> fidraq.checkout.v1.Attempt.State
 	5,  // 14: fidraq.checkout.v1.Attempt.cancellation_reason:type_name -> fidraq.checkout.v1.Attempt.CancellationReason
 	16, // 15: fidraq.checkout.v1.Attempt.next_action:type_name -> fidraq.checkout.v1.NextAction
-	19, // 16: fidraq.checkout.v1.Attempt.payment_method_details:type_name -> fidraq.checkout.v1.PaymentMethodDetails
-	25, // 17: fidraq.checkout.v1.Attempt.customer:type_name -> fidraq.checkout.v1.CustomerDetails
-	27, // 18: fidraq.checkout.v1.Attempt.expire_time:type_name -> google.protobuf.Timestamp
+	20, // 16: fidraq.checkout.v1.Attempt.payment_method_details:type_name -> fidraq.checkout.v1.PaymentMethodDetails
+	26, // 17: fidraq.checkout.v1.Attempt.customer:type_name -> fidraq.checkout.v1.CustomerDetails
+	29, // 18: fidraq.checkout.v1.Attempt.expire_time:type_name -> google.protobuf.Timestamp
 	14, // 19: fidraq.checkout.v1.ActiveAttempt.attempt:type_name -> fidraq.checkout.v1.Attempt
-	17, // 20: fidraq.checkout.v1.NextAction.form_post:type_name -> fidraq.checkout.v1.FormPost
-	18, // 21: fidraq.checkout.v1.NextAction.redirect:type_name -> fidraq.checkout.v1.Redirect
-	26, // 22: fidraq.checkout.v1.FormPost.fields:type_name -> fidraq.checkout.v1.FormPost.FieldsEntry
-	20, // 23: fidraq.checkout.v1.PaymentMethodDetails.card:type_name -> fidraq.checkout.v1.CardDetails
-	22, // 24: fidraq.checkout.v1.CardConfig.mpgs_hosted_session:type_name -> fidraq.checkout.v1.MpgsHostedSession
-	6,  // 25: fidraq.checkout.v1.CheckoutService.GetCheckout:input_type -> fidraq.checkout.v1.GetCheckoutRequest
-	7,  // 26: fidraq.checkout.v1.CheckoutService.PrepareMethod:input_type -> fidraq.checkout.v1.PrepareMethodRequest
-	9,  // 27: fidraq.checkout.v1.CheckoutService.CreateAttempt:input_type -> fidraq.checkout.v1.CreateAttemptRequest
-	10, // 28: fidraq.checkout.v1.CheckoutService.GetAttempt:input_type -> fidraq.checkout.v1.GetAttemptRequest
-	11, // 29: fidraq.checkout.v1.CheckoutService.ContinueAttempt:input_type -> fidraq.checkout.v1.ContinueAttemptRequest
-	12, // 30: fidraq.checkout.v1.CheckoutService.CancelAttempt:input_type -> fidraq.checkout.v1.CancelAttemptRequest
-	13, // 31: fidraq.checkout.v1.CheckoutService.GetCheckout:output_type -> fidraq.checkout.v1.Checkout
-	8,  // 32: fidraq.checkout.v1.CheckoutService.PrepareMethod:output_type -> fidraq.checkout.v1.PrepareMethodResponse
-	14, // 33: fidraq.checkout.v1.CheckoutService.CreateAttempt:output_type -> fidraq.checkout.v1.Attempt
-	14, // 34: fidraq.checkout.v1.CheckoutService.GetAttempt:output_type -> fidraq.checkout.v1.Attempt
-	14, // 35: fidraq.checkout.v1.CheckoutService.ContinueAttempt:output_type -> fidraq.checkout.v1.Attempt
-	14, // 36: fidraq.checkout.v1.CheckoutService.CancelAttempt:output_type -> fidraq.checkout.v1.Attempt
-	31, // [31:37] is the sub-list for method output_type
-	25, // [25:31] is the sub-list for method input_type
-	25, // [25:25] is the sub-list for extension type_name
-	25, // [25:25] is the sub-list for extension extendee
-	0,  // [0:25] is the sub-list for field type_name
+	18, // 20: fidraq.checkout.v1.NextAction.form_post:type_name -> fidraq.checkout.v1.FormPost
+	19, // 21: fidraq.checkout.v1.NextAction.redirect:type_name -> fidraq.checkout.v1.Redirect
+	17, // 22: fidraq.checkout.v1.NextAction.device_check:type_name -> fidraq.checkout.v1.DeviceCheck
+	27, // 23: fidraq.checkout.v1.DeviceCheck.fields:type_name -> fidraq.checkout.v1.DeviceCheck.FieldsEntry
+	30, // 24: fidraq.checkout.v1.DeviceCheck.wait_limit:type_name -> google.protobuf.Duration
+	28, // 25: fidraq.checkout.v1.FormPost.fields:type_name -> fidraq.checkout.v1.FormPost.FieldsEntry
+	21, // 26: fidraq.checkout.v1.PaymentMethodDetails.card:type_name -> fidraq.checkout.v1.CardDetails
+	23, // 27: fidraq.checkout.v1.CardConfig.mpgs_hosted_session:type_name -> fidraq.checkout.v1.MpgsHostedSession
+	6,  // 28: fidraq.checkout.v1.CheckoutService.GetCheckout:input_type -> fidraq.checkout.v1.GetCheckoutRequest
+	7,  // 29: fidraq.checkout.v1.CheckoutService.PrepareMethod:input_type -> fidraq.checkout.v1.PrepareMethodRequest
+	9,  // 30: fidraq.checkout.v1.CheckoutService.CreateAttempt:input_type -> fidraq.checkout.v1.CreateAttemptRequest
+	10, // 31: fidraq.checkout.v1.CheckoutService.GetAttempt:input_type -> fidraq.checkout.v1.GetAttemptRequest
+	11, // 32: fidraq.checkout.v1.CheckoutService.ContinueAttempt:input_type -> fidraq.checkout.v1.ContinueAttemptRequest
+	12, // 33: fidraq.checkout.v1.CheckoutService.CancelAttempt:input_type -> fidraq.checkout.v1.CancelAttemptRequest
+	13, // 34: fidraq.checkout.v1.CheckoutService.GetCheckout:output_type -> fidraq.checkout.v1.Checkout
+	8,  // 35: fidraq.checkout.v1.CheckoutService.PrepareMethod:output_type -> fidraq.checkout.v1.PrepareMethodResponse
+	14, // 36: fidraq.checkout.v1.CheckoutService.CreateAttempt:output_type -> fidraq.checkout.v1.Attempt
+	14, // 37: fidraq.checkout.v1.CheckoutService.GetAttempt:output_type -> fidraq.checkout.v1.Attempt
+	14, // 38: fidraq.checkout.v1.CheckoutService.ContinueAttempt:output_type -> fidraq.checkout.v1.Attempt
+	14, // 39: fidraq.checkout.v1.CheckoutService.CancelAttempt:output_type -> fidraq.checkout.v1.Attempt
+	34, // [34:40] is the sub-list for method output_type
+	28, // [28:34] is the sub-list for method input_type
+	28, // [28:28] is the sub-list for extension type_name
+	28, // [28:28] is the sub-list for extension extendee
+	0,  // [0:28] is the sub-list for field type_name
 }
 
 func init() { file_fidraq_checkout_v1_checkout_proto_init() }
@@ -2135,14 +2235,15 @@ func file_fidraq_checkout_v1_checkout_proto_init() {
 	file_fidraq_checkout_v1_checkout_proto_msgTypes[10].OneofWrappers = []any{
 		(*NextAction_FormPost)(nil),
 		(*NextAction_Redirect)(nil),
+		(*NextAction_DeviceCheck)(nil),
 	}
-	file_fidraq_checkout_v1_checkout_proto_msgTypes[13].OneofWrappers = []any{
+	file_fidraq_checkout_v1_checkout_proto_msgTypes[14].OneofWrappers = []any{
 		(*PaymentMethodDetails_Card)(nil),
 	}
-	file_fidraq_checkout_v1_checkout_proto_msgTypes[15].OneofWrappers = []any{
+	file_fidraq_checkout_v1_checkout_proto_msgTypes[16].OneofWrappers = []any{
 		(*CardConfig_MpgsHostedSession)(nil),
 	}
-	file_fidraq_checkout_v1_checkout_proto_msgTypes[17].OneofWrappers = []any{
+	file_fidraq_checkout_v1_checkout_proto_msgTypes[18].OneofWrappers = []any{
 		(*CardInput_Token)(nil),
 	}
 	type x struct{}
@@ -2151,7 +2252,7 @@ func file_fidraq_checkout_v1_checkout_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_fidraq_checkout_v1_checkout_proto_rawDesc), len(file_fidraq_checkout_v1_checkout_proto_rawDesc)),
 			NumEnums:      6,
-			NumMessages:   21,
+			NumMessages:   23,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

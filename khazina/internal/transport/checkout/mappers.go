@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 
+	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/fidraq/fidraq/khazina/internal/payments"
@@ -139,6 +140,8 @@ func toNextAction(n *gateway.NextAction) *checkoutpbv1.NextAction {
 		return &checkoutpbv1.NextAction{Action: &checkoutpbv1.NextAction_FormPost{FormPost: &checkoutpbv1.FormPost{Url: n.FormPost.URL, Fields: n.FormPost.Fields}}}
 	case n.Redirect != nil:
 		return &checkoutpbv1.NextAction{Action: &checkoutpbv1.NextAction_Redirect{Redirect: &checkoutpbv1.Redirect{Url: n.Redirect.URL}}}
+	case n.DeviceCheck != nil:
+		return &checkoutpbv1.NextAction{Action: &checkoutpbv1.NextAction_DeviceCheck{DeviceCheck: &checkoutpbv1.DeviceCheck{Url: n.DeviceCheck.URL, Fields: n.DeviceCheck.Fields, WaitLimit: durationpb.New(n.DeviceCheck.WaitLimit)}}}
 	}
 	return nil
 }

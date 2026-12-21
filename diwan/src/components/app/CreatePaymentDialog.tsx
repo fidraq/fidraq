@@ -24,6 +24,7 @@ import { amountProblem } from "@/lib/money"
 import { m } from "@/paraglide/messages"
 import { useTimeZone } from "@/core/timezone"
 import { liveValidation, visibleError } from "@/components/form/validation"
+import { isolate } from "@/lib/bidi"
 
 const lifetimes = [
   { value: "3600s", label: () => m.payment_new_ttl_hour() },
@@ -180,7 +181,7 @@ function PaymentForm({ onCreated }: { onCreated: (session: CheckoutSession) => v
       <DialogFooter>
         <Button type="submit" disabled={submitting}>
           {submitting && <CircleNotch className="animate-spin" />}
-          {amountProblem(amount, currency) ? m.payment_new_submit_plain() : m.payment_new_submit({ amount: formatMoney(amount, currency) })}
+          {amountProblem(amount, currency) ? m.payment_new_submit_plain() : m.payment_new_submit({ amount: isolate(formatMoney(amount, currency)) })}
         </Button>
       </DialogFooter>
     </form>
@@ -198,7 +199,7 @@ function Created({ session, onDone }: { session: CheckoutSession; onDone: () => 
           <CheckCircle weight="fill" className="size-6" />
         </span>
         <DialogTitle>{m.payment_new_created()}</DialogTitle>
-        <DialogDescription>{m.payment_new_created_body({ amount: intent ? formatMoney(intent.amount, intent.currencyCode) : "", time: formatDateTime(session.expireTime) })}</DialogDescription>
+        <DialogDescription>{m.payment_new_created_body({ amount: intent ? isolate(formatMoney(intent.amount, intent.currencyCode)) : "", time: isolate(formatDateTime(session.expireTime)) })}</DialogDescription>
       </DialogHeader>
       <div className="flex min-w-0 items-center gap-1 rounded-lg border bg-muted/50 p-1 ps-3">
         <span className="min-w-0 flex-1 truncate font-mono text-xs" dir="ltr">

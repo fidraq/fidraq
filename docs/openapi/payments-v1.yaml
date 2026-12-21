@@ -362,6 +362,11 @@ components:
           description: When the session last changed.
           readOnly: true
           $ref: '#/components/schemas/google.protobuf.Timestamp'
+        customerFields:
+          title: customer_fields
+          description: Which customer details the page asks for, as the session was created with.
+          readOnly: true
+          $ref: '#/components/schemas/fidraq.payments.v1.CustomerFields'
       title: CheckoutSession
       additionalProperties: false
       description: |-
@@ -456,6 +461,12 @@ components:
             (OPTIONAL) A fresh UUID for each new session. Sending it again with the same request
              returns the session it created; with a different request it is refused.
              Keys are kept per account and environment.
+        customerFields:
+          title: customer_fields
+          description: |-
+            (OPTIONAL) Which customer details the page asks for. Unset asks for the name on the
+             card and one "Email or phone" box, both required.
+          $ref: '#/components/schemas/fidraq.payments.v1.CustomerFields'
       title: CreateCheckoutSessionRequest
       required:
         - amount
@@ -509,6 +520,12 @@ components:
             (OPTIONAL) A fresh UUID for each new link. Sending it again with the same request
              returns the link it created; with a different request it is refused.
              Keys are kept per account and environment.
+        customerFields:
+          title: customer_fields
+          description: |-
+            (OPTIONAL) Which customer details the link's checkout asks for. Unset asks for the
+             name on the card and one "Email or phone" box, both required.
+          $ref: '#/components/schemas/fidraq.payments.v1.CustomerFields'
       title: CreatePaymentLinkRequest
       required:
         - amount
@@ -552,6 +569,41 @@ components:
       title: CustomerDetails
       additionalProperties: false
       description: Who is paying, as the merchant or the customer gave it.
+    fidraq.payments.v1.CustomerFields:
+      type: object
+      properties:
+        name:
+          title: name
+          description: |-
+            (OPTIONAL) The cardholder's name, asked for as "Name on card". Unset means
+             required: card networks expect it for 3-D Secure, so turning it off can
+             mean more customers are asked for a code by their bank.
+          $ref: '#/components/schemas/fidraq.payments.v1.CustomerFields.Requirement'
+        email:
+          title: email
+          description: |-
+            (OPTIONAL) The customer's email. When email and phone are both unset, the page asks
+             for one box, "Email or phone", and needs one of the two: card networks
+             expect one for 3-D Secure. When only one of them is set, the other is off.
+          $ref: '#/components/schemas/fidraq.payments.v1.CustomerFields.Requirement'
+        phone:
+          title: phone
+          description: (OPTIONAL) The customer's phone number. See email for how the two work together.
+          $ref: '#/components/schemas/fidraq.payments.v1.CustomerFields.Requirement'
+      title: CustomerFields
+      additionalProperties: false
+      description: |-
+        Which customer details the checkout page asks for. Details you set on the
+         session yourself are shown locked whatever these say.
+    fidraq.payments.v1.CustomerFields.Requirement:
+      type: string
+      title: Requirement
+      enum:
+        - REQUIREMENT_UNSPECIFIED
+        - REQUIREMENT_OFF
+        - REQUIREMENT_OPTIONAL
+        - REQUIREMENT_REQUIRED
+      description: Whether the page asks for a detail.
     fidraq.payments.v1.Environment:
       type: string
       title: Environment
@@ -1251,6 +1303,13 @@ components:
           description: When the link last changed.
           readOnly: true
           $ref: '#/components/schemas/google.protobuf.Timestamp'
+        customerFields:
+          title: customer_fields
+          description: |-
+            Which customer details the link's checkout asks for, as the link was
+             created with. Every session the link opens asks for the same.
+          readOnly: true
+          $ref: '#/components/schemas/fidraq.payments.v1.CustomerFields'
         metadata:
           type: object
           title: metadata

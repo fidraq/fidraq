@@ -103,6 +103,7 @@ func (s *shop) attemptRequest(cs *CheckoutSession, token string) CreateAttemptRe
 		Browser:        gateway.Browser{AcceptHeader: "text/html", Language: "en", ScreenWidth: 390, ScreenHeight: 844, ColorDepth: 24, TimeZoneOffset: -180},
 		PayerIP:        netip.MustParseAddr("212.26.0.1"),
 		PayerUserAgent: "Mozilla/5.0",
+		Customer:       payer(cs.Customer, CustomerDetails{Name: "Faisal Alqahtani", Email: "faisal@example.com"}).without(cs.Customer),
 	}
 }
 
@@ -329,14 +330,14 @@ func TestATypoOnADeclinedCardCanBeFixed(t *testing.T) {
 
 	s.fake.WillForToken("tok-declined", gatewaytest.Decline)
 	r := s.attemptRequest(cs, "tok-declined")
-	r.Customer = CustomerDetails{Email: "faisal@exampel.com"}
+	r.Customer = CustomerDetails{Name: "Faisal Alqahtani", Email: "faisal@exampel.com"}
 	declined, err := s.intents.CreateAttempt(s.asCustomer(cs), r)
 	require.NoError(t, err)
 	require.Equal(t, failed, declined.Status)
 
 	s.fake.WillForToken("tok-ok", gatewaytest.Approve)
 	r = s.attemptRequest(cs, "tok-ok")
-	r.Customer = CustomerDetails{Email: "faisal@example.com"}
+	r.Customer = CustomerDetails{Name: "Faisal Alqahtani", Email: "faisal@example.com"}
 	paid, err := s.intents.CreateAttempt(s.asCustomer(cs), r)
 	require.NoError(t, err)
 	require.Equal(t, "faisal@example.com", paid.Customer.Email)
@@ -784,7 +785,7 @@ func TestPaymentLinks(t *testing.T) {
 
 	shown, err := s.links.Show(visitor, ShowPaymentLinkRequest{ID: link.ID})
 	require.NoError(t, err)
-	require.Equal(t, LinkPage{ID: link.ID, MerchantName: "Test Account", Amount: 5000, Currency: money.Currency("BHD"), Description: "Gym month", TestMode: true, Available: true}, *shown)
+	require.Equal(t, LinkPage{ID: link.ID, MerchantName: "Test Account", Amount: 5000, Currency: money.Currency("BHD"), Description: "Gym month", TestMode: true, Available: true, Form: CustomerForm{Name: AskRequired, Email: AskOff, Phone: AskOff, EmailOrPhone: true}}, *shown)
 	_, err = s.links.Get(visitor, GetPaymentLinkRequest{ID: link.ID})
 	require.ErrorIs(t, err, ErrNotFound)
 
@@ -1077,18 +1078,18 @@ func TestTheMerchantSeesWhoPaid(t *testing.T) {
 	unpaid := s.session()
 	s.fake.WillForToken("tok-declined", gatewaytest.Decline)
 	r = s.attemptRequest(unpaid, "tok-declined")
-	r.Customer = CustomerDetails{Phone: "+966500000008"}
+	r.Customer = CustomerDetails{Name: "Faisal Alqahtani", Phone: "+966500000008"}
 	_, err = s.intents.CreateAttempt(s.asCustomer(unpaid), r)
 	require.NoError(t, err)
 	r = s.attemptRequest(unpaid, "tok-declined")
-	r.Customer = CustomerDetails{Phone: "+966500000009"}
+	r.Customer = CustomerDetails{Name: "Fahad Alotaibi", Phone: "+966500000009"}
 	_, err = s.intents.CreateAttempt(s.asCustomer(unpaid), r)
 	require.NoError(t, err)
 
 	want := map[uuid.UUID]CustomerDetails{
 		request.Intent.ID:  {Name: "Faisal", Email: "faisal@example.com"},
 		fromLink.Intent.ID: {Name: "Ali", Phone: "+966500000001"},
-		unpaid.Intent.ID:   {Phone: "+966500000009"},
+		unpaid.Intent.ID:   {Name: "Fahad Alotaibi", Phone: "+966500000009"},
 	}
 	intents, err := s.intents.List(s.asUser(), ListPaymentIntentsRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest})
 	require.NoError(t, err)
@@ -1105,7 +1106,7 @@ func TestTheMerchantSeesWhoPaid(t *testing.T) {
 	one, err := s.intents.Get(s.asUser(), GetPaymentIntentRequest{ID: request.Intent.ID})
 	require.NoError(t, err)
 	require.Equal(t, want[request.Intent.ID], one.Payer)
-	require.Equal(t, CustomerDetails{Phone: "+966500000009"}, s.view(unpaid).Entered)
+	require.Equal(t, CustomerDetails{Name: "Fahad Alotaibi", Phone: "+966500000009"}, s.view(unpaid).Entered)
 }
 
 func TestAReplayedKeyMustAskForTheSameThing(t *testing.T) {
@@ -1126,7 +1127,7 @@ func TestAReplayedKeyMustAskForTheSameThing(t *testing.T) {
 
 	for name, change := range map[string]func(*CreateAttemptRequest){
 		"another card":    func(r *CreateAttemptRequest) { r.CardToken = "tok-ok" },
-		"another email":   func(r *CreateAttemptRequest) { r.Customer.Email = "faisal@example.com" },
+		"another email":   func(r *CreateAttemptRequest) { r.Customer.Email = "fahad@example.com" },
 		"now a take over": func(r *CreateAttemptRequest) { r.TakeOver = &declined.ID },
 	} {
 		r := again
@@ -1144,7 +1145,9 @@ func TestNoCardCheckForAPaymentThatCannotStart(t *testing.T) {
 	_, err = s.intents.CreateAttempt(s.asCustomer(late), s.attemptRequest(late, gatewaytest.InvalidToken))
 	require.ErrorIs(t, err, ErrConflict)
 
-	locked := s.session(func(r *CreateCheckoutSessionRequest) { r.Customer = CustomerDetails{Email: "faisal@example.com"} })
+	locked := s.session(func(r *CreateCheckoutSessionRequest) {
+		r.Customer = CustomerDetails{Name: "Faisal Alqahtani", Email: "faisal@example.com"}
+	})
 	r := s.attemptRequest(locked, gatewaytest.InvalidToken)
 	r.Customer.Email = "other@example.com"
 	_, err = s.intents.CreateAttempt(s.asCustomer(locked), r)
@@ -1263,7 +1266,7 @@ func TestTheMerchantReadsASession(t *testing.T) {
 	cs := s.session()
 	s.fake.WillForToken("tok-ok", gatewaytest.Approve)
 	r := s.attemptRequest(cs, "tok-ok")
-	r.Customer = CustomerDetails{Email: "faisal@example.com"}
+	r.Customer = CustomerDetails{Name: "Faisal Alqahtani", Email: "faisal@example.com"}
 	_, err := s.intents.CreateAttempt(s.asCustomer(cs), r)
 	require.NoError(t, err)
 

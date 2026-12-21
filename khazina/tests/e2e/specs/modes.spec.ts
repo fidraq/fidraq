@@ -8,6 +8,7 @@ import {
   checkoutStatus,
   expectPaid,
   fillCard,
+  fillDetails,
   frictionlessCard,
   passChallenge,
   paymentMethodDomain,
@@ -46,7 +47,7 @@ function elementsPage(baseURL: string, clientSecret: string) {
   element.on('loaderror', (e) => { document.getElementById('error').textContent = e.error.code })
   element.mount('#payment')
   document.getElementById('pay').addEventListener('click', async () => {
-    const result = await checkout.confirm({ customer: { name: 'Faisal Ahmed' } })
+    const result = await checkout.confirm({ customer: { name: 'Faisal Ahmed', email: 'faisal@example.com' } })
     if (result.type === 'error') document.getElementById('error').textContent = result.error.code
   })
 })()
@@ -105,6 +106,7 @@ test('a merchant embeds the checkout, 3-D Secure opens over their page and the c
   await cardFormReady(embedded);
   await page.screenshot({ path: info.outputPath('embedded.png'), fullPage: true });
 
+  await fillDetails(embedded);
   await fillCard(embedded.frameLocator('[data-payment-element] iframe'), challengeCard);
   await embedded.locator('[data-pay]').click();
   await expect(page.getByRole('dialog'), 'the bank opens over the merchant page, not squeezed inside the embedded frame').toBeVisible({ timeout: 60000 });
@@ -188,6 +190,7 @@ test('the payment element keeps working when the hosted checkout shows it in Ara
   const session = await checkoutSession(merchant, '7.250', 'طلب 7001');
   await page.goto(`${session.url}?lang=ar`);
   await cardFormReady(page);
+  await fillDetails(page);
   await fillCard(page.frameLocator('[data-payment-element] iframe'), frictionlessCard);
   await page.locator('[data-pay]').click();
   await expectPaid(page);

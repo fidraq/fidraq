@@ -58,6 +58,7 @@ type attempt struct {
 	passed       bool
 	charges      int
 	statusCalls  int
+	checking     bool
 }
 
 type hold struct {
@@ -72,6 +73,7 @@ type Fake struct {
 	byToken            map[string]Outcome
 	inspectHolds       map[string]*hold
 	refusesCredentials bool
+	checksDevices      bool
 	capabilityChecks   int
 	prepares           int
 }
@@ -238,17 +240,30 @@ func (f *Fake) Start(_ context.Context, a gateway.Attempt, in gateway.StartInput
 		return gateway.Step{}, fmt.Errorf("%w: start called twice", ErrOutOfOrder)
 	}
 	at.started = true
+	if f.checksDevices {
+		at.checking = true
+		return deviceCheck(), nil
+	}
+	return at.authenticate(), nil
+}
 
+func (f *Fake) CheckDevices() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.checksDevices = true
+}
+
+func (at *attempt) authenticate() gateway.Step {
 	switch at.outcome {
 	case ChallengeThenApprove, ChallengeFails, ChallengeOpenOnceThenApprove:
 		at.challenged = true
-		return challenge(), nil
+		return challenge()
 	case PendingThenApprove, PendingThenChallenge, PendingTwiceThenApprove:
 		at.pending = true
-		return pending(), nil
+		return pending()
 	default:
 		at.passed = true
-		return authenticated(), nil
+		return authenticated()
 	}
 }
 
@@ -263,6 +278,10 @@ func (f *Fake) Continue(_ context.Context, a gateway.Attempt) (gateway.Step, err
 	at := f.get(a.ID)
 	at.sent = append(at.sent, a)
 	at.continues++
+	if at.checking {
+		at.checking = false
+		return at.authenticate(), nil
+	}
 	if at.pending {
 		if at.outcome == PendingTwiceThenApprove && at.continues == 1 {
 			return pending(), nil
@@ -381,6 +400,20 @@ func challenge() gateway.Step {
 		NextAction: &gateway.NextAction{FormPost: &gateway.FormPost{
 			URL:    "https://acs.fake.gateway.test/challenge",
 			Fields: map[string]string{"creq": "fake-creq"},
+		}},
+	}
+}
+
+func deviceCheck() gateway.Step {
+	details := card()
+	return gateway.Step{
+		Status:               gateway.StatusRequiresAction,
+		GatewayData:          gatewayData(),
+		PaymentMethodDetails: &details,
+		NextAction: &gateway.NextAction{DeviceCheck: &gateway.DeviceCheck{
+			URL:       "https://acs.fake.gateway.test/method",
+			Fields:    map[string]string{"threeDSMethodData": "fake-method-data"},
+			WaitLimit: gateway.MaxDeviceCheckWait,
 		}},
 	}
 }

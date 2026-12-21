@@ -43,6 +43,7 @@ func LoadAssets() (*AssetServer, error) {
 		"challenge.js": &s.Paths.Challenge,
 		"return.js":    &s.Paths.Return,
 		"preview.js":   &s.Paths.Preview,
+		"refused.js":   &s.Paths.Refused,
 	}
 	for name, slot := range names {
 		body, err := assetFiles.ReadFile("assets/" + name)

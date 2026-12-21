@@ -32,6 +32,7 @@ import { m } from "@/paraglide/messages"
 import { useTimeZone } from "@/core/timezone"
 import { useLoaded } from "@/hooks/use-loaded"
 import { placeholderWebhookDeliveries, placeholderWebhookEndpoint } from "@/core/placeholders"
+import { isolate } from "@/lib/bidi"
 
 type Search = { pages?: string[] }
 
@@ -251,7 +252,7 @@ function DeliveryRow({ endpointId, enabled, delivery }: { endpointId: string; en
       <TableCell>
         <span className="flex flex-col items-start gap-1">
           <DeliveryState delivery={delivery} />
-          {delivery.nextAttemptTime && <span className="text-xs text-muted-foreground">{m.webhook_next_attempt({ time: formatDateTime(delivery.nextAttemptTime) })}</span>}
+          {delivery.nextAttemptTime && <span className="text-xs text-muted-foreground">{m.webhook_next_attempt({ time: isolate(formatDateTime(delivery.nextAttemptTime)) })}</span>}
         </span>
       </TableCell>
       <TableCell className="max-w-64 text-muted-foreground max-md:hidden">
@@ -271,7 +272,7 @@ function DeliveryRow({ endpointId, enabled, delivery }: { endpointId: string; en
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label={m.webhook_resend_label({ event: delivery.eventId })}
+          aria-label={m.webhook_resend_label({ event: isolate(delivery.eventId) })}
           title={enabled ? m.webhook_resend() : m.webhook_resend_off()}
           disabled={!enabled || resend.isPending}
           onClick={() =>

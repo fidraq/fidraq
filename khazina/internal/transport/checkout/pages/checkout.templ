@@ -6,12 +6,13 @@ templ CheckoutPage(v Checkout) {
 		<p class="banner" data-banner role="alert" hidden></p>
 		@screen(ScreenPay, v.shows(ScreenPay)) {
 			<form class="pay" data-pay-form novalidate>
-				<h2 class="section-title">{ v.Copy.T("details_heading") }</h2>
-				@field(v.Copy, "email", "email", "email", "email", v.Customer.Email, false, nil)
-				@field(v.Copy, "phone", "phone", "tel", "tel", v.Customer.Phone, false, nil)
-				@field(v.Copy, "name", "name", "text", "name", v.Customer.Name, false, nil)
-				<h2 class="section-title">{ v.Copy.T("card_heading") }</h2>
-				<div class="payment-element" data-payment-element></div>
+				@contactFields(v.Copy, v.Customer)
+				<div class="payment-element" data-payment-element>
+					if v.Element != "" {
+						<iframe data-fidraq-element src={ v.Element } title="" allow="payment" allowtransparency="true"></iframe>
+					}
+				</div>
+				@nameField(v.Copy, v.Customer.Name)
 				<button class="button primary" type="submit" data-pay disabled>
 					<span class="button-label" data-pay-label>{ v.Copy.F("pay", map[string]string{"amount": v.Summary.Amount}) }</span>
 					<span class="button-spinner" aria-hidden="true"></span>

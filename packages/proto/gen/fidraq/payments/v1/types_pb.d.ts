@@ -12,6 +12,85 @@ import type { Timestamp } from "@bufbuild/protobuf/wkt";
 export declare const file_fidraq_payments_v1_types: GenFile;
 
 /**
+ * Which customer details the checkout page asks for. Details you set on the
+ * session yourself are shown locked whatever these say.
+ *
+ * @generated from message fidraq.payments.v1.CustomerFields
+ */
+export declare type CustomerFields = Message<"fidraq.payments.v1.CustomerFields"> & {
+  /**
+   * The cardholder's name, asked for as "Name on card". Unset means
+   * required: card networks expect it for 3-D Secure, so turning it off can
+   * mean more customers are asked for a code by their bank.
+   *
+   * @generated from field: fidraq.payments.v1.CustomerFields.Requirement name = 1;
+   */
+  name: CustomerFields_Requirement;
+
+  /**
+   * The customer's email. When email and phone are both unset, the page asks
+   * for one box, "Email or phone", and needs one of the two: card networks
+   * expect one for 3-D Secure. When only one of them is set, the other is off.
+   *
+   * @generated from field: fidraq.payments.v1.CustomerFields.Requirement email = 2;
+   */
+  email: CustomerFields_Requirement;
+
+  /**
+   * The customer's phone number. See email for how the two work together.
+   *
+   * @generated from field: fidraq.payments.v1.CustomerFields.Requirement phone = 3;
+   */
+  phone: CustomerFields_Requirement;
+};
+
+/**
+ * Describes the message fidraq.payments.v1.CustomerFields.
+ * Use `create(CustomerFieldsSchema)` to create a new message.
+ */
+export declare const CustomerFieldsSchema: GenMessage<CustomerFields>;
+
+/**
+ * Whether the page asks for a detail.
+ *
+ * @generated from enum fidraq.payments.v1.CustomerFields.Requirement
+ */
+export enum CustomerFields_Requirement {
+  /**
+   * Fidraq's default for the field.
+   *
+   * @generated from enum value: REQUIREMENT_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * Not asked for.
+   *
+   * @generated from enum value: REQUIREMENT_OFF = 1;
+   */
+  OFF = 1,
+
+  /**
+   * Asked for; the customer may leave it empty.
+   *
+   * @generated from enum value: REQUIREMENT_OPTIONAL = 2;
+   */
+  OPTIONAL = 2,
+
+  /**
+   * Asked for; the customer cannot pay without it.
+   *
+   * @generated from enum value: REQUIREMENT_REQUIRED = 3;
+   */
+  REQUIRED = 3,
+}
+
+/**
+ * Describes the enum fidraq.payments.v1.CustomerFields.Requirement.
+ */
+export declare const CustomerFields_RequirementSchema: GenEnum<CustomerFields_Requirement>;
+
+/**
  * Who is paying, as the merchant or the customer gave it.
  *
  * @generated from message fidraq.payments.v1.CustomerDetails
@@ -374,6 +453,13 @@ export declare type CheckoutSession = Message<"fidraq.payments.v1.CheckoutSessio
    * @generated from field: google.protobuf.Timestamp update_time = 16;
    */
   updateTime?: Timestamp | undefined;
+
+  /**
+   * Which customer details the page asks for, as the session was created with.
+   *
+   * @generated from field: fidraq.payments.v1.CustomerFields customer_fields = 17;
+   */
+  customerFields?: CustomerFields | undefined;
 };
 
 /**
@@ -578,6 +664,14 @@ export declare type PaymentLink = Message<"fidraq.payments.v1.PaymentLink"> & {
    * @generated from field: google.protobuf.Timestamp update_time = 11;
    */
   updateTime?: Timestamp | undefined;
+
+  /**
+   * Which customer details the link's checkout asks for, as the link was
+   * created with. Every session the link opens asks for the same.
+   *
+   * @generated from field: fidraq.payments.v1.CustomerFields customer_fields = 13;
+   */
+  customerFields?: CustomerFields | undefined;
 
   /**
    * The merchant's own key-value pairs, copied onto every payment intent the

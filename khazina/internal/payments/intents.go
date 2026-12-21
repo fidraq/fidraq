@@ -231,6 +231,9 @@ func (i *Intents) CreateAttempt(ctx context.Context, r CreateAttemptRequest) (*C
 	if _, err := customerFill(session.Customer, r.Customer); err != nil {
 		return nil, err
 	}
+	if err := session.Fields.Form().check(payer(session.Customer, r.Customer)); err != nil {
+		return nil, err
+	}
 	if err := i.c.worthInspecting(ctx, intent.ID, r.TakeOver); err != nil {
 		return nil, err
 	}
@@ -432,7 +435,7 @@ func (i *Intents) ContinueAttempt(ctx context.Context, r ContinueAttemptRequest)
 	if err != nil {
 		return nil, err
 	}
-	row, err = i.c.resume(ctx, row.ID)
+	row, err = i.c.resume(ctx, row.ID, resumedByCustomer)
 	if err != nil {
 		return nil, err
 	}

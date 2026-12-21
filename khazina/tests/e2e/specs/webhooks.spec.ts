@@ -3,7 +3,7 @@ import { WebhookDelivery_Failure, WebhookDelivery_State, WebhookEndpointService 
 import { EventService } from '@fidraq/proto/fidraq/payments/v1/events_pb';
 import { CheckoutSession_State, PaymentIntent_State, type Event } from '@fidraq/proto/fidraq/payments/v1/types_pb';
 import { test, expect } from '../fixtures/test';
-import { api, cardFormReady, checkoutSession, dashboard, expectPaid, fillCard, frictionlessCard, paymentElement, sandboxMerchant } from '../fixtures/fidraq';
+import { api, cardFormReady, checkoutSession, dashboard, expectPaid, fillCard, fillDetails, frictionlessCard, paymentElement, sandboxMerchant } from '../fixtures/fidraq';
 
 const intentOf = (e: Event) => (e.object.case === 'paymentIntent' ? e.object.value : undefined);
 const sessionOf = (e: Event) => (e.object.case === 'checkoutSession' ? e.object.value : undefined);
@@ -21,6 +21,7 @@ test('a payment becomes signed events that the sender tries to deliver and the s
   const session = await checkoutSession(merchant, '1.000', 'Order 2001');
   await page.goto(session.url);
   await cardFormReady(page);
+  await fillDetails(page);
   await fillCard(paymentElement(page), frictionlessCard);
   await page.locator('[data-pay]').click();
   await expectPaid(page);

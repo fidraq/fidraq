@@ -44,7 +44,7 @@ type gatewayConfig struct {
 }
 
 type gatewayKind struct {
-	origins   func(gatewayConfig) []string
+	assets    func(gatewayConfig) gateway.ClientAssets
 	check     func(Credentials) error
 	build     func(Credentials, *http.Client) (gateway.Adapter, error)
 	redaction gateway.Redaction
@@ -79,8 +79,11 @@ func NewAdapters(cfg AdaptersConfig) (*Adapters, error) {
 		transport:  otelhttp.NewTransport(originOnly{next: http.DefaultTransport}, otelhttp.WithPropagators(propagation.NewCompositeTextMapPropagator())),
 		kinds: map[store.GatewayType]gatewayKind{
 			store.GatewayTypeMpgs: {
-				origins: func(cfg gatewayConfig) []string {
-					return []string{mpgsclient.Origin(cfg.Host)}
+				assets: func(cfg gatewayConfig) gateway.ClientAssets {
+					return gateway.ClientAssets{
+						Origins: []string{mpgsclient.Origin(cfg.Host)},
+						Scripts: []string{mpgsclient.SessionScriptURL(cfg.Host, cfg.MerchantID)},
+					}
 				},
 				check: func(c Credentials) error {
 					return mpgs.CheckCredentials(c.Host, c.MerchantID, c.Password)
@@ -110,16 +113,16 @@ func (a *Adapters) Adapter(_ context.Context, g store.Gateway) (gateway.Adapter,
 	return a.build(g.Type, creds)
 }
 
-func (a *Adapters) Origins(g store.Gateway) ([]string, error) {
+func (a *Adapters) ClientAssets(g store.Gateway) (gateway.ClientAssets, error) {
 	cfg, err := readConfig(g)
 	if err != nil {
-		return nil, err
+		return gateway.ClientAssets{}, err
 	}
 	k, err := a.kind(g.Type)
 	if err != nil {
-		return nil, err
+		return gateway.ClientAssets{}, err
 	}
-	return k.origins(cfg), nil
+	return k.assets(cfg), nil
 }
 
 func (a *Adapters) kind(t store.GatewayType) (gatewayKind, error) {

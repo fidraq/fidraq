@@ -31,6 +31,7 @@ type (
 		ReturnURL   string
 		Metadata    map[string]string
 		Key         string
+		Fields      CustomerFields
 	}
 	GetCheckoutSessionRequest struct {
 		ID uuid.UUID
@@ -108,6 +109,7 @@ func (s *Sessions) Create(ctx context.Context, r CreateCheckoutSessionRequest) (
 			UIMode:      in.UIMode,
 			ReturnURL:   in.ReturnURL,
 			Metadata:    in.Metadata,
+			Fields:      in.Fields,
 		})
 		if err != nil || key == nil {
 			return err
@@ -134,6 +136,7 @@ type sessionInput struct {
 	UIMode      store.CheckoutUiMode
 	ReturnURL   *string
 	Metadata    metadata.Metadata
+	Fields      CustomerFields
 }
 
 func (in sessionInput) fingerprint() ([]byte, error) {
@@ -149,7 +152,8 @@ func (in sessionInput) fingerprint() ([]byte, error) {
 		UIMode        store.CheckoutUiMode `json:"ui_mode"`
 		ReturnURL     *string              `json:"return_url,omitempty"`
 		Metadata      metadata.Metadata    `json:"metadata,omitempty"`
-	}{in.Amount, in.Currency, in.Description, in.ExternalID, in.Customer.Name, in.Customer.Phone, in.Customer.Email, in.Lifetime, in.UIMode, in.ReturnURL, in.Metadata})
+		Fields        CustomerFields       `json:"customer_fields,omitzero"`
+	}{in.Amount, in.Currency, in.Description, in.ExternalID, in.Customer.Name, in.Customer.Phone, in.Customer.Email, in.Lifetime, in.UIMode, in.ReturnURL, in.Metadata, in.Fields})
 }
 
 func (r CreateCheckoutSessionRequest) clean() (sessionInput, error) {
@@ -165,6 +169,9 @@ func (r CreateCheckoutSessionRequest) clean() (sessionInput, error) {
 		return in, err
 	}
 	if in.Customer, err = r.Customer.clean(); err != nil {
+		return in, err
+	}
+	if in.Fields, err = r.Fields.clean(); err != nil {
 		return in, err
 	}
 	if in.UIMode, in.ReturnURL, err = validUIMode(r.UIMode, r.ReturnURL); err != nil {
@@ -225,6 +232,7 @@ func (s *Sessions) View(ctx context.Context, r ViewCheckoutSessionRequest) (*Che
 		Description:  session.Intent.Description,
 		MerchantName: account.Name,
 		Customer:     session.Customer,
+		Form:         session.Fields.Form(),
 		TestMode:     session.Environment == store.EnvironmentTest,
 		Methods:      []gateway.MethodType{},
 		CardBrands:   []gateway.CardBrand{},
@@ -246,7 +254,7 @@ func (s *Sessions) View(ctx context.Context, r ViewCheckoutSessionRequest) (*Che
 		return view, nil
 	}
 	if g, err := s.c.routedGateway(ctx, session.AccountID, session.Environment, session.Intent.Currency); err == nil {
-		origins, err := s.c.gateways.Origins(g)
+		assets, err := s.c.gateways.ClientAssets(g)
 		if err != nil {
 			return nil, err
 		}
@@ -256,7 +264,8 @@ func (s *Sessions) View(ctx context.Context, r ViewCheckoutSessionRequest) (*Che
 		}
 		view.Methods = append(view.Methods, gateway.MethodCard)
 		view.CardBrands = caps.CardBrands
-		view.ClientOrigins = origins
+		view.ClientOrigins = assets.Origins
+		view.ClientScripts = assets.Scripts
 	} else if !errors.Is(err, ErrConflict) && !errors.Is(err, ErrInvalid) {
 		return nil, err
 	}

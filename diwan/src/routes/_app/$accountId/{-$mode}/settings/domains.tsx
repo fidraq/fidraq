@@ -24,6 +24,7 @@ import { useTimeZone } from "@/core/timezone"
 import { Skeletonize } from "@/components/app/Skeletonize"
 import { useLoaded } from "@/hooks/use-loaded"
 import { placeholderDomains } from "@/core/placeholders"
+import { isolate } from "@/lib/bidi"
 
 const domainsQuery = (accountId: string, mode: Mode) => queryOf(listPaymentMethodDomains, { accountId, environment: paymentsEnvironment(mode), pageSize: 100 })
 
@@ -123,13 +124,13 @@ function DomainSwitch({ domain }: { domain: PaymentMethodDomain }) {
     <Switch
       checked={domain.enabled ?? true}
       disabled={update.isPending}
-      aria-label={m.domain_toggle({ domain: domain.domainName })}
+      aria-label={m.domain_toggle({ domain: isolate(domain.domainName) })}
       onCheckedChange={(enabled) =>
         update.mutate(
           { paymentMethodDomainId: domain.id, paymentMethodDomain: { enabled }, updateMask: { paths: ["enabled"] } },
           {
             onSuccess: async () => {
-              toast.success(enabled ? m.domain_turned_on({ domain: domain.domainName }) : m.domain_turned_off({ domain: domain.domainName }))
+              toast.success(enabled ? m.domain_turned_on({ domain: isolate(domain.domainName) }) : m.domain_turned_off({ domain: isolate(domain.domainName) }))
               await refresh()
             },
             onError: (err) => toast.error(problemOf(err).message),
@@ -151,7 +152,7 @@ function AddDomainDialog({ open, onOpenChange }: { open: boolean; onOpenChange: 
       onSubmitAsync: async ({ value }) => {
         try {
           const domain = await create.mutateAsync({ accountId, environment: paymentsEnvironment(mode), paymentMethodDomain: { domainName: hostFrom(value.domainName) } })
-          toast.success(m.domain_added_toast({ domain: domain.domainName }))
+          toast.success(m.domain_added_toast({ domain: isolate(domain.domainName) }))
         } catch (err) {
           return problemOf(err).message
         }

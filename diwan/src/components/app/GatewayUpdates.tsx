@@ -15,6 +15,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { formatDateTime } from "@/lib/format"
 import { m } from "@/paraglide/messages"
+import { isolate } from "@/lib/bidi"
 
 const badges: Record<Notifications_State, { tone: Tone; label: () => string }> = {
   [Notifications_State.UNSPECIFIED]: { tone: "neutral", label: () => m.gateway_updates_off() },
@@ -34,7 +35,7 @@ function explanation(gateway: Gateway, mode: Mode) {
     case Notifications_State.WAITING:
       return mode === "test" ? m.gateway_updates_waiting_test() : m.gateway_updates_waiting_live()
     case Notifications_State.RECEIVING:
-      return n.lastReceiveTime ? m.gateway_updates_last({ at: formatDateTime(n.lastReceiveTime) }) : m.gateway_updates_receiving()
+      return n.lastReceiveTime ? m.gateway_updates_last({ at: isolate(formatDateTime(n.lastReceiveTime)) }) : m.gateway_updates_receiving()
     case Notifications_State.REFUSED:
       return m.gateway_updates_refused_body()
     case Notifications_State.MISSING:

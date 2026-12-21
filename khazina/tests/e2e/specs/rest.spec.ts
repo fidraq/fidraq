@@ -1,7 +1,7 @@
 import { randomUUID } from 'crypto';
 import { test, expect } from '../fixtures/test';
 import { tunnelHeaders } from '../fixtures/edge';
-import { cardFormReady, expectPaid, fillCard, frictionlessCard, paymentElement, sandboxMerchant } from '../fixtures/fidraq';
+import { cardFormReady, expectPaid, fillCard, fillDetails, frictionlessCard, paymentElement, sandboxMerchant } from '../fixtures/fidraq';
 
 type Answer = { status: number; body: Record<string, any> };
 
@@ -40,6 +40,7 @@ test('a shop pays through the REST API with plain HTTP, the way its server would
 
   await page.goto(made.body.url);
   await cardFormReady(page);
+  await fillDetails(page);
   await fillCard(paymentElement(page), frictionlessCard);
   await page.locator('[data-pay]').click();
   await expectPaid(page);

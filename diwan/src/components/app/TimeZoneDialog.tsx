@@ -4,6 +4,7 @@ import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, Comma
 import { browserTimeZone, useTimeZone } from "@/core/timezone"
 import { allZones, formatOffset, offsetMinutes, zoneLabel, zoneSearchText } from "@/lib/time"
 import { m } from "@/paraglide/messages"
+import { isolate } from "@/lib/bidi"
 
 function Row({ value, label, selected, now, onSelect }: { value: string; label: string; selected: boolean; now: Date; onSelect: () => void }) {
   return (
@@ -39,7 +40,7 @@ export function TimeZoneDialog({ open, onOpenChange }: { open: boolean; onOpenCh
           <CommandEmpty>{m.timezone_empty()}</CommandEmpty>
           {words.length === 0 && (
           <CommandGroup>
-            <Row value={browserTimeZone} label={m.timezone_browser({ zone: zoneLabel(browserTimeZone) })} selected={followsBrowser} now={now} onSelect={() => pick(undefined)} />
+            <Row value={browserTimeZone} label={m.timezone_browser({ zone: isolate(zoneLabel(browserTimeZone)) })} selected={followsBrowser} now={now} onSelect={() => pick(undefined)} />
           </CommandGroup>
           )}
           <CommandGroup heading={m.timezone_all()}>

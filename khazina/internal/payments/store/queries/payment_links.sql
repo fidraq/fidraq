@@ -1,6 +1,6 @@
 -- name: CreatePaymentLink :one
-INSERT INTO payment_links (account_id, environment, amount_minor, currency, description, metadata, expires_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO payment_links (account_id, environment, amount_minor, currency, description, metadata, expires_at, name_field, email_field, phone_field)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 RETURNING *;
 
 -- name: GetPaymentLink :one

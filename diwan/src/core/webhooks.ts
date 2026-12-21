@@ -1,6 +1,7 @@
 import { WebhookDelivery_Failure, type WebhookEndpoint } from "@fidraq/proto/fidraq/dashboard/developer/v1/webhooks_pb"
 import { formatDateTime } from "@/lib/format"
 import { m } from "@/paraglide/messages"
+import { isolate } from "@/lib/bidi"
 
 export const eventGroups = [
   {
@@ -39,9 +40,9 @@ export function failureText(failure: WebhookDelivery_Failure) {
 export const allEvents = eventGroups.flatMap((g) => g.events.map((e) => e.type))
 
 export function failingNote(endpoint: WebhookEndpoint) {
-  if (!endpoint.enabled && endpoint.disableTime) return m.webhook_turned_off_note({ time: formatDateTime(endpoint.disableTime) })
+  if (!endpoint.enabled && endpoint.disableTime) return m.webhook_turned_off_note({ time: isolate(formatDateTime(endpoint.disableTime)) })
   if (endpoint.firstFailureTime && endpoint.turnOffTime) {
-    return m.webhook_failing_note({ since: formatDateTime(endpoint.firstFailureTime), off: formatDateTime(endpoint.turnOffTime) })
+    return m.webhook_failing_note({ since: isolate(formatDateTime(endpoint.firstFailureTime)), off: isolate(formatDateTime(endpoint.turnOffTime)) })
   }
   return undefined
 }

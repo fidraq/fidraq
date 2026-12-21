@@ -3,6 +3,7 @@ import { formatMoney } from "@/lib/format"
 import { fractionDigits } from "@/lib/money"
 import { getLocale } from "@/paraglide/runtime"
 import { m } from "@/paraglide/messages"
+import { isolate } from "@/lib/bidi"
 
 const width = 720
 const height = 200
@@ -42,7 +43,7 @@ export function TodayChart({ currency, today, yesterday, currentHour }: { curren
   return (
     <figure className="relative" aria-labelledby={`${id}-caption`}>
       <figcaption id={`${id}-caption`} className="sr-only">
-        {m.home_chart_caption({ currency })}
+        {m.home_chart_caption({ currency: isolate(currency) })}
       </figcaption>
       <div className="relative">
       <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" className="h-50 w-full overflow-visible rtl:-scale-x-100" onPointerMove={onMove} onPointerLeave={() => setHover(undefined)} aria-hidden>
@@ -86,7 +87,7 @@ export function TodayChart({ currency, today, yesterday, currentHour }: { curren
       </div>
       <div className="sr-only">
       <table>
-        <caption>{m.home_chart_caption({ currency })}</caption>
+        <caption>{m.home_chart_caption({ currency: isolate(currency) })}</caption>
         <thead>
           <tr>
             <th scope="col">{m.home_hour()}</th>

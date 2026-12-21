@@ -24,6 +24,7 @@ type Config struct {
 }
 
 type Client struct {
+	host       string
 	base       string
 	merchantID string
 	auth       string
@@ -38,6 +39,7 @@ func New(cfg Config, httpClient *http.Client) (*Client, error) {
 		return nil, fmt.Errorf("mpgs host %q must be a bare host name such as credimax.gateway.mastercard.com", cfg.Host)
 	}
 	return &Client{
+		host:       cfg.Host,
 		base:       Origin(cfg.Host),
 		merchantID: cfg.MerchantID,
 		auth:       "Basic " + base64.StdEncoding.EncodeToString([]byte("merchant."+cfg.MerchantID+":"+cfg.Password)),
@@ -49,8 +51,12 @@ func Origin(host string) string {
 	return "https://" + host
 }
 
+func SessionScriptURL(host, merchantID string) string {
+	return fmt.Sprintf("%s/form/version/%d/merchant/%s/session.js", Origin(host), APIVersion, url.PathEscape(merchantID))
+}
+
 func (c *Client) SessionScriptURL() string {
-	return fmt.Sprintf("%s/form/version/%d/merchant/%s/session.js", c.base, APIVersion, url.PathEscape(c.merchantID))
+	return SessionScriptURL(c.host, c.merchantID)
 }
 
 func (c *Client) CreateSession(ctx context.Context) (SessionResponse, error) {

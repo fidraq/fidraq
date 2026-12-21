@@ -65,8 +65,8 @@ import (
 
 type fakeGateways struct{ fake *gatewaytest.Fake }
 
-func (f fakeGateways) Origins(store.Gateway) ([]string, error) {
-	return []string{"https://gateway.fidraq.test"}, nil
+func (f fakeGateways) ClientAssets(store.Gateway) (gateway.ClientAssets, error) {
+	return gateway.ClientAssets{Origins: []string{"https://gateway.fidraq.test"}, Scripts: []string{"https://gateway.fidraq.test/hosted-fields.js"}}, nil
 }
 
 func (f fakeGateways) Adapter(context.Context, store.Gateway) (gateway.Adapter, error) {
@@ -331,7 +331,7 @@ func attemptRequest(intentID, token string) *checkoutpbv1.CreateAttemptRequest {
 		IdempotencyKey:  uuid.NewString(),
 		Browser:         &checkoutpbv1.BrowserDetails{AcceptHeader: "text/html", LanguageCode: "en", ScreenWidth: 390, ScreenHeight: 844, ColorDepth: 24, TimeZoneOffset: -180},
 		Method:          &checkoutpbv1.CreateAttemptRequest_Card{Card: &checkoutpbv1.CardInput{Source: &checkoutpbv1.CardInput_Token{Token: token}}},
-		Customer:        &checkoutpbv1.CustomerDetails{Email: "faisal@example.com"},
+		Customer:        &checkoutpbv1.CustomerDetails{Name: "Faisal Alqahtani", Email: "faisal@example.com"},
 	}
 }
 
@@ -910,4 +910,26 @@ func TestTheWorkspaceNamesTheUserAndUsesPrefixedIDs(t *testing.T) {
 	require.Len(t, ws.Organizations, 1)
 	require.True(t, strings.HasPrefix(ws.Organizations[0].Id, "org_"))
 	require.Equal(t, a.accountID(), ws.Organizations[0].Accounts[0].Id)
+}
+
+func TestTheCardElementIsToldToRunTheDeviceCheckThenGoOn(t *testing.T) {
+	a := newAPI(t, 30)
+	a.fake.CheckDevices()
+	cs := a.session()
+	a.fake.WillForToken("tok-device", gatewaytest.ChallengeThenApprove)
+
+	created, err := a.checkout.CreateAttempt(a.asCustomer(cs.ClientSecret), attemptRequest(cs.PaymentIntent.Id, "tok-device"))
+	require.NoError(t, err)
+
+	require.Equal(t, checkoutpbv1.Attempt_STATE_REQUIRES_ACTION, created.State)
+	check := created.NextAction.GetDeviceCheck()
+	require.NotNil(t, check)
+	require.Equal(t, "https://acs.fake.gateway.test/method", check.Url)
+	require.Equal(t, "fake-method-data", check.Fields["threeDSMethodData"])
+	require.Equal(t, 10*time.Second, check.WaitLimit.AsDuration())
+
+	next, err := a.checkout.ContinueAttempt(a.asCustomer(cs.ClientSecret), &checkoutpbv1.ContinueAttemptRequest{AttemptId: created.Id})
+	require.NoError(t, err)
+	require.Equal(t, checkoutpbv1.Attempt_STATE_REQUIRES_ACTION, next.State)
+	require.NotNil(t, next.NextAction.GetFormPost(), "the customer's own call goes on at once, to the bank's page")
 }

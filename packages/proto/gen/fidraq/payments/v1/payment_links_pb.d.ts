@@ -4,7 +4,7 @@
 
 import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import type { Message } from "@bufbuild/protobuf";
-import type { Environment, PaymentLink, PaymentLinkSchema } from "./types_pb";
+import type { CustomerFields, Environment, PaymentLink, PaymentLinkSchema } from "./types_pb";
 import type { FieldMask, Timestamp } from "@bufbuild/protobuf/wkt";
 
 /**
@@ -78,6 +78,14 @@ export declare type CreatePaymentLinkRequest = Message<"fidraq.payments.v1.Creat
    * @generated from field: string idempotency_key = 8;
    */
   idempotencyKey: string;
+
+  /**
+   * Which customer details the link's checkout asks for. Unset asks for the
+   * name on the card and one "Email or phone" box, both required.
+   *
+   * @generated from field: fidraq.payments.v1.CustomerFields customer_fields = 9;
+   */
+  customerFields?: CustomerFields | undefined;
 };
 
 /**

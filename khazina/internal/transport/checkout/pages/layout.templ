@@ -1,6 +1,6 @@
 package pages
 
-templ document(c Copy, assets Assets, title string, body templ.Attributes) {
+templ document(c Copy, assets Assets, title string, preload []string, share *Share, body templ.Attributes) {
 	<!DOCTYPE html>
 	<html lang={ c.Lang.String() } dir={ c.Dir() }>
 		<head>
@@ -8,7 +8,19 @@ templ document(c Copy, assets Assets, title string, body templ.Attributes) {
 			<meta name="viewport" content="width=device-width, initial-scale=1"/>
 			<meta name="robots" content="noindex, nofollow"/>
 			<title>{ title }</title>
+			if share != nil {
+				<meta property="og:type" content="website"/>
+				<meta property="og:site_name" content={ share.Site }/>
+				<meta property="og:title" content={ share.Title }/>
+				<meta property="og:description" content={ share.Description }/>
+				<meta name="description" content={ share.Description }/>
+				<meta property="og:locale" content={ share.Locale }/>
+				<meta name="twitter:card" content="summary"/>
+			}
 			<link rel="stylesheet" href={ assets.Style }/>
+			for _, script := range preload {
+				<link rel="preload" as="script" href={ script }/>
+			}
 		</head>
 		<body { body... }>
 			{ children... }
@@ -17,7 +29,7 @@ templ document(c Copy, assets Assets, title string, body templ.Attributes) {
 }
 
 templ payLayout(c Copy, assets Assets, s Summary, body templ.Attributes) {
-	@document(c, assets, c.F("pay_merchant", map[string]string{"merchant": s.Merchant}), body) {
+	@document(c, assets, c.F("pay_merchant", map[string]string{"merchant": s.Merchant}), nil, shareOf(c, s), body) {
 		<div class="app">
 			<aside class="overview">
 				<div class="business">

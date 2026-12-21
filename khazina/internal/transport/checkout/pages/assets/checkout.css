@@ -1,12 +1,12 @@
 :root {
-  --fidraq-color-primary: oklch(0.553 0.195 38.402);
+  --fidraq-color-primary: #13203a;
   --fidraq-color-background: #ffffff;
-  --fidraq-color-text: rgb(26 26 26 / 90%);
-  --fidraq-color-danger: #df1b41;
+  --fidraq-color-text: #13203a;
+  --fidraq-color-danger: #b5341c;
   --fidraq-font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Arabic", "Geeza Pro", Tahoma, sans-serif;
   --fidraq-font-size-base: 16px;
   --fidraq-spacing-unit: 4px;
-  --fidraq-border-radius: 6px;
+  --fidraq-border-radius: 10px;
 
   --primary-text: #ffffff;
   --muted: color-mix(in srgb, var(--fidraq-color-text) 60%, var(--fidraq-color-background));
@@ -15,15 +15,17 @@
   --wash: color-mix(in srgb, var(--fidraq-color-text) 4%, var(--fidraq-color-background));
   --label: color-mix(in srgb, var(--fidraq-color-text) 70%, var(--fidraq-color-background));
   --placeholder: color-mix(in srgb, var(--fidraq-color-text) 40%, var(--fidraq-color-background));
-  --ring: color-mix(in srgb, var(--fidraq-color-primary) 40%, transparent);
-  --danger-ring: color-mix(in srgb, var(--fidraq-color-danger) 30%, transparent);
-  --field-height: 36px;
-  --field-font-size: 14px;
-  --field-edge: #e0e0e0;
-  --field-shadow: 0 0 0 1px var(--field-edge), 0 2px 4px 0 rgb(0 0 0 / 7%), 0 1px 1.5px 0 rgb(0 0 0 / 5%);
-  --field-focus: 0 0 0 1px var(--fidraq-color-primary), 0 1px 1px 0 rgb(0 0 0 / 7%), 0 0 0 4px var(--ring);
-  --field-invalid: 0 0 0 1px var(--fidraq-color-danger), 0 2px 4px 0 rgb(0 0 0 / 7%), 0 1px 1.5px 0 rgb(0 0 0 / 5%);
-  --field-invalid-focus: 0 0 0 1px var(--fidraq-color-danger), 0 1px 1px 0 rgb(0 0 0 / 7%), 0 0 0 4px var(--danger-ring);
+  --ring: color-mix(in srgb, var(--fidraq-color-primary) 18%, transparent);
+  --danger-ring: color-mix(in srgb, var(--fidraq-color-danger) 18%, transparent);
+  --field-height: 46px;
+  --field-font-size: 16px;
+  --field-edge: color-mix(in srgb, var(--fidraq-color-text) 16%, var(--fidraq-color-background));
+  --canvas: color-mix(in srgb, var(--fidraq-color-text) 4%, var(--fidraq-color-background));
+  --accent: var(--fidraq-color-primary);
+  --field-shadow: 0 0 0 1px var(--field-edge);
+  --field-focus: 0 0 0 1px var(--fidraq-color-primary), 0 0 0 4px var(--ring);
+  --field-invalid: 0 0 0 1px var(--fidraq-color-danger);
+  --field-invalid-focus: 0 0 0 1px var(--fidraq-color-danger), 0 0 0 4px var(--danger-ring);
   --tint: color-mix(in srgb, var(--fidraq-color-primary) 9%, var(--fidraq-color-background));
   --tint-strong: color-mix(in srgb, var(--fidraq-color-primary) 16%, var(--fidraq-color-background));
   --success: #13a06b;
@@ -32,7 +34,7 @@
 
   color-scheme: light;
   font-family: var(--fidraq-font-family);
-  font-size: calc(var(--fidraq-font-size-base) * 0.875);
+  font-size: calc(var(--fidraq-font-size-base) * 0.9375);
   line-height: 1.5;
   color: var(--fidraq-color-text);
   background: var(--fidraq-color-background);
@@ -41,14 +43,35 @@
 
 @media (max-width: 600px) {
   :root:not(:has(body.element)) {
-    --field-height: 44px;
-    --field-font-size: 16px;
+    --field-height: 50px;
   }
 }
 
 :root[data-compact] {
-  --field-height: 44px;
-  --field-font-size: 16px;
+  --field-height: 50px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:has(body[data-theme="device"]) {
+    --fidraq-color-primary: #e5e8ef;
+    --fidraq-color-background: #121417;
+    --fidraq-color-text: #eceef2;
+    --fidraq-color-danger: #f07a62;
+    --primary-text: #121417;
+    --canvas: #0c0d10;
+    --success: #4cc38a;
+    --tick-mark: #0c2a1b;
+    color-scheme: dark;
+  }
+
+  :root:has(body[data-theme="device"]) .badge {
+    background: color-mix(in srgb, #f5b83d 18%, var(--fidraq-color-background));
+    color: #f5c869;
+  }
+
+  :root:has(body[data-theme="device"]) .payment-element iframe {
+    color-scheme: dark;
+  }
 }
 
 *,
@@ -159,11 +182,7 @@ h2 {
     max-inline-size: none;
     padding: calc(var(--space) * 16) calc(var(--space) * 20);
     background: var(--fidraq-color-background);
-    box-shadow: -15px 0 30px -18px rgb(0 0 0 / 18%);
-  }
-
-  [dir="rtl"] .main {
-    box-shadow: 15px 0 30px -18px rgb(0 0 0 / 18%);
+    border-inline-start: 1px solid var(--line);
   }
 
   .main > * {
@@ -187,7 +206,6 @@ h2 {
 
 .business-name {
   font-weight: 600;
-  color: var(--fidraq-color-primary);
 }
 
 .business-name.back {
@@ -217,13 +235,11 @@ h2 {
 
 .badge {
   padding: 1px calc(var(--space) * 1.5);
-  border-radius: 4px;
-  background: color-mix(in srgb, #ffbb00 25%, var(--fidraq-color-background));
-  color: #8a5300;
-  font-size: 11px;
+  border-radius: 999px;
+  background: color-mix(in srgb, #f5b83d 30%, var(--fidraq-color-background));
+  color: color-mix(in srgb, #7a5a00 80%, var(--fidraq-color-text));
+  font-size: 12px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.02em;
 }
 
 .pay-to {
@@ -275,7 +291,7 @@ h2 {
 
 .field {
   display: block;
-  margin-block-end: calc(var(--space) * 3);
+  margin-block-end: calc(var(--space) * 4);
 }
 
 .label {
@@ -386,6 +402,7 @@ h2 {
 
 .slot > iframe {
   display: block;
+  color-scheme: light;
   inline-size: 100% !important;
   block-size: calc(var(--field-height) - 2px) !important;
 }
@@ -502,7 +519,7 @@ h2 {
   font-size: 16px;
   font-weight: 500;
   cursor: pointer;
-  box-shadow: inset 0 0 0 1px rgb(50 50 93 / 10%), 0 2px 5px 0 rgb(50 50 93 / 10%), 0 1px 1px 0 rgb(0 0 0 / 7%);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--fidraq-color-text) 12%, transparent);
   transition: transform 0.15s, box-shadow 0.08s ease-in, background-color 0.3s ease;
 }
 
@@ -561,7 +578,7 @@ h2 {
   inline-size: 20px;
   block-size: 20px;
   border-radius: 50%;
-  border: 2px solid rgb(255 255 255 / 35%);
+  border: 2px solid color-mix(in srgb, var(--primary-text) 35%, transparent);
   border-block-start-color: var(--primary-text);
   animation: spin 0.7s linear infinite;
 }
@@ -637,10 +654,16 @@ h2 {
 
 .payment-element {
   margin-inline: -3px;
+  margin-block-end: calc(var(--space) * 4);
 }
 
 .payment-element iframe {
   display: block;
+  inline-size: 100%;
+  block-size: 0;
+  border: 0;
+  color-scheme: normal;
+  background: transparent;
 }
 
 body.element {
@@ -687,7 +710,7 @@ body.embedded .app {
   inset-block-start: 14px;
   inline-size: 12px;
   block-size: 22px;
-  border: solid #fff;
+  border: solid var(--tick-mark, #fff);
   border-width: 0 4px 4px 0;
   transform: rotate(45deg);
 }
@@ -748,4 +771,30 @@ body.embedded .app {
   margin: 0;
   padding: 0;
   min-inline-size: 0;
+}
+
+.device-check {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  inline-size: 1px;
+  block-size: 1px;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.preview-field {
+  display: contents;
+}
+
+
+.field > .field-error {
+  display: block;
+}
+
+.pay[data-busy] .field .cell,
+.pay[data-busy] .payment-element {
+  opacity: 0.6;
+  transition: opacity 0.2s ease;
 }

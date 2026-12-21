@@ -63,6 +63,26 @@ func scrubber(merchantID string) func([]byte) []byte {
 	}
 }
 
+func methodCompleted(t *testing.T, answers []recordedAnswer) bool {
+	t.Helper()
+	for _, a := range answers {
+		var body struct {
+			Authentication struct {
+				ThreeDS2 struct {
+					MethodCompleted bool `json:"methodCompleted"`
+				} `json:"3ds2"`
+			} `json:"authentication"`
+		}
+		if a.Method != http.MethodPut || !strings.HasSuffix(a.Path, "/transaction/auth") || json.Unmarshal(a.Body, &body) != nil {
+			continue
+		}
+		if body.Authentication.ThreeDS2.MethodCompleted {
+			return true
+		}
+	}
+	return false
+}
+
 func TestSandboxScenarios(t *testing.T) {
 	cfg := mpgstest.Config(t)
 	for _, sc := range scenarios {
@@ -88,12 +108,24 @@ func TestSandboxScenarios(t *testing.T) {
 					_, err := mpgstest.Challenge(ctx, step.NextAction.FormPost.URL, step.NextAction.FormPost.Fields, result, returnURL)
 					return err
 				},
+				look: func(check *gateway.DeviceCheck) error {
+					_, err := mpgstest.DeviceCheck(ctx, check.URL, check.Fields)
+					return err
+				},
 			}
 			for _, c := range sc.calls {
 				o := r.run(c)
+				next := ""
+				if o.step.NextAction != nil {
+					next = o.step.NextAction.Kind()
+				}
+				t.Logf("%s: status=%q next=%q err=%v", c.do, o.step.Status, next, o.err)
 				if c.want != nil {
 					c.want(t, o)
 				}
+			}
+			if r.looked {
+				require.True(t, methodCompleted(t, rec.answers), "MPGS saw the device check finish before Authenticate Payer")
 			}
 			if !*record {
 				return

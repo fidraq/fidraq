@@ -31,8 +31,8 @@ type resolver struct {
 	adapter gateway.Adapter
 }
 
-func (r resolver) Origins(store.Gateway) ([]string, error) {
-	return []string{"https://gateway.fidraq.test"}, nil
+func (r resolver) ClientAssets(store.Gateway) (gateway.ClientAssets, error) {
+	return gateway.ClientAssets{Origins: []string{"https://gateway.fidraq.test"}, Scripts: []string{"https://gateway.fidraq.test/hosted-fields.js"}}, nil
 }
 
 func (r resolver) Adapter(context.Context, store.Gateway) (gateway.Adapter, error) {
@@ -111,7 +111,7 @@ func (w *world) pay(intentID uuid.UUID, o gatewaytest.Outcome) store.PaymentAtte
 	if a.Status != requiresAction {
 		return a
 	}
-	a, err := w.core.resume(w.ctx, a.ID)
+	a, err := w.core.resume(w.ctx, a.ID, resumedByServer)
 	require.NoError(w.t, err)
 	return a
 }
@@ -238,7 +238,7 @@ func TestChallengeThenApprove(t *testing.T) {
 	require.NoError(t, json.Unmarshal(a.NextAction, &next))
 	require.Equal(t, "form_post", next.Kind())
 
-	a, err := w.core.resume(w.ctx, a.ID)
+	a, err := w.core.resume(w.ctx, a.ID, resumedByServer)
 	require.NoError(t, err)
 	require.Equal(t, succeeded, a.Status)
 	require.Nil(t, a.NextAction)
@@ -281,7 +281,7 @@ func TestConcurrentContinuesChargeOnce(t *testing.T) {
 	errs := make(chan error, 8)
 	for range 8 {
 		wg.Go(func() {
-			_, err := w.core.resume(w.ctx, a.ID)
+			_, err := w.core.resume(w.ctx, a.ID, resumedByServer)
 			errs <- err
 		})
 	}
@@ -304,13 +304,13 @@ func TestAStillOpenChallengeNeverHidesTheBrowsersPassedOne(t *testing.T) {
 	reached, release := w.fake.HoldContinue(a.ID)
 	browser := make(chan store.PaymentAttempt, 1)
 	go func() {
-		got, err := w.core.resume(w.ctx, a.ID)
+		got, err := w.core.resume(w.ctx, a.ID, resumedByServer)
 		assert.NoError(t, err)
 		browser <- got
 	}()
 	<-reached
 
-	asked, err := w.core.resume(w.ctx, a.ID)
+	asked, err := w.core.resume(w.ctx, a.ID, resumedByServer)
 	require.NoError(t, err)
 	require.Equal(t, requiresAction, asked.Status, "the job asked first and the customer was still on the bank page")
 
@@ -330,7 +330,7 @@ func TestALateReadyToChargeAnswerNeverChargesTwice(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		_, err := w.core.resume(w.ctx, asked.ID)
+		_, err := w.core.resume(w.ctx, asked.ID, resumedByServer)
 		assert.NoError(t, err)
 	}()
 	<-reached
@@ -356,7 +356,7 @@ func TestAnAnswerThatSaysNothingNewWritesNothing(t *testing.T) {
 	intent, _ := w.checkout()
 	a := w.started(intent.ID, gatewaytest.ChallengeOpenOnceThenApprove)
 
-	still, err := w.core.resume(w.ctx, a.ID)
+	still, err := w.core.resume(w.ctx, a.ID, resumedByServer)
 	require.NoError(t, err)
 	require.Equal(t, requiresAction, still.Status)
 	require.Equal(t, a.Version, w.attempt(a.ID).Version, "still at the bank changes nothing, so the browser's answer to this version still counts")
@@ -539,7 +539,7 @@ func TestCancelDuringCaptureIsRefused(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() {
-		_, err := w.core.resume(w.ctx, a.ID)
+		_, err := w.core.resume(w.ctx, a.ID, resumedByServer)
 		done <- err
 	}()
 	<-reached
@@ -560,7 +560,7 @@ func TestCancelBeforeCaptureMeansNoCharge(t *testing.T) {
 	a := w.started(intent.ID, gatewaytest.ChallengeThenApprove)
 
 	require.NoError(t, w.core.cancelSession(w.ctx, session.ID))
-	a, err := w.core.resume(w.ctx, a.ID)
+	a, err := w.core.resume(w.ctx, a.ID, resumedByServer)
 	require.NoError(t, err)
 
 	require.Equal(t, canceled, a.Status)
@@ -577,7 +577,7 @@ func TestCustomerLeavingDuringCaptureStillSettles(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() {
-		_, err := w.core.resume(ctx, a.ID)
+		_, err := w.core.resume(ctx, a.ID, resumedByServer)
 		done <- err
 	}()
 	<-reached
@@ -674,7 +674,7 @@ func TestExpiredAttemptIsNeverCharged(t *testing.T) {
 	require.Equal(t, requiresAction, w.attempt(a.ID).Status)
 
 	w.exec("UPDATE payment_attempts SET expires_at = $2 WHERE id = $1", a.ID, w.now().Add(-time.Second))
-	a, err := w.core.resume(w.ctx, a.ID)
+	a, err := w.core.resume(w.ctx, a.ID, resumedByServer)
 	require.NoError(t, err)
 
 	require.Equal(t, expired, a.Status)
@@ -816,7 +816,7 @@ func TestUnknownIdsAreNotFound(t *testing.T) {
 
 	_, err := w.insert(uuid.New())
 	require.ErrorIs(t, err, ErrNotFound)
-	_, err = w.core.resume(w.ctx, uuid.New())
+	_, err = w.core.resume(w.ctx, uuid.New(), resumedByServer)
 	require.ErrorIs(t, err, ErrNotFound)
 	require.ErrorIs(t, w.core.cancelSession(w.ctx, uuid.New()), ErrNotFound)
 }
@@ -991,7 +991,7 @@ func TestPendingAuthenticationThenApprove(t *testing.T) {
 	require.Equal(t, processing, a.Status)
 	require.Equal(t, store.PaymentIntentStatusProcessing, w.intent(intent.ID).Status)
 
-	a, err := w.core.resume(w.ctx, a.ID)
+	a, err := w.core.resume(w.ctx, a.ID, resumedByServer)
 	require.NoError(t, err)
 	require.Equal(t, succeeded, a.Status)
 	require.Equal(t, 1, w.fake.Charges(a.ID))
@@ -1002,12 +1002,12 @@ func TestPendingAuthenticationThenChallenge(t *testing.T) {
 	intent, _ := w.checkout()
 	a := w.started(intent.ID, gatewaytest.PendingThenChallenge)
 
-	a, err := w.core.resume(w.ctx, a.ID)
+	a, err := w.core.resume(w.ctx, a.ID, resumedByServer)
 	require.NoError(t, err)
 	require.Equal(t, requiresAction, a.Status)
 	require.NotNil(t, a.NextAction)
 
-	a, err = w.core.resume(w.ctx, a.ID)
+	a, err = w.core.resume(w.ctx, a.ID, resumedByServer)
 	require.NoError(t, err)
 	require.Equal(t, succeeded, a.Status)
 }
@@ -1046,7 +1046,7 @@ func TestStaleAnswerNeverOverwrites(t *testing.T) {
 	a := w.started(intent.ID, gatewaytest.PendingThenChallenge)
 	asked := a
 
-	moved, err := w.core.resume(w.ctx, a.ID)
+	moved, err := w.core.resume(w.ctx, a.ID, resumedByServer)
 	require.NoError(t, err)
 	require.Equal(t, requiresAction, moved.Status)
 
@@ -1144,8 +1144,8 @@ func TestSettlingAnEndedAttemptChangesNothing(t *testing.T) {
 
 type brokenResolver struct{}
 
-func (brokenResolver) Origins(store.Gateway) ([]string, error) {
-	return []string{"https://gateway.fidraq.test"}, nil
+func (brokenResolver) ClientAssets(store.Gateway) (gateway.ClientAssets, error) {
+	return gateway.ClientAssets{Origins: []string{"https://gateway.fidraq.test"}}, nil
 }
 
 func (brokenResolver) Adapter(context.Context, store.Gateway) (gateway.Adapter, error) {
@@ -1213,7 +1213,7 @@ func TestContinueWithoutAnAnswerKeepsTheAttemptOpen(t *testing.T) {
 	require.ErrorIs(t, err, ErrGateway)
 	require.Equal(t, requiresAction, after.Status)
 	require.Equal(t, requiresAction, w.attempt(a.ID).Status)
-	paid, err := w.core.resume(w.ctx, a.ID)
+	paid, err := w.core.resume(w.ctx, a.ID, resumedByServer)
 	require.NoError(t, err)
 	require.Equal(t, succeeded, paid.Status)
 }
@@ -1236,7 +1236,7 @@ func TestStalePaidAnswerForAnOpenAttemptAlerts(t *testing.T) {
 	w := newWorld(t)
 	intent, _ := w.checkout()
 	asked := w.started(intent.ID, gatewaytest.PendingTwiceThenApprove)
-	_, err := w.core.resume(w.ctx, asked.ID)
+	_, err := w.core.resume(w.ctx, asked.ID, resumedByServer)
 	require.NoError(t, err)
 	ctx, logs := logged(w.ctx)
 
@@ -1275,7 +1275,7 @@ func TestLatePaidAnswerDuringOurCaptureRaisesNoAlert(t *testing.T) {
 	reached, release := w.fake.HoldCapture(asked.ID)
 	done := make(chan error, 1)
 	go func() {
-		_, err := w.core.resume(w.ctx, asked.ID)
+		_, err := w.core.resume(w.ctx, asked.ID, resumedByServer)
 		done <- err
 	}()
 	select {
@@ -1331,8 +1331,25 @@ func TestExpiredAttemptIsNeverSentToTheGateway(t *testing.T) {
 
 	challenged := w.started(intent.ID, gatewaytest.ChallengeThenApprove)
 	w.exec("UPDATE payment_attempts SET expires_at = $2 WHERE id = $1", challenged.ID, w.now().Add(-time.Second))
-	resumed, err := w.core.resume(w.ctx, challenged.ID)
+	resumed, err := w.core.resume(w.ctx, challenged.ID, resumedByServer)
 	require.NoError(t, err)
 	require.Equal(t, expired, resumed.Status)
 	require.Zero(t, w.fake.Continues(challenged.ID))
+}
+
+func TestTheBankHearsTheDetailsTheShopGaveAndTheOnesTheCustomerTyped(t *testing.T) {
+	w := newWorld(t)
+	intent, cs := w.checkout()
+	w.exec("UPDATE checkout_sessions SET customer_name = 'Faisal Alqahtani', customer_email = 'faisal@example.com' WHERE id = $1", cs.ID)
+	a, err := w.insert(intent.ID)
+	require.NoError(t, err)
+	w.exec("UPDATE payment_attempts SET customer_phone = '+966501234567' WHERE id = $1", a.ID)
+	w.fake.Will(a.ID, gatewaytest.Approve)
+
+	_, err = w.core.start(w.ctx, a.ID, gateway.StartInput{Token: "tok"})
+	require.NoError(t, err)
+
+	sent := w.fake.Sent(a.ID)
+	require.NotEmpty(t, sent)
+	require.Equal(t, gateway.Payer{Name: "Faisal Alqahtani", Email: "faisal@example.com", Phone: "+966501234567"}, sent[0].Payer)
 }

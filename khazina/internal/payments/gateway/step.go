@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"slices"
+	"time"
 )
 
 type Status string
@@ -65,8 +66,17 @@ func (s Step) Validate() error {
 }
 
 type NextAction struct {
-	FormPost *FormPost `json:"form_post,omitempty"`
-	Redirect *Redirect `json:"redirect,omitempty"`
+	FormPost    *FormPost    `json:"form_post,omitempty"`
+	Redirect    *Redirect    `json:"redirect,omitempty"`
+	DeviceCheck *DeviceCheck `json:"device_check,omitempty"`
+}
+
+const MaxDeviceCheckWait = 10 * time.Second
+
+type DeviceCheck struct {
+	URL       string            `json:"url"`
+	Fields    map[string]string `json:"fields"`
+	WaitLimit time.Duration     `json:"wait_limit"`
 }
 
 type FormPost struct {
@@ -79,14 +89,24 @@ type Redirect struct {
 }
 
 func (n NextAction) Kind() string {
-	switch {
-	case n.FormPost != nil && n.Redirect == nil:
-		return "form_post"
-	case n.Redirect != nil && n.FormPost == nil:
-		return "redirect"
-	default:
+	kinds := 0
+	kind := ""
+	if n.FormPost != nil {
+		kinds++
+		kind = "form_post"
+	}
+	if n.Redirect != nil {
+		kinds++
+		kind = "redirect"
+	}
+	if n.DeviceCheck != nil {
+		kinds++
+		kind = "device_check"
+	}
+	if kinds != 1 {
 		return ""
 	}
+	return kind
 }
 
 func (n NextAction) Validate() error {
@@ -98,6 +118,14 @@ func (n NextAction) Validate() error {
 		return validateURL(n.FormPost.URL)
 	case "redirect":
 		return validateURL(n.Redirect.URL)
+	case "device_check":
+		if len(n.DeviceCheck.Fields) == 0 {
+			return errors.New("device check without fields")
+		}
+		if n.DeviceCheck.WaitLimit <= 0 || n.DeviceCheck.WaitLimit > MaxDeviceCheckWait {
+			return fmt.Errorf("device check wait limit %s is not between 0 and %s", n.DeviceCheck.WaitLimit, MaxDeviceCheckWait)
+		}
+		return validateURL(n.DeviceCheck.URL)
 	default:
 		return errors.New("next action needs exactly one kind")
 	}

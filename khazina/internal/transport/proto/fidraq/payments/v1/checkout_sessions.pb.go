@@ -67,6 +67,9 @@ type CreateCheckoutSessionRequest struct {
 	// returns the session it created; with a different request it is refused.
 	// Keys are kept per account and environment.
 	IdempotencyKey string `protobuf:"bytes,12,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	// Which customer details the page asks for. Unset asks for the name on the
+	// card and one "Email or phone" box, both required.
+	CustomerFields *CustomerFields `protobuf:"bytes,13,opt,name=customer_fields,json=customerFields,proto3" json:"customer_fields,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -183,6 +186,13 @@ func (x *CreateCheckoutSessionRequest) GetIdempotencyKey() string {
 		return x.IdempotencyKey
 	}
 	return ""
+}
+
+func (x *CreateCheckoutSessionRequest) GetCustomerFields() *CustomerFields {
+	if x != nil {
+		return x.CustomerFields
+	}
+	return nil
 }
 
 // The request for GetCheckoutSession.
@@ -429,7 +439,7 @@ var File_fidraq_payments_v1_checkout_sessions_proto protoreflect.FileDescriptor
 
 const file_fidraq_payments_v1_checkout_sessions_proto_rawDesc = "" +
 	"\n" +
-	"*fidraq/payments/v1/checkout_sessions.proto\x12\x12fidraq.payments.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1efidraq/payments/v1/types.proto\x1a!fidraq/validate/v1/metadata.proto\x1a$gnostic/openapi/v3/annotations.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/api/field_info.proto\x1a\x1bgoogle/api/visibility.proto\x1a\x1egoogle/protobuf/duration.proto\"\xc9\a\n" +
+	"*fidraq/payments/v1/checkout_sessions.proto\x12\x12fidraq.payments.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1efidraq/payments/v1/types.proto\x1a!fidraq/validate/v1/metadata.proto\x1a$gnostic/openapi/v3/annotations.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/api/field_info.proto\x1a\x1bgoogle/api/visibility.proto\x1a\x1egoogle/protobuf/duration.proto\"\x9c\b\n" +
 	"\x1cCreateCheckoutSessionRequest\x12T\n" +
 	"\n" +
 	"account_id\x18\x01 \x01(\tB5\xe2A\x01\x01\xbaH\x1d\xd8\x01\x01r\x182\x16^acct_[0-9A-Za-z]{22}$\xfa\xd2\xe4\x93\x02\v\x12\tDASHBOARDR\taccountId\x12`\n" +
@@ -449,7 +459,8 @@ const file_fidraq_payments_v1_checkout_sessions_proto_rawDesc = "" +
 	"\x03ttl\x18\n" +
 	" \x01(\v2\x19.google.protobuf.DurationB\x05\xe2A\x02\x01\x04R\x03ttl\x12\x83\x01\n" +
 	"\bmetadata\x18\v \x03(\v2>.fidraq.payments.v1.CreateCheckoutSessionRequest.MetadataEntryB'\xe2A\x01\x01\xbaG\x16:\x14\x12\x12{order_id: \"1001\"}\xbaH\a\x9a\x01\x04\xa8\xf00\x01R\bmetadata\x12@\n" +
-	"\x0fidempotency_key\x18\f \x01(\tB\x17\xe2A\x01\x01\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01\xe2\x8c\xcf\xd7\b\x02\b\x01R\x0eidempotencyKey\x1a;\n" +
+	"\x0fidempotency_key\x18\f \x01(\tB\x17\xe2A\x01\x01\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01\xe2\x8c\xcf\xd7\b\x02\b\x01R\x0eidempotencyKey\x12Q\n" +
+	"\x0fcustomer_fields\x18\r \x01(\v2\".fidraq.payments.v1.CustomerFieldsB\x04\xe2A\x01\x01R\x0ecustomerFields\x1a;\n" +
 	"\rMetadataEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"l\n" +
@@ -505,7 +516,8 @@ var file_fidraq_payments_v1_checkout_sessions_proto_goTypes = []any{
 	(UiMode)(0),                          // 7: fidraq.payments.v1.UiMode
 	(*CustomerDetails)(nil),              // 8: fidraq.payments.v1.CustomerDetails
 	(*durationpb.Duration)(nil),          // 9: google.protobuf.Duration
-	(*CheckoutSession)(nil),              // 10: fidraq.payments.v1.CheckoutSession
+	(*CustomerFields)(nil),               // 10: fidraq.payments.v1.CustomerFields
+	(*CheckoutSession)(nil),              // 11: fidraq.payments.v1.CheckoutSession
 }
 var file_fidraq_payments_v1_checkout_sessions_proto_depIdxs = []int32{
 	6,  // 0: fidraq.payments.v1.CreateCheckoutSessionRequest.environment:type_name -> fidraq.payments.v1.Environment
@@ -513,21 +525,22 @@ var file_fidraq_payments_v1_checkout_sessions_proto_depIdxs = []int32{
 	8,  // 2: fidraq.payments.v1.CreateCheckoutSessionRequest.customer:type_name -> fidraq.payments.v1.CustomerDetails
 	9,  // 3: fidraq.payments.v1.CreateCheckoutSessionRequest.ttl:type_name -> google.protobuf.Duration
 	5,  // 4: fidraq.payments.v1.CreateCheckoutSessionRequest.metadata:type_name -> fidraq.payments.v1.CreateCheckoutSessionRequest.MetadataEntry
-	6,  // 5: fidraq.payments.v1.ListCheckoutSessionsRequest.environment:type_name -> fidraq.payments.v1.Environment
-	10, // 6: fidraq.payments.v1.ListCheckoutSessionsResponse.checkout_sessions:type_name -> fidraq.payments.v1.CheckoutSession
-	0,  // 7: fidraq.payments.v1.CheckoutSessionService.CreateCheckoutSession:input_type -> fidraq.payments.v1.CreateCheckoutSessionRequest
-	1,  // 8: fidraq.payments.v1.CheckoutSessionService.GetCheckoutSession:input_type -> fidraq.payments.v1.GetCheckoutSessionRequest
-	2,  // 9: fidraq.payments.v1.CheckoutSessionService.CancelCheckoutSession:input_type -> fidraq.payments.v1.CancelCheckoutSessionRequest
-	3,  // 10: fidraq.payments.v1.CheckoutSessionService.ListCheckoutSessions:input_type -> fidraq.payments.v1.ListCheckoutSessionsRequest
-	10, // 11: fidraq.payments.v1.CheckoutSessionService.CreateCheckoutSession:output_type -> fidraq.payments.v1.CheckoutSession
-	10, // 12: fidraq.payments.v1.CheckoutSessionService.GetCheckoutSession:output_type -> fidraq.payments.v1.CheckoutSession
-	10, // 13: fidraq.payments.v1.CheckoutSessionService.CancelCheckoutSession:output_type -> fidraq.payments.v1.CheckoutSession
-	4,  // 14: fidraq.payments.v1.CheckoutSessionService.ListCheckoutSessions:output_type -> fidraq.payments.v1.ListCheckoutSessionsResponse
-	11, // [11:15] is the sub-list for method output_type
-	7,  // [7:11] is the sub-list for method input_type
-	7,  // [7:7] is the sub-list for extension type_name
-	7,  // [7:7] is the sub-list for extension extendee
-	0,  // [0:7] is the sub-list for field type_name
+	10, // 5: fidraq.payments.v1.CreateCheckoutSessionRequest.customer_fields:type_name -> fidraq.payments.v1.CustomerFields
+	6,  // 6: fidraq.payments.v1.ListCheckoutSessionsRequest.environment:type_name -> fidraq.payments.v1.Environment
+	11, // 7: fidraq.payments.v1.ListCheckoutSessionsResponse.checkout_sessions:type_name -> fidraq.payments.v1.CheckoutSession
+	0,  // 8: fidraq.payments.v1.CheckoutSessionService.CreateCheckoutSession:input_type -> fidraq.payments.v1.CreateCheckoutSessionRequest
+	1,  // 9: fidraq.payments.v1.CheckoutSessionService.GetCheckoutSession:input_type -> fidraq.payments.v1.GetCheckoutSessionRequest
+	2,  // 10: fidraq.payments.v1.CheckoutSessionService.CancelCheckoutSession:input_type -> fidraq.payments.v1.CancelCheckoutSessionRequest
+	3,  // 11: fidraq.payments.v1.CheckoutSessionService.ListCheckoutSessions:input_type -> fidraq.payments.v1.ListCheckoutSessionsRequest
+	11, // 12: fidraq.payments.v1.CheckoutSessionService.CreateCheckoutSession:output_type -> fidraq.payments.v1.CheckoutSession
+	11, // 13: fidraq.payments.v1.CheckoutSessionService.GetCheckoutSession:output_type -> fidraq.payments.v1.CheckoutSession
+	11, // 14: fidraq.payments.v1.CheckoutSessionService.CancelCheckoutSession:output_type -> fidraq.payments.v1.CheckoutSession
+	4,  // 15: fidraq.payments.v1.CheckoutSessionService.ListCheckoutSessions:output_type -> fidraq.payments.v1.ListCheckoutSessionsResponse
+	12, // [12:16] is the sub-list for method output_type
+	8,  // [8:12] is the sub-list for method input_type
+	8,  // [8:8] is the sub-list for extension type_name
+	8,  // [8:8] is the sub-list for extension extendee
+	0,  // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_fidraq_payments_v1_checkout_sessions_proto_init() }

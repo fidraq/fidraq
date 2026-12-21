@@ -15,11 +15,21 @@
     en: {
       element_not_mounted: "The payment form is not on the page. Reload the page and try again.",
       element_not_ready: "The payment form did not load. Check your connection and reload the page.",
+      element_busy: "Too many tries in a short time. Wait a minute, then reload the page.",
+      element_missing: "This payment is no longer available.",
     },
     ar: {
       element_not_mounted: "نموذج الدفع غير موجود في الصفحة. أعد تحميل الصفحة وحاول مرة أخرى.",
       element_not_ready: "لم يكتمل تحميل نموذج الدفع. تحقّق من اتصالك ثم أعد تحميل الصفحة.",
+      element_busy: "محاولات كثيرة في وقت قصير. انتظر دقيقة ثم أعد تحميل الصفحة.",
+      element_missing: "هذه الدفعة لم تعد متاحة.",
     },
+  }
+
+  const REFUSED_HINT = {
+    too_many_requests: "Fidraq: the payment element was refused for too many requests from this network or session. It is not a domain problem; wait a minute and load it again.",
+    not_found: "Fidraq: the payment element found no such checkout session. Check the client secret.",
+    error: "Fidraq: the payment element could not load because of an error on Fidraq's side. Try again in a moment.",
   }
 
   class FidraqUsageError extends Error {
@@ -61,6 +71,12 @@
       throw new FidraqUsageError("invalid_mount_target", "mount needs a CSS selector or an element that is on the page.")
     }
     return element
+  }
+
+  function sameElement(early, source) {
+    const url = new URL(early, window.location.href)
+    url.searchParams.delete("theme")
+    return url.href === new URL(source).href
   }
 
   function cleanAppearance(appearance) {
@@ -318,9 +334,16 @@
       queued = []
     }
 
-    function giveUp() {
-      const result = failure("element_not_ready", TEXT[locale].element_not_ready)
-      console.warn("Fidraq: the payment element did not load. Check that this site is one of the account's payment method domains.")
+    let gaveUp = false
+    function giveUp(refused) {
+      if (gaveUp) {
+        return
+      }
+      gaveUp = true
+      clearTimeout(readyLimit)
+      const text = TEXT[locale]
+      const result = failure("element_not_ready", refused === "too_many_requests" ? text.element_busy : refused === "not_found" ? text.element_missing : text.element_not_ready)
+      console.warn(REFUSED_HINT[refused] ?? "Fidraq: the payment element did not load. Check that this site is one of the account's payment method domains.")
       for (const message of queued) {
         waiting.get(message.id)?.(result)
         waiting.delete(message.id)
@@ -365,6 +388,9 @@
           if (Number.isFinite(message.height)) {
             iframe.style.blockSize = `${Math.max(0, Math.min(message.height, 2000))}px`
           }
+          break
+        case "refused":
+          giveUp(message.reason)
           break
         case "ready":
           becomeReady()
@@ -434,9 +460,16 @@
           throw new FidraqUsageError("element_mounted", "The payment element is already mounted.")
         }
         const host = targetOf(target)
-        iframe = frame(`${ORIGIN}/c/${sessionId}/element?lang=${locale}`, "")
+        const source = `${ORIGIN}/c/${sessionId}/element?lang=${locale}`
+        const early = host.querySelector(":scope > iframe[data-fidraq-element]")
+        const adopted = early && sameElement(early.getAttribute("src"), source)
+        if (early && !adopted) {
+          early.remove()
+        }
+        iframe = adopted ? early : frame(source, "")
         iframe.style.blockSize = "0px"
         ready = false
+        gaveUp = false
         readyLimit = setTimeout(giveUp, READY_LIMIT_MS)
         const stopFrame = listen(() => iframe?.contentWindow, handle)
         const onCompact = () => send(iframe?.contentWindow, { type: "compact", compact: COMPACT.matches })
@@ -445,7 +478,9 @@
           stopFrame()
           COMPACT.removeEventListener("change", onCompact)
         }
-        host.append(iframe)
+        if (!adopted) {
+          host.append(iframe)
+        }
       }
       const focus = () => {
         if (current()) {
@@ -553,6 +588,8 @@
               openChallenge(message)
             } else if (message.type === "challenge_close") {
               closeChallenge()
+            } else if (message.type === "refused") {
+              console.warn(REFUSED_HINT[message.reason] ?? REFUSED_HINT.error)
             }
           },
         )

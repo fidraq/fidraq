@@ -65,6 +65,7 @@ func TestFakeMatchesRecordedReality(t *testing.T) {
 			real, _ := replayScenario(t, sc)
 
 			fake := gatewaytest.New()
+			fake.CheckDevices()
 			at := newAttempt(loadFixture(t, name).AttemptID, "")
 			fake.Will(at.ID, outcome)
 			ctx := context.Background()

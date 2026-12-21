@@ -100,6 +100,14 @@ func (w *sandboxWorld) pay(card string, expiry mpgstest.Expiry) (store.PaymentIn
 		Browser:   gateway.Browser{AcceptHeader: "text/html", Language: "en-US", ScreenWidth: 1920, ScreenHeight: 1080, ColorDepth: 24, TimeZoneOffset: -180},
 	})
 	require.NoError(w.t, err)
+	var next gateway.NextAction
+	require.NoError(w.t, json.Unmarshal(a.NextAction, &next))
+	require.NotNil(w.t, next.DeviceCheck, "MPGS asks for the device check on every sandbox card that goes on to 3-D Secure")
+	pages, err := mpgstest.DeviceCheck(w.ctx, next.DeviceCheck.URL, next.DeviceCheck.Fields)
+	require.NoError(w.t, err)
+	w.t.Logf("the device check took %d pages", pages)
+	a, err = w.core.resume(w.ctx, a.ID, resumedByCustomer)
+	require.NoError(w.t, err)
 	return intent, a
 }
 
@@ -167,7 +175,7 @@ func TestSandboxChallengePayment(t *testing.T) {
 	require.Equal(t, requiresAction, a.Status)
 	require.Equal(t, store.PaymentIntentStatusRequiresAction, w.intent(intent.ID).Status)
 
-	early, err := w.core.resume(w.ctx, a.ID)
+	early, err := w.core.resume(w.ctx, a.ID, resumedByServer)
 	require.NoError(t, err)
 	require.Equal(t, requiresAction, early.Status)
 
@@ -176,7 +184,7 @@ func TestSandboxChallengePayment(t *testing.T) {
 	_, err = mpgstest.Challenge(w.ctx, next.FormPost.URL, next.FormPost.Fields, mpgstest.Authenticated, sandboxReturnURL)
 	require.NoError(t, err)
 
-	paid, err := w.core.resume(w.ctx, a.ID)
+	paid, err := w.core.resume(w.ctx, a.ID, resumedByServer)
 	require.NoError(t, err)
 	require.Equal(t, succeeded, paid.Status, "failure %v", paid.FailureCode)
 	require.Equal(t, store.PaymentIntentStatusSucceeded, w.intent(intent.ID).Status)
@@ -190,7 +198,7 @@ func TestSandboxFailedChallengeLetsTheCustomerRetry(t *testing.T) {
 	_, err := mpgstest.Challenge(w.ctx, next.FormPost.URL, next.FormPost.Fields, mpgstest.Unauthenticated, sandboxReturnURL)
 	require.NoError(t, err)
 
-	failedAttempt, err := w.core.resume(w.ctx, a.ID)
+	failedAttempt, err := w.core.resume(w.ctx, a.ID, resumedByServer)
 	require.NoError(t, err)
 	require.Equal(t, failed, failedAttempt.Status)
 	require.Equal(t, "authentication_failed", *failedAttempt.FailureCode)

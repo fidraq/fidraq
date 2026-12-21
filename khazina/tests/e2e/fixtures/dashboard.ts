@@ -8,7 +8,7 @@ type Key = keyof typeof en;
 
 export function copy(lang: Lang) {
   const messages: Record<Key, string> = lang === 'ar' ? ar : en;
-  return (key: Key, params: Record<string, string> = {}) => messages[key].replace(/\{(\w+)\}/g, (_, name: string) => params[name] ?? `{${name}}`);
+  return (key: Key, params: Record<string, string> = {}) => messages[key].replace(/\{(\w+)\}/g, (_, name: string) => (name in params ? `\u2068${params[name]}\u2069` : `{${name}}`));
 }
 
 export const dashboard = () => {

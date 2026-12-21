@@ -215,6 +215,7 @@ func (h *sessions) CreateCheckoutSession(ctx context.Context, r *paymentspbv1.Cr
 		ExpiresIn:   lifetime,
 		Metadata:    r.Metadata,
 		Key:         key,
+		Fields:      fieldsOf(r.CustomerFields),
 	})
 	if err != nil {
 		return nil, apierr.From(ctx, err)
@@ -311,6 +312,7 @@ func (h *links) CreatePaymentLink(ctx context.Context, r *paymentspbv1.CreatePay
 		Description: r.Description,
 		Metadata:    r.Metadata,
 		Key:         key,
+		Fields:      fieldsOf(r.CustomerFields),
 	}
 	if r.ExpireTime != nil {
 		at, err := timeOf(ctx, r.ExpireTime.CheckValid(), r.ExpireTime.AsTime())

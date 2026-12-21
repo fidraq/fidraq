@@ -41,11 +41,17 @@ const checkout = await fidraq.initCheckout({ clientSecret, appearance: { variabl
 checkout.on('change', (e) => { payButton.disabled = e.status !== 'open'; });
 checkout.createPaymentElement().mount('#payment');
 payButton.onclick = async () => {
-  const result = await checkout.confirm({ customer: { name: nameInput.value } });
+  const result = await checkout.confirm({ customer: { name: nameInput.value, email: emailInput.value } });
   if (result.type === 'error') showError(result.error.message);
 };
 ```
 
 `confirm` resolves to `{ type: 'success' }` or `{ type: 'error', error: { code, message } }`, with the message in the customer's language. On success it sends the customer to `returnUrl`. 3-D Secure opens as a window over your page and closes by itself. The card fields live in the gateway's own frames inside Fidraq's frame, so card numbers never reach your page.
+
+## What the customer is asked for
+
+Banks want the cardholder's name and an email or phone for 3-D Secure, so by default the checkout asks for one "Email or phone" box and the name on the card, and a payment without them is refused with a message the customer can read. Set `customerFields` when you create a session or link to choose for yourself: each of `name`, `email` and `phone` is `REQUIREMENT_OFF`, `REQUIREMENT_OPTIONAL` or `REQUIREMENT_REQUIRED`. Turn on only one of email and phone and the other stays off.
+
+What you pass in `customer` is shown locked, so the customer cannot change it. With elements there is no Fidraq form, so send these in `customer` when you create the session or in `confirm`.
 
 The element emits `ready`, `change`, `focus`, `blur`, and `loaderror` if it cannot load within 30 seconds, most often because the site is not a payment method domain. Types are at `/v1/fidraq.d.ts`.

@@ -27,20 +27,56 @@ templ message(title, body string) {
 	</div>
 }
 
+templ contactFields(c Copy, cust Customer) {
+	if cust.Contact.Shown() {
+		@field(c, "contact", "email_or_phone", "text", "email", cust.Contact, cust.Contact.Required(), templ.Attributes{"maxlength": "320", "spellcheck": "false", "autocapitalize": "off"})
+	}
+	if cust.Email.Shown() {
+		@field(c, "email", "email", "email", "email", cust.Email, cust.Email.Required(), templ.Attributes{"maxlength": "320"})
+	}
+	if cust.Phone.Shown() {
+		@field(c, "phone", "phone", "tel", "tel", cust.Phone, cust.Phone.Required(), templ.Attributes{"maxlength": "20"})
+	}
+}
+
+templ nameField(c Copy, f Field) {
+	if f.Shown() {
+		@field(c, "name", "name_on_card", "text", "cc-name", f, f.Required(), templ.Attributes{"maxlength": "100"})
+	}
+}
+
+templ previewFields(c Copy) {
+	<div class="preview-field" data-preview-field="contact">
+		@field(c, "contact", "email_or_phone", "text", "email", Field{Ask: "optional"}, false, templ.Attributes{})
+	</div>
+	<div class="preview-field" data-preview-field="email" hidden>
+		@field(c, "email", "email", "email", "email", Field{Ask: "optional"}, false, templ.Attributes{})
+	</div>
+	<div class="preview-field" data-preview-field="phone" hidden>
+		@field(c, "phone", "phone", "tel", "tel", Field{Ask: "optional"}, false, templ.Attributes{})
+	</div>
+	<div class="preview-field" data-preview-field="name">
+		@field(c, "name", "name_on_card", "text", "cc-name", Field{Ask: "optional"}, false, templ.Attributes{})
+	</div>
+}
+
 templ field(c Copy, name, key, kind, autocomplete string, f Field, required bool, limits templ.Attributes) {
-	<label class="field">
-		<span class="label">{ c.T(key) }</span>
+	<div class="field">
+		<label class="label" for={ "field-" + name }>{ c.T(key) }</label>
 		<span class="cell">
 			if f.Locked {
-				<input class="input" type={ kind } name={ name } value={ f.Value } readonly data-locked dir={ direction(kind) }/>
+				<input class="input" type={ kind } name={ name } value={ f.Value } readonly data-locked dir={ direction(kind) } id={ "field-" + name }/>
 			} else {
-				<input class="input" type={ kind } name={ name } value={ f.Value } autocomplete={ autocomplete } dir={ direction(kind) } required?={ required } { limits... }/>
+				<input class="input" type={ kind } name={ name } value={ f.Value } autocomplete={ autocomplete } dir={ direction(kind) } required?={ required } aria-describedby={ name + "-error" } { limits... } id={ "field-" + name }/>
 				if !required {
-					<span class="pill">{ c.T("optional") }</span>
+					<span class="pill" aria-hidden="true">{ c.T("optional") }</span>
 				}
 			}
 		</span>
-	</label>
+		if !f.Locked {
+			<p class="field-error" id={ name + "-error" } data-error-for={ name } aria-live="polite" hidden></p>
+		}
+	</div>
 }
 
 templ hostedInput(c Copy, id, key, placeholder string) {

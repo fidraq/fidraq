@@ -98,39 +98,84 @@ func (a *Adapter) Start(ctx context.Context, at gateway.Attempt, in gateway.Star
 	if authenticationStatus(init) != "AUTHENTICATION_AVAILABLE" || init.Response.GatewayRecommendation != "PROCEED" {
 		return authenticationStep(ctx, at, init, d, false)
 	}
+	p := &payer{ReturnURL: in.ReturnURL, Browser: in.Browser}
+	if m := init.Authentication.Redirect.CustomizedHTML.ThreeDS2; init.Authentication.ThreeDS2.MethodSupported == "SUPPORTED" && m.MethodURL != "" && m.MethodPostData != "" {
+		p.MethodURL, p.Method = m.MethodURL, m.MethodPostData
+		d.Payer = p
+		return deviceCheckStep(ctx, at, init, d)
+	}
+	return a.authenticatePayer(ctx, at, d, p)
+}
 
+func deviceCheckStep(ctx context.Context, at gateway.Attempt, init mpgs.TransactionResponse, d data) (gateway.Step, error) {
+	if err := ours(at, init, false); err != nil {
+		raise(ctx, alerts.GatewayMismatch, "mpgs answer does not match the authentication we asked about", err, nil)
+		return gateway.Step{}, fmt.Errorf("mpgs authentication answer is not ours: %w", err)
+	}
+	raw, err := d.raw()
+	if err != nil {
+		return gateway.Step{}, err
+	}
+	return gateway.Step{
+		Status:               gateway.StatusRequiresAction,
+		GatewayData:          raw,
+		PaymentMethodDetails: shownCard(ctx, init.SourceOfFunds.Provided.Card),
+		NextAction: &gateway.NextAction{DeviceCheck: &gateway.DeviceCheck{
+			URL:       d.Payer.MethodURL,
+			Fields:    map[string]string{"threeDSMethodData": d.Payer.Method},
+			WaitLimit: gateway.MaxDeviceCheckWait,
+		}},
+	}, nil
+}
+
+func (a *Adapter) authenticatePayer(ctx context.Context, at gateway.Attempt, d data, p *payer) (gateway.Step, error) {
+	d.Payer = nil
 	amount, err := at.AmountMinor.Format(at.Currency)
 	if err != nil {
 		return gateway.Step{}, err
 	}
-	payer, err := a.client.AuthenticatePayer(ctx, order, authTransaction, mpgs.AuthenticatePayerRequest{
-		Authentication: mpgs.PayerRedirect{RedirectResponseURL: in.ReturnURL},
+	order := OrderID(at.ID)
+	r, err := a.client.AuthenticatePayer(ctx, order, authTransaction, mpgs.AuthenticatePayerRequest{
+		Authentication: mpgs.PayerRedirect{RedirectResponseURL: p.ReturnURL},
 		Device: mpgs.Device{
 			Browser:   at.PayerUserAgent,
 			IPAddress: ipAddress(at),
 			BrowserDetails: mpgs.BrowserDetails{
 				ChallengeWindowSize: "FULL_SCREEN",
-				AcceptHeaders:       in.Browser.AcceptHeader,
-				ColorDepth:          in.Browser.ColorDepth,
-				Language:            in.Browser.Language,
-				ScreenHeight:        in.Browser.ScreenHeight,
-				ScreenWidth:         in.Browser.ScreenWidth,
-				TimeZone:            in.Browser.TimeZoneOffset,
+				AcceptHeaders:       p.Browser.AcceptHeader,
+				ColorDepth:          p.Browser.ColorDepth,
+				Language:            p.Browser.Language,
+				ScreenHeight:        p.Browser.ScreenHeight,
+				ScreenWidth:         p.Browser.ScreenWidth,
+				TimeZone:            p.Browser.TimeZoneOffset,
 			},
 		},
-		Order:   mpgs.OrderRequest{Amount: amount, Currency: string(at.Currency)},
-		Session: mpgs.SessionRef{ID: in.Token},
+		Order:         mpgs.OrderRequest{Amount: amount, Currency: string(at.Currency)},
+		Session:       mpgs.SessionRef{ID: d.Session},
+		Customer:      customerOf(at.Payer),
+		SourceOfFunds: nameOf(at.Payer),
 	})
+	var apiErr *mpgs.APIError
+	if errors.As(err, &apiErr) && apiErr.InvalidRequest() {
+		raw, dataErr := d.raw()
+		if dataErr != nil {
+			return gateway.Step{}, dataErr
+		}
+		return failedStep(gateway.Step{GatewayData: raw}, gateway.FailureProcessingError, apiErr.Cause), nil
+	}
 	if err != nil {
 		return gateway.Step{}, err
 	}
-	return authenticationStep(ctx, at, payer, d, true)
+	return authenticationStep(ctx, at, r, d, true)
 }
 
 func (a *Adapter) Continue(ctx context.Context, at gateway.Attempt) (gateway.Step, error) {
 	d, err := readData(at.GatewayData)
 	if err != nil {
 		return gateway.Step{}, err
+	}
+	if d.Payer != nil {
+		return a.authenticatePayer(ctx, at, d, d.Payer)
 	}
 	r, err := a.client.RetrieveTransaction(ctx, OrderID(at.ID), authTransaction)
 	if err != nil {
@@ -273,4 +318,26 @@ func cardBrand(cardType string) gateway.CardBrand {
 
 func OrderID(attemptID uuid.UUID) string {
 	return attemptID.String()
+}
+
+func customerOf(p gateway.Payer) *mpgs.Customer {
+	c := mpgs.Customer{Email: p.Email, MobilePhone: phoneOf(p.Phone)}
+	if c == (mpgs.Customer{}) {
+		return nil
+	}
+	return &c
+}
+
+func nameOf(p gateway.Payer) *mpgs.NamedFunds {
+	if p.Name == "" {
+		return nil
+	}
+	return &mpgs.NamedFunds{Provided: mpgs.NamedProvided{Card: mpgs.NamedCard{NameOnCard: p.Name}}}
+}
+
+func phoneOf(phone string) string {
+	if !strings.HasPrefix(phone, "+") {
+		return ""
+	}
+	return phone
 }

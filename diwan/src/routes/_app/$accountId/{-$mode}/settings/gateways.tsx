@@ -46,6 +46,7 @@ import { placeholderGateways } from "@/core/placeholders"
 import { CardBrand } from "@/components/app/CardBrand"
 import { CurrencyFlag } from "@/components/app/CurrencyFlag"
 import { GatewayUpdates } from "@/components/app/GatewayUpdates"
+import { isolate } from "@/lib/bidi"
 
 const gatewaysQuery = (accountId: string, mode: Mode) => queryOf(listGateways, { accountId, environment: gatewayEnvironment(mode), pageSize: 50 })
 
@@ -140,7 +141,7 @@ function GatewayCard({ gateway, others }: { gateway: Gateway; others: Gateway[] 
     const codes = other.routedCurrencyCodes.filter((code) => accepted.includes(code))
     return codes.length > 0 ? [{ from: other.displayName, codes }] : []
   })
-  const activateNow = () => void run(() => activate.mutateAsync({ gatewayId: gateway.id }), m.gateway_activated({ currencies: accepted.join(", ") }))
+  const activateNow = () => void run(() => activate.mutateAsync({ gatewayId: gateway.id }), m.gateway_activated({ currencies: isolate(accepted.join(", ")) }))
   const take = () => (moves.length > 0 ? setDialog("take") : activateNow())
   const busy = check.isPending || activate.isPending || deactivate.isPending
 
@@ -170,7 +171,7 @@ function GatewayCard({ gateway, others }: { gateway: Gateway; others: Gateway[] 
           )}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon" aria-label={m.gateway_actions({ name: gateway.displayName })}>
+              <Button variant="ghost" size="icon" aria-label={m.gateway_actions({ name: isolate(gateway.displayName) })}>
                 <DotsThree weight="bold" />
               </Button>
             </DropdownMenuTrigger>
@@ -206,7 +207,7 @@ function GatewayCard({ gateway, others }: { gateway: Gateway; others: Gateway[] 
             <AlertTitle>{m.gateway_check_failed_title()}</AlertTitle>
             <AlertDescription>
               <p>{gateway.checkFailureMessage || m.error_generic()}</p>
-              <p className="text-xs">{m.gateway_checked_at({ at: formatDateTime(gateway.checkFailTime) })}</p>
+              <p className="text-xs">{m.gateway_checked_at({ at: isolate(formatDateTime(gateway.checkFailTime)) })}</p>
             </AlertDescription>
             <AlertAction>
               <Button variant="outline" disabled={busy} onClick={() => void checkAgain()}>
@@ -242,11 +243,11 @@ function GatewayCard({ gateway, others }: { gateway: Gateway; others: Gateway[] 
               {accepted.map((code) => {
                 const routed = gateway.routedCurrencyCodes.includes(code)
                 return (
-                  <span key={code} dir="ltr" title={routed ? m.gateway_currency_routed({ currency: code }) : m.gateway_currency_elsewhere({ currency: code })} className={cn("inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs font-medium", routed ? "border-success/30 bg-success/10 text-foreground" : "border-dashed text-muted-foreground")}>
+                  <span key={code} dir="ltr" title={routed ? m.gateway_currency_routed({ currency: isolate(code) }) : m.gateway_currency_elsewhere({ currency: isolate(code) })} className={cn("inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs font-medium", routed ? "border-success/30 bg-success/10 text-foreground" : "border-dashed text-muted-foreground")}>
                     <CurrencyFlag currency={code} className="size-3" />
                     {code}
                     {routed && <Check weight="bold" className="size-3 text-success" />}
-                    <span className="sr-only">{routed ? m.gateway_currency_routed({ currency: code }) : m.gateway_currency_elsewhere({ currency: code })}</span>
+                    <span className="sr-only">{routed ? m.gateway_currency_routed({ currency: isolate(code) }) : m.gateway_currency_elsewhere({ currency: isolate(code) })}</span>
                   </span>
                 )
               })}
@@ -266,11 +267,11 @@ function GatewayCard({ gateway, others }: { gateway: Gateway; others: Gateway[] 
       <AlertDialog open={dialog === "take"} onOpenChange={(open) => setDialog(open ? "take" : undefined)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{m.gateway_take_title({ name: gateway.displayName })}</AlertDialogTitle>
+            <AlertDialogTitle>{m.gateway_take_title({ name: isolate(gateway.displayName) })}</AlertDialogTitle>
             <AlertDialogDescription asChild>
               <div className="flex flex-col gap-2">
                 {moves.map((move) => (
-                  <p key={move.from}>{m.gateway_take_move({ currencies: move.codes.join(", "), from: move.from })}</p>
+                  <p key={move.from}>{m.gateway_take_move({ currencies: isolate(move.codes.join(", ")), from: isolate(move.from) })}</p>
                 ))}
                 <p>{m.gateway_take_body()}</p>
               </div>
@@ -550,8 +551,8 @@ function RemoveDialog({ gateway, open, onOpenChange }: { gateway: Gateway; open:
     >
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>{m.gateway_remove_title({ name: gateway.displayName })}</AlertDialogTitle>
-          <AlertDialogDescription>{gateway.routedCurrencyCodes.length > 0 ? m.gateway_remove_body_active({ currencies: gateway.routedCurrencyCodes.join(", ") }) : m.gateway_remove_body()}</AlertDialogDescription>
+          <AlertDialogTitle>{m.gateway_remove_title({ name: isolate(gateway.displayName) })}</AlertDialogTitle>
+          <AlertDialogDescription>{gateway.routedCurrencyCodes.length > 0 ? m.gateway_remove_body_active({ currencies: isolate(gateway.routedCurrencyCodes.join(", ")) }) : m.gateway_remove_body()}</AlertDialogDescription>
         </AlertDialogHeader>
         {remove.isError && (
           <p role="alert" className="text-sm text-destructive">

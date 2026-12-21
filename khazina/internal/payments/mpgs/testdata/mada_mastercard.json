@@ -1,5 +1,5 @@
 {
-  "attempt_id": "96c3689b-2151-4ba6-bad3-bec3b6bd7960",
+  "attempt_id": "882d5b72-598c-48fd-baaa-14b56b5c46e2",
   "answers": [
     {
       "method": "POST",
@@ -11,22 +11,22 @@
         "session": {
           "aes256Key": "[redacted]",
           "authenticationLimit": 5,
-          "id": "SESSION0002700190289L3495977F90",
+          "id": "SESSION0002254354795N5871115G38",
           "updateStatus": "NO_UPDATE",
-          "version": "fefd7b8401"
+          "version": "244e653b01"
         }
       }
     },
     {
       "method": "GET",
-      "path": "session/SESSION0002700190289L3495977F90",
+      "path": "session/SESSION0002254354795N5871115G38",
       "status": 200,
       "body": {
         "merchant": "TESTMERCHANT",
         "session": {
-          "id": "SESSION0002700190289L3495977F90",
+          "id": "SESSION0002254354795N5871115G38",
           "updateStatus": "SUCCESS",
-          "version": "77c3618602"
+          "version": "b3df2fef02"
         },
         "sourceOfFunds": {
           "provided": {
@@ -50,7 +50,7 @@
     },
     {
       "method": "PUT",
-      "path": "order/96c3689b-2151-4ba6-bad3-bec3b6bd7960/transaction/auth",
+      "path": "order/882d5b72-598c-48fd-baaa-14b56b5c46e2/transaction/auth",
       "status": 201,
       "body": {
         "authentication": {
@@ -63,17 +63,17 @@
           "version": "NONE"
         },
         "encryptedData": {
-          "ciphertext": "FYM0a8nn5DO1ffVN8YBSyVme1JjogRq2zTms0o1Ajdd5k9D9OpWfew+8qnzfy7PCyEgMFjgMTBnOeurp2YkIi93A3ZnXe16sYXgL9mkf92Cw75NZUlgpXyh13fLLtncdlSm/4BKYdG26xZXq2gXswkMFBDELvBMJ92Bo49I84kdbqq+5cMrrj8xV/JPU/c7SP0M8e1O5kpwnNKjqWIzXtprlpWTQV6C32gzhuu18Fx+4IztPvOw6VThYbggVSBSKyJgvqOlyCjzoToV6Z6WBcHvpEa9KkEyQOJQd5tmV8mpO2sHqdrK/SO/Fd5r2w0ci",
-          "nonce": "MppOnajN0haACWzR",
-          "tag": "buIpj0Y5sauygoCRM+ZbQQ=="
+          "ciphertext": "Vop/Gf+o43zwg5ZYx6TU2YjG0HYnlabwnN4sOw9CDL7xFAbUc9cJWto1yzuoiJrUrD3nwc2lwPfoMv+XPhATk+OZNyQ0ojovDrfyHsxbtuGnl4tVFUl28in1Um2nsWuJrn6QML5Irf8oUfhglBHNXMhvbO2RMhVqz/8KNuzPGCB6CvZPMpy1sOpxdALsJyU4Xvqp8rKhXzO/oWLgxsugqwSaJGqEQ0uzTegKOmyMNqaQLeqzVX3tP5k1XlFBg+Q1TUIrNfmTkgLuvLAg5DxCyJ6eZ6UyQBiNalDqtV31yCtR0/1idTGpMzXoewMpd/CC",
+          "nonce": "WiT8Vli6u3CAAQlv",
+          "tag": "svGdpKlj3SbNGIQTAO795A=="
         },
         "merchant": "TESTMERCHANT",
         "order": {
           "authenticationStatus": "AUTHENTICATION_NOT_SUPPORTED",
-          "creationTime": "2026-12-04T12:50:36.345Z",
+          "creationTime": "2026-12-21T22:10:33.748Z",
           "currency": "BHD",
-          "id": "96c3689b-2151-4ba6-bad3-bec3b6bd7960",
-          "lastUpdatedTime": "2026-12-04T12:50:36.328Z",
+          "id": "882d5b72-598c-48fd-baaa-14b56b5c46e2",
+          "lastUpdatedTime": "2026-12-21T22:10:33.736Z",
           "merchantCategoryCode": "7392",
           "status": "AUTHENTICATION_UNSUCCESSFUL",
           "totalAuthorizedAmount": 0,
@@ -101,8 +101,8 @@
           },
           "type": "CARD"
         },
-        "timeOfLastUpdate": "2026-12-04T12:50:36.328Z",
-        "timeOfRecord": "2026-12-04T12:50:36.345Z",
+        "timeOfLastUpdate": "2026-12-21T22:10:33.736Z",
+        "timeOfRecord": "2026-12-21T22:10:33.748Z",
         "transaction": {
           "amount": 0,
           "authenticationStatus": "AUTHENTICATION_NOT_SUPPORTED",

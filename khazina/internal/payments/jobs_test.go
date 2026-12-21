@@ -3,6 +3,8 @@ package payments
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -15,6 +17,7 @@ import (
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway/gatewaytest"
 	"github.com/fidraq/fidraq/khazina/internal/payments/store"
+	"github.com/fidraq/fidraq/khazina/internal/pkg/ptr"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/publicid"
 	"github.com/fidraq/fidraq/khazina/internal/testutil"
 )
@@ -410,4 +413,90 @@ func TestTheHourlyJobForgetsOnlyExpiredIdempotencyKeys(t *testing.T) {
 	var left int
 	require.NoError(t, w.db.Pool.QueryRow(w.ctx, "SELECT count(*) FROM idempotency_keys").Scan(&left))
 	require.Equal(t, 1, left, "the key older than 24 hours is gone")
+}
+
+func TestTheServerLetsTheCustomersDeviceCheckRunFirst(t *testing.T) {
+	w := newWorld(t)
+	w.fake.CheckDevices()
+	intent, _ := w.checkout()
+	a := w.started(intent.ID, gatewaytest.Approve)
+	require.Equal(t, requiresAction, a.Status)
+
+	checks := queued(t, w, CheckAttemptArgs{}.Kind())
+	require.Len(t, checks, 1, "a check comes after the device check's limit, in case the customer's page is gone")
+	require.WithinDuration(t, a.UpdatedAt.Add(gateway.MaxDeviceCheckWait+deviceCheckGrace), checks[0].ScheduledAt, time.Second)
+
+	early, err := w.core.resume(w.ctx, a.ID, resumedByServer)
+	waiting, ok := errors.AsType[stillChecking](err)
+	require.True(t, ok, "the server hears how long the customer's device check has left: %v", err)
+	require.InDelta(t, gateway.MaxDeviceCheckWait.Seconds(), waiting.left.Seconds(), 2)
+	require.Equal(t, requiresAction, early.Status)
+	require.Zero(t, w.fake.Continues(a.ID), "a gateway notice during the device check does not cut it short")
+	var snoozed *river.JobSnoozeError
+	require.ErrorAs(t, work(t, w.ctx, &checkAttempt{c: w.core}, CheckAttemptArgs{AttemptID: a.ID}), &snoozed, "the check comes back once the limit has passed, even if a notice took the queued one's place")
+	require.InDelta(t, (gateway.MaxDeviceCheckWait + deviceCheckGrace).Seconds(), snoozed.Duration.Seconds(), 2)
+	require.Zero(t, w.fake.Continues(a.ID))
+
+	w.exec("UPDATE payment_attempts SET updated_at = $2 WHERE id = $1", a.ID, w.now().Add(-gateway.MaxDeviceCheckWait-time.Second))
+	late, err := w.core.resume(w.ctx, a.ID, resumedByServer)
+	require.NoError(t, err)
+	require.Equal(t, succeeded, late.Status, "once the limit has passed the server goes on without the customer's page")
+	require.Equal(t, 1, w.fake.Continues(a.ID))
+}
+
+func TestTheCustomerGoesOnAsSoonAsTheirDeviceCheckIsDone(t *testing.T) {
+	w := newWorld(t)
+	w.fake.CheckDevices()
+	intent, _ := w.checkout()
+	a := w.started(intent.ID, gatewaytest.ChallengeThenApprove)
+
+	next, err := w.core.resume(w.ctx, a.ID, resumedByCustomer)
+	require.NoError(t, err)
+	require.Equal(t, requiresAction, next.Status)
+	var action gateway.NextAction
+	require.NoError(t, json.Unmarshal(next.NextAction, &action))
+	require.Equal(t, "form_post", action.Kind(), "after the device check the bank's own page may follow")
+
+	_, waiting := deviceCheckWait(next)
+	require.False(t, waiting)
+	again, err := w.core.resume(w.ctx, a.ID, resumedByServer)
+	require.NoError(t, err)
+	require.Equal(t, succeeded, again.Status)
+}
+
+func TestTheCustomerAndTheServerGoingOnTogetherEndInOnePayment(t *testing.T) {
+	w := newWorld(t)
+	w.fake.CheckDevices()
+	intent, _ := w.checkout()
+	a := w.started(intent.ID, gatewaytest.Approve)
+	w.exec("UPDATE payment_attempts SET updated_at = $2 WHERE id = $1", a.ID, w.now().Add(-gateway.MaxDeviceCheckWait-time.Second))
+
+	reached, release := w.fake.HoldContinue(a.ID)
+	var customerErr error
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		_, customerErr = w.core.resume(w.ctx, a.ID, resumedByCustomer)
+	})
+	<-reached
+	server, err := w.core.resume(w.ctx, a.ID, resumedByServer)
+	require.NoError(t, err)
+	require.Equal(t, succeeded, server.Status, "the server goes on while the customer's call is still with the bank")
+	release()
+	wg.Wait()
+
+	require.NoError(t, customerErr)
+	final, err := w.core.load(w.ctx, a.ID)
+	require.NoError(t, err)
+	require.Equal(t, succeeded, final.Status)
+	require.Equal(t, 2, w.fake.Continues(a.ID), "both calls really reached the bank")
+	require.Equal(t, 1, w.fake.Captures(a.ID), "the money is taken once, whoever got there first")
+}
+
+func TestOurOwnFailedRequestNeverSettlesAPaymentThatMovedOn(t *testing.T) {
+	c := changeOf(store.PaymentAttempt{Status: requiresAction})
+	c.next.Status = failed
+	c.next.FailureCode = ptr.To(string(gateway.FailureProcessingError))
+	require.False(t, final(c, nil, nil), "a request the gateway refused says nothing about the payment")
+	c.next.FailureCode = ptr.To(string(gateway.FailureAuthenticationFailed))
+	require.True(t, final(c, nil, nil), "the bank's own verdict settles it")
 }

@@ -15,9 +15,9 @@ import (
 )
 
 const createPaymentLink = `-- name: CreatePaymentLink :one
-INSERT INTO payment_links (account_id, environment, amount_minor, currency, description, metadata, expires_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING id, account_id, environment, amount_minor, currency, description, metadata, is_active, expires_at, created_at, updated_at
+INSERT INTO payment_links (account_id, environment, amount_minor, currency, description, metadata, expires_at, name_field, email_field, phone_field)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+RETURNING id, account_id, environment, amount_minor, currency, description, metadata, is_active, expires_at, name_field, email_field, phone_field, created_at, updated_at
 `
 
 type CreatePaymentLinkParams struct {
@@ -28,6 +28,9 @@ type CreatePaymentLinkParams struct {
 	Description string
 	Metadata    metadata.Metadata
 	ExpiresAt   *time.Time
+	NameField   *CustomerField
+	EmailField  *CustomerField
+	PhoneField  *CustomerField
 }
 
 func (q *Queries) CreatePaymentLink(ctx context.Context, arg CreatePaymentLinkParams) (PaymentLink, error) {
@@ -39,6 +42,9 @@ func (q *Queries) CreatePaymentLink(ctx context.Context, arg CreatePaymentLinkPa
 		arg.Description,
 		arg.Metadata,
 		arg.ExpiresAt,
+		arg.NameField,
+		arg.EmailField,
+		arg.PhoneField,
 	)
 	var i PaymentLink
 	err := row.Scan(
@@ -51,6 +57,9 @@ func (q *Queries) CreatePaymentLink(ctx context.Context, arg CreatePaymentLinkPa
 		&i.Metadata,
 		&i.IsActive,
 		&i.ExpiresAt,
+		&i.NameField,
+		&i.EmailField,
+		&i.PhoneField,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -58,7 +67,7 @@ func (q *Queries) CreatePaymentLink(ctx context.Context, arg CreatePaymentLinkPa
 }
 
 const getPaymentLink = `-- name: GetPaymentLink :one
-SELECT id, account_id, environment, amount_minor, currency, description, metadata, is_active, expires_at, created_at, updated_at FROM payment_links WHERE id = $1
+SELECT id, account_id, environment, amount_minor, currency, description, metadata, is_active, expires_at, name_field, email_field, phone_field, created_at, updated_at FROM payment_links WHERE id = $1
 `
 
 func (q *Queries) GetPaymentLink(ctx context.Context, id uuid.UUID) (PaymentLink, error) {
@@ -74,6 +83,9 @@ func (q *Queries) GetPaymentLink(ctx context.Context, id uuid.UUID) (PaymentLink
 		&i.Metadata,
 		&i.IsActive,
 		&i.ExpiresAt,
+		&i.NameField,
+		&i.EmailField,
+		&i.PhoneField,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -81,7 +93,7 @@ func (q *Queries) GetPaymentLink(ctx context.Context, id uuid.UUID) (PaymentLink
 }
 
 const getPaymentLinkInScope = `-- name: GetPaymentLinkInScope :one
-SELECT l.id, l.account_id, l.environment, l.amount_minor, l.currency, l.description, l.metadata, l.is_active, l.expires_at, l.created_at, l.updated_at FROM payment_links l
+SELECT l.id, l.account_id, l.environment, l.amount_minor, l.currency, l.description, l.metadata, l.is_active, l.expires_at, l.name_field, l.email_field, l.phone_field, l.created_at, l.updated_at FROM payment_links l
 WHERE l.id = $1
   AND l.account_id = ANY($2::uuid[])
 `
@@ -104,6 +116,9 @@ func (q *Queries) GetPaymentLinkInScope(ctx context.Context, arg GetPaymentLinkI
 		&i.Metadata,
 		&i.IsActive,
 		&i.ExpiresAt,
+		&i.NameField,
+		&i.EmailField,
+		&i.PhoneField,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -111,7 +126,7 @@ func (q *Queries) GetPaymentLinkInScope(ctx context.Context, arg GetPaymentLinkI
 }
 
 const listPaymentLinksInScope = `-- name: ListPaymentLinksInScope :many
-SELECT l.id, l.account_id, l.environment, l.amount_minor, l.currency, l.description, l.metadata, l.is_active, l.expires_at, l.created_at, l.updated_at FROM payment_links l
+SELECT l.id, l.account_id, l.environment, l.amount_minor, l.currency, l.description, l.metadata, l.is_active, l.expires_at, l.name_field, l.email_field, l.phone_field, l.created_at, l.updated_at FROM payment_links l
 WHERE l.account_id = $1
   AND l.environment = $2
   AND l.account_id = ANY($3::uuid[])
@@ -155,6 +170,9 @@ func (q *Queries) ListPaymentLinksInScope(ctx context.Context, arg ListPaymentLi
 			&i.Metadata,
 			&i.IsActive,
 			&i.ExpiresAt,
+			&i.NameField,
+			&i.EmailField,
+			&i.PhoneField,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
@@ -169,7 +187,7 @@ func (q *Queries) ListPaymentLinksInScope(ctx context.Context, arg ListPaymentLi
 }
 
 const lockPaymentLink = `-- name: LockPaymentLink :one
-SELECT id, account_id, environment, amount_minor, currency, description, metadata, is_active, expires_at, created_at, updated_at FROM payment_links WHERE id = $1 FOR UPDATE
+SELECT id, account_id, environment, amount_minor, currency, description, metadata, is_active, expires_at, name_field, email_field, phone_field, created_at, updated_at FROM payment_links WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockPaymentLink(ctx context.Context, id uuid.UUID) (PaymentLink, error) {
@@ -185,6 +203,9 @@ func (q *Queries) LockPaymentLink(ctx context.Context, id uuid.UUID) (PaymentLin
 		&i.Metadata,
 		&i.IsActive,
 		&i.ExpiresAt,
+		&i.NameField,
+		&i.EmailField,
+		&i.PhoneField,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -192,7 +213,7 @@ func (q *Queries) LockPaymentLink(ctx context.Context, id uuid.UUID) (PaymentLin
 }
 
 const shareLockPaymentLink = `-- name: ShareLockPaymentLink :one
-SELECT id, account_id, environment, amount_minor, currency, description, metadata, is_active, expires_at, created_at, updated_at FROM payment_links WHERE id = $1 FOR SHARE
+SELECT id, account_id, environment, amount_minor, currency, description, metadata, is_active, expires_at, name_field, email_field, phone_field, created_at, updated_at FROM payment_links WHERE id = $1 FOR SHARE
 `
 
 func (q *Queries) ShareLockPaymentLink(ctx context.Context, id uuid.UUID) (PaymentLink, error) {
@@ -208,6 +229,9 @@ func (q *Queries) ShareLockPaymentLink(ctx context.Context, id uuid.UUID) (Payme
 		&i.Metadata,
 		&i.IsActive,
 		&i.ExpiresAt,
+		&i.NameField,
+		&i.EmailField,
+		&i.PhoneField,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -218,7 +242,7 @@ const updatePaymentLink = `-- name: UpdatePaymentLink :one
 UPDATE payment_links
 SET is_active = $2, expires_at = $3, updated_at = NOW()
 WHERE id = $1
-RETURNING id, account_id, environment, amount_minor, currency, description, metadata, is_active, expires_at, created_at, updated_at
+RETURNING id, account_id, environment, amount_minor, currency, description, metadata, is_active, expires_at, name_field, email_field, phone_field, created_at, updated_at
 `
 
 type UpdatePaymentLinkParams struct {
@@ -240,6 +264,9 @@ func (q *Queries) UpdatePaymentLink(ctx context.Context, arg UpdatePaymentLinkPa
 		&i.Metadata,
 		&i.IsActive,
 		&i.ExpiresAt,
+		&i.NameField,
+		&i.EmailField,
+		&i.PhoneField,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)

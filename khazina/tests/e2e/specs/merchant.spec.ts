@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures/test';
-import { cardFormReady, expectPaid, fillCard, frictionlessCard, paidAttempt, paymentElement, sandboxMerchant } from '../fixtures/fidraq';
+import { cardFormReady, expectPaid, fillCard, fillDetails, frictionlessCard, paidAttempt, paymentElement, sandboxMerchant } from '../fixtures/fidraq';
 import { copy, dashboard, expectHome, signInThroughDashboard } from '../fixtures/dashboard';
 
 const sandboxMerchantEmail = 'sandbox-merchant@example.com';
@@ -35,10 +35,11 @@ test('a merchant sells through a payment link and sees the payment in the dashbo
   await shopper.goto(linkUrl);
   await expect(shopper.getByText('Saudi coffee, 250 g')).toBeVisible();
   await shopper.locator('input[name="name"]').fill('Faisal Al-Qahtani');
-  await shopper.locator('input[name="phone"]').fill('+966 50 123 4567');
+  await shopper.locator('input[name="contact"]').fill('+966 50 123 4567');
   await shopper.locator('form.pay button[type="submit"]').click();
   await expect(shopper).toHaveURL(/\/c\/cs_/);
   await cardFormReady(shopper);
+  await fillDetails(shopper);
   await fillCard(paymentElement(shopper), frictionlessCard);
   await shopper.locator('[data-pay]').click();
   await expectPaid(shopper);

@@ -41,11 +41,17 @@ const checkout = await fidraq.initCheckout({ clientSecret, appearance: { variabl
 checkout.on('change', (e) => { payButton.disabled = e.status !== 'open'; });
 checkout.createPaymentElement().mount('#payment');
 payButton.onclick = async () => {
-  const result = await checkout.confirm({ customer: { name: nameInput.value } });
+  const result = await checkout.confirm({ customer: { name: nameInput.value, email: emailInput.value } });
   if (result.type === 'error') showError(result.error.message);
 };
 ```
 
 تُرجع `confirm` إما `{ type: 'success' }` أو `{ type: 'error', error: { code, message } }`، والرسالة بلغة العميل. وعند النجاح تنقل العميل إلى `returnUrl`. يُفتح التحقق 3-D Secure في نافذة فوق صفحتك ويُغلق وحده. تعيش حقول البطاقة في إطارات البوابة نفسها داخل إطار فِضْرَق، فلا تصل أرقام البطاقات إلى صفحتك أبدًا.
+
+## ما يُطلب من العميل
+
+تطلب البنوك اسم حامل البطاقة وبريدًا إلكترونيًا أو رقم جوال للتحقق 3-D Secure، لذا تطلب صفحة الدفع افتراضيًا خانة واحدة «البريد الإلكتروني أو الجوال» والاسم على البطاقة، ويُرفض الدفع بدونهما برسالة يفهمها العميل. اضبط `customerFields` عند إنشاء الجلسة أو الرابط لتختار بنفسك: كل من `name` و`email` و`phone` يكون `REQUIREMENT_OFF` أو `REQUIREMENT_OPTIONAL` أو `REQUIREMENT_REQUIRED`. وإذا فعّلت واحدًا فقط من البريد والجوال يبقى الآخر مطفأً.
+
+ما ترسله في `customer` يظهر مقفلًا فلا يستطيع العميل تغييره. ومع العناصر لا يوجد نموذج من فِضْرَق، فأرسل هذه البيانات في `customer` عند إنشاء الجلسة أو في `confirm`.
 
 يُطلق العنصر الأحداث `ready` و`change` و`focus` و`blur`، و`loaderror` إن لم يتمكن من التحميل خلال 30 ثانية، وغالبًا لأن الموقع ليس من نطاقات الحساب. الأنواع متاحة في `/v1/fidraq.d.ts`.

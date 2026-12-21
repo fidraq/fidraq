@@ -55,6 +55,13 @@ type Attempt struct {
 	GatewayData    json.RawMessage
 	PayerIP        netip.Addr
 	PayerUserAgent string
+	Payer          Payer
+}
+
+type Payer struct {
+	Name  string
+	Email string
+	Phone string
 }
 
 type StartInput struct {
@@ -70,6 +77,11 @@ type Browser struct {
 	ScreenHeight   int
 	ColorDepth     int
 	TimeZoneOffset int
+}
+
+type ClientAssets struct {
+	Origins []string
+	Scripts []string
 }
 
 type ClientConfig struct {

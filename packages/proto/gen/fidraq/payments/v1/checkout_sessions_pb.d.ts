@@ -4,7 +4,7 @@
 
 import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import type { Message } from "@bufbuild/protobuf";
-import type { CheckoutSession, CheckoutSessionSchema, CustomerDetails, Environment, UiMode } from "./types_pb";
+import type { CheckoutSession, CheckoutSessionSchema, CustomerDetails, CustomerFields, Environment, UiMode } from "./types_pb";
 import type { Duration } from "@bufbuild/protobuf/wkt";
 
 /**
@@ -114,6 +114,14 @@ export declare type CreateCheckoutSessionRequest = Message<"fidraq.payments.v1.C
    * @generated from field: string idempotency_key = 12;
    */
   idempotencyKey: string;
+
+  /**
+   * Which customer details the page asks for. Unset asks for the name on the
+   * card and one "Email or phone" box, both required.
+   *
+   * @generated from field: fidraq.payments.v1.CustomerFields customer_fields = 13;
+   */
+  customerFields?: CustomerFields | undefined;
 };
 
 /**

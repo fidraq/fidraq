@@ -58,6 +58,7 @@ type CheckoutSession struct {
 	CanceledAt   *time.Time
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
+	Fields       CustomerFields
 }
 
 type PaymentLink struct {
@@ -73,6 +74,7 @@ type PaymentLink struct {
 	ExpiresAt   *time.Time
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+	Fields      CustomerFields
 }
 
 type LinkPage struct {
@@ -83,6 +85,7 @@ type LinkPage struct {
 	Description  string
 	TestMode     bool
 	Available    bool
+	Form         CustomerForm
 }
 
 type Authentication struct {
@@ -150,11 +153,13 @@ type CheckoutView struct {
 	Description   string
 	MerchantName  string
 	Customer      CustomerDetails
+	Form          CustomerForm
 	Entered       CustomerDetails
 	TestMode      bool
 	Methods       []gateway.MethodType
 	CardBrands    []gateway.CardBrand
 	ClientOrigins []string
+	ClientScripts []string
 	ActiveAttempt *CheckoutAttempt
 }
 
@@ -254,6 +259,7 @@ func (c *core) toSession(r store.CheckoutSession, intent store.PaymentIntent) Ch
 		CanceledAt:  r.CanceledAt,
 		CreatedAt:   r.CreatedAt,
 		UpdatedAt:   r.UpdatedAt,
+		Fields:      fieldsOf(r.NameField, r.EmailField, r.PhoneField),
 	}
 	s.ClientSecret = c.secrets.For(r.ID)
 	if r.UiMode == store.CheckoutUiModeHostedPage {
@@ -276,6 +282,7 @@ func (c *core) toLink(r store.PaymentLink) PaymentLink {
 		ExpiresAt:   r.ExpiresAt,
 		CreatedAt:   r.CreatedAt,
 		UpdatedAt:   r.UpdatedAt,
+		Fields:      fieldsOf(r.NameField, r.EmailField, r.PhoneField),
 	}
 }
 

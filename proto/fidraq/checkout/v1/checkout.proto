@@ -6,6 +6,7 @@ import "buf/validate/validate.proto";
 import "google/api/annotations.proto";
 import "google/api/field_behavior.proto";
 import "google/api/field_info.proto";
+import "google/protobuf/duration.proto";
 import "google/protobuf/timestamp.proto";
 
 // The customer's side of a checkout session, used by fidraq.js. Every call is
@@ -275,7 +276,22 @@ message NextAction {
     FormPost form_post = 1;
     // Send the browser to a URL.
     Redirect redirect = 2;
+    // Let the card issuer look at the browser in a hidden frame, then go on.
+    DeviceCheck device_check = 3;
   }
+}
+
+// A form to post in a hidden frame so the card issuer can recognize the
+// customer's browser. The page waits until the frame has loaded or wait_limit
+// has passed, whichever comes first, and then calls ContinueAttempt. The
+// customer sees nothing.
+message DeviceCheck {
+  // Where to post the form.
+  string url = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The form's fields.
+  map<string, string> fields = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The longest to wait for the frame before going on.
+  google.protobuf.Duration wait_limit = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 // A form to post from the customer's browser.

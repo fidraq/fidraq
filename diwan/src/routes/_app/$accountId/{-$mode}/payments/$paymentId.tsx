@@ -28,6 +28,7 @@ import { formatDateTime, formatMoney } from "@/lib/format"
 import { m } from "@/paraglide/messages"
 import { useTimeZone } from "@/core/timezone"
 import { CardBrand } from "@/components/app/CardBrand"
+import { isolate } from "@/lib/bidi"
 
 const intentQuery = (paymentIntentId: string) => queryOf(getPaymentIntent, { paymentIntentId })
 const attemptsQuery = (paymentIntentId: string) => queryOf(listAttempts, { paymentIntentId, pageSize: 100 })
@@ -399,7 +400,7 @@ function CancelPayment({ intent, session }: { intent: PaymentIntent; session: Ch
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>{m.payment_cancel_title()}</AlertDialogTitle>
-          <AlertDialogDescription>{m.payment_cancel_body({ amount: formatMoney(intent.amount, intent.currencyCode) })}</AlertDialogDescription>
+          <AlertDialogDescription>{m.payment_cancel_body({ amount: isolate(formatMoney(intent.amount, intent.currencyCode)) })}</AlertDialogDescription>
         </AlertDialogHeader>
         {cancel.isError && <p role="alert" className="text-sm text-destructive">{problemOf(cancel.error).message}</p>}
         <AlertDialogFooter>

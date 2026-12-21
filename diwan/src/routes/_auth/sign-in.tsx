@@ -12,6 +12,7 @@ import { problemOf } from "@/core/errors"
 import { signedIn } from "@/core/session/session"
 import { formatTime } from "@/lib/format"
 import { m } from "@/paraglide/messages"
+import { isolate } from "@/lib/bidi"
 
 export const Route = createFileRoute("/_auth/sign-in")({
   component: SignIn,
@@ -197,7 +198,7 @@ function CodeStep({ email, started: first, onOtherEmail }: { email: string; star
     )
   }
 
-  const line: Status = verify.isPending ? { tone: "info", text: m.sign_in_code_verifying() } : (status ?? { tone: "info", text: m.sign_in_code_expires({ time: formatTime(started.expiresAt) }) })
+  const line: Status = verify.isPending ? { tone: "info", text: m.sign_in_code_verifying() } : (status ?? { tone: "info", text: m.sign_in_code_expires({ time: isolate(formatTime(started.expiresAt)) }) })
   const invalid = status?.tone === "error" && ended === null
 
   return (
@@ -257,7 +258,7 @@ function CodeStep({ email, started: first, onOtherEmail }: { email: string; star
       </div>
       <div className="flex flex-col items-start gap-2 text-sm">
         {ended === "paused" ? null : !canResend ? (
-          <p className="text-muted-foreground tabular-nums">{m.sign_in_code_resend_in({ time: countdown(resendIn) })}</p>
+          <p className="text-muted-foreground tabular-nums">{m.sign_in_code_resend_in({ time: isolate(countdown(resendIn)) })}</p>
         ) : (
           <Button ref={resendLink} variant="link" className="h-auto p-0" disabled={resend.isPending || verify.isPending} onClick={sendAgain}>
             {resend.isPending && <CircleNotch className="size-3.5 animate-spin" />}

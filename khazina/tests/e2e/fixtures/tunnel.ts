@@ -20,9 +20,16 @@ export async function startTunnel(edgePort: number, name: string): Promise<Tunne
 async function reachesTheEdge(publicUrl: string) {
   const deadline = Date.now() + 60000;
   for (;;) {
-    const status = await fetch(`${publicUrl}/health`, { signal: AbortSignal.timeout(5000) }).then((r) => r.status, () => 0);
+    let last = '';
+    const status = await fetch(`${publicUrl}/health`, { signal: AbortSignal.timeout(5000) }).then(
+      (r) => r.status,
+      (err: Error) => {
+        last = `${err.name}: ${err.message}`;
+        return 0;
+      },
+    );
     if (status === 404) return;
-    if (Date.now() > deadline) throw new Error(`the tunnel does not reach the edge proxy (last answer ${status || 'none'})`);
+    if (Date.now() > deadline) throw new Error(`the tunnel does not reach the edge proxy (last answer ${status || last})`);
     await new Promise((resolve) => setTimeout(resolve, 1000));
   }
 }

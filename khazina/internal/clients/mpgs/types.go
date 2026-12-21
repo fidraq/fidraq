@@ -34,6 +34,25 @@ type AuthenticatePayerRequest struct {
 	Device         Device        `json:"device"`
 	Order          OrderRequest  `json:"order"`
 	Session        SessionRef    `json:"session"`
+	Customer       *Customer     `json:"customer,omitempty"`
+	SourceOfFunds  *NamedFunds   `json:"sourceOfFunds,omitempty"`
+}
+
+type Customer struct {
+	Email       string `json:"email,omitempty"`
+	MobilePhone string `json:"mobilePhone,omitempty"`
+}
+
+type NamedFunds struct {
+	Provided NamedProvided `json:"provided"`
+}
+
+type NamedProvided struct {
+	Card NamedCard `json:"card"`
+}
+
+type NamedCard struct {
+	NameOnCard string `json:"nameOnCard"`
 }
 
 type PayerRedirect struct {
@@ -126,6 +145,8 @@ type ThreeDS struct {
 type ThreeDS2 struct {
 	TransactionStatus string `json:"transactionStatus"`
 	StatusReasonCode  string `json:"statusReasonCode"`
+	MethodSupported   string `json:"methodSupported"`
+	MethodCompleted   bool   `json:"methodCompleted"`
 }
 
 type Redirect struct {
@@ -137,8 +158,10 @@ type CustomizedHTML struct {
 }
 
 type Challenge struct {
-	AcsURL string `json:"acsUrl"`
-	CReq   string `json:"cReq"`
+	AcsURL         string `json:"acsUrl"`
+	CReq           string `json:"cReq"`
+	MethodURL      string `json:"methodUrl"`
+	MethodPostData string `json:"methodPostData"`
 }
 
 type SourceOfFunds struct {

@@ -144,6 +144,39 @@ func Challenge(ctx context.Context, acsURL string, fields map[string]string, res
 	return nil, errors.New("the challenge never posted back to the return URL")
 }
 
+func DeviceCheck(ctx context.Context, methodURL string, fields map[string]string) (int, error) {
+	action, values := methodURL, fields
+	for pages := 1; pages <= 4; pages++ {
+		form := url.Values{}
+		for k, v := range values {
+			form.Set(k, v)
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, action, strings.NewReader(form.Encode()))
+		if err != nil {
+			return pages, err
+		}
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			return pages, err
+		}
+		page, err := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		if err != nil {
+			return pages, err
+		}
+		if resp.StatusCode >= 400 {
+			return pages, fmt.Errorf("device check page %s answered HTTP %d", action, resp.StatusCode)
+		}
+		next, nextValues, err := firstForm(page, resp.Request.URL)
+		if err != nil {
+			return pages, nil
+		}
+		action, values = next, nextValues
+	}
+	return 4, errors.New("the device check kept posting forms")
+}
+
 func firstForm(page []byte, base *url.URL) (string, map[string]string, error) {
 	doc, err := html.Parse(bytes.NewReader(page))
 	if err != nil {
