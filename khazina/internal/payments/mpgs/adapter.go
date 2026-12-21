@@ -1,6 +1,8 @@
 package mpgs
 
 import (
+	"github.com/google/uuid"
+
 	"context"
 	"errors"
 	"fmt"
@@ -83,7 +85,7 @@ func (a *Adapter) Start(ctx context.Context, at gateway.Attempt, in gateway.Star
 	if in.Token == "" {
 		return gateway.Step{}, gateway.ErrInvalidToken
 	}
-	order := at.ID.String()
+	order := OrderID(at.ID)
 	d := data{V: dataVersion, Session: in.Token}
 	init, err := a.client.InitiateAuthentication(ctx, order, authTransaction, mpgs.InitiateAuthenticationRequest{
 		Authentication: mpgs.InitiateAuthentication{Channel: "PAYER_BROWSER", Purpose: "PAYMENT_TRANSACTION"},
@@ -130,7 +132,7 @@ func (a *Adapter) Continue(ctx context.Context, at gateway.Attempt) (gateway.Ste
 	if err != nil {
 		return gateway.Step{}, err
 	}
-	r, err := a.client.RetrieveTransaction(ctx, at.ID.String(), authTransaction)
+	r, err := a.client.RetrieveTransaction(ctx, OrderID(at.ID), authTransaction)
 	if err != nil {
 		return gateway.Step{}, err
 	}
@@ -151,7 +153,7 @@ func (a *Adapter) Capture(ctx context.Context, at gateway.Attempt) (gateway.Step
 	if len(at.Reference) <= maxReference {
 		order.Reference = at.Reference
 	}
-	r, err := a.client.Pay(ctx, at.ID.String(), captureTransaction, mpgs.PayRequest{
+	r, err := a.client.Pay(ctx, OrderID(at.ID), captureTransaction, mpgs.PayRequest{
 		Authentication: mpgs.PayAuthentication{TransactionID: authTransaction},
 		Device:         payDevice(at),
 		Order:          order,
@@ -168,7 +170,7 @@ func (a *Adapter) Capture(ctx context.Context, at gateway.Attempt) (gateway.Step
 }
 
 func (a *Adapter) Status(ctx context.Context, at gateway.Attempt) (gateway.Step, error) {
-	order := at.ID.String()
+	order := OrderID(at.ID)
 	r, err := a.client.RetrieveTransaction(ctx, order, captureTransaction)
 	var apiErr *mpgs.APIError
 	if errors.As(err, &apiErr) && apiErr.InvalidRequest() && strings.HasPrefix(apiErr.Explanation, "Unable to find order "+order+" and transaction "+captureTransaction+" ") {
@@ -267,4 +269,8 @@ func cardBrand(cardType string) gateway.CardBrand {
 		return gateway.CardBrand(key)
 	}
 	return gateway.CardBrand(strings.ToLower(strings.TrimSpace(cardType)))
+}
+
+func OrderID(attemptID uuid.UUID) string {
+	return attemptID.String()
 }

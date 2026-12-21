@@ -122,6 +122,7 @@ func (s *Seed) AttemptParams(intent store.PaymentIntent, gatewayID uuid.UUID) st
 	s.t.Helper()
 
 	return store.InsertPaymentAttemptParams{
+		ID:                uuid.New(),
 		AccountID:         intent.AccountID,
 		Environment:       intent.Environment,
 		PaymentIntentID:   intent.ID,

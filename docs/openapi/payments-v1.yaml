@@ -99,6 +99,14 @@ components:
           description: When the attempt last changed.
           readOnly: true
           $ref: '#/components/schemas/google.protobuf.Timestamp'
+        gatewayReference:
+          type: string
+          title: gateway_reference
+          description: |-
+            The id the gateway knows this attempt by, like the order id in the
+             Mastercard Gateway. Search for it in the gateway's portal to find the
+             payment there, for example to refund it. Empty if the gateway has none.
+          readOnly: true
       title: Attempt
       additionalProperties: false
       description: One try at paying an intent through a gateway.

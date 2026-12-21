@@ -60,7 +60,7 @@ func captureStep(ctx context.Context, at gateway.Attempt, r mpgs.TransactionResp
 
 func matches(at gateway.Attempt, r mpgs.TransactionResponse) (money.MinorAmount, error) {
 	switch {
-	case r.Order.ID != at.ID.String():
+	case r.Order.ID != OrderID(at.ID):
 		return 0, fmt.Errorf("order %q, asked for %s", r.Order.ID, at.ID)
 	case r.Transaction.ID != captureTransaction:
 		return 0, fmt.Errorf("transaction %q, asked for %s", r.Transaction.ID, captureTransaction)

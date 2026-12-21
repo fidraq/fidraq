@@ -13,6 +13,7 @@ import { timestampMs } from "@bufbuild/protobuf/wkt"
 import { queryOf } from "@/core/api/queries"
 import { problemOf } from "@/core/errors"
 import { Skeletonize } from "@/components/app/Skeletonize"
+import { CopyButton } from "@/components/app/CopyButton"
 import { useLoaded } from "@/hooks/use-loaded"
 import { placeholderAttempts, placeholderIntent, placeholderRequests, placeholderSessions } from "@/core/placeholders"
 import { paymentsEnvironment } from "@/core/mode"
@@ -64,6 +65,7 @@ function Payment() {
   const canCancel = cancelable.has(intent.state) && (!session || session.state === CheckoutSession_State.OPEN)
   const latest = attempts.attempts.at(0)
   const card = cardOf(latest)
+  const bankReference = attempts.attempts.find((a) => a.state === Attempt_State.SUCCEEDED)?.gatewayReference
 
   return (
     <Skeletonize loading={loading}>
@@ -116,6 +118,17 @@ function Payment() {
               <Link to="/$accountId/{-$mode}/links/$linkId" params={{ accountId, mode: modeSegment, linkId: session.paymentLinkId }} className="font-mono text-xs text-primary hover:underline" dir="ltr">
                 {session.paymentLinkId}
               </Link>
+            </Row>
+          )}
+          {bankReference && (
+            <Row label={m.payment_bank_reference()}>
+              <span className="flex items-center gap-1">
+                <span className="min-w-0 truncate font-mono text-xs" dir="ltr">
+                  {bankReference}
+                </span>
+                <CopyButton value={bankReference} label={m.payment_bank_reference_copy()} variant="ghost" size="icon-xs" />
+              </span>
+              {intent.state === PaymentIntent_State.SUCCEEDED && <p className="mt-1 text-xs text-muted-foreground">{m.payment_refund_in_bank()}</p>}
             </Row>
           )}
           <Row label={m.payment_created()}>{formatDateTime(intent.createTime)}</Row>

@@ -56,7 +56,7 @@ func (q *Queries) CountUnresolvedCaptures(ctx context.Context, capturedBefore ti
 }
 
 const getActivePaymentAttempt = `-- name: GetActivePaymentAttempt :one
-SELECT id, account_id, environment, payment_intent_id, gateway_id, payment_method_type, status, cancellation_reason, gateway_data, next_action, payment_method_details, authentication_method, authentication_status, eci, liability_shift, failure_code, gateway_failure_code, payer_ip, payer_user_agent, idempotency_key, request_hash, customer_email, customer_name, customer_phone, expires_at, version, capture_sent_at, started_at, capturing_at, created_at, updated_at FROM payment_attempts
+SELECT id, account_id, environment, payment_intent_id, gateway_id, payment_method_type, status, cancellation_reason, gateway_data, gateway_reference, next_action, payment_method_details, authentication_method, authentication_status, eci, liability_shift, failure_code, gateway_failure_code, payer_ip, payer_user_agent, idempotency_key, request_hash, customer_email, customer_name, customer_phone, expires_at, version, capture_sent_at, started_at, capturing_at, created_at, updated_at FROM payment_attempts
 WHERE payment_intent_id = $1
   AND status IN ('created', 'requires_action', 'processing', 'capturing')
 `
@@ -74,6 +74,7 @@ func (q *Queries) GetActivePaymentAttempt(ctx context.Context, paymentIntentID u
 		&i.Status,
 		&i.CancellationReason,
 		&i.GatewayData,
+		&i.GatewayReference,
 		&i.NextAction,
 		&i.PaymentMethodDetails,
 		&i.AuthenticationMethod,
@@ -101,7 +102,7 @@ func (q *Queries) GetActivePaymentAttempt(ctx context.Context, paymentIntentID u
 }
 
 const getPaymentAttempt = `-- name: GetPaymentAttempt :one
-SELECT id, account_id, environment, payment_intent_id, gateway_id, payment_method_type, status, cancellation_reason, gateway_data, next_action, payment_method_details, authentication_method, authentication_status, eci, liability_shift, failure_code, gateway_failure_code, payer_ip, payer_user_agent, idempotency_key, request_hash, customer_email, customer_name, customer_phone, expires_at, version, capture_sent_at, started_at, capturing_at, created_at, updated_at FROM payment_attempts WHERE id = $1
+SELECT id, account_id, environment, payment_intent_id, gateway_id, payment_method_type, status, cancellation_reason, gateway_data, gateway_reference, next_action, payment_method_details, authentication_method, authentication_status, eci, liability_shift, failure_code, gateway_failure_code, payer_ip, payer_user_agent, idempotency_key, request_hash, customer_email, customer_name, customer_phone, expires_at, version, capture_sent_at, started_at, capturing_at, created_at, updated_at FROM payment_attempts WHERE id = $1
 `
 
 func (q *Queries) GetPaymentAttempt(ctx context.Context, id uuid.UUID) (PaymentAttempt, error) {
@@ -117,6 +118,7 @@ func (q *Queries) GetPaymentAttempt(ctx context.Context, id uuid.UUID) (PaymentA
 		&i.Status,
 		&i.CancellationReason,
 		&i.GatewayData,
+		&i.GatewayReference,
 		&i.NextAction,
 		&i.PaymentMethodDetails,
 		&i.AuthenticationMethod,
@@ -144,7 +146,7 @@ func (q *Queries) GetPaymentAttempt(ctx context.Context, id uuid.UUID) (PaymentA
 }
 
 const getPaymentAttemptByIdempotencyKey = `-- name: GetPaymentAttemptByIdempotencyKey :one
-SELECT id, account_id, environment, payment_intent_id, gateway_id, payment_method_type, status, cancellation_reason, gateway_data, next_action, payment_method_details, authentication_method, authentication_status, eci, liability_shift, failure_code, gateway_failure_code, payer_ip, payer_user_agent, idempotency_key, request_hash, customer_email, customer_name, customer_phone, expires_at, version, capture_sent_at, started_at, capturing_at, created_at, updated_at FROM payment_attempts
+SELECT id, account_id, environment, payment_intent_id, gateway_id, payment_method_type, status, cancellation_reason, gateway_data, gateway_reference, next_action, payment_method_details, authentication_method, authentication_status, eci, liability_shift, failure_code, gateway_failure_code, payer_ip, payer_user_agent, idempotency_key, request_hash, customer_email, customer_name, customer_phone, expires_at, version, capture_sent_at, started_at, capturing_at, created_at, updated_at FROM payment_attempts
 WHERE account_id = $1 AND environment = $2 AND idempotency_key = $3
 `
 
@@ -167,6 +169,7 @@ func (q *Queries) GetPaymentAttemptByIdempotencyKey(ctx context.Context, arg Get
 		&i.Status,
 		&i.CancellationReason,
 		&i.GatewayData,
+		&i.GatewayReference,
 		&i.NextAction,
 		&i.PaymentMethodDetails,
 		&i.AuthenticationMethod,
@@ -195,20 +198,22 @@ func (q *Queries) GetPaymentAttemptByIdempotencyKey(ctx context.Context, arg Get
 
 const insertPaymentAttempt = `-- name: InsertPaymentAttempt :one
 INSERT INTO payment_attempts (
-  account_id, environment, payment_intent_id, gateway_id, payment_method_type,
+  id, account_id, environment, payment_intent_id, gateway_id, gateway_reference, payment_method_type,
   payment_method_details, payer_ip, payer_user_agent, idempotency_key, expires_at,
   customer_name, customer_phone, customer_email, request_hash
 ) VALUES (
-  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14
+  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16
 )
-RETURNING id, account_id, environment, payment_intent_id, gateway_id, payment_method_type, status, cancellation_reason, gateway_data, next_action, payment_method_details, authentication_method, authentication_status, eci, liability_shift, failure_code, gateway_failure_code, payer_ip, payer_user_agent, idempotency_key, request_hash, customer_email, customer_name, customer_phone, expires_at, version, capture_sent_at, started_at, capturing_at, created_at, updated_at
+RETURNING id, account_id, environment, payment_intent_id, gateway_id, payment_method_type, status, cancellation_reason, gateway_data, gateway_reference, next_action, payment_method_details, authentication_method, authentication_status, eci, liability_shift, failure_code, gateway_failure_code, payer_ip, payer_user_agent, idempotency_key, request_hash, customer_email, customer_name, customer_phone, expires_at, version, capture_sent_at, started_at, capturing_at, created_at, updated_at
 `
 
 type InsertPaymentAttemptParams struct {
+	ID                   uuid.UUID
 	AccountID            uuid.UUID
 	Environment          Environment
 	PaymentIntentID      uuid.UUID
 	GatewayID            uuid.UUID
+	GatewayReference     *string
 	PaymentMethodType    PaymentMethodType
 	PaymentMethodDetails []byte
 	PayerIP              netip.Addr
@@ -223,10 +228,12 @@ type InsertPaymentAttemptParams struct {
 
 func (q *Queries) InsertPaymentAttempt(ctx context.Context, arg InsertPaymentAttemptParams) (PaymentAttempt, error) {
 	row := q.db.QueryRow(ctx, insertPaymentAttempt,
+		arg.ID,
 		arg.AccountID,
 		arg.Environment,
 		arg.PaymentIntentID,
 		arg.GatewayID,
+		arg.GatewayReference,
 		arg.PaymentMethodType,
 		arg.PaymentMethodDetails,
 		arg.PayerIP,
@@ -249,6 +256,7 @@ func (q *Queries) InsertPaymentAttempt(ctx context.Context, arg InsertPaymentAtt
 		&i.Status,
 		&i.CancellationReason,
 		&i.GatewayData,
+		&i.GatewayReference,
 		&i.NextAction,
 		&i.PaymentMethodDetails,
 		&i.AuthenticationMethod,
@@ -321,7 +329,7 @@ func (q *Queries) ListExpiredPaymentAttempts(ctx context.Context, arg ListExpire
 }
 
 const listPaymentAttempts = `-- name: ListPaymentAttempts :many
-SELECT id, account_id, environment, payment_intent_id, gateway_id, payment_method_type, status, cancellation_reason, gateway_data, next_action, payment_method_details, authentication_method, authentication_status, eci, liability_shift, failure_code, gateway_failure_code, payer_ip, payer_user_agent, idempotency_key, request_hash, customer_email, customer_name, customer_phone, expires_at, version, capture_sent_at, started_at, capturing_at, created_at, updated_at FROM payment_attempts
+SELECT id, account_id, environment, payment_intent_id, gateway_id, payment_method_type, status, cancellation_reason, gateway_data, gateway_reference, next_action, payment_method_details, authentication_method, authentication_status, eci, liability_shift, failure_code, gateway_failure_code, payer_ip, payer_user_agent, idempotency_key, request_hash, customer_email, customer_name, customer_phone, expires_at, version, capture_sent_at, started_at, capturing_at, created_at, updated_at FROM payment_attempts
 WHERE payment_intent_id = $1
 ORDER BY created_at, id
 `
@@ -345,6 +353,7 @@ func (q *Queries) ListPaymentAttempts(ctx context.Context, paymentIntentID uuid.
 			&i.Status,
 			&i.CancellationReason,
 			&i.GatewayData,
+			&i.GatewayReference,
 			&i.NextAction,
 			&i.PaymentMethodDetails,
 			&i.AuthenticationMethod,
@@ -427,7 +436,7 @@ func (q *Queries) ListPaymentAttemptsAboutToExpire(ctx context.Context, arg List
 }
 
 const listPaymentAttemptsByIntentIDs = `-- name: ListPaymentAttemptsByIntentIDs :many
-SELECT id, account_id, environment, payment_intent_id, gateway_id, payment_method_type, status, cancellation_reason, gateway_data, next_action, payment_method_details, authentication_method, authentication_status, eci, liability_shift, failure_code, gateway_failure_code, payer_ip, payer_user_agent, idempotency_key, request_hash, customer_email, customer_name, customer_phone, expires_at, version, capture_sent_at, started_at, capturing_at, created_at, updated_at FROM payment_attempts
+SELECT id, account_id, environment, payment_intent_id, gateway_id, payment_method_type, status, cancellation_reason, gateway_data, gateway_reference, next_action, payment_method_details, authentication_method, authentication_status, eci, liability_shift, failure_code, gateway_failure_code, payer_ip, payer_user_agent, idempotency_key, request_hash, customer_email, customer_name, customer_phone, expires_at, version, capture_sent_at, started_at, capturing_at, created_at, updated_at FROM payment_attempts
 WHERE payment_intent_id = ANY($1::uuid[])
 ORDER BY created_at, id
 `
@@ -451,6 +460,7 @@ func (q *Queries) ListPaymentAttemptsByIntentIDs(ctx context.Context, ids []uuid
 			&i.Status,
 			&i.CancellationReason,
 			&i.GatewayData,
+			&i.GatewayReference,
 			&i.NextAction,
 			&i.PaymentMethodDetails,
 			&i.AuthenticationMethod,
@@ -485,7 +495,7 @@ func (q *Queries) ListPaymentAttemptsByIntentIDs(ctx context.Context, ids []uuid
 }
 
 const listPaymentAttemptsPage = `-- name: ListPaymentAttemptsPage :many
-SELECT id, account_id, environment, payment_intent_id, gateway_id, payment_method_type, status, cancellation_reason, gateway_data, next_action, payment_method_details, authentication_method, authentication_status, eci, liability_shift, failure_code, gateway_failure_code, payer_ip, payer_user_agent, idempotency_key, request_hash, customer_email, customer_name, customer_phone, expires_at, version, capture_sent_at, started_at, capturing_at, created_at, updated_at FROM payment_attempts
+SELECT id, account_id, environment, payment_intent_id, gateway_id, payment_method_type, status, cancellation_reason, gateway_data, gateway_reference, next_action, payment_method_details, authentication_method, authentication_status, eci, liability_shift, failure_code, gateway_failure_code, payer_ip, payer_user_agent, idempotency_key, request_hash, customer_email, customer_name, customer_phone, expires_at, version, capture_sent_at, started_at, capturing_at, created_at, updated_at FROM payment_attempts
 WHERE payment_intent_id = $1
   AND ($2::uuid IS NULL OR (created_at, id) < ($3::timestamptz, $2))
 ORDER BY created_at DESC, id DESC
@@ -523,6 +533,7 @@ func (q *Queries) ListPaymentAttemptsPage(ctx context.Context, arg ListPaymentAt
 			&i.Status,
 			&i.CancellationReason,
 			&i.GatewayData,
+			&i.GatewayReference,
 			&i.NextAction,
 			&i.PaymentMethodDetails,
 			&i.AuthenticationMethod,
@@ -647,7 +658,7 @@ func (q *Queries) ListStuckPaymentAttempts(ctx context.Context, arg ListStuckPay
 }
 
 const lockPaymentAttempts = `-- name: LockPaymentAttempts :many
-SELECT id, account_id, environment, payment_intent_id, gateway_id, payment_method_type, status, cancellation_reason, gateway_data, next_action, payment_method_details, authentication_method, authentication_status, eci, liability_shift, failure_code, gateway_failure_code, payer_ip, payer_user_agent, idempotency_key, request_hash, customer_email, customer_name, customer_phone, expires_at, version, capture_sent_at, started_at, capturing_at, created_at, updated_at FROM payment_attempts
+SELECT id, account_id, environment, payment_intent_id, gateway_id, payment_method_type, status, cancellation_reason, gateway_data, gateway_reference, next_action, payment_method_details, authentication_method, authentication_status, eci, liability_shift, failure_code, gateway_failure_code, payer_ip, payer_user_agent, idempotency_key, request_hash, customer_email, customer_name, customer_phone, expires_at, version, capture_sent_at, started_at, capturing_at, created_at, updated_at FROM payment_attempts
 WHERE payment_intent_id = $1
 ORDER BY id
 FOR UPDATE
@@ -672,6 +683,7 @@ func (q *Queries) LockPaymentAttempts(ctx context.Context, paymentIntentID uuid.
 			&i.Status,
 			&i.CancellationReason,
 			&i.GatewayData,
+			&i.GatewayReference,
 			&i.NextAction,
 			&i.PaymentMethodDetails,
 			&i.AuthenticationMethod,
@@ -709,7 +721,7 @@ const markPaymentAttemptStarted = `-- name: MarkPaymentAttemptStarted :one
 UPDATE payment_attempts
 SET started_at = $1, version = version + 1, updated_at = NOW()
 WHERE id = $2
-RETURNING id, account_id, environment, payment_intent_id, gateway_id, payment_method_type, status, cancellation_reason, gateway_data, next_action, payment_method_details, authentication_method, authentication_status, eci, liability_shift, failure_code, gateway_failure_code, payer_ip, payer_user_agent, idempotency_key, request_hash, customer_email, customer_name, customer_phone, expires_at, version, capture_sent_at, started_at, capturing_at, created_at, updated_at
+RETURNING id, account_id, environment, payment_intent_id, gateway_id, payment_method_type, status, cancellation_reason, gateway_data, gateway_reference, next_action, payment_method_details, authentication_method, authentication_status, eci, liability_shift, failure_code, gateway_failure_code, payer_ip, payer_user_agent, idempotency_key, request_hash, customer_email, customer_name, customer_phone, expires_at, version, capture_sent_at, started_at, capturing_at, created_at, updated_at
 `
 
 type MarkPaymentAttemptStartedParams struct {
@@ -730,6 +742,7 @@ func (q *Queries) MarkPaymentAttemptStarted(ctx context.Context, arg MarkPayment
 		&i.Status,
 		&i.CancellationReason,
 		&i.GatewayData,
+		&i.GatewayReference,
 		&i.NextAction,
 		&i.PaymentMethodDetails,
 		&i.AuthenticationMethod,
@@ -774,7 +787,7 @@ SET status = $1,
     version = version + 1,
     updated_at = NOW()
 WHERE id = $14 AND version = $15
-RETURNING id, account_id, environment, payment_intent_id, gateway_id, payment_method_type, status, cancellation_reason, gateway_data, next_action, payment_method_details, authentication_method, authentication_status, eci, liability_shift, failure_code, gateway_failure_code, payer_ip, payer_user_agent, idempotency_key, request_hash, customer_email, customer_name, customer_phone, expires_at, version, capture_sent_at, started_at, capturing_at, created_at, updated_at
+RETURNING id, account_id, environment, payment_intent_id, gateway_id, payment_method_type, status, cancellation_reason, gateway_data, gateway_reference, next_action, payment_method_details, authentication_method, authentication_status, eci, liability_shift, failure_code, gateway_failure_code, payer_ip, payer_user_agent, idempotency_key, request_hash, customer_email, customer_name, customer_phone, expires_at, version, capture_sent_at, started_at, capturing_at, created_at, updated_at
 `
 
 type UpdatePaymentAttemptParams struct {
@@ -824,6 +837,7 @@ func (q *Queries) UpdatePaymentAttempt(ctx context.Context, arg UpdatePaymentAtt
 		&i.Status,
 		&i.CancellationReason,
 		&i.GatewayData,
+		&i.GatewayReference,
 		&i.NextAction,
 		&i.PaymentMethodDetails,
 		&i.AuthenticationMethod,

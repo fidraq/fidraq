@@ -1,10 +1,12 @@
 import { test as base, expect } from '@playwright/test';
+import { dashboard as dashboardUrl } from './dashboard';
 import { payerIP, tunnelHeaders } from './edge';
 
 export const test = base.extend({
   context: async ({ context, baseURL }, use, info) => {
     const tunnel = new URL(baseURL!).origin;
-    await context.route((url) => url.origin === tunnel, (route) =>
+    const dashboard = new URL(dashboardUrl()).origin;
+    await context.route((url) => url.origin === tunnel || url.origin === dashboard, (route) =>
       route.continue({ headers: { ...route.request().headers(), ...tunnelHeaders() } }),
     );
     const seen: string[] = [];
@@ -12,13 +14,13 @@ export const test = base.extend({
     const note = (line: string) => seen.push(`+${((Date.now() - started) / 1000).toFixed(1)}s ${line}`);
     const where = (url: string) => {
       const parsed = new URL(url);
-      return parsed.origin === tunnel ? parsed.pathname : `${parsed.host} (outside fidraq)`;
+      return parsed.origin === tunnel || parsed.origin === dashboard ? parsed.pathname : `${parsed.host} (outside fidraq)`;
     };
     context.on('page', (page) => {
       const tab = `tab${context.pages().indexOf(page) + 1}`;
       page.on('console', (m) => {
         const from = m.location().url;
-        if ((m.type() === 'error' || m.type() === 'warning') && from && new URL(from).origin === tunnel) {
+        if ((m.type() === 'error' || m.type() === 'warning') && from && [tunnel, dashboard].includes(new URL(from).origin)) {
           note(`${tab} console.${m.type()}: ${m.text()}`);
         }
       });

@@ -16,6 +16,7 @@ import (
 
 	"github.com/fidraq/fidraq/khazina/internal/alerts"
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
+	"github.com/fidraq/fidraq/khazina/internal/payments/mpgs"
 	"github.com/fidraq/fidraq/khazina/internal/payments/store"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/ptr"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/publicid"
@@ -162,7 +163,8 @@ func (l *locked) insert(ctx context.Context, in newAttempt) (store.PaymentAttemp
 	if err != nil {
 		return store.PaymentAttempt{}, err
 	}
-	if _, err := l.q.ShareLockGateway(ctx, in.GatewayID); errors.Is(err, pgx.ErrNoRows) {
+	g, err := l.q.ShareLockGateway(ctx, in.GatewayID)
+	if errors.Is(err, pgx.ErrNoRows) {
 		return store.PaymentAttempt{}, conflict(reason.GatewayInactive)
 	} else if err != nil {
 		return store.PaymentAttempt{}, fmt.Errorf("lock gateway: %w", err)
@@ -178,11 +180,14 @@ func (l *locked) insert(ctx context.Context, in newAttempt) (store.PaymentAttemp
 	if l.session != nil && l.session.ExpiresAt.Before(expiresAt) {
 		expiresAt = l.session.ExpiresAt
 	}
+	id := uuid.New()
 	a, err := l.q.InsertPaymentAttempt(ctx, store.InsertPaymentAttemptParams{
+		ID:                   id,
 		AccountID:            l.intent.AccountID,
 		Environment:          l.intent.Environment,
 		PaymentIntentID:      l.intent.ID,
 		GatewayID:            in.GatewayID,
+		GatewayReference:     gatewayReference(g.Type, id),
 		PaymentMethodType:    in.Method,
 		PaymentMethodDetails: in.Details,
 		PayerIP:              in.PayerIP,
@@ -512,4 +517,11 @@ func tagged(ctx context.Context, a store.PaymentAttempt) context.Context {
 		IntentID:    &a.PaymentIntentID,
 		AttemptID:   &a.ID,
 	})
+}
+
+func gatewayReference(t store.GatewayType, attemptID uuid.UUID) *string {
+	if t == store.GatewayTypeMpgs {
+		return ptr.To(mpgs.OrderID(attemptID))
+	}
+	return nil
 }

@@ -11,6 +11,7 @@ import {
   gatewayUpdates,
   declinedCard,
   expectPaid,
+  failChallenge,
   fillCard,
   frictionlessCard,
   passChallenge,
@@ -96,6 +97,30 @@ test('a declined card says why and lets the customer try again', async ({ page }
   await expect(page.locator('[data-pay]')).toBeEnabled();
   const open = await checkoutStatus(merchant, session.id);
   expect(open.state).toBe(CheckoutSession_State.OPEN);
+  expect(violations).toEqual([]);
+});
+
+test('a customer who fails the bank check is told so and can pay on a second try', async ({ page }) => {
+  const merchant = await sandboxMerchant();
+  const session = await checkoutSession(merchant, '2.500', 'Order 1005');
+  const violations = await watchForPolicyViolations(page);
+
+  await page.goto(session.url);
+  await cardFormReady(page);
+  await fillCard(paymentElement(page), challengeCard);
+  await page.locator('[data-pay]').click();
+  await failChallenge(page);
+
+  await expect(page.locator('[data-screen="failed"]')).toBeVisible({ timeout: 60000 });
+  await expect(page.locator('[data-failure]')).not.toBeEmpty();
+  expect((await checkoutStatus(merchant, session.id)).state, 'a failed bank check leaves the checkout open').toBe(CheckoutSession_State.OPEN);
+
+  await page.locator('[data-screen="failed"] [data-retry]').click();
+  await expect(page.locator('[data-pay]')).toBeEnabled();
+  await page.locator('[data-pay]').click();
+  await passChallenge(page);
+  await expectPaid(page);
+  expect((await checkoutStatus(merchant, session.id)).state).toBe(CheckoutSession_State.COMPLETE);
   expect(violations).toEqual([]);
 });
 

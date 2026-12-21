@@ -697,6 +697,15 @@ export declare type Attempt = Message<"fidraq.payments.v1.Attempt"> & {
    * @generated from field: google.protobuf.Timestamp update_time = 14;
    */
   updateTime?: Timestamp | undefined;
+
+  /**
+   * The id the gateway knows this attempt by, like the order id in the
+   * Mastercard Gateway. Search for it in the gateway's portal to find the
+   * payment there, for example to refund it. Empty if the gateway has none.
+   *
+   * @generated from field: string gateway_reference = 15;
+   */
+  gatewayReference: string;
 };
 
 /**

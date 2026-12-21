@@ -865,6 +865,7 @@ type PaymentAttempt struct {
 	Status               PaymentAttemptStatus
 	CancellationReason   *PaymentAttemptCancellationReason
 	GatewayData          []byte
+	GatewayReference     *string
 	NextAction           []byte
 	PaymentMethodDetails []byte
 	AuthenticationMethod *AuthenticationMethod

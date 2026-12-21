@@ -1,10 +1,10 @@
 -- name: InsertPaymentAttempt :one
 INSERT INTO payment_attempts (
-  account_id, environment, payment_intent_id, gateway_id, payment_method_type,
+  id, account_id, environment, payment_intent_id, gateway_id, gateway_reference, payment_method_type,
   payment_method_details, payer_ip, payer_user_agent, idempotency_key, expires_at,
   customer_name, customer_phone, customer_email, request_hash
 ) VALUES (
-  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14
+  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16
 )
 RETURNING *;
 

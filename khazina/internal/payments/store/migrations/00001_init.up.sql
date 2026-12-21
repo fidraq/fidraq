@@ -269,7 +269,7 @@ CREATE INDEX idx_idempotency_keys_expiry ON idempotency_keys (expires_at);
 -- ============================================================================
 
 CREATE TABLE payment_attempts (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id UUID PRIMARY KEY,
     account_id UUID NOT NULL,
     environment environment NOT NULL,
     payment_intent_id UUID NOT NULL,
@@ -282,6 +282,9 @@ CREATE TABLE payment_attempts (
 
     -- The gateway order id is this attempt's id; gateway_data is the adapter's private state.
     gateway_data JSONB NOT NULL DEFAULT '{"v": 1}',
+    -- The id the gateway knows this attempt by, so a person can find it in the gateway's portal.
+    -- Set on insert for gateways whose ids we choose (MPGS: the attempt id as the order id).
+    gateway_reference VARCHAR(100),
     -- What the customer must do now while requires_action; safe to send to the browser.
     next_action JSONB,
     -- What we show for this method, normalized by the adapter: card brand, last 4, ...

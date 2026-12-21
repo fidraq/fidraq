@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { test, expect, payerIP, tunnelHeaders } from '../fixtures/test';
 import { ApiKeyService } from '@fidraq/proto/fidraq/dashboard/developer/v1/api_keys_pb';
-import { apiKey, checkoutSession, dashboard, sandboxMerchant, watchForPolicyViolations } from '../fixtures/fidraq';
+import { apiKey, checkoutSession, dashboard, logSince, logSize, sandboxMerchant, watchForPolicyViolations } from '../fixtures/fidraq';
 
 test('khazina serves on a database migrated by its own step', async ({ request }) => {
   const health = await request.get('/health', { headers: tunnelHeaders() });
@@ -64,13 +64,12 @@ test('the tests never hold the gateway credentials, so no trace or report can le
 });
 
 test('the browser reaches khazina as a public payer, so MPGS does not block it', async ({ page }) => {
-  const log = process.env.KHAZINA_TEST_LOG!;
-  const from = fs.statSync(log).size;
+  const from = logSize();
   const probe = `/payer-check-${crypto.randomUUID()}`;
   await page.goto(probe);
 
-  await expect.poll(() => fs.readFileSync(log, 'utf8').slice(from)).toContain(probe);
-  const line = fs.readFileSync(log, 'utf8').slice(from).split('\n').find((l) => l.includes(probe))!;
+  await expect.poll(() => logSince(from)).toContain(probe);
+  const line = logSince(from).split('\n').find((l) => l.includes(probe))!;
   expect(JSON.parse(line).remote).toBe(payerIP);
 });
 

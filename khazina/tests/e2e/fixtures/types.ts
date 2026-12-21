@@ -5,6 +5,7 @@ import { StartedTestContainer, StartedNetwork } from 'testcontainers';
 declare global {
   var pgContainer: StartedPostgreSqlContainer | undefined;
   var payContainer: StartedTestContainer | undefined;
+  var dashboardContainer: StartedTestContainer | undefined;
   var sharedNetwork: StartedNetwork | undefined;
   var edge: Server | undefined;
   var tunnels: { kill: () => void }[] | undefined;

@@ -5,9 +5,10 @@ import { ApiKeyService, Environment as KeyEnvironment } from '@fidraq/proto/fidr
 import { Environment as GatewayEnvironment, GatewayService, Notifications_State } from '@fidraq/proto/fidraq/dashboard/gateway/v1/gateway_pb';
 import { WorkspaceService } from '@fidraq/proto/fidraq/dashboard/workspace/v1/workspace_pb';
 import { CheckoutSessionService } from '@fidraq/proto/fidraq/payments/v1/checkout_sessions_pb';
+import { PaymentIntentService } from '@fidraq/proto/fidraq/payments/v1/payment_intents_pb';
 import { PaymentLinkService } from '@fidraq/proto/fidraq/payments/v1/payment_links_pb';
 import { PaymentMethodDomainService } from '@fidraq/proto/fidraq/payments/v1/payment_method_domains_pb';
-import { Environment, UiMode, type CheckoutSession, type PaymentLink } from '@fidraq/proto/fidraq/payments/v1/types_pb';
+import { Attempt_State, Environment, UiMode, type CheckoutSession, type PaymentLink } from '@fidraq/proto/fidraq/payments/v1/types_pb';
 import fs from 'fs';
 import { expect, FrameLocator, Page } from '@playwright/test';
 import { tunnelHeaders } from './edge';
@@ -43,17 +44,22 @@ export function api<S extends DescService>(service: S, m: Merchant): Client<S> {
   return client(service, publicApi(), { bearer: m.secret, headers: tunnelHeaders });
 }
 
-async function signInFromLog(email: string): Promise<string> {
-  const logFile = process.env.KHAZINA_TEST_LOG;
-  if (!logFile) throw new Error('KHAZINA_TEST_LOG is not set: global setup writes the backend log there');
-  const before = fs.statSync(logFile).size;
+export function logSize(): number {
+  return fs.statSync(env('KHAZINA_TEST_LOG')).size;
+}
+
+export function logSince(since: number): string {
+  return fs.readFileSync(env('KHAZINA_TEST_LOG')).subarray(since).toString('utf-8');
+}
+
+export function codeIn(email: string, since: number): string | undefined {
   const pattern = new RegExp(`to '${email.replace(/[.+]/g, '\\$&')}', with subject: '[^']*?([0-9]{6})'`);
-  return signIn({
-    dashboardApi: dashboardApi(),
-    email,
-    headers: tunnelHeaders,
-    code: async () => fs.readFileSync(logFile, 'utf-8').slice(before).match(pattern)?.[1],
-  });
+  return logSince(since).match(pattern)?.[1];
+}
+
+async function signInFromLog(email: string): Promise<string> {
+  const since = logSize();
+  return signIn({ dashboardApi: dashboardApi(), email, headers: tunnelHeaders, code: async () => codeIn(email, since) });
 }
 
 const sandboxMerchantEmail = 'sandbox-merchant@example.com';
@@ -108,6 +114,15 @@ export async function gatewayUpdates(m: Merchant): Promise<Notifications_State> 
 
 export async function checkoutStatus(m: Merchant, checkoutSessionId: string): Promise<CheckoutSession> {
   return api(CheckoutSessionService, m).getCheckoutSession({ checkoutSessionId });
+}
+
+export async function paidAttempt(m: Merchant, checkoutSessionId: string): Promise<{ paymentIntentId: string; gatewayReference: string }> {
+  const paymentIntentId = (await checkoutStatus(m, checkoutSessionId)).paymentIntent?.id;
+  if (!paymentIntentId) throw new Error(`checkout ${checkoutSessionId} has no payment`);
+  const { attempts } = await api(PaymentIntentService, m).listAttempts({ paymentIntentId });
+  const paid = attempts.find((a) => a.state === Attempt_State.SUCCEEDED);
+  if (!paid) throw new Error(`payment ${paymentIntentId} has no succeeded attempt`);
+  return { paymentIntentId, gatewayReference: paid.gatewayReference };
 }
 
 export async function watchForPolicyViolations(page: Page): Promise<string[]> {
@@ -172,6 +187,13 @@ export function challengeWindow(page: Page | FrameLocator): FrameLocator {
 export async function passChallenge(page: Page | FrameLocator) {
   const bank = challengeWindow(page);
   await expect(bank.locator('#acssubmit')).toBeVisible({ timeout: 60000 });
+  await bank.locator('#acssubmit').click();
+}
+
+export async function failChallenge(page: Page | FrameLocator) {
+  const bank = challengeWindow(page);
+  await expect(bank.locator('#acssubmit')).toBeVisible({ timeout: 60000 });
+  await bank.locator('select[name="selectAuthResult"]').selectOption('UNAUTHENTICATED');
   await bank.locator('#acssubmit').click();
 }
 

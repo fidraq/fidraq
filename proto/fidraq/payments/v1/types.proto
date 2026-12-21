@@ -443,6 +443,10 @@ message Attempt {
   google.protobuf.Timestamp create_time = 13 [(google.api.field_behavior) = OUTPUT_ONLY];
   // When the attempt last changed.
   google.protobuf.Timestamp update_time = 14 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The id the gateway knows this attempt by, like the order id in the
+  // Mastercard Gateway. Search for it in the gateway's portal to find the
+  // payment there, for example to refund it. Empty if the gateway has none.
+  string gateway_reference = 15 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 // What the gateway told us about the payment method.

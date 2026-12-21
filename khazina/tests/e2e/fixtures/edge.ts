@@ -26,9 +26,12 @@ function holdsKey(sent: string | string[] | undefined, key: Buffer): boolean {
   return given.length === key.length && timingSafeEqual(given, key);
 }
 
-export async function startEdge(key: string): Promise<{ server: http.Server; pointAt: (port: number) => void }> {
+export type Upstreams = { api: number; dashboard: number };
+
+export async function startEdge(key: string): Promise<{ server: http.Server; port: number; pointAt: (ports: Upstreams) => void }> {
   const expected = Buffer.from(key);
-  let upstreamPort = 0;
+  let upstreams: Upstreams | undefined;
+  let dashboardHost = '';
   const log = path.resolve(__dirname, '..', 'logs', 'edge.log');
   fs.mkdirSync(path.dirname(log), { recursive: true });
   fs.writeFileSync(log, '');
@@ -43,7 +46,7 @@ export async function startEdge(key: string): Promise<{ server: http.Server; poi
       res.writeHead(404).end();
       return;
     }
-    if (upstreamPort === 0) {
+    if (!upstreams) {
       note(`wait ${label}`);
       req.resume();
       res.writeHead(503).end();
@@ -54,7 +57,7 @@ export async function startEdge(key: string): Promise<{ server: http.Server; poi
     const upstream = http.request(
       {
         host: '127.0.0.1',
-        port: upstreamPort,
+        port: req.headers.host === dashboardHost ? upstreams.dashboard : upstreams.api,
         method: req.method,
         path: req.url,
         headers: { ...headers, 'x-forwarded-for': payerIP },
@@ -82,10 +85,14 @@ export async function startEdge(key: string): Promise<{ server: http.Server; poi
     pipeline(req, upstream, (err) => err && note(`fail ${label} request: ${err.message}`));
   });
   await new Promise<void>((resolve) => edge.listen(0, '127.0.0.1', resolve));
+  const address = edge.address();
+  if (address === null || typeof address === 'string') throw new Error('the edge proxy has no port');
+  dashboardHost = `localhost:${address.port}`;
   return {
     server: edge,
-    pointAt: (port: number) => {
-      upstreamPort = port;
+    port: address.port,
+    pointAt: (ports: Upstreams) => {
+      upstreams = ports;
     },
   };
 }

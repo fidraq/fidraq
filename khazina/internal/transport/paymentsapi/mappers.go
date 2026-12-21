@@ -264,6 +264,7 @@ func toAttempt(a payments.Attempt) (*paymentspbv1.Attempt, error) {
 		},
 		FailureCode:        a.FailureCode,
 		GatewayFailureCode: a.GatewayFailureCode,
+		GatewayReference:   a.GatewayReference,
 		Customer:           toCustomer(a.Customer),
 		ExpireTime:         timestamppb.New(a.ExpiresAt),
 		CreateTime:         timestamppb.New(a.CreatedAt),

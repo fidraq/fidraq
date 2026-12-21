@@ -1,4 +1,5 @@
 import './fixtures/types';
+import { execFileSync } from 'child_process';
 import { randomBytes } from 'crypto';
 import fs from 'fs';
 import path from 'path';
@@ -35,6 +36,11 @@ async function globalSetup() {
 
   const containerDatabaseUrl = `postgres://${DB_CONFIG.user}:${DB_CONFIG.password}@db:${DB_CONFIG.port}/${DB_CONFIG.database}?sslmode=disable`;
 
+  console.log('🖥️  Building the dashboard image...');
+  const repoRoot = path.resolve(__dirname, '../../..');
+  const dashboardImage = 'fidraq-e2e-diwan';
+  execFileSync('docker', ['build', '--quiet', '--file', path.join(repoRoot, 'diwan/Dockerfile'), '--target', 'prod', '--tag', dashboardImage, repoRoot], { stdio: ['ignore', 'ignore', 'inherit'] });
+
   console.log('🗄️  Running migrations...');
   await payImage
     .withNetwork(sharedNetwork)
@@ -51,9 +57,8 @@ async function globalSetup() {
   process.env.KHAZINA_TEST_EDGE_KEY = edgeKey;
   const edge = await startEdge(edgeKey);
   globalThis.edge = edge.server;
-  const edgeAddress = edge.server.address();
-  if (edgeAddress === null || typeof edgeAddress === 'string') throw new Error('the edge proxy has no port');
-  const [checkoutTunnel, apiTunnel] = await Promise.all([startTunnel(edgeAddress.port, 'checkout'), startTunnel(edgeAddress.port, 'api')]);
+  const dashboardUrl = `http://localhost:${edge.port}`;
+  const [checkoutTunnel, apiTunnel] = await Promise.all([startTunnel(edge.port, 'checkout'), startTunnel(edge.port, 'api')]);
   globalThis.tunnels = [checkoutTunnel.process, apiTunnel.process];
   const baseUrl = checkoutTunnel.publicUrl;
   const apiUrl = apiTunnel.publicUrl;
@@ -68,13 +73,14 @@ async function globalSetup() {
       });
     })
     .withNetwork(sharedNetwork)
+    .withNetworkAliases('khazina')
     .withCommand(['/main'])
     .withEnvironment({
       DATABASE_URL: containerDatabaseUrl,
       PORT: payPort.toString(),
       ENCRYPTION_KEY: encryptionKey,
       EMAILER: 'stdout',
-      DASHBOARD_URL: `http://localhost:${edgeAddress.port}`,
+      DASHBOARD_URL: dashboardUrl,
       CHECKOUT_URL: baseUrl,
       API_URL: apiUrl,
       TRUSTED_PROXIES: '10.0.0.0/8,172.16.0.0/12,192.168.0.0/16',
@@ -85,14 +91,23 @@ async function globalSetup() {
     .withWaitStrategy(Wait.forHttp('/health', payPort))
     .start();
 
-  edge.pointAt(payContainer.getMappedPort(payPort));
+  console.log('🖥️  Starting the dashboard...');
+  const dashboardContainer = await new GenericContainer(dashboardImage)
+    .withNetwork(sharedNetwork)
+    .withEnvironment({ KHAZINA_URL: `http://khazina:${payPort}`, CHECKOUT_URL: baseUrl })
+    .withExposedPorts(80)
+    .withWaitStrategy(Wait.forHttp('/', 80))
+    .start();
+  globalThis.dashboardContainer = dashboardContainer;
+
+  edge.pointAt({ api: payContainer.getMappedPort(payPort), dashboard: dashboardContainer.getMappedPort(80) });
   console.log(`✅ App is live at: ${baseUrl}`);
 
   process.env.KHAZINA_TEST_ENCRYPTION_KEY = encryptionKey;
   process.env.KHAZINA_TEST_DATABASE_URL = databaseUrl;
   process.env.KHAZINA_TEST_BASE_URL = baseUrl;
   process.env.KHAZINA_TEST_API_URL = apiUrl;
-  process.env.KHAZINA_TEST_DASHBOARD_URL = `http://localhost:${edgeAddress.port}`;
+  process.env.KHAZINA_TEST_DASHBOARD_URL = dashboardUrl;
   process.env.KHAZINA_TEST_LOG = logFile;
 
   console.log('💳 Connecting the sandbox merchant to the MPGS sandbox...');

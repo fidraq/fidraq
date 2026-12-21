@@ -93,7 +93,7 @@ func failedStep(step gateway.Step, code gateway.FailureCode, gatewayCode string)
 
 func ours(at gateway.Attempt, r mpgs.TransactionResponse, amountSent bool) error {
 	switch {
-	case r.Order.ID != at.ID.String():
+	case r.Order.ID != OrderID(at.ID):
 		return fmt.Errorf("order %q, asked for %s", r.Order.ID, at.ID)
 	case r.Transaction.ID != authTransaction:
 		return fmt.Errorf("transaction %q, asked for %s", r.Transaction.ID, authTransaction)

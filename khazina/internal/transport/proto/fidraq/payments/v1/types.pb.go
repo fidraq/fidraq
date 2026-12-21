@@ -1322,9 +1322,13 @@ type Attempt struct {
 	// When the attempt was created.
 	CreateTime *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
 	// When the attempt last changed.
-	UpdateTime    *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	UpdateTime *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
+	// The id the gateway knows this attempt by, like the order id in the
+	// Mastercard Gateway. Search for it in the gateway's portal to find the
+	// payment there, for example to refund it. Empty if the gateway has none.
+	GatewayReference string `protobuf:"bytes,15,opt,name=gateway_reference,json=gatewayReference,proto3" json:"gateway_reference,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *Attempt) Reset() {
@@ -1453,6 +1457,13 @@ func (x *Attempt) GetUpdateTime() *timestamppb.Timestamp {
 		return x.UpdateTime
 	}
 	return nil
+}
+
+func (x *Attempt) GetGatewayReference() string {
+	if x != nil {
+		return x.GatewayReference
+	}
+	return ""
 }
 
 // What the gateway told us about the payment method.
@@ -2093,7 +2104,7 @@ const file_fidraq_payments_v1_types_proto_rawDesc = "" +
 	"\bmetadata\x18\f \x03(\v2-.fidraq.payments.v1.PaymentLink.MetadataEntryB\x04\xe2A\x01\x03R\bmetadata\x1a;\n" +
 	"\rMetadataEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xa4\v\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xd7\v\n" +
 	"\aAttempt\x125\n" +
 	"\x02id\x18\x01 \x01(\tB%\xe2A\x01\x03\xbaG\x1e:\x1c\x12\x1aatt_5Lw9RcT2xQm8JvN4kB7yHsR\x02id\x12P\n" +
 	"\x11payment_intent_id\x18\x02 \x01(\tB$\xe2A\x01\x03\xbaG\x1d:\x1b\x12\x19pi_8Jd2KwQ5nVx7LmR3pT9sYbR\x0fpaymentIntentId\x12#\n" +
@@ -2113,7 +2124,8 @@ const file_fidraq_payments_v1_types_proto_rawDesc = "" +
 	"\vcreate_time\x18\r \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\n" +
 	"createTime\x12A\n" +
 	"\vupdate_time\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\n" +
-	"updateTime\"\xc5\x01\n" +
+	"updateTime\x121\n" +
+	"\x11gateway_reference\x18\x0f \x01(\tB\x04\xe2A\x01\x03R\x10gatewayReference\"\xc5\x01\n" +
 	"\x05State\x12\x15\n" +
 	"\x11STATE_UNSPECIFIED\x10\x00\x12\x11\n" +
 	"\rSTATE_CREATED\x10\x01\x12\x19\n" +

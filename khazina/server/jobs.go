@@ -91,7 +91,7 @@ func jobTracing() *otelriver.Middleware {
 }
 
 func riverLogger() *slog.Logger {
-	return slog.New(zerolog.NewSlogHandler(log.Logger.With().Str("component", "river").Logger()))
+	return slog.New(zerolog.NewSlogHandler(log.Logger.Level(max(log.Logger.GetLevel(), zerolog.InfoLevel)).With().Str("component", "river").Logger()))
 }
 
 type jobContext struct {

@@ -94,7 +94,7 @@ description = "Run khazina on :8080, restarting on changes"
 depends = ["setup", "dev:db"]
 dir = "khazina"
 env = { OTEL_EXPORTER_OTLP_ENDPOINT = "http://localhost:4318", OTEL_EXPORTER_OTLP_PROTOCOL = "http/protobuf", OTEL_METRIC_EXPORT_INTERVAL = "10000", OTEL_LOGS_EXPORTER = "otlp" }
-run = "mise exec -- watchexec --restart --exts go,sql,templ,js,css,toml --ignore '*_templ.go' -- 'templ generate && go run . migrate && go run .'"
+run = "mise exec -- watchexec --restart --exts go,sql,templ,js,css,toml --ignore '*_templ.go' --ignore 'tests/e2e/**' -- 'templ generate && go run . migrate && go run .'"
 
 [tasks."dev:public"]
 description = "Run everything with the checkout on a public Cloudflare address, so 3-D Secure works and phones can pay"

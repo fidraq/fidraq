@@ -20,6 +20,7 @@ async function globalTeardown() {
   }
 
   globalThis.edge?.close();
+  await globalThis.dashboardContainer?.stop();
   await globalThis.payContainer?.stop();
   await globalThis.pgContainer?.stop();
   await globalThis.sharedNetwork?.stop();

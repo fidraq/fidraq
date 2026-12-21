@@ -104,6 +104,7 @@ type Attempt struct {
 	Authentication       Authentication
 	FailureCode          string
 	GatewayFailureCode   string
+	GatewayReference     string
 	Customer             CustomerDetails
 	ExpiresAt            time.Time
 	CreatedAt            time.Time
@@ -294,6 +295,7 @@ func toAttempt(r store.PaymentAttempt) (*Attempt, error) {
 		},
 		FailureCode:        ptr.Deref(r.FailureCode),
 		GatewayFailureCode: ptr.Deref(r.GatewayFailureCode),
+		GatewayReference:   ptr.Deref(r.GatewayReference),
 		Customer:           CustomerDetails{Name: ptr.Deref(r.CustomerName), Phone: ptr.Deref(r.CustomerPhone), Email: ptr.Deref(r.CustomerEmail)},
 		ExpiresAt:          r.ExpiresAt,
 		CreatedAt:          r.CreatedAt,

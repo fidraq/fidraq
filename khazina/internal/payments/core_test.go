@@ -213,6 +213,7 @@ func TestFrictionlessPaymentSucceeds(t *testing.T) {
 
 	require.Equal(t, succeeded, a.Status)
 	require.Equal(t, 1, w.fake.Charges(a.ID))
+	require.Equal(t, a.ID.String(), ptr.Deref(a.GatewayReference), "an MPGS attempt's order id is its own id, so the merchant can find it in the bank's portal")
 	require.NotNil(t, a.CapturingAt)
 	require.Equal(t, store.AuthenticationMethodThreeDSecure, ptr.Deref(a.AuthenticationMethod))
 	require.Equal(t, store.AuthenticationStatusAuthenticated, ptr.Deref(a.AuthenticationStatus))
