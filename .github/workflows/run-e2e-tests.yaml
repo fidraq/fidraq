@@ -9,12 +9,15 @@ permissions:
   contents: read
 
 concurrency:
-  group: e2e-tunnel
-  queue: max
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: true
 
 jobs:
   test:
     timeout-minutes: 60
+    concurrency:
+      group: e2e-tunnel
+      queue: max
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
