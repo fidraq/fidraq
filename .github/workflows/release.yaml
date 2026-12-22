@@ -1,4 +1,4 @@
-name: Release Khazina
+name: Release
 
 on:
   push:
@@ -12,10 +12,22 @@ jobs:
   check:
     uses: ./.github/workflows/reusable-check.yaml
 
-  build:
+  khazina:
     needs: check
     uses: ./.github/workflows/reusable-build.yaml
     secrets: inherit
     with:
       image_name: khazina
       context_path: ./khazina
+      build_args: VERSION=${{ github.ref_name }}
+
+  diwan:
+    needs: check
+    uses: ./.github/workflows/reusable-build.yaml
+    secrets: inherit
+    with:
+      image_name: diwan
+      context_path: .
+      dockerfile_name: diwan/Dockerfile
+      target: prod
+

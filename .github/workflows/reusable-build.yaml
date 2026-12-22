@@ -13,6 +13,16 @@ on:
         required: false
         type: string
         default: Dockerfile
+      target:
+        description: "The Dockerfile stage to build (empty = the last one)"
+        required: false
+        type: string
+        default: ""
+      build_args:
+        description: "Build arguments, one KEY=value per line"
+        required: false
+        type: string
+        default: ""
       push:
         description: "Push the image to the registry (false = build only, for PRs)"
         required: false
@@ -76,6 +86,8 @@ jobs:
         with:
           context: ${{ inputs.context_path }}
           file: ${{ inputs.context_path }}/${{ inputs.dockerfile_name }}
+          target: ${{ inputs.target }}
+          build-args: ${{ inputs.build_args }}
           platforms: linux/amd64,linux/arm64
           push: ${{ inputs.push }}
           tags: ${{ steps.meta.outputs.tags }}

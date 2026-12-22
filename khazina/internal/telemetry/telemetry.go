@@ -27,6 +27,8 @@ import (
 
 const serviceName = "khazina"
 
+var release string
+
 type Telemetry struct {
 	Metrics  http.Handler
 	Tracing  bool
@@ -117,6 +119,9 @@ func wants(exporterKey, signalEndpointKey string) bool {
 }
 
 func version() string {
+	if release != "" {
+		return release
+	}
 	info, ok := debug.ReadBuildInfo()
 	if !ok {
 		return "unknown"

@@ -95,12 +95,12 @@ async function globalSetup() {
   const dashboardContainer = await new GenericContainer(dashboardImage)
     .withNetwork(sharedNetwork)
     .withEnvironment({ KHAZINA_URL: `http://khazina:${payPort}`, CHECKOUT_URL: baseUrl })
-    .withExposedPorts(80)
-    .withWaitStrategy(Wait.forHttp('/', 80))
+    .withExposedPorts(8080)
+    .withWaitStrategy(Wait.forHttp('/', 8080))
     .start();
   globalThis.dashboardContainer = dashboardContainer;
 
-  edge.pointAt({ api: payContainer.getMappedPort(payPort), dashboard: dashboardContainer.getMappedPort(80) });
+  edge.pointAt({ api: payContainer.getMappedPort(payPort), dashboard: dashboardContainer.getMappedPort(8080) });
   console.log(`✅ App is live at: ${baseUrl}`);
 
   process.env.KHAZINA_TEST_ENCRYPTION_KEY = encryptionKey;

@@ -24,4 +24,6 @@ RUN bun run build
 FROM caddy:2.11.9-alpine AS prod
 COPY --from=builder /app/diwan/dist /srv
 COPY diwan/Caddyfile /etc/caddy/Caddyfile
-EXPOSE 80
+ENV XDG_CONFIG_HOME=/tmp/caddy XDG_DATA_HOME=/tmp/caddy
+USER 65532:65532
+EXPOSE 8080

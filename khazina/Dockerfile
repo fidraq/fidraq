@@ -6,7 +6,8 @@ COPY . .
 
 
 FROM base AS builder
-RUN CGO_ENABLED=0 GOOS=linux go build -o /main main.go
+ARG VERSION=""
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags "-s -w -X github.com/fidraq/fidraq/khazina/internal/telemetry.release=${VERSION}" -o /main main.go
 
 
 FROM alpine:3.24.4 AS certs
@@ -17,4 +18,5 @@ FROM scratch
 ENV ADMIN_ADDR=:9464
 COPY --from=builder /main /main
 COPY --from=certs /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
+USER 65532:65532
 CMD [ "/main" ]
