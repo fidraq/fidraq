@@ -343,6 +343,7 @@ dev=$(sed -nE 's/^    image: postgres:([0-9.]+)$/\1/p' compose.yaml | sort -u)
 [tasks."lint:helm"]
 description = "Lint the Helm chart and check every resource it renders against the schemas kept in deploy/helm/schemas, with no network"
 dir = "deploy/helm/fidraq"
+shell = "bash -c"
 run = '''
 set -o pipefail
 helm lint --strict . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.destination=s3://fidraq-backups/ --set backups.endpoint=https://example.r2.cloudflarestorage.com --set backups.credentialsSecret=fidraq-backups

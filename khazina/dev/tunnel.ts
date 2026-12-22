@@ -1,4 +1,5 @@
 import { spawn } from 'child_process';
+import { createHash } from 'crypto';
 import { promises as dns } from 'dns';
 import fs from 'fs';
 import net from 'net';
@@ -38,7 +39,15 @@ export async function openTunnel(port: number, options: Options = {}): Promise<T
 }
 
 export async function runFixedTunnel(token: string, hostnames: string[], port: number, { log, onWait = () => {} }: Options = {}): Promise<FixedTunnel> {
-  const started = await startCloudflared(['--url', `http://127.0.0.1:${port}`, 'run'], { TUNNEL_TOKEN: token }, log);
+  const lock = await holdTunnel(token, hostnames[0]);
+  let started: Cloudflared;
+  try {
+    started = await startCloudflared(['--url', `http://127.0.0.1:${port}`, 'run'], { TUNNEL_TOKEN: token }, log);
+  } catch (err) {
+    lock.close();
+    throw err;
+  }
+  void started.exited.then(() => lock.close());
   try {
     await Promise.race([until('cloudflared never connected to Cloudflare with this tunnel token', onWait, started.gone, async () => (await fetch(`http://127.0.0.1:${started.metrics}/ready`)).status === 200), started.failed]);
     return { urls: hostnames.map((h) => `https://${h}`), exited: started.exited, close: started.stop };
@@ -46,6 +55,27 @@ export async function runFixedTunnel(token: string, hostnames: string[], port: n
     started.stop();
     throw started.explain(err);
   }
+}
+
+function holdTunnel(token: string, hostname: string): Promise<net.Server> {
+  const port = 20000 + (createHash('sha256').update(token).digest().readUInt16BE(0) % 20000);
+  let told = false;
+  return new Promise((resolve, reject) => {
+    const attempt = () => {
+      const server = net.createServer();
+      server.once('error', (err: NodeJS.ErrnoException) => {
+        if (err.code !== 'EADDRINUSE') return reject(err);
+        if (!told) console.log(`Another run on this machine is using the tunnel for ${hostname}; waiting for it to finish`);
+        told = true;
+        setTimeout(attempt, 2000);
+      });
+      server.listen(port, '127.0.0.1', () => {
+        server.unref();
+        resolve(server);
+      });
+    };
+    attempt();
+  });
 }
 
 async function openOnce(port: number, { log, onWait = () => {} }: Options): Promise<Tunnel> {
