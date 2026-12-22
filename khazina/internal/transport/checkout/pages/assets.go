@@ -2,6 +2,7 @@ package pages
 
 import (
 	"bytes"
+	"compress/gzip"
 	"crypto/sha256"
 	"embed"
 	"encoding/hex"
@@ -25,6 +26,30 @@ type asset struct {
 	contentType string
 	etag        string
 	body        []byte
+	gzipped     []byte
+}
+
+func newAsset(name string, body []byte) (asset, error) {
+	sum := sha256.Sum256(body)
+	a := asset{contentType: contentType(name), etag: hex.EncodeToString(sum[:16]), body: body}
+	if strings.HasSuffix(name, ".woff2") {
+		return a, nil
+	}
+	var buf bytes.Buffer
+	zw, err := gzip.NewWriterLevel(&buf, gzip.BestCompression)
+	if err != nil {
+		return asset{}, err
+	}
+	if _, err := zw.Write(body); err != nil {
+		return asset{}, err
+	}
+	if err := zw.Close(); err != nil {
+		return asset{}, err
+	}
+	if buf.Len() < len(body) {
+		a.gzipped = buf.Bytes()
+	}
+	return a, nil
 }
 
 type AssetServer struct {
@@ -50,12 +75,9 @@ func LoadAssets() (*AssetServer, error) {
 		if err != nil {
 			return nil, fmt.Errorf("read the checkout asset %s: %w", name, err)
 		}
-		sum := sha256.Sum256(body)
 		served := AssetPrefix + AssetVersion + "/" + name
-		s.byPath[served] = asset{
-			contentType: contentType(name),
-			etag:        `"` + hex.EncodeToString(sum[:16]) + `"`,
-			body:        body,
+		if s.byPath[served], err = newAsset(name, body); err != nil {
+			return nil, fmt.Errorf("compress the checkout asset %s: %w", name, err)
 		}
 		*slot = served
 	}
@@ -65,9 +87,10 @@ func LoadAssets() (*AssetServer, error) {
 		if err != nil {
 			return nil, fmt.Errorf("read the checkout font %s: %w", name, err)
 		}
-		sum := sha256.Sum256(body)
 		served := AssetPrefix + AssetVersion + "/" + name
-		s.byPath[served] = asset{contentType: contentType(name), etag: `"` + hex.EncodeToString(sum[:16]) + `"`, body: body}
+		if s.byPath[served], err = newAsset(name, body); err != nil {
+			return nil, fmt.Errorf("load the checkout font %s: %w", name, err)
+		}
 		s.Paths.Fonts[name] = served
 	}
 	return s, nil
@@ -111,8 +134,30 @@ func (s *AssetServer) serve(w http.ResponseWriter, r *http.Request, name string)
 	}
 	h := w.Header()
 	h.Set("Content-Type", a.contentType)
-	h.Set("ETag", a.etag)
 	h.Set("Cache-Control", "no-cache")
 	h.Set("X-Content-Type-Options", "nosniff")
-	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(a.body))
+	body, etag := a.body, `"`+a.etag+`"`
+	if a.gzipped != nil {
+		h.Add("Vary", "Accept-Encoding")
+		if acceptsGzip(r.Header.Values("Accept-Encoding")) {
+			body, etag = a.gzipped, `"`+a.etag+`-gzip"`
+			h.Set("Content-Encoding", "gzip")
+		}
+	}
+	h.Set("ETag", etag)
+	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(body))
+}
+
+func acceptsGzip(values []string) bool {
+	for _, value := range values {
+		for _, part := range strings.Split(value, ",") {
+			coding, params, _ := strings.Cut(strings.TrimSpace(part), ";")
+			if !strings.EqualFold(strings.TrimSpace(coding), "gzip") {
+				continue
+			}
+			q := strings.ReplaceAll(strings.TrimSpace(params), " ", "")
+			return q != "q=0" && q != "q=0.0" && q != "q=0.00" && q != "q=0.000"
+		}
+	}
+	return false
 }

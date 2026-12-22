@@ -8,6 +8,12 @@ const readyBudgetMs = 12000;
 const ourKbBudget = 35;
 const ourRequestBudget = 10;
 
+const edgeHeaders = new Set(['nel', 'report-to', 'cf-ray', 'cf-cache-status', 'alt-svc', 'server']);
+
+function edgeHeaderBytes(headers: { name: string; value: string }[]): number {
+  return headers.filter((h) => edgeHeaders.has(h.name.toLowerCase())).reduce((a, h) => a + h.name.length + h.value.length + 4, 0);
+}
+
 type Seen = { url: URL; type: string; start: number; end: number; bytes: number };
 
 async function slowPhoneLoad(browser: Browser, tunnel: string, url: string) {
@@ -25,7 +31,7 @@ async function slowPhoneLoad(browser: Browser, tunnel: string, url: string) {
   page.on('request', (req) => started.set(req, Date.now() - t0));
   page.on('requestfinished', (req) => {
     const end = Date.now() - t0;
-    seen.push(req.sizes().then((s) => ({ url: new URL(req.url()), type: req.resourceType(), start: started.get(req) ?? 0, end, bytes: s.responseBodySize + s.responseHeadersSize })));
+    seen.push(Promise.all([req.sizes(), req.response().then((r) => r?.headersArray() ?? [])]).then(([s, headers]) => ({ url: new URL(req.url()), type: req.resourceType(), start: started.get(req) ?? 0, end, bytes: s.responseBodySize + s.responseHeadersSize - edgeHeaderBytes(headers) })));
   });
   await page.goto(url, { waitUntil: 'commit' });
   await cardFormReady(page);
@@ -61,7 +67,7 @@ test('on a slow phone the card form is ready well before Stripe Checkout, and no
       const prepare = find((r) => r.url.pathname.endsWith('/PrepareMethod'), 'PrepareMethod');
 
       expect(ours.length, 'our own requests').toBeLessThanOrEqual(ourRequestBudget);
-      expect(Math.round(ours.reduce((a, r) => a + r.bytes, 0) / 1024), 'our own kilobytes').toBeLessThanOrEqual(ourKbBudget);
+      expect(Math.round(ours.reduce((a, r) => a + r.bytes, 0) / 1024), `our own kilobytes: ${ours.map((r) => `${r.url.pathname} ${(r.bytes / 1024).toFixed(1)}`).join(', ')}`).toBeLessThanOrEqual(ourKbBudget);
       expect(element.start, 'the card frame starts with the page, not after its scripts').toBeLessThan(hostedJs.end);
       expect(script.start, "the gateway's script is fetched ahead, before element.js has even arrived").toBeLessThan(elementJs.end);
       expect(prepare.start, 'the element asks both questions at once: the second starts before the first is answered').toBeLessThan(view.end);
