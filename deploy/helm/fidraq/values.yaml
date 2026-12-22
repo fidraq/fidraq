@@ -41,10 +41,25 @@ diwan:
 drainSeconds: 10
 
 postgres:
+  image: ghcr.io/cloudnative-pg/postgresql:19.0-minimal-trixie
+  name: ""
   instances: 1
   storage: 10Gi
   storageClass: ""
   existingCluster: ""
+  restore:
+    from: ""
+    to: ""
+
+backups:
+  enabled: true
+  destination: ""
+  endpoint: ""
+  credentialsSecret: ""
+  encryptionKeySecret: ""
+  retention: 30d
+  schedule: "0 0 3 * * *"
+  walEvery: 60s
 
 ingress:
   enabled: true
@@ -68,6 +83,7 @@ networkPolicy:
 
 metrics:
   podMonitor: false
+  alerts: false
 
 dashboards:
   enabled: false

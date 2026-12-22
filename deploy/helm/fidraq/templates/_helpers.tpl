@@ -24,7 +24,7 @@ app.kubernetes.io/name: {{ .name }}
 {{- end -}}
 
 {{- define "fidraq.database" -}}
-{{- .Values.postgres.existingCluster | default (printf "%s-db" (include "fidraq.name" .)) -}}
+{{- .Values.postgres.existingCluster | default .Values.postgres.name | default (printf "%s-db" (include "fidraq.name" .)) -}}
 {{- end -}}
 
 {{- define "fidraq.secret" -}}

@@ -1,0 +1,41 @@
+fail() {
+  echo "$*" >&2
+  exit 1
+}
+
+backups_on() {
+  case ${BACKUPS_ENABLED:-true} in
+    true) return 0 ;;
+    false) return 1 ;;
+    *) fail "BACKUPS_ENABLED must be true or false, not $BACKUPS_ENABLED" ;;
+  esac
+}
+
+check_name() {
+  case $1 in
+    *[!a-z0-9-]* | -* | *- | "") fail "$2 must be lowercase letters, digits and dashes, like fidraq-db, not $1" ;;
+  esac
+}
+
+check_backup_settings() {
+  [ -n "${BACKUP_DESTINATION:-}" ] || fail "set BACKUP_DESTINATION in .env, the bucket the backups go to, like s3://fidraq-backups/. To run with no backups at all, set BACKUPS_ENABLED=false"
+  case $BACKUP_DESTINATION in
+    s3://?*) ;;
+    *) fail "BACKUP_DESTINATION must start with s3://, like s3://fidraq-backups/, not $BACKUP_DESTINATION" ;;
+  esac
+  [ -n "${BACKUP_ACCESS_KEY_ID:-}" ] && [ -n "${BACKUP_SECRET_ACCESS_KEY:-}" ] || fail "set BACKUP_ACCESS_KEY_ID and BACKUP_SECRET_ACCESS_KEY in .env, a key for the bucket in BACKUP_DESTINATION"
+  local r=${BACKUP_RETENTION:-30d}
+  local n=${r%[dwm]}
+  [ "$n" != "$r" ] && [ -n "$n" ] && [ -z "${n//[0-9]/}" ] && [ "$n" -gt 0 ] || fail "BACKUP_RETENTION must be a number of days, weeks or months, like 30d, 4w or 3m, not $r"
+  check_name "${DB_NAME:-}" DB_NAME
+  export AWS_ACCESS_KEY_ID=$BACKUP_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY=$BACKUP_SECRET_ACCESS_KEY
+}
+
+retention_policy() {
+  local r=${BACKUP_RETENTION:-30d}
+  case $r in
+    *d) echo "RECOVERY WINDOW OF ${r%d} DAYS" ;;
+    *w) echo "RECOVERY WINDOW OF ${r%w} WEEKS" ;;
+    *m) echo "RECOVERY WINDOW OF ${r%m} MONTHS" ;;
+  esac
+}

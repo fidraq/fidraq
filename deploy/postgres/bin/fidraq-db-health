@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+set -euo pipefail
+[ "$(psql -h 127.0.0.1 -U postgres -d fidraq -qtAX -c 'SELECT NOT pg_is_in_recovery()' 2> /dev/null)" = t ]

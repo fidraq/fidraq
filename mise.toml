@@ -313,12 +313,17 @@ run = [
 ]
 
 [tasks."lint:versions"]
-description = "Fail if the Go version in go.work (which mise reads), khazina/go.mod and the Dockerfile disagree"
+description = "Fail if the Go versions (go.work, which mise reads, khazina/go.mod and its Dockerfile) or the Postgres versions (the image, the Helm chart, the e2e tests and dev) disagree"
 run = '''
 work=$(awk '$1 == "go" { print $2 }' go.work)
 mod=$(awk '$1 == "go" { print $2 }' khazina/go.mod)
 docker=$(sed -nE 's/^FROM golang:([0-9.]+).*/\1/p' khazina/Dockerfile)
 [ -n "$work" ] && [ "$work" = "$mod" ] && [ "$work" = "$docker" ] || { echo "go.work $work, khazina/go.mod $mod, Dockerfile $docker: they must match" >&2; exit 1; }
+pg=$(sed -nE 's/^FROM postgres:([0-9.]+)$/\1/p' deploy/postgres/Dockerfile)
+chart=$(sed -nE 's|^  image: ghcr.io/cloudnative-pg/postgresql:([0-9.]+)-.*|\1|p' deploy/helm/fidraq/values.yaml)
+e2e=$(sed -nE "s/.*PostgreSqlContainer\('postgres:([0-9.]+)'\).*/\1/p" khazina/tests/e2e/global-setup.ts)
+dev=$(sed -nE 's/^    image: postgres:([0-9.]+)$/\1/p' compose.yaml | sort -u)
+[ -n "$pg" ] && [ "$pg" = "$chart" ] && [ "$pg" = "$e2e" ] && [ "$pg" = "$dev" ] || { echo "Postgres in deploy/postgres/Dockerfile $pg, the Helm chart $chart, the e2e tests $e2e, compose.yaml $dev: they must match" >&2; exit 1; }
 '''
 
 [tasks."lint:helm"]
@@ -326,8 +331,9 @@ description = "Lint the Helm chart and check every resource it renders against t
 dir = "deploy/helm/fidraq"
 run = '''
 set -o pipefail
-helm lint --strict . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>'
-helm template fidraq . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set dashboards.enabled=true --set metrics.podMonitor=true --set networkPolicy.metricsFrom[0].podSelector.matchLabels.app=prometheus \
+helm lint --strict . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.destination=s3://fidraq-backups/ --set backups.endpoint=https://example.r2.cloudflarestorage.com --set backups.credentialsSecret=fidraq-backups
+helm lint --strict . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.enabled=false
+helm template fidraq . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.destination=s3://fidraq-backups/ --set backups.endpoint=https://example.r2.cloudflarestorage.com --set backups.credentialsSecret=fidraq-backups --set backups.encryptionKeySecret=fidraq-backups --set postgres.name=fidraq-db-2 --set postgres.restore.from=fidraq-db --set postgres.restore.to=2026-12-22T10:00:00Z --set metrics.alerts=true --set dashboards.enabled=true --set metrics.podMonitor=true --set networkPolicy.metricsFrom[0].podSelector.matchLabels.app=prometheus \
   | kubeconform -strict -summary \
       -schema-location '{% raw %}../schemas/kubernetes/{{.ResourceKind}}{{.KindSuffix}}.json{% endraw %}' \
       -schema-location '{% raw %}../schemas/crds/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json{% endraw %}'

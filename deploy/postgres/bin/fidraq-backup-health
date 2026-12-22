@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -euo pipefail
+. fidraq-backup-settings
+if backups_on; then
+  [ -n "$(find "/backups/.full-backup-$DB_NAME" -mmin -1560 2> /dev/null)" ] || fail "no full backup of $DB_NAME has reached the bucket in the last 26 hours"
+  archiving=$(psql -qtAX -c "SELECT last_failed_time IS NULL OR last_failed_time < last_archived_time FROM pg_stat_archiver") || fail "cannot ask the database how its log backup is going"
+  [ "$archiving" = t ] || fail "the database cannot send its changes to the bucket; see docker compose logs db"
+fi
+find /backups -name 'fidraq-*.dump' -mmin -1560 | grep -q . || fail "no local copy has been saved in the last 26 hours"
+echo "backups are up to date"

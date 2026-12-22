@@ -72,5 +72,11 @@ spec:
       ports:
         - port: 8000
         - port: 5432
+    {{- with .Values.networkPolicy.metricsFrom }}
+    - from:
+        {{- toYaml . | nindent 8 }}
+      ports:
+        - port: 9187
+    {{- end }}
 {{- end }}
 {{- end }}

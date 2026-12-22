@@ -4,7 +4,7 @@ name: fidraq
 
 services:
   db:
-    image: postgres:18
+    image: postgres:19.0
     ports:
       - "5432:5432"
     environment:
@@ -36,7 +36,7 @@ services:
 
   # Throwaway database for `mise run test`, wiped on every restart.
   testdb:
-    image: postgres:18
+    image: postgres:19.0
     ports:
       - "5433:5432"
     environment:

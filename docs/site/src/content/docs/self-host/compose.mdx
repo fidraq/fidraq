@@ -1,13 +1,13 @@
 ---
 title: Run on one server
-description: Run Fidraq on your own server with Docker Compose, with HTTPS and a private database.
+description: Run Fidraq on your own server with Docker Compose, with HTTPS, a private database and backups to your own bucket.
 ---
 
 import { Steps } from '@astrojs/starlight/components';
 
-Fidraq runs on one Linux server with Docker. The Compose file starts four containers: Caddy, which gets HTTPS certificates and is the only thing open to the internet; khazina, the API and checkout pages; diwan, the dashboard; and Postgres, which sits on a private network with no way in or out.
+Fidraq runs on one Linux server with Docker. The Compose file starts five containers: Caddy, which gets HTTPS certificates and is the only thing open to the internet; khazina, the API and checkout pages; diwan, the dashboard; Postgres, which nothing outside can reach; and a backup container. Postgres sends every change to an S3 bucket of yours as it happens, the same way as on [Kubernetes](/self-host/kubernetes/), so you can bring the database back to any second of the last 30 days.
 
-You need a server with Docker Compose, at least 2 GB of memory, ports 80 and 443 open, and three DNS names pointing at it: one for the dashboard, one for the API and one for checkout pages. Keeping the server itself safe, its updates, SSH and firewall, is your job; follow your provider's hardening guide.
+You need a server with Docker Compose, at least 2 GB of memory, ports 80 and 443 open, three DNS names pointing at it (one for the dashboard, one for the API and one for checkout pages), and an S3 bucket somewhere else, such as Cloudflare R2, Hetzner Object Storage or Amazon S3. Keeping the server itself safe, its updates, SSH and firewall, is your job; follow your provider's hardening guide.
 
 <Steps>
 
@@ -26,7 +26,17 @@ You need a server with Docker Compose, at least 2 GB of memory, ports 80 and 443
 
 3. **Set up email.** Sign-in works by email code, so Fidraq needs an SMTP server that uses STARTTLS, and a sender on a domain you have verified with that provider: set `MAIL_FROM`, like `Fidraq <no-reply@example.com>`. With Resend, keep `SMTP_ADDR=smtp.resend.com:587` and `SMTP_USERNAME=resend`, and put your Resend API key in `SMTP_PASSWORD`. Any other SMTP provider works the same way.
 
-4. **Start it.**
+4. **Make a bucket for the backups** at your storage provider, with a key that can read and write only that bucket. Put the bucket in `BACKUP_DESTINATION`, like `s3://fidraq-backups/`, the key in `BACKUP_ACCESS_KEY_ID` and `BACKUP_SECRET_ACCESS_KEY`, and your provider's address in `BACKUP_ENDPOINT`:
+
+   | Provider | `BACKUP_ENDPOINT` |
+   |---|---|
+   | Cloudflare R2 | `https://<account id>.r2.cloudflarestorage.com` |
+   | Hetzner Object Storage | your location's, like `https://fsn1.your-objectstorage.com` |
+   | Amazon S3 | your bucket's region, like `https://s3.eu-central-1.amazonaws.com` |
+
+   `BACKUP_ENCRYPTION_KEY` is optional, and different from Fidraq's own. With it, your provider stores the backups encrypted with a key only you hold, so the bucket's keys alone can't read them; Hetzner Object Storage needs it for encryption at all. Make it with `openssl rand 32 | base64` and keep it in your password manager: **without it, the backups cannot be restored.**
+
+5. **Start it.**
 
    ```sh
    docker compose up -d
@@ -42,10 +52,64 @@ Change `FIDRAQ_VERSION` in `.env` to the new release, then run `docker compose p
 
 ## Backups
 
-All your data is in Postgres. Back it up on a schedule, and keep a copy away from the server:
+Backups are on by default, and Postgres refuses to start until it knows where they go. It copies every change to the bucket as it happens, at least once a minute, and the `backup` container sends the whole database once a night at 03:00 UTC, plus once when it first starts. Both are compressed. After 30 days old backups are deleted (`BACKUP_RETENTION` in `.env`, like `30d`, `8w` or `3m`, changes that), so you can restore to any second in that window.
+
+What you can lose: changes from the last minute, if the server's disk is lost before they were copied.
+
+`docker compose ps` shows `backup` as unhealthy when Postgres can't send its changes to the bucket, or no nightly backup has reached it in over a day; `docker compose exec backup fidraq-backup-health` says which. Check it after every update, or have your monitoring check it.
+
+The `backup` container also saves a local copy with `pg_dump` every night, kept 14 days (`DUMP_KEEP_DAYS`). It lives on the same server, so it covers mistakes but not losing the server; the bucket covers both.
+
+Keep `.env` backed up too, separately: the database is no use without its `ENCRYPTION_KEY`, and the backups are no use without `BACKUP_ENCRYPTION_KEY` if you set one.
+
+To run with no backups at all, for a test server you don't mind losing, set `BACKUPS_ENABLED=false`. Only the local copy is made then.
+
+## Restoring
+
+A restore makes a new database from the bucket; the old one is never changed. Give the new one its own name, say which one to restore from, and start again:
 
 ```sh
-docker compose exec -T db pg_dump -U fidraq fidraq > fidraq-$(date +%F).sql
+docker compose stop khazina backup db
 ```
 
-Keep `.env` backed up too, separately: the database is no use without its `ENCRYPTION_KEY`.
+Then in `.env`:
+
+```sh
+DB_NAME=fidraq-db-2
+RESTORE_FROM=fidraq-db
+```
+
+```sh
+docker compose up -d
+```
+
+That restores to the latest change the bucket holds. To go back to a moment, like just before a mistake, add the time in UTC: `RESTORE_TO=2026-12-22T10:41:07Z`.
+
+The new database starts backing itself up under its own name, so it never writes over the backups it came from, and khazina uses it as soon as it is ready. The old one stays on the server, in the Docker volume named after it, until you delete it with `docker volume rm fidraq-db` once you are happy with the new one. For the next restore, restore from `fidraq-db-2` into `fidraq-db-3`. Leaving `RESTORE_FROM` in `.env` is harmless: a database restores only once, when it is first made.
+
+A backup you have never restored is a hope, not a backup. Restore on a spare server once a month: copy `.env`, set a new `DB_NAME` and `RESTORE_FROM`, and start it.
+
+### From the local copy
+
+If the bucket can't be reached, load a local copy into an empty database instead:
+
+```sh
+docker compose stop khazina
+docker compose exec -T db dropdb -U postgres fidraq
+docker compose exec -T db createdb -U postgres -O fidraq fidraq
+docker compose exec -T backup ls /backups
+docker compose exec -T backup pg_restore -d fidraq /backups/fidraq-2026-12-22T0300Z.dump
+docker compose start khazina
+```
+
+This loses every change since that night's copy.
+
+## Trying it without a bucket
+
+To try Fidraq on your own computer, the Compose file can run a bucket next to it with [RustFS](https://rustfs.com). Set any key you like in `BACKUP_ACCESS_KEY_ID` and `BACKUP_SECRET_ACCESS_KEY`, `BACKUP_ENDPOINT=http://bucket:9000`, and start with:
+
+```sh
+docker compose --profile local-bucket up -d
+```
+
+Never use it for real payments: it keeps the backups on the same disk as the database, so losing that disk loses both.

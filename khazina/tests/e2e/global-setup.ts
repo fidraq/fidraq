@@ -20,7 +20,7 @@ async function globalSetup() {
   const sharedNetwork = await new Network().start();
 
   console.log('🐘 Starting postgres...');
-  const pgContainer = await new PostgreSqlContainer('postgres:18')
+  const pgContainer = await new PostgreSqlContainer('postgres:19.0')
     .withNetwork(sharedNetwork)
     .withNetworkAliases('db')
     .withDatabase(DB_CONFIG.database)
