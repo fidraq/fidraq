@@ -42,6 +42,7 @@
     checkout: null,
     card: null,
     cardReady: false,
+    wanted: null,
     attempt: null,
     watching: false,
     takeover: null,
@@ -375,6 +376,13 @@
       } else {
         delete brands.dataset.detected
       }
+      if (brands.dataset.cycling !== undefined) {
+        for (const brand of [...brands.children].slice(3)) {
+          delete brand.dataset.shown
+        }
+        const slot = match && [...brands.children].indexOf(match) >= 3 ? match : brands.children[3]
+        slot.dataset.shown = ""
+      }
     },
   }
 
@@ -452,7 +460,12 @@
       return
     }
     setInterval(() => {
-      delete extra[shown].dataset.shown
+      if (state.brand) {
+        return
+      }
+      for (const brand of extra) {
+        delete brand.dataset.shown
+      }
       shown = (shown + 1) % extra.length
       extra[shown].dataset.shown = ""
     }, 2500)
@@ -474,6 +487,16 @@
     if (state.card) {
       return
     }
+    for (const [role, id] of Object.entries(INPUTS)) {
+      document.getElementById(id)?.addEventListener("pointerdown", () => {
+        if (!state.cardReady) {
+          state.wanted = role
+        }
+      })
+    }
+    window.addEventListener("blur", () => {
+      state.wanted = null
+    })
     let config
     try {
       config = await (prepared ?? prepareCard())
@@ -501,6 +524,10 @@
     }
     document.body.dataset.cardReady = ""
     state.cardReady = true
+    if (state.wanted && document.hasFocus()) {
+      state.card.focus(state.wanted)
+    }
+    state.wanted = null
     cycleBrands()
     emit("open")
   }

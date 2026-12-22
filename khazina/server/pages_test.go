@@ -155,6 +155,7 @@ func TestTheLinkPreviewShowsOnlyInsideTheDashboard(t *testing.T) {
 	require.Empty(t, preview.header.Get("X-Frame-Options"), "X-Frame-Options cannot name the dashboard; the policy decides")
 	require.Contains(t, preview.body, `data-preview-origin="https://dashboard.fidraq.test"`, "the script accepts values only from the dashboard's origin")
 	require.Contains(t, preview.body, `dir="rtl"`)
+	require.Contains(t, preview.body, `&#34;BHD&#34;:&#34;د.ب.`, "the preview names the currency the way the checkout does")
 	require.NotContains(t, preview.body, "method=\"post\"", "the preview form cannot send anything")
 	require.Contains(t, preview.body, "<fieldset class=\"preview-fields\" disabled>")
 
@@ -168,9 +169,16 @@ func TestTheCheckoutSpeaksTheCustomersLanguage(t *testing.T) {
 
 	arabic := a.visit(http.MethodGet, "/c/"+cs.Id, map[string]string{"Accept-Language": "ar-SA,ar;q=0.9"}, nil)
 	require.Contains(t, arabic.body, `lang="ar" dir="rtl"`)
-	require.Contains(t, arabic.body, "ادفع \u206812.500 BHD\u2069")
+	require.Contains(t, arabic.body, "ادفع \u206812.500 د.ب.\u200f\u2069")
 	require.Equal(t, "ar", arabic.header.Get("Content-Language"))
 	require.Equal(t, "ar", arabic.data(t)["lang"])
+	require.Contains(t, arabic.body, `<link rel="preload" as="font" type="font/woff2" href="/assets/v1/plex-arabic-400.woff2" crossorigin="anonymous">`, "the Arabic page fetches its font with the page")
+	require.Contains(t, arabic.header.Get("Content-Security-Policy"), "font-src 'self'")
+	font := a.visit(http.MethodGet, "/assets/v1/plex-arabic-600.woff2", nil, nil)
+	require.Equal(t, http.StatusOK, font.status)
+	require.Equal(t, "font/woff2", font.header.Get("Content-Type"))
+	english := a.visit(http.MethodGet, "/c/"+cs.Id+"?lang=en", nil, nil)
+	require.NotContains(t, english.body, "plex-arabic", "English pages never pay for the Arabic font")
 	require.Contains(t, arabic.body, `href="/c/`+cs.Id+`?lang=en"`, "the switch offers the other language")
 
 	chosen := a.visit(http.MethodGet, "/c/"+cs.Id+"?lang=en", map[string]string{"Accept-Language": "ar"}, nil)

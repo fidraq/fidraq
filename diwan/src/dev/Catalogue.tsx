@@ -28,7 +28,7 @@ import { EditorLayout, PreviewPanel } from "@/components/app/Editor"
 import { UnsavedChangesDialog } from "@/components/app/UnsavedChangesDialog"
 import { useLanguage } from "@/components/LanguageProvider"
 import { ThemePicker } from "@/components/app/ThemePicker"
-import { formatMoney } from "@/lib/format"
+import { formatMoney, intlLocale } from "@/lib/format"
 import { m } from "@/paraglide/messages"
 
 
@@ -247,7 +247,7 @@ export default function Catalogue() {
                   </TableCell>
                   <TableCell>{row.description}</TableCell>
                   <TableCell className="text-muted-foreground" dir="ltr">{row.email}</TableCell>
-                  <TableCell className="text-muted-foreground">{new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(row.at)}</TableCell>
+                  <TableCell className="text-muted-foreground">{new Intl.DateTimeFormat(intlLocale(locale), { dateStyle: "medium", timeStyle: "short" }).format(row.at)}</TableCell>
                 </TableRow>
               ))}
             </TableBody>

@@ -12,6 +12,16 @@ const (
 	ScreenUnavailable     Screen = "unavailable"
 )
 
+func (a Assets) ArabicFonts() []string {
+	var out []string
+	for _, name := range []string{"plex-arabic-400.woff2", "plex-arabic-600.woff2"} {
+		if path, ok := a.Fonts[name]; ok {
+			out = append(out, path)
+		}
+	}
+	return out
+}
+
 type Assets struct {
 	Style     string
 	Fidraq    string
@@ -22,6 +32,7 @@ type Assets struct {
 	Return    string
 	Preview   string
 	Refused   string
+	Fonts     map[string]string
 }
 
 type Field struct {
@@ -132,6 +143,7 @@ type Link struct {
 	Action    string
 
 	PreviewOrigin string
+	CurrencyNames string
 }
 
 type Return struct {
@@ -159,11 +171,11 @@ func direction(kind string) string {
 
 const deviceTheme = "device"
 
-func linkBody(previewOrigin string) templ.Attributes {
+func linkBody(previewOrigin, currencyNames string) templ.Attributes {
 	if previewOrigin == "" {
 		return templ.Attributes{"data-theme": deviceTheme}
 	}
-	return templ.Attributes{"data-preview-origin": previewOrigin}
+	return templ.Attributes{"data-preview-origin": previewOrigin, "data-currency-names": currencyNames}
 }
 
 func bodyClass(embedded bool) templ.Attributes {

@@ -6,7 +6,10 @@
   const field = (name) => document.querySelector(`[data-field="${name}"]`)
   const isolate = (text) => `\u2068${text}\u2069`
 
-  const amountText = (amount, currency) => (/^\d{1,20}(\.\d{1,4})?$/.test(amount) && /^[A-Z]{3}$/.test(currency) ? `${amount} ${currency}` : "")
+  const amountText = (amount, currency) => (/^\d{1,20}(\.\d{1,4})?$/.test(amount) && /^[A-Z]{3}$/.test(currency) ? `${amount} ${currencyName(currency)}` : "")
+
+  const names = JSON.parse(document.body.dataset.currencyNames || "{}")
+  const currencyName = (currency) => (Object.hasOwn(names, currency) ? names[currency] : currency)
 
   const show = (values) => {
     const merchant = String(values.merchant ?? "")

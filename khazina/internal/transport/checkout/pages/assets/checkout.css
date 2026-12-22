@@ -1,3 +1,21 @@
+@font-face {
+  font-family: "IBM Plex Sans Arabic";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("plex-arabic-400.woff2") format("woff2");
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+FB50-FDFF, U+FE70-FEFF;
+}
+
+@font-face {
+  font-family: "IBM Plex Sans Arabic";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("plex-arabic-600.woff2") format("woff2");
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+FB50-FDFF, U+FE70-FEFF;
+}
+
 :root {
   --fidraq-color-primary: #13203a;
   --fidraq-color-background: #ffffff;
@@ -39,6 +57,10 @@
   color: var(--fidraq-color-text);
   background: var(--fidraq-color-background);
   -webkit-font-smoothing: antialiased;
+}
+
+:root:lang(ar) {
+  --fidraq-font-family: "IBM Plex Sans Arabic", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Arabic", "Geeza Pro", Tahoma, sans-serif;
 }
 
 @media (max-width: 600px) {
@@ -97,9 +119,11 @@ h2 {
 .app {
   display: grid;
   grid-template-areas: "overview" "main" "footer";
+  grid-template-rows: auto 1fr auto;
   min-block-size: 100vh;
-  padding: 0 calc(var(--space) * 4) calc(var(--space) * 8);
-  row-gap: calc(var(--space) * 8);
+  min-block-size: 100dvh;
+  padding: 0 calc(var(--space) * 4) calc(var(--space) * 6);
+  row-gap: calc(var(--space) * 6);
 }
 
 .overview,
@@ -113,7 +137,7 @@ h2 {
 .overview {
   grid-area: overview;
   text-align: center;
-  padding-block: calc(var(--space) * 8);
+  padding-block: calc(var(--space) * 5);
   border-image: conic-gradient(var(--tint) 0 0) fill 0 // 0 100vmax;
 }
 
@@ -129,7 +153,7 @@ h2 {
 
 .main > .screen:has(> .status:only-child),
 .main > .screen:has(> .status + .actions) {
-  margin-block: auto;
+  padding-block-start: calc(var(--space) * 6);
 }
 
 .footer {
@@ -195,12 +219,27 @@ h2 {
   justify-content: center;
   align-items: center;
   gap: calc(var(--space) * 2);
-  margin-block-end: calc(var(--space) * 8);
+  margin-block-end: calc(var(--space) * 3);
 }
 
 @media (min-width: 992px) {
   .business {
     justify-content: flex-start;
+    margin-block-end: calc(var(--space) * 8);
+  }
+}
+
+@media (max-width: 991px) {
+  .pay-to {
+    display: none;
+  }
+
+  .total {
+    font-size: 30px;
+  }
+
+  .description {
+    margin-block-start: calc(var(--space) * 1);
   }
 }
 
@@ -359,10 +398,6 @@ h2 {
   box-shadow: var(--field-invalid-focus);
 }
 
-.cells[data-loading] .cell {
-  background: var(--wash);
-}
-
 .input {
   flex: 1;
   min-inline-size: 0;
@@ -443,6 +478,7 @@ h2 {
 
 .brand {
   display: flex;
+  transition: opacity 0.12s ease-out;
 }
 
 .brand svg {
@@ -460,11 +496,11 @@ h2 {
 }
 
 .brands[data-detected] .brand {
-  display: none;
+  opacity: 0.25;
 }
 
 .brands[data-detected] .brand[data-match] {
-  display: flex;
+  opacity: 1;
 }
 
 .error-mark {
@@ -636,6 +672,28 @@ h2 {
   text-align: center;
 }
 
+.screen:not([hidden]) > .status > .tick {
+  animation: tick-in 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.25) both;
+}
+
+.screen:not([hidden]) > .status > .tick ~ * {
+  animation: status-in 0.28s ease-out 0.08s both;
+}
+
+@keyframes tick-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+@keyframes status-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
 .status-title {
   margin-block: calc(var(--space) * 3) calc(var(--space) * 1.5);
   font-size: 20px;
@@ -746,6 +804,11 @@ body.embedded .app {
 @media (prefers-reduced-motion: reduce) {
   .spinner {
     animation-duration: 3s;
+  }
+
+  .screen:not([hidden]) > .status > .tick,
+  .screen:not([hidden]) > .status > .tick ~ * {
+    animation: none;
   }
 
   .cell,

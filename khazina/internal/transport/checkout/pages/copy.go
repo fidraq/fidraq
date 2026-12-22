@@ -96,6 +96,10 @@ func (c Copy) Placeholders(key string) []string {
 	return names
 }
 
+func (c Copy) Arabic() bool {
+	return c.Lang == language.Arabic
+}
+
 func (c Copy) Dir() string {
 	if c.Lang == language.Arabic {
 		return "rtl"

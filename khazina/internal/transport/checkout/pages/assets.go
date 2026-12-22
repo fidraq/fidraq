@@ -59,6 +59,17 @@ func LoadAssets() (*AssetServer, error) {
 		}
 		*slot = served
 	}
+	s.Paths.Fonts = map[string]string{}
+	for _, name := range []string{"plex-arabic-400.woff2", "plex-arabic-600.woff2"} {
+		body, err := assetFiles.ReadFile("assets/" + name)
+		if err != nil {
+			return nil, fmt.Errorf("read the checkout font %s: %w", name, err)
+		}
+		sum := sha256.Sum256(body)
+		served := AssetPrefix + AssetVersion + "/" + name
+		s.byPath[served] = asset{contentType: contentType(name), etag: `"` + hex.EncodeToString(sum[:16]) + `"`, body: body}
+		s.Paths.Fonts[name] = served
+	}
 	return s, nil
 }
 
@@ -85,6 +96,9 @@ func (s *AssetServer) public(name string) http.Handler {
 func contentType(name string) string {
 	if strings.HasSuffix(name, ".d.ts") {
 		return "application/typescript; charset=utf-8"
+	}
+	if strings.HasSuffix(name, ".woff2") {
+		return "font/woff2"
 	}
 	return mime.TypeByExtension(path.Ext(name))
 }

@@ -3,6 +3,7 @@ package checkout
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -215,7 +216,7 @@ func (p *Pages) embedded(w http.ResponseWriter, r *http.Request) {
 }
 
 func (p *Pages) page(w http.ResponseWriter, r *http.Request, ctx context.Context, c pages.Copy, view *payments.CheckoutView, embedded bool) {
-	amount, err := amountOf(view.Amount, view.Currency)
+	amount, err := view.Amount.Display(view.Currency, c.Lang)
 	if err != nil {
 		p.failed(w, ctx, c, err)
 		return
@@ -423,11 +424,17 @@ func (p *Pages) link(w http.ResponseWriter, r *http.Request) {
 
 func (p *Pages) linkPreview(w http.ResponseWriter, r *http.Request) {
 	ctx, c := p.language(r)
+	names, err := json.Marshal(money.Names(c.Lang))
+	if err != nil {
+		p.failed(w, ctx, c, err)
+		return
+	}
 	p.render(w, ctx, http.StatusOK, nil, p.dashboard, pages.LinkPage(pages.Link{
 		Copy:          c,
 		Assets:        p.assets.Paths,
 		Summary:       pages.Summary{Preview: true},
 		PreviewOrigin: p.dashboard,
+		CurrencyNames: string(names),
 	}))
 }
 
@@ -496,7 +503,7 @@ func (p *Pages) showLink(w http.ResponseWriter, r *http.Request, ctx context.Con
 }
 
 func (p *Pages) renderLink(w http.ResponseWriter, r *http.Request, ctx context.Context, c pages.Copy, status int, page *payments.LinkPage, linkID uuid.UUID, form pages.LinkForm, problem string) {
-	amount, err := amountOf(page.Amount, page.Currency)
+	amount, err := page.Amount.Display(page.Currency, c.Lang)
 	if err != nil {
 		p.failed(w, ctx, c, err)
 		return
@@ -603,6 +610,7 @@ func contentSecurityPolicy(origins []string, frameAncestors string) string {
 		"script-src 'self'" + gateway,
 		"connect-src 'self'" + gateway,
 		"style-src 'self'",
+		"font-src 'self'",
 		"img-src 'self' data:",
 		"frame-src 'self' https:",
 		"form-action 'self' https:",
@@ -628,14 +636,6 @@ func statusOf(code connect.Code) int {
 	default:
 		return http.StatusInternalServerError
 	}
-}
-
-func amountOf(amount money.MinorAmount, currency money.Currency) (string, error) {
-	formatted, err := amount.Format(currency)
-	if err != nil {
-		return "", err
-	}
-	return formatted + " " + string(currency), nil
 }
 
 func withLanguage(current *url.URL, tag language.Tag) string {

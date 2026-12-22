@@ -1,7 +1,6 @@
 import { useId, useState, type PointerEvent } from "react"
-import { formatMoney } from "@/lib/format"
+import { formatMoney, intlLocale } from "@/lib/format"
 import { fractionDigits } from "@/lib/money"
-import { getLocale } from "@/paraglide/runtime"
 import { m } from "@/paraglide/messages"
 import { isolate } from "@/lib/bidi"
 
@@ -11,7 +10,7 @@ const top = 12
 const bottom = 24
 
 function hourLabel(hour: number, minute = 0) {
-  return new Intl.DateTimeFormat(getLocale(), { hour: "numeric", minute: "2-digit", timeZone: "UTC", numberingSystem: "latn" }).format(Date.UTC(2000, 0, 1, hour, minute))
+  return new Intl.DateTimeFormat(intlLocale(), { hour: "numeric", minute: "2-digit", timeZone: "UTC" }).format(Date.UTC(2000, 0, 1, hour, minute))
 }
 
 function cumulative(hours: number[]) {

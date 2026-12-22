@@ -17,6 +17,11 @@ templ document(c Copy, assets Assets, title string, preload []string, share *Sha
 				<meta property="og:locale" content={ share.Locale }/>
 				<meta name="twitter:card" content="summary"/>
 			}
+			if c.Arabic() {
+				for _, font := range assets.ArabicFonts() {
+					<link rel="preload" as="font" type="font/woff2" href={ font } crossorigin="anonymous"/>
+				}
+			}
 			<link rel="stylesheet" href={ assets.Style }/>
 			for _, script := range preload {
 				<link rel="preload" as="script" href={ script }/>

@@ -29,6 +29,7 @@ import { NoGatewayAlert } from "@/components/app/NoGatewayAlert"
 import { exactAmount, amountProblem } from "@/lib/money"
 import { calendarDate, dayFromCalendar, dayOf, endOfDayIn } from "@/lib/time"
 import { getLocale } from "@/paraglide/runtime"
+import { intlLocale } from "@/lib/format"
 import { m } from "@/paraglide/messages"
 import { useTimeZone } from "@/core/timezone"
 import { liveValidation, visibleError } from "@/components/form/validation"
@@ -239,7 +240,7 @@ function NewLink() {
                           <PopoverTrigger asChild>
                             <Button variant="outline" className="w-60 justify-start font-normal" aria-invalid={error !== undefined}>
                               <CalendarBlank className="text-muted-foreground" />
-                              {field.state.value ? field.state.value.toLocaleDateString(getLocale(), { dateStyle: "long", numberingSystem: "latn" }) : <span className="text-muted-foreground">{m.link_expiry_pick_day()}</span>}
+                              {field.state.value ? field.state.value.toLocaleDateString(intlLocale(), { dateStyle: "long" }) : <span className="text-muted-foreground">{m.link_expiry_pick_day()}</span>}
                             </Button>
                           </PopoverTrigger>
                           <PopoverContent align="start" className="w-auto p-0">
