@@ -19,8 +19,7 @@ type Config struct {
 	Port           int    `mapstructure:"PORT"`
 	AdminAddr      string `mapstructure:"ADMIN_ADDR"`
 	EncryptionKey  string `mapstructure:"ENCRYPTION_KEY"`
-	Emailer        string `mapstructure:"EMAILER"`
-	ResendAPIKey   string `mapstructure:"RESEND_API_KEY"`
+	MailFrom       string `mapstructure:"MAIL_FROM"`
 	SMTPAddr       string `mapstructure:"SMTP_ADDR"`
 	SMTPUsername   string `mapstructure:"SMTP_USERNAME"`
 	SMTPPassword   string `mapstructure:"SMTP_PASSWORD"`
@@ -77,37 +76,41 @@ func LoadConfig() (*Config, error) {
 }
 
 func (c *Config) Validate() error {
-	if c.DatabaseURL == "" {
-		return errors.New("DATABASE_URL is required")
+	for _, field := range []struct {
+		value   string
+		problem string
+	}{
+		{c.DatabaseURL, "DATABASE_URL is required"},
+		{c.MailFrom, "MAIL_FROM is required: the sender of sign-in codes, like Fidraq <no-reply@example.com>, on a domain your SMTP provider has verified"},
+		{c.SMTPAddr, "SMTP_ADDR is required: the SMTP server that sends sign-in codes, like smtp.resend.com:587"},
+	} {
+		if field.value == "" {
+			return errors.New(field.problem)
+		}
 	}
-	if _, err := hostOf("DASHBOARD_URL", c.DashboardURL); err != nil {
-		return err
-	}
-	if _, err := hostOf("CHECKOUT_URL", c.CheckoutURL); err != nil {
-		return err
-	}
-	if _, err := hostOf("API_URL", c.APIURL); err != nil {
-		return err
+	for _, u := range []struct{ name, value string }{{"DASHBOARD_URL", c.DashboardURL}, {"CHECKOUT_URL", c.CheckoutURL}, {"API_URL", c.APIURL}} {
+		if _, err := hostOf(u.name, u.value); err != nil {
+			return err
+		}
 	}
 	if c.AlertWebhook != "" {
 		if _, err := hostOf("ALERT_WEBHOOK_URL", c.AlertWebhook); err != nil {
 			return err
 		}
 	}
-	if c.CheckoutLimit < 1 {
-		return errors.New("CHECKOUT_CALLS_PER_MINUTE must be at least 1")
-	}
-	if c.LinkOpenLimit < 1 {
-		return errors.New("LINK_OPENS_PER_MINUTE must be at least 1")
-	}
-	if c.SignInLimit < 1 {
-		return errors.New("SIGN_IN_EMAILS_PER_MINUTE must be at least 1")
-	}
-	if c.APIKeyLimit < 1 {
-		return errors.New("API_KEY_CALLS_PER_MINUTE must be at least 1")
-	}
-	if c.APIKeyFailures < 1 {
-		return errors.New("API_KEY_FAILURES_PER_MINUTE must be at least 1")
+	for _, limit := range []struct {
+		name  string
+		value int
+	}{
+		{"CHECKOUT_CALLS_PER_MINUTE", c.CheckoutLimit},
+		{"LINK_OPENS_PER_MINUTE", c.LinkOpenLimit},
+		{"SIGN_IN_EMAILS_PER_MINUTE", c.SignInLimit},
+		{"API_KEY_CALLS_PER_MINUTE", c.APIKeyLimit},
+		{"API_KEY_FAILURES_PER_MINUTE", c.APIKeyFailures},
+	} {
+		if limit.value < 1 {
+			return fmt.Errorf("%s must be at least 1", limit.name)
+		}
 	}
 	if c.Port == 0 {
 		return errors.New("PORT is required")
@@ -115,6 +118,16 @@ func (c *Config) Validate() error {
 	if _, port, err := net.SplitHostPort(c.AdminAddr); err != nil || port == "" {
 		return fmt.Errorf("ADMIN_ADDR must be an address like :9464 or 127.0.0.1:9464, not %q", c.AdminAddr)
 	}
+	if err := c.validEncryptionKey(); err != nil {
+		return err
+	}
+	if _, err := c.ParseTrustedProxies(); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (c *Config) validEncryptionKey() error {
 	if c.EncryptionKey == "" {
 		return errors.New("ENCRYPTION_KEY is required")
 	}
@@ -124,9 +137,6 @@ func (c *Config) Validate() error {
 	}
 	if len(key) != 32 {
 		return errors.New("ENCRYPTION_KEY must be 32 bytes (256-bit)")
-	}
-	if _, err := c.ParseTrustedProxies(); err != nil {
-		return err
 	}
 	return nil
 }
@@ -190,6 +200,16 @@ func (c *Config) ParseTrustedProxies() ([]netip.Prefix, error) {
 		prefixes = append(prefixes, prefix.Masked())
 	}
 	return prefixes, nil
+}
+
+func (c *Config) HTTPSOnly() bool {
+	for _, raw := range []string{c.DashboardURL, c.APIURL, c.CheckoutURL} {
+		u, err := url.Parse(raw)
+		if err != nil || u.Scheme != "https" {
+			return false
+		}
+	}
+	return true
 }
 
 func (c *Config) GetEncryptionKey() ([]byte, error) {

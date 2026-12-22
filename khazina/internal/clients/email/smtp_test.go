@@ -21,7 +21,7 @@ import (
 )
 
 func TestAnEmailCarriesBothBodiesAndAnArabicSubject(t *testing.T) {
-	built, err := message(FromEmail_NoReplyEmail, "faisal@shop.example", Template{Subject: "رابط الدخول إلى فدراق", Text: "ادخل: https://dashboard.example/auth?token=abc", HTML: "<p dir=\"rtl\">ادخل</p>"})
+	built, err := message("Fidraq <no-reply@example.com>", "faisal@shop.example", Template{Subject: "رابط الدخول إلى فدراق", Text: "ادخل: https://dashboard.example/auth?token=abc", HTML: "<p dir=\"rtl\">ادخل</p>"})
 	require.NoError(t, err)
 	var raw bytes.Buffer
 	_, err = built.WriteTo(&raw)
@@ -62,35 +62,35 @@ func decoded(part *multipart.Part) io.Reader {
 }
 
 func TestARecipientThatIsNotAnAddressIsRefused(t *testing.T) {
-	_, err := message(FromEmail_NoReplyEmail, "not an address", Template{Subject: "s", Text: "t", HTML: "h"})
+	_, err := message("Fidraq <no-reply@example.com>", "not an address", Template{Subject: "s", Text: "t", HTML: "h"})
 	require.Error(t, err)
 }
 
 func TestTheSMTPAddressNeedsAPort(t *testing.T) {
 	for _, addr := range []string{"localhost", "localhost:mail", "localhost:0", "localhost:70000"} {
-		_, err := NewSMTPEmailer(SMTPConfig{Addr: addr})
+		_, err := NewSMTPEmailer(SMTPConfig{From: "Fidraq <no-reply@example.com>", Addr: addr})
 		require.Error(t, err, addr)
 	}
-	_, err := NewSMTPEmailer(SMTPConfig{Addr: "localhost:1025"})
+	_, err := NewSMTPEmailer(SMTPConfig{From: "Fidraq <no-reply@example.com>", Addr: "localhost:1025"})
 	require.NoError(t, err)
 }
 
 func TestSMTPCredentialsComeInPairs(t *testing.T) {
-	_, err := NewSMTPEmailer(SMTPConfig{Addr: "smtp.example:587", Username: "fidraq"})
+	_, err := NewSMTPEmailer(SMTPConfig{From: "Fidraq <no-reply@example.com>", Addr: "smtp.example:587", Username: "fidraq"})
 	require.Error(t, err)
-	_, err = NewSMTPEmailer(SMTPConfig{Addr: "smtp.example:587", Password: "secret"})
+	_, err = NewSMTPEmailer(SMTPConfig{From: "Fidraq <no-reply@example.com>", Addr: "smtp.example:587", Password: "secret"})
 	require.Error(t, err)
-	_, err = NewSMTPEmailer(SMTPConfig{Addr: "smtp.example:587", Username: "fidraq", Password: "secret"})
+	_, err = NewSMTPEmailer(SMTPConfig{From: "Fidraq <no-reply@example.com>", Addr: "smtp.example:587", Username: "fidraq", Password: "secret"})
 	require.NoError(t, err)
 }
 
 func TestAMailServerOffTheMachineMustOfferTLS(t *testing.T) {
 	server := fakeSMTP(t)
-	mailer, err := NewSMTPEmailer(SMTPConfig{Addr: "mail.example:25"})
+	mailer, err := NewSMTPEmailer(SMTPConfig{From: "Fidraq <no-reply@example.com>", Addr: "mail.example:25"})
 	require.NoError(t, err)
 	mailer.(*smtpEmailer).dial = server.dial
 
-	err = mailer.Send(context.Background(), FromEmail_NoReplyEmail, "faisal@shop.example", Template{Subject: "Sign in", Text: "token", HTML: "<p>token</p>"})
+	err = mailer.Send(context.Background(), "faisal@shop.example", Template{Subject: "Sign in", Text: "token", HTML: "<p>token</p>"})
 
 	require.Error(t, err)
 	require.Empty(t, server.data(), "nothing is sent in the clear")
@@ -98,11 +98,11 @@ func TestAMailServerOffTheMachineMustOfferTLS(t *testing.T) {
 
 func TestALocalMailServerReceivesTheMessage(t *testing.T) {
 	server := fakeSMTP(t)
-	mailer, err := NewSMTPEmailer(SMTPConfig{Addr: "localhost:25"})
+	mailer, err := NewSMTPEmailer(SMTPConfig{From: "Fidraq <no-reply@example.com>", Addr: "localhost:25"})
 	require.NoError(t, err)
 	mailer.(*smtpEmailer).dial = server.dial
 
-	err = mailer.Send(context.Background(), FromEmail_NoReplyEmail, "faisal@shop.example", Template{Subject: "رابط الدخول", Text: "ادخل", HTML: "<p>ادخل</p>"})
+	err = mailer.Send(context.Background(), "faisal@shop.example", Template{Subject: "رابط الدخول", Text: "ادخل", HTML: "<p>ادخل</p>"})
 
 	require.NoError(t, err)
 	require.Equal(t, "<faisal@shop.example>", server.rcpt())
@@ -126,13 +126,13 @@ func TestAStalledMailServerNeverHoldsASignInForever(t *testing.T) {
 			t.Cleanup(func() { _ = conn.Close() })
 		}
 	}()
-	mailer, err := NewSMTPEmailer(SMTPConfig{Addr: listener.Addr().String()})
+	mailer, err := NewSMTPEmailer(SMTPConfig{From: "Fidraq <no-reply@example.com>", Addr: listener.Addr().String()})
 	require.NoError(t, err)
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
 
 	started := time.Now()
-	err = mailer.Send(ctx, FromEmail_NoReplyEmail, "faisal@shop.example", Template{Subject: "Sign in", Text: "hi", HTML: "<p>hi</p>"})
+	err = mailer.Send(ctx, "faisal@shop.example", Template{Subject: "Sign in", Text: "hi", HTML: "<p>hi</p>"})
 
 	require.Error(t, err)
 	require.Less(t, time.Since(started), 2*time.Second)
@@ -215,4 +215,13 @@ func (s *smtpServer) serve(conn net.Conn) {
 			_ = text.PrintfLine("250 ok")
 		}
 	}
+}
+
+func TestTheSenderAndPortAreCheckedBeforeAnyMailIsSent(t *testing.T) {
+	_, err := NewSMTPEmailer(SMTPConfig{From: "", Addr: "smtp.example:587"})
+	require.ErrorContains(t, err, "MAIL_FROM must be a sender")
+	_, err = NewSMTPEmailer(SMTPConfig{From: "no-reply", Addr: "smtp.example:587"})
+	require.ErrorContains(t, err, "MAIL_FROM must be a sender")
+	_, err = NewSMTPEmailer(SMTPConfig{From: "Fidraq <no-reply@example.com>", Addr: "smtp.example:465"})
+	require.ErrorContains(t, err, "usually 587")
 }

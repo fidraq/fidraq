@@ -8,6 +8,7 @@
 
 :8080 {
 	root * /srv
+	header Strict-Transport-Security "max-age=31536000"
 
 	handle /api/* {
 		reverse_proxy {$KHAZINA_URL}

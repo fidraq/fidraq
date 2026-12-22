@@ -104,7 +104,7 @@ type mailbox struct {
 	sent []email.Template
 }
 
-func (m *mailbox) Send(_ context.Context, _ email.FromEmail, _ string, e email.Template) error {
+func (m *mailbox) Send(_ context.Context, _ string, e email.Template) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.sent = append(m.sent, e)
@@ -161,6 +161,7 @@ func build(t *testing.T, perMinute int, options ...payments.Option) *api {
 	require.NoError(t, err)
 	deps := &dependencies{
 		dbPool:         db.Pool,
+		httpsOnly:      true,
 		trustedProxies: []netip.Prefix{netip.MustParsePrefix("127.0.0.1/32"), netip.MustParsePrefix("::1/128")},
 		dashboard: dashboard.Handlers{
 			Auth:      authv1.New(id.Auth, 1000, time.Now),

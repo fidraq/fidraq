@@ -32,3 +32,16 @@ func TestHostsNeedFullURLs(t *testing.T) {
 		require.Error(t, err, name)
 	}
 }
+
+func TestFidraqWillNotStartWithoutAWayToSendSignInCodes(t *testing.T) {
+	c := Config{DatabaseURL: "postgres://localhost/fidraq", APIURL: "https://api.fidraq.com", CheckoutURL: "https://checkout.fidraq.com", DashboardURL: "https://dashboard.fidraq.com"}
+	require.ErrorContains(t, c.Validate(), "MAIL_FROM is required")
+	c.MailFrom = "Fidraq <no-reply@example.com>"
+	require.ErrorContains(t, c.Validate(), "SMTP_ADDR is required")
+}
+
+func TestBrowsersAreToldToStayOnHTTPSOnlyWhenEveryAddressIsHTTPS(t *testing.T) {
+	require.True(t, (&Config{DashboardURL: "https://dashboard.fidraq.com", APIURL: "https://api.fidraq.com", CheckoutURL: "https://checkout.fidraq.com"}).HTTPSOnly())
+	require.False(t, (&Config{DashboardURL: "http://localhost:5173", APIURL: "http://localhost:8080", CheckoutURL: "http://localhost:8080"}).HTTPSOnly())
+	require.False(t, (&Config{DashboardURL: "https://dashboard.fidraq.com", APIURL: "http://api.fidraq.com", CheckoutURL: "https://checkout.fidraq.com"}).HTTPSOnly())
+}

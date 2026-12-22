@@ -1,0 +1,51 @@
+---
+title: Run on one server
+description: Run Fidraq on your own server with Docker Compose, with HTTPS and a private database.
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+Fidraq runs on one Linux server with Docker. The Compose file starts four containers: Caddy, which gets HTTPS certificates and is the only thing open to the internet; khazina, the API and checkout pages; diwan, the dashboard; and Postgres, which sits on a private network with no way in or out.
+
+You need a server with Docker Compose, at least 2 GB of memory, ports 80 and 443 open, and three DNS names pointing at it: one for the dashboard, one for the API and one for checkout pages. Keeping the server itself safe, its updates, SSH and firewall, is your job; follow your provider's hardening guide.
+
+<Steps>
+
+1. **Get the files.** Copy `deploy/compose` from the [Fidraq repository](https://github.com/fidraq/fidraq) to your server, then make your settings file from the example:
+
+   ```sh
+   cp .env.example .env
+   ```
+
+2. **Fill in `.env`.** Set the three host names and the address Let's Encrypt writes to about your certificates. Make the two secrets once and keep them safe; losing `ENCRYPTION_KEY` means losing the gateway credentials stored with it:
+
+   ```sh
+   openssl rand -hex 24      # POSTGRES_PASSWORD
+   openssl rand -base64 32   # ENCRYPTION_KEY
+   ```
+
+3. **Set up email.** Sign-in works by email code, so Fidraq needs an SMTP server that uses STARTTLS, and a sender on a domain you have verified with that provider: set `MAIL_FROM`, like `Fidraq <no-reply@example.com>`. With Resend, keep `SMTP_ADDR=smtp.resend.com:587` and `SMTP_USERNAME=resend`, and put your Resend API key in `SMTP_PASSWORD`. Any other SMTP provider works the same way.
+
+4. **Start it.**
+
+   ```sh
+   docker compose up -d
+   ```
+
+   The first start creates the database tables. Open your dashboard address, sign in with your email, and follow the setup.
+
+</Steps>
+
+## Updating
+
+Change `FIDRAQ_VERSION` in `.env` to the new release, then run `docker compose pull && docker compose up -d`. Each release notes any database changes; they run by themselves when khazina starts.
+
+## Backups
+
+All your data is in Postgres. Back it up on a schedule, and keep a copy away from the server:
+
+```sh
+docker compose exec -T db pg_dump -U fidraq fidraq > fidraq-$(date +%F).sql
+```
+
+Keep `.env` backed up too, separately: the database is no use without its `ENCRYPTION_KEY`.

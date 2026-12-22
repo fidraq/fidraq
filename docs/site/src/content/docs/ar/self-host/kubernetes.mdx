@@ -1,0 +1,57 @@
+---
+title: التشغيل على Kubernetes
+description: شغّل فِضْرَق على Kubernetes بمخطط Helm الخاص به، على عقدة واحدة أو أكثر، مع CloudNativePG لقاعدة البيانات.
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+يشغّل مخطط Helm فِضْرَق بالطريقة نفسها على عقدة واحدة أو على عدة عقد. يبدأ نسختين من الواجهة البرمجية ونسختين من لوحة التحكم، ويوزّعها على العقد إن وُجد أكثر من عقدة، ويُبقي نسخة من كل منهما تعمل أثناء إفراغ عقدة. تُطبَّق التحديثات على حاوية واحدة في كل مرة، وتنتظر كل حاوية ثواني قبل أن تتوقف حتى لا يضيع أي طلب.
+
+تحتاج Kubernetes بإصدار 1.32 أو أحدث، ووحدة تحكم ingress (يأتي k3s مع Traefik)، ومشغّل [CloudNativePG](https://cloudnative-pg.io) الذي يدير Postgres عنك. يأتي HTTPS من الـ ingress: عبر cert-manager، أو بشهادة تضعها بنفسك في Secret. يقدّم المخطط كل العناوين عبر HTTPS، ويحوّل زوار `http://` إليه، ويطلب فِضْرَق من المتصفحات البقاء على HTTPS. يعتمد التحويل على Middleware من Traefik؛ ومع وحدة تحكم ingress أخرى اضبط `ingress.redirectToHTTPS=false` وفعّل التحويل الخاص بها.
+
+<Steps>
+
+1. **ثبّت CloudNativePG** مرة واحدة لكل مجموعة، باتباع [دليل التثبيت](https://cloudnative-pg.io/documentation/current/installation_upgrade/).
+
+2. **أنشئ الأسرار.** لا ينشئ المخطط أسرارًا من تلقاء نفسه. ضع مفتاح التشفير وكلمة مرور SMTP في Secret واحد، في مساحة الأسماء التي تثبّت فيها:
+
+   ```sh
+   kubectl create secret generic fidraq \
+     --from-literal=ENCRYPTION_KEY="$(openssl rand -base64 32)" \
+     --from-literal=SMTP_PASSWORD='مفتاح Resend API'
+   ```
+
+   احفظ نسخة من مفتاح التشفير في مكان آمن: لا يمكن قراءة بيانات البوابات في قاعدة البيانات دونه.
+
+3. **ثبّت المخطط** بأسماء نطاقاتك:
+
+   ```sh
+   helm install fidraq oci://ghcr.io/fidraq/charts/fidraq \
+     --set secrets.existingSecret=fidraq \
+     --set hosts.dashboard=dashboard.example.com \
+     --set hosts.api=api.example.com \
+     --set hosts.checkout=checkout.example.com \
+     --set smtp.from='Fidraq <no-reply@example.com>'
+   ```
+
+   يجب أن يكون المُرسِل على نطاق تحققت منه لدى مزوّد SMTP. وللحصول على الشهادات من cert-manager أضف `--set ingress.annotations.cert-manager\.io/cluster-issuer=letsencrypt` باسم الـ issuer لديك.
+
+   تنشئ أول حاوية جداول قاعدة البيانات، والحاويات التي تبدأ معها في الوقت نفسه تنتظر دورها.
+
+</Steps>
+
+## التوسع إلى عقد أكثر
+
+أضف عقدًا إلى المجموعة، وستتوزع الحاويات عليها عند جدولتها التالية، أي عند التحديث القادم أو بتشغيل `kubectl rollout restart`. ولكي يستمر Postgres في العمل إن تعطلت عقدة، ارفع `postgres.instances` إلى 3: يضيف CloudNativePG نسختين احتياطيتين على عقد أخرى وينتقل إليهما وحده عند الحاجة.
+
+## إعدادات تستحق المعرفة
+
+| الإعداد | ما يفعله |
+| --- | --- |
+| `khazina.replicas` و`diwan.replicas` | عدد نسخ الواجهة البرمجية ولوحة التحكم. نسختان أو أكثر تُبقيانهما تعملان أثناء التحديث أو إفراغ عقدة. |
+| `postgres.instances` | عدد خوادم Postgres التي يشغّلها CloudNativePG. واحد للبداية، وثلاثة للانتقال التلقائي عند العطل. |
+| `trustedProxies` | العناوين التي يقبل فِضْرَق منها عنوان العميل المُمرَّر. القيمة الافتراضية هي شبكة الحاويات في k3s. تسمح سياسات الشبكة بالوصول إلى الواجهة البرمجية للحاويات المذكورة في `networkPolicy.ingressFrom` وللوحة التحكم فقط، فلا تستطيع الحاويات الأخرى انتحال صفة عميل، ما دامت إضافة الشبكة في مجموعتك تطبّق سياسات الشبكة (وإضافة k3s تطبّقها). يحتفظ Kubernetes بعنوان العميل نفسه فقط في الخدمة التي فيها `externalTrafficPolicy: Local`، فاضبط ذلك على خدمة وحدة تحكم الـ ingress، أو استخدم بروتوكول PROXY خلف موازن أحمال سحابي. |
+| `networkPolicy.ingressFrom` | مكان تشغيل وحدة تحكم الـ ingress. لا يصل إلى الواجهة البرمجية ولوحة التحكم إلا الحاويات الموجودة هناك. القيمة الافتراضية مساحة الأسماء `kube-system` حيث يشغّل k3s برنامج Traefik؛ ومع ingress-nginx وجّهها إلى مساحة أسمائه بدلًا من ذلك. |
+| `smtp.addr` و`smtp.username` | خادم SMTP الخاص بك، ويجب أن يدعم STARTTLS. |
+| `networkPolicy.metricsFrom` | من يمكنه قراءة المقاييس على المنفذ 9464. لا أحد من خارج المجموعة يستطيع. |
+| `dashboards.enabled` | يضيف لوحات Grafana الخاصة بفِضْرَق في ConfigMap يحمّلها مُلحق Grafana. |

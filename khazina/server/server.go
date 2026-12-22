@@ -6,9 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"os/signal"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/rs/zerolog/log"
@@ -20,7 +18,7 @@ import (
 
 const shutdownGrace = 25 * time.Second
 
-func RunServer(ctx context.Context, cfg *config.Config, deps *dependencies, tel *telemetry.Telemetry) error {
+func RunServer(ctx context.Context, cfg *config.Config, deps *dependencies, tel *telemetry.Telemetry, quit <-chan os.Signal) error {
 	r := BuildRouter(deps)
 	p := new(http.Protocols)
 	p.SetHTTP1(true)
@@ -57,8 +55,6 @@ func RunServer(ctx context.Context, cfg *config.Config, deps *dependencies, tel 
 	}()
 	ready.serving.Store(true)
 
-	quit := make(chan os.Signal, 1)
-	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
 	var listenErr error
 	select {
 	case <-quit:

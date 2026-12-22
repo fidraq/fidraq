@@ -3,7 +3,7 @@ import path from 'path';
 
 const grafana = process.env.GRAFANA_URL ?? 'http://localhost:3300';
 const auth = `Basic ${Buffer.from('admin:admin').toString('base64')}`;
-const dashboards = path.resolve(import.meta.dir, '..', '..', 'deploy', 'grafana');
+const dashboards = path.resolve(import.meta.dir, '..', '..', 'deploy', 'helm', 'fidraq', 'dashboards');
 
 const deadline = Date.now() + 120_000;
 while (true) {

@@ -2,7 +2,10 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 	_ "time/tzdata"
 
@@ -42,10 +45,17 @@ func migrate() {
 
 func serve() {
 	ctx := context.Background()
+	quit := make(chan os.Signal, 1)
+	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
 
 	cfg, err := config.LoadConfig()
 	if err != nil {
 		log.Fatal().Err(err).Msg("failed to load config")
+	}
+
+	if stopped := migrateUnlessStopped(ctx, cfg.DatabaseURL, quit); stopped {
+		log.Info().Msg("asked to stop before the migrations finished; each migration is one transaction, so nothing half done is left")
+		return
 	}
 
 	tel, err := telemetry.Setup(ctx)
@@ -57,7 +67,7 @@ func serve() {
 	if err != nil {
 		log.Fatal().Err(err).Msg("failed to initialize dependencies")
 	}
-	err = server.RunServer(ctx, cfg, deps, tel)
+	err = server.RunServer(ctx, cfg, deps, tel, quit)
 	deps.Cleanup()
 	flushCtx, cancel := context.WithTimeout(ctx, telemetryFlush)
 	if flushErr := tel.Shutdown(flushCtx); flushErr != nil {
@@ -66,5 +76,25 @@ func serve() {
 	cancel()
 	if err != nil {
 		log.Fatal().Err(err).Msg("the server failed")
+	}
+}
+
+func migrateUnlessStopped(ctx context.Context, dsn string, quit <-chan os.Signal) bool {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- database.Migrate(ctx, dsn) }()
+	select {
+	case err := <-done:
+		if err != nil {
+			log.Fatal().Err(err).Msg("migrations failed")
+		}
+		return false
+	case <-quit:
+		cancel()
+		if err := <-done; err != nil && !errors.Is(err, context.Canceled) {
+			log.Error().Err(err).Msg("migrations stopped with an error while shutting down")
+		}
+		return true
 	}
 }

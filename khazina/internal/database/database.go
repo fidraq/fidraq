@@ -1,24 +1,25 @@
 package database
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
-	"database/sql"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
+	"path"
+	"slices"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/exaring/otelpgx"
-	"github.com/golang-migrate/migrate/v4"
-	"github.com/golang-migrate/migrate/v4/database/postgres"
-	"github.com/golang-migrate/migrate/v4/source/iofs"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 	"github.com/riverqueue/river/rivermigrate"
+	"github.com/rs/zerolog/log"
 
 	identitystore "github.com/fidraq/fidraq/khazina/internal/identity/store"
 	paymentsstore "github.com/fidraq/fidraq/khazina/internal/payments/store"
@@ -82,7 +83,40 @@ const (
 	defaultMaxConns = 30
 )
 
-func Migrate(ctx context.Context, dsn string) error {
+const migrateLock int64 = 4_736_120_955_817
+
+const databaseWait = 2 * time.Minute
+
+func Migrate(ctx context.Context, dsn string) (err error) {
+	holder, err := connectWhenUp(ctx, dsn)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, holder.Close(context.Background())) }()
+	if _, err := holder.Exec(ctx, "SELECT pg_advisory_lock($1)", migrateLock); err != nil {
+		return fmt.Errorf("wait for the migration lock: %w", err)
+	}
+	return migrateAll(ctx, dsn)
+}
+
+func connectWhenUp(ctx context.Context, dsn string) (*pgx.Conn, error) {
+	ctx, cancel := context.WithTimeout(ctx, databaseWait)
+	defer cancel()
+	for {
+		conn, err := pgx.Connect(ctx, dsn)
+		if err == nil {
+			return conn, nil
+		}
+		log.Ctx(ctx).Warn().Err(err).Msg("waiting for the database to accept connections")
+		select {
+		case <-ctx.Done():
+			return nil, fmt.Errorf("the database did not accept connections within %s: %w", databaseWait, err)
+		case <-time.After(2 * time.Second):
+		}
+	}
+}
+
+func migrateAll(ctx context.Context, dsn string) error {
 	for _, a := range areas {
 		if err := migrateArea(ctx, dsn, a); err != nil {
 			return fmt.Errorf("migrate %s: %w", a.schema, err)
@@ -167,41 +201,102 @@ func setDefaultSearchPath(ctx context.Context, dsn string) (err error) {
 	return nil
 }
 
-func migrateArea(ctx context.Context, dsn string, a area) error {
+func migrateArea(ctx context.Context, dsn string, a area) (err error) {
 	cfg, err := pgx.ParseConfig(dsn)
 	if err != nil {
 		return fmt.Errorf("read the database address: %w", err)
 	}
 	cfg.RuntimeParams["search_path"] = a.schema
-	db := stdlib.OpenDB(*cfg)
-	defer db.Close()
+	conn, err := pgx.ConnectConfig(ctx, cfg)
+	if err != nil {
+		return fmt.Errorf("connect: %w", err)
+	}
+	defer func() { err = errors.Join(err, conn.Close(context.Background())) }()
 
-	if _, err := db.ExecContext(ctx, "CREATE SCHEMA IF NOT EXISTS "+pgx.Identifier{a.schema}.Sanitize()); err != nil {
+	schema := pgx.Identifier{a.schema}.Sanitize()
+	if _, err := conn.Exec(ctx, "CREATE SCHEMA IF NOT EXISTS "+schema+"; CREATE TABLE IF NOT EXISTS "+schema+".schema_migrations (version bigint NOT NULL PRIMARY KEY, dirty boolean NOT NULL)"); err != nil {
 		return fmt.Errorf("create the schema: %w", err)
 	}
-	return runMigrations(db, a)
-}
-
-func runMigrations(db *sql.DB, a area) error {
-	driver, err := postgres.WithInstance(db, &postgres.Config{SchemaName: a.schema, MigrationsTable: "schema_migrations"})
+	files, err := upFiles(a.migrations)
 	if err != nil {
-		return fmt.Errorf("prepare the migrator: %w", err)
+		return err
 	}
-	source, err := iofs.New(a.migrations, "migrations")
-	if err != nil {
-		return fmt.Errorf("read the migrations: %w", err)
+	var current int64
+	var dirty bool
+	err = conn.QueryRow(ctx, "SELECT version, dirty FROM "+schema+".schema_migrations ORDER BY version DESC LIMIT 1").Scan(&current, &dirty)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return fmt.Errorf("read the migration version: %w", err)
 	}
-	m, err := migrate.NewWithInstance("iofs", source, "postgres", driver)
-	if err != nil {
-		return fmt.Errorf("prepare the migrator: %w", err)
+	if dirty {
+		return fmt.Errorf("migration %d was left part way by an older migration tool; check the %s schema by hand, then set dirty to false in its schema_migrations table", current, a.schema)
 	}
-	upErr := m.Up()
-	sourceErr, driverErr := m.Close()
-	if upErr != nil && !errors.Is(upErr, migrate.ErrNoChange) {
-		return upErr
+	if latest := files[len(files)-1].version; current > latest {
+		log.Info().Str("schema", a.schema).Int64("database", current).Int64("build", latest).Msg("the database is newer than this build, so it is left as it is")
+		return nil
 	}
-	if err := errors.Join(sourceErr, driverErr); err != nil {
-		return fmt.Errorf("close the migrator: %w", err)
+	for _, f := range files {
+		if f.version <= current {
+			continue
+		}
+		if err := apply(ctx, conn, schema, f); err != nil {
+			return fmt.Errorf("apply %s: %w", f.name, err)
+		}
+		log.Info().Str("schema", a.schema).Str("migration", f.name).Msg("applied a migration")
 	}
 	return nil
+}
+
+type migration struct {
+	version int64
+	name    string
+	body    string
+}
+
+func upFiles(files fs.FS) ([]migration, error) {
+	names, err := fs.Glob(files, "migrations/*.up.sql")
+	if err != nil {
+		return nil, fmt.Errorf("list the migrations: %w", err)
+	}
+	if len(names) == 0 {
+		return nil, errors.New("this build has no migrations")
+	}
+	out := make([]migration, 0, len(names))
+	for _, name := range names {
+		base := path.Base(name)
+		number, _, ok := strings.Cut(base, "_")
+		version, err := strconv.ParseInt(number, 10, 64)
+		if !ok || err != nil || version < 1 {
+			return nil, fmt.Errorf("the migration %s must start with its version number, like 00002_add_refunds.up.sql", base)
+		}
+		body, err := fs.ReadFile(files, name)
+		if err != nil {
+			return nil, fmt.Errorf("read %s: %w", base, err)
+		}
+		out = append(out, migration{version: version, name: base, body: string(body)})
+	}
+	slices.SortFunc(out, func(a, b migration) int { return cmp.Compare(a.version, b.version) })
+	for i := 1; i < len(out); i++ {
+		if out[i].version == out[i-1].version {
+			return nil, fmt.Errorf("two migrations have version %d: %s and %s", out[i].version, out[i-1].name, out[i].name)
+		}
+	}
+	return out, nil
+}
+
+func apply(ctx context.Context, conn *pgx.Conn, schema string, m migration) error {
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if _, err := tx.Exec(ctx, m.body); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, "DELETE FROM "+schema+".schema_migrations"); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, "INSERT INTO "+schema+".schema_migrations (version, dirty) VALUES ($1, false)", m.version); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }

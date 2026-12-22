@@ -1,0 +1,57 @@
+---
+title: Run on Kubernetes
+description: Run Fidraq on Kubernetes with its Helm chart, on one node or many, with CloudNativePG for the database.
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+The Helm chart runs Fidraq the same way on one node or many. It starts two copies of the API and two of the dashboard, spreads them across nodes when there are several, and keeps one of each running while a node is drained. Updates roll one pod at a time, and each pod waits a few seconds before stopping so no request is dropped.
+
+You need Kubernetes 1.32 or newer, an ingress controller (k3s ships Traefik), and the [CloudNativePG](https://cloudnative-pg.io) operator, which runs Postgres for you. HTTPS comes from your ingress: cert-manager, or a certificate you put in a Secret yourself. The chart serves every address over HTTPS, sends `http://` visitors there, and Fidraq tells browsers to stay on HTTPS. The redirect uses a Traefik Middleware; with another ingress controller, set `ingress.redirectToHTTPS=false` and turn on its own redirect.
+
+<Steps>
+
+1. **Install CloudNativePG** once per cluster, following its [installation guide](https://cloudnative-pg.io/documentation/current/installation_upgrade/).
+
+2. **Make the secrets.** The chart never makes secrets for you. Put the encryption key and the SMTP password in one Secret, in the namespace you install into:
+
+   ```sh
+   kubectl create secret generic fidraq \
+     --from-literal=ENCRYPTION_KEY="$(openssl rand -base64 32)" \
+     --from-literal=SMTP_PASSWORD='your Resend API key'
+   ```
+
+   Keep a copy of the encryption key somewhere safe: the gateway credentials in the database can't be read without it.
+
+3. **Install the chart** with your host names:
+
+   ```sh
+   helm install fidraq oci://ghcr.io/fidraq/charts/fidraq \
+     --set secrets.existingSecret=fidraq \
+     --set hosts.dashboard=dashboard.example.com \
+     --set hosts.api=api.example.com \
+     --set hosts.checkout=checkout.example.com \
+     --set smtp.from='Fidraq <no-reply@example.com>'
+   ```
+
+   The sender must be on a domain you have verified with your SMTP provider. For certificates from cert-manager, add `--set ingress.annotations.cert-manager\.io/cluster-issuer=letsencrypt` with the name of your issuer.
+
+   The first pod creates the database tables; pods that start at the same time wait their turn.
+
+</Steps>
+
+## Growing to more nodes
+
+Add nodes to the cluster, and pods spread across them as they are next scheduled, at the next update or with `kubectl rollout restart`. To keep Postgres running when a node fails, raise `postgres.instances` to 3: CloudNativePG adds two replicas on other nodes and switches over by itself.
+
+## Settings worth knowing
+
+| Setting | What it does |
+| --- | --- |
+| `khazina.replicas`, `diwan.replicas` | How many copies of the API and the dashboard run. Two or more keeps them up through an update or a node drain. |
+| `postgres.instances` | How many Postgres servers CloudNativePG runs. One to start, three for failover. |
+| `trustedProxies` | The addresses Fidraq accepts a forwarded customer address from. The default is k3s's pod network. The network policies let only pods in `networkPolicy.ingressFrom` and the dashboard reach the API, so other pods cannot pretend to be a customer, as long as your cluster's network plugin enforces network policies (k3s's does). Kubernetes keeps a customer's own address only for a service with `externalTrafficPolicy: Local`, so set that on your ingress controller's service, or use the PROXY protocol behind a cloud load balancer. |
+| `networkPolicy.ingressFrom` | Where your ingress controller runs. Only pods there can reach the API and the dashboard. The default is the `kube-system` namespace, where k3s runs Traefik; with ingress-nginx, point it at that namespace instead. |
+| `smtp.addr`, `smtp.username` | Your SMTP server. It must support STARTTLS. |
+| `networkPolicy.metricsFrom` | Who may read metrics on port 9464. Nobody outside the cluster can. |
+| `dashboards.enabled` | Adds Fidraq's Grafana dashboards as a ConfigMap for Grafana's sidecar to load. |

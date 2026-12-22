@@ -16,7 +16,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/resend/resend-go/v3"
 	"github.com/riverqueue/river"
 
 	"github.com/fidraq/fidraq/khazina/internal/alerts"
@@ -38,6 +37,7 @@ import (
 )
 
 type dependencies struct {
+	httpsOnly      bool
 	dbPool         *pgxpool.Pool
 	trustedProxies []netip.Prefix
 	dashboard      dashboard.Handlers
@@ -75,7 +75,7 @@ func InitDependencies(ctx context.Context, cfg *config.Config) (*dependencies, e
 		return nil, err
 	}
 
-	emailer, err := initEmailer(cfg)
+	emailer, err := email.NewSMTPEmailer(email.SMTPConfig{From: cfg.MailFrom, Addr: cfg.SMTPAddr, Username: cfg.SMTPUsername, Password: cfg.SMTPPassword})
 	if err != nil {
 		return nil, err
 	}
@@ -158,22 +158,10 @@ func InitDependencies(ctx context.Context, cfg *config.Config) (*dependencies, e
 		paymentsAPI:    paymentsAPI,
 		checkoutPages:  checkoutPages,
 		hosts:          hosts,
+		httpsOnly:      cfg.HTTPSOnly(),
 		jobs:           runner,
 		alerts:         sender,
 		rpcTracing:     rpcTracing,
 		gatewayNotices: gatewayNotices,
 	}, nil
-}
-
-func initEmailer(cfg *config.Config) (email.Emailer, error) {
-	switch cfg.Emailer {
-	case string(email.EmailerName_Resend):
-		return email.NewResendEmailer(resend.NewClient(cfg.ResendAPIKey)), nil
-	case string(email.EmailerName_Stdout):
-		return email.NewStdoutEmailer(), nil
-	case string(email.EmailerName_SMTP):
-		return email.NewSMTPEmailer(email.SMTPConfig{Addr: cfg.SMTPAddr, Username: cfg.SMTPUsername, Password: cfg.SMTPPassword})
-	default:
-		return nil, fmt.Errorf("emailer is not expected: %v", cfg.Emailer)
-	}
 }

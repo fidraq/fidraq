@@ -9,6 +9,7 @@ import { DB_CONFIG, generateTestEncryptionKey } from './fixtures/config';
 import { connectSandboxGateway } from './fixtures/sandbox';
 import { startEdge } from './fixtures/edge';
 import { startTunnel } from './fixtures/tunnel';
+import { mailCertificates } from './fixtures/mail';
 
 
 async function globalSetup() {
@@ -41,13 +42,22 @@ async function globalSetup() {
   const dashboardImage = 'fidraq-e2e-diwan';
   execFileSync('docker', ['build', '--quiet', '--file', path.join(repoRoot, 'diwan/Dockerfile'), '--target', 'prod', '--tag', dashboardImage, repoRoot], { stdio: ['ignore', 'ignore', 'inherit'] });
 
-  console.log('🗄️  Running migrations...');
-  await payImage
+  console.log('📬 Starting Mailpit, which only takes mail over STARTTLS...');
+  const certificates = mailCertificates('mail');
+  const mailContainer = await new GenericContainer('axllent/mailpit:v1.34.0')
     .withNetwork(sharedNetwork)
-    .withEnvironment({ DATABASE_URL: containerDatabaseUrl })
-    .withCommand(['/main', 'migrate'])
-    .withWaitStrategy(Wait.forOneShotStartup())
+    .withNetworkAliases('mail')
+    .withCopyFilesToContainer([
+      { source: certificates.cert, target: '/certs/mail.pem', mode: 0o644 },
+      { source: certificates.key, target: '/certs/mail.key', mode: 0o644 },
+    ])
+    .withCommand(['--smtp-tls-cert', '/certs/mail.pem', '--smtp-tls-key', '/certs/mail.key', '--smtp-require-starttls'])
+    .withExposedPorts(8025)
+    .withWaitStrategy(Wait.forHttp('/livez', 8025))
     .start();
+  globalThis.mailContainer = mailContainer;
+  fs.rmSync(certificates.key);
+  process.env.KHAZINA_TEST_MAILPIT_URL = `http://${mailContainer.getHost()}:${mailContainer.getMappedPort(8025)}`;
 
   console.log('💰 Starting khazina...');
   const payPort = 8080;
@@ -75,11 +85,14 @@ async function globalSetup() {
     .withNetwork(sharedNetwork)
     .withNetworkAliases('khazina')
     .withCommand(['/main'])
+    .withCopyFilesToContainer([{ source: certificates.ca, target: '/etc/fidraq-e2e/ca.pem', mode: 0o644 }])
     .withEnvironment({
+      SSL_CERT_DIR: '/etc/fidraq-e2e:/etc/ssl/certs',
       DATABASE_URL: containerDatabaseUrl,
       PORT: payPort.toString(),
       ENCRYPTION_KEY: encryptionKey,
-      EMAILER: 'stdout',
+      MAIL_FROM: 'Fidraq <no-reply@fidraq.test>',
+      SMTP_ADDR: 'mail:1025',
       DASHBOARD_URL: dashboardUrl,
       CHECKOUT_URL: baseUrl,
       API_URL: apiUrl,
@@ -90,6 +103,8 @@ async function globalSetup() {
     .withExposedPorts(payPort)
     .withWaitStrategy(Wait.forHttp('/health', payPort))
     .start();
+
+  fs.rmSync(certificates.dir, { recursive: true, force: true });
 
   console.log('🖥️  Starting the dashboard...');
   const dashboardContainer = await new GenericContainer(dashboardImage)

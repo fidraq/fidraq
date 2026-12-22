@@ -80,6 +80,10 @@ export default defineConfig({
           ...sidebarLabel('sidebar.after'),
           items: ['webhooks', 'errors', 'going-live'],
         },
+        {
+          ...sidebarLabel('sidebar.selfhost'),
+          items: ['self-host/compose', 'self-host/kubernetes'],
+        },
         referenceSidebar(),
       ],
       routeMiddleware: './src/routeData.ts',

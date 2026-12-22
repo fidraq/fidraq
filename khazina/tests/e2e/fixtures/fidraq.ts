@@ -12,6 +12,7 @@ import { Attempt_State, Environment, UiMode, type CheckoutSession, type PaymentL
 import fs from 'fs';
 import { expect, FrameLocator, Page } from '@playwright/test';
 import { tunnelHeaders } from './edge';
+import { inbox, newCode } from './mail';
 
 import testCards from '../../../../docs/test-cards.json' with { type: 'json' };
 
@@ -52,21 +53,16 @@ export function logSince(since: number): string {
   return fs.readFileSync(env('KHAZINA_TEST_LOG')).subarray(since).toString('utf-8');
 }
 
-export function codeIn(email: string, since: number): string | undefined {
-  const pattern = new RegExp(`to '${email.replace(/[.+]/g, '\\$&')}', with subject: '[^']*?([0-9]{6})'`);
-  return logSince(since).match(pattern)?.[1];
-}
-
-async function signInFromLog(email: string): Promise<string> {
-  const since = logSize();
-  return signIn({ dashboardApi: dashboardApi(), email, headers: tunnelHeaders, code: async () => codeIn(email, since) });
+async function signInByEmail(email: string): Promise<string> {
+  const box = await inbox(email);
+  return signIn({ dashboardApi: dashboardApi(), email, headers: tunnelHeaders, code: () => newCode(box) });
 }
 
 const sandboxMerchantEmail = 'sandbox-merchant@example.com';
 const sandboxOrganizationRequest = '3f6c1d2e-8a4b-4c7d-9e1f-5a2b6c8d0e4f';
 
 export async function sandboxMerchant(): Promise<Merchant> {
-  const token = process.env.KHAZINA_TEST_MERCHANT_SESSION ?? (await signInFromLog(sandboxMerchantEmail));
+  const token = process.env.KHAZINA_TEST_MERCHANT_SESSION ?? (await signInByEmail(sandboxMerchantEmail));
   process.env.KHAZINA_TEST_MERCHANT_SESSION = token;
   const organization = await dashboard(WorkspaceService, token).createOrganization({
     displayName: 'Sandbox organization',

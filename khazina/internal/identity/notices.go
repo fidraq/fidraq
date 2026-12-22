@@ -45,7 +45,7 @@ func (n *Notices) WebhookTurnedOff(ctx context.Context, w WebhookTurnedOff, to s
 	if err != nil {
 		return err
 	}
-	if err := n.emailer.Send(ctx, email.FromEmail_NoReplyEmail, to, *message); err != nil {
+	if err := n.emailer.Send(ctx, to, *message); err != nil {
 		return fmt.Errorf("send the webhook notice: %w", err)
 	}
 	return nil

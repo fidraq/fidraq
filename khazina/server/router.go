@@ -22,6 +22,9 @@ func BuildRouter(deps *dependencies) *chi.Mux {
 	r := chi.NewRouter()
 
 	r.Use(middleware.RequestID)
+	if deps.httpsOnly {
+		r.Use(strictTransport)
+	}
 	r.Use(fidraqmiddleware.ClientIP(deps.trustedProxies))
 	r.Use(middleware.Recoverer)
 	r.Use(fidraqmiddleware.ZeroLogger)
@@ -88,4 +91,11 @@ func (h byHost) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	next.ServeHTTP(w, r)
+}
+
+func strictTransport(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Strict-Transport-Security", "max-age=31536000")
+		next.ServeHTTP(w, r)
+	})
 }

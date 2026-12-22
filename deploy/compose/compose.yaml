@@ -1,0 +1,88 @@
+name: fidraq
+
+x-hardened: &hardened
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+
+services:
+  caddy:
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DASHBOARD_HOST: ${DASHBOARD_HOST:?set DASHBOARD_HOST in .env, like dashboard.example.com}
+      API_HOST: ${API_HOST:?set API_HOST in .env, like api.example.com}
+      CHECKOUT_HOST: ${CHECKOUT_HOST:?set CHECKOUT_HOST in .env, like checkout.example.com}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env, the address Let's Encrypt writes to about your certificates}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks: [edge]
+    depends_on: [khazina, diwan]
+
+  khazina:
+    <<: *hardened
+    image: ghcr.io/fidraq/fidraq/khazina:${FIDRAQ_VERSION:?set FIDRAQ_VERSION in .env, like 0.1.0}
+    environment:
+      DATABASE_URL: postgres://fidraq:${POSTGRES_PASSWORD}@db:5432/fidraq?sslmode=disable
+      PORT: "8080"
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?set ENCRYPTION_KEY in .env, make one with openssl rand -base64 32}
+      MAIL_FROM: ${MAIL_FROM:?set MAIL_FROM in .env, like Fidraq <no-reply@example.com>, on a domain your SMTP provider has verified}
+      SMTP_ADDR: ${SMTP_ADDR:?set SMTP_ADDR in .env, like smtp.resend.com:587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      DASHBOARD_URL: https://${DASHBOARD_HOST}
+      API_URL: https://${API_HOST}
+      CHECKOUT_URL: https://${CHECKOUT_HOST}
+      TRUSTED_PROXIES: 172.31.250.128/25
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+    networks: [edge, data]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  diwan:
+    <<: *hardened
+    image: ghcr.io/fidraq/fidraq/diwan:${FIDRAQ_VERSION}
+    environment:
+      KHAZINA_URL: http://khazina:8080
+      CHECKOUT_URL: https://${CHECKOUT_HOST}
+    tmpfs: [/tmp]
+    networks: [edge]
+
+  db:
+    image: postgres:18.7
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: fidraq
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env, make one with openssl rand -hex 24}
+      POSTGRES_DB: fidraq
+    volumes:
+      - pgdata:/var/lib/postgresql
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fidraq -d fidraq"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+networks:
+  edge:
+    ipam:
+      config:
+        - subnet: 172.31.250.0/24
+          ip_range: 172.31.250.128/25
+          gateway: 172.31.250.1
+  data:
+    internal: true
+
+volumes:
+  caddy-data:
+  caddy-config:
+  pgdata:

@@ -1,0 +1,98 @@
+{{- $name := printf "%s-diwan" (include "fidraq.name" .) -}}
+{{- $ctx := dict "root" . "name" "diwan" -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "fidraq.labels" . | nindent 4 }}
+    app.kubernetes.io/name: diwan
+spec:
+  replicas: {{ .Values.diwan.replicas }}
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      {{- include "fidraq.selector" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "fidraq.labels" . | nindent 8 }}
+        app.kubernetes.io/name: diwan
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: {{ add .Values.drainSeconds 40 }}
+      securityContext:
+        {{- include "fidraq.podSecurity" . | nindent 8 }}
+      {{- include "fidraq.spread" $ctx | nindent 6 }}
+      containers:
+        - name: diwan
+          image: {{ include "fidraq.image" $ctx }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- include "fidraq.containerSecurity" . | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: KHAZINA_URL
+              value: http://{{ include "fidraq.name" . }}-khazina:8080
+            - name: CHECKOUT_URL
+              value: https://{{ .Values.hosts.checkout }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          readinessProbe:
+            httpGet:
+              path: /config.js
+              port: http
+            periodSeconds: 2
+            failureThreshold: 2
+          livenessProbe:
+            httpGet:
+              path: /config.js
+              port: http
+            periodSeconds: 10
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: {{ .Values.drainSeconds }}
+          resources:
+            {{- toYaml .Values.diwan.resources | nindent 12 }}
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 16Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "fidraq.labels" . | nindent 4 }}
+    app.kubernetes.io/name: diwan
+spec:
+  selector:
+    {{- include "fidraq.selector" $ctx | nindent 4 }}
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+{{- if gt (int .Values.diwan.replicas) 1 }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "fidraq.labels" . | nindent 4 }}
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      {{- include "fidraq.selector" $ctx | nindent 6 }}
+{{- end }}

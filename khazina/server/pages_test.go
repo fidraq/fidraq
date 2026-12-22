@@ -708,6 +708,7 @@ func TestASharedPaymentLinkShowsAPictureOfWhatItAsksFor(t *testing.T) {
 	link := a.link(true)
 
 	shown := a.visit(http.MethodGet, "/l/"+link.Id+"?lang=ar", nil, nil)
+	require.Equal(t, "max-age=31536000", shown.header.Get("Strict-Transport-Security"), "every address is https, so browsers are told to stay on it")
 	found := regexp.MustCompile(`<meta property="og:image" content="([^"]+)">`).FindStringSubmatch(shown.body)
 	require.Len(t, found, 2, "the page names its picture for chat apps")
 	image, err := url.Parse(html.UnescapeString(found[1]))

@@ -56,7 +56,7 @@ async function signInAsDev(): Promise<Merchant> {
   try {
     session = await signIn({ dashboardApi, email, code: () => codeFor(after) });
   } catch (err) {
-    throw new Error(`could not sign in as ${email} through ${dashboardUrl}: ${String(err)}. Is mise run dev running, with EMAILER = "smtp" so the code reaches Mailpit at ${mailpit}?`);
+    throw new Error(`could not sign in as ${email} through ${dashboardUrl}: ${String(err)}. Is mise run dev running, so the code reaches Mailpit at ${mailpit}?`);
   }
   return { session, accountId: await devAccount(session) };
 }

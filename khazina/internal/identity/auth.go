@@ -138,7 +138,7 @@ func (a *Auth) StartEmailSignIn(ctx context.Context, address, previousBrowserSec
 	if err != nil {
 		return nil, fmt.Errorf("build the sign-in email: %w", err)
 	}
-	if err := a.emailer.Send(ctx, email.FromEmail_NoReplyEmail, address, *message); err != nil {
+	if err := a.emailer.Send(ctx, address, *message); err != nil {
 		return nil, fmt.Errorf("send the sign-in email: %w", err)
 	}
 	return &SignInStarted{BrowserSecret: browserSecret, ResendAt: now.Add(resendAfter), ExpiresAt: expiresAt}, nil

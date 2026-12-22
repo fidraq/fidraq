@@ -1,0 +1,10 @@
+apiVersion: v2
+name: fidraq
+description: Fidraq payments, with its API, checkout pages and dashboard, on Kubernetes.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+home: https://github.com/fidraq/fidraq
+sources:
+  - https://github.com/fidraq/fidraq
+kubeVersion: ">=1.32.0-0"

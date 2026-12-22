@@ -13,7 +13,7 @@ console.log(`\nPublic checkout: ${tunnel.url}`);
 console.log('Open it on any device, phones included. 3-D Secure works here, unlike on localhost.');
 console.log('mise run dev:seed and mise run dev:shop use this address while this runs.\n');
 
-const khazina = spawn('watchexec', ['--restart', '--exts', 'go,sql,templ,js,css,toml', '--ignore', '*_templ.go', '--', 'templ generate && go run . migrate && go run .'], {
+const khazina = spawn('watchexec', ['--restart', '--exts', 'go,sql,templ,js,css,toml', '--ignore', '*_templ.go', '--', 'templ generate && go run .'], {
   cwd: path.resolve(import.meta.dir, '..'),
   stdio: 'inherit',
   env: { ...process.env, CHECKOUT_URL: tunnel.url, TRUSTED_PROXIES: '127.0.0.1/32,::1/128' },

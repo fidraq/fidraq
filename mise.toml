@@ -24,6 +24,9 @@ hurl = "8.1.0"
 "go:connectrpc.com/connect/v2/cmd/protoc-gen-connect-go" = "2.0.2" # must match connectrpc.com/connect/v2 in khazina/go.mod
 "go:connectrpc.com/protoc-gen-connect-openapi" = "0.31.0"
 cloudflared = "2026.11.1"
+helm = "4.3.3"
+k3d = "5.9.0"
+kubeconform = "0.8.0"
 
 # Dev defaults only. Production sets the same variables in its own environment.
 [env]
@@ -32,11 +35,15 @@ PORT = "8080"
 DASHBOARD_URL = "http://localhost:5173"
 CHECKOUT_URL = "http://localhost:8080"
 API_URL = "http://localhost:8080"
-EMAILER = "smtp"
+MAIL_FROM = "Fidraq <no-reply@fidraq.localhost>"
 SMTP_ADDR = "localhost:1025"
 MAILPIT_URL = "http://localhost:8025"
 KHAZINA_URL = "http://localhost:8080"
 VITE_CHECKOUT_URL = "http://localhost:8080"
+HELM_CONFIG_HOME = "{{config_root}}/.cache/helm/config"
+HELM_CACHE_HOME = "{{config_root}}/.cache/helm/cache"
+HELM_DATA_HOME = "{{config_root}}/.cache/helm/data"
+KUBECONFIG = "{{config_root}}/.cache/kube/config"
 
 # ---------------------------------------------------------------------------
 # setup
@@ -59,7 +66,6 @@ ensure() {
 }
 
 ensure ENCRYPTION_KEY "openssl rand -base64 32"
-ensure RESEND_API_KEY "true" 'Only needed with EMAILER = "resend"'
 ensure KHAZINA_TEST_MPGS_BASE_URL "echo https://credimax.gateway.mastercard.com" "MPGS test merchant, used by the e2e tests"
 ensure KHAZINA_TEST_MPGS_MERCHANT_ID "true"
 ensure KHAZINA_TEST_MPGS_API_PASSWORD "true"
@@ -94,7 +100,7 @@ description = "Run khazina on :8080, restarting on changes"
 depends = ["setup", "dev:db"]
 dir = "khazina"
 env = { OTEL_EXPORTER_OTLP_ENDPOINT = "http://localhost:4318", OTEL_EXPORTER_OTLP_PROTOCOL = "http/protobuf", OTEL_METRIC_EXPORT_INTERVAL = "10000", OTEL_LOGS_EXPORTER = "otlp" }
-run = "mise exec -- watchexec --restart --exts go,sql,templ,js,css,toml --ignore '*_templ.go' --ignore 'tests/e2e/**' -- 'templ generate && go run . migrate && go run .'"
+run = "mise exec -- watchexec --restart --exts go,sql,templ,js,css,toml --ignore '*_templ.go' --ignore 'tests/e2e/**' -- 'templ generate && go run .'"
 
 [tasks."dev:public"]
 description = "Run everything with the checkout on a public Cloudflare address, so 3-D Secure works and phones can pay"
@@ -315,6 +321,18 @@ docker=$(sed -nE 's/^FROM golang:([0-9.]+).*/\1/p' khazina/Dockerfile)
 [ -n "$work" ] && [ "$work" = "$mod" ] && [ "$work" = "$docker" ] || { echo "go.work $work, khazina/go.mod $mod, Dockerfile $docker: they must match" >&2; exit 1; }
 '''
 
+[tasks."lint:helm"]
+description = "Lint the Helm chart and check every resource it renders against the schemas kept in deploy/helm/schemas, with no network"
+dir = "deploy/helm/fidraq"
+run = '''
+set -o pipefail
+helm lint --strict . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>'
+helm template fidraq . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set dashboards.enabled=true --set metrics.podMonitor=true --set networkPolicy.metricsFrom[0].podSelector.matchLabels.app=prometheus \
+  | kubeconform -strict -summary \
+      -schema-location '{% raw %}../schemas/kubernetes/{{.ResourceKind}}{{.KindSuffix}}.json{% endraw %}' \
+      -schema-location '{% raw %}../schemas/crds/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json{% endraw %}'
+'''
+
 [tasks."lint:tidy"]
 description = "Fail if khazina's go.mod or go.sum needs go mod tidy"
 dir = "khazina"
@@ -343,7 +361,7 @@ gone=$(comm -23 "$old/before" "$old/after")
 
 [tasks.lint]
 description = "Lint everything"
-depends = ["lint:khazina", "lint:checkout", "lint:diwan", "lint:scripts", "lint:docs", "lint:proto", "lint:breaking", "lint:comments", "lint:alerts", "lint:vulns", "lint:versions", "lint:tidy"]
+depends = ["lint:khazina", "lint:checkout", "lint:diwan", "lint:scripts", "lint:docs", "lint:proto", "lint:breaking", "lint:comments", "lint:alerts", "lint:vulns", "lint:versions", "lint:tidy", "lint:helm"]
 
 [tasks."check:gen"]
 description = "Fail if mise run gen changes any file, so committed generated code is never stale"
@@ -359,7 +377,7 @@ description = "Everything CI checks: fresh generated code, then lint and tests i
 run = ["mise run check:gen", "mise run lint ::: test"]
 
 # ---------------------------------------------------------------------------
-# migrations (production runs `khazina migrate` as its own step; dev:khazina runs it before starting)
+# migrations (khazina applies them when it starts; many servers starting at once take turns on one lock)
 # ---------------------------------------------------------------------------
 
 [tasks."migrate:create"]

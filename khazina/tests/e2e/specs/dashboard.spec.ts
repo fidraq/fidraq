@@ -23,8 +23,8 @@ for (const lang of ['en', 'ar'] as const) {
 
     test('a wrong code is refused and the right one still works', async ({ page }) => {
       const email = newEmail('turki');
-      const since = await askForCode(page, lang, email);
-      const code = await emailCode(email, since);
+      const box = await askForCode(page, lang, email);
+      const code = await emailCode(box);
       const wrong = code === '000000' ? '111111' : '000000';
       await enterCode(page, lang, wrong);
       await expect(page.getByText(reasonText(lang, 'SIGN_IN_CODE_WRONG'))).toBeVisible();
