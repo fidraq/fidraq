@@ -2,6 +2,8 @@ package server
 
 import (
 	"encoding/json"
+	"html"
+	"image/png"
 	"io"
 	"net/http"
 	"net/url"
@@ -628,6 +630,35 @@ func TestASharedCheckoutLinkPreviewsTheBusinessAndAmountButNoCustomer(t *testing
 		}
 	}
 	require.NotContains(t, element.body, "og:title", "the card frame is never shared")
+
+	found := regexp.MustCompile(`<meta property="og:image" content="([^"]+)">`).FindStringSubmatch(english.body)
+	require.Len(t, found, 2, "a checkout sent in a chat shows its picture too")
+	image, err := url.Parse(html.UnescapeString(found[1]))
+	require.NoError(t, err)
+	require.Equal(t, "https://checkout.fidraq.test/c/"+cs.Id+"/image.png", image.Scheme+"://"+image.Host+image.Path)
+	got := a.visit(http.MethodGet, image.RequestURI(), nil, nil)
+	require.Equal(t, http.StatusOK, got.status)
+	require.Equal(t, "image/png", got.header.Get("Content-Type"))
+	_, err = png.Decode(strings.NewReader(got.body))
+	require.NoError(t, err)
+
+	head := a.visit(http.MethodHead, image.RequestURI(), nil, nil)
+	require.Equal(t, http.StatusOK, head.status)
+	require.Empty(t, head.body)
+	require.Equal(t, got.header.Get("Content-Length"), head.header.Get("Content-Length"))
+
+	_, err = a.sessions.CancelCheckoutSession(a.asMerchant(), &paymentspbv1.CancelCheckoutSessionRequest{CheckoutSessionId: cs.Id})
+	require.NoError(t, err)
+	canceled := regexp.MustCompile(`<meta property="og:image" content="([^"]+)">`).FindStringSubmatch(a.visit(http.MethodGet, "/c/"+cs.Id+"?lang=en", nil, nil).body)
+	require.Len(t, canceled, 2)
+	require.NotEqual(t, found[1], canceled[1], "a canceled checkout gets a new picture that says so")
+	stale := a.visit(http.MethodGet, image.RequestURI(), map[string]string{"If-None-Match": got.header.Get("ETag")}, nil)
+	require.Equal(t, http.StatusOK, stale.status, "the old picture is not confirmed once the checkout changed")
+	require.NotEqual(t, got.header.Get("ETag"), stale.header.Get("ETag"))
+
+	missing := a.visit(http.MethodGet, "/c/cs_nothing/image.png", nil, nil)
+	require.Equal(t, http.StatusNotFound, missing.status)
+	require.Equal(t, "text/plain; charset=utf-8", missing.header.Get("Content-Type"), "a picture address never answers with a web page")
 }
 
 func TestTheMerchantChoosesWhichDetailsTheCheckoutAsksFor(t *testing.T) {
@@ -670,4 +701,37 @@ func TestTheMerchantChoosesWhichDetailsTheCheckoutAsksFor(t *testing.T) {
 	require.Equal(t, "CUSTOMER_NAME_REQUIRED", explain(t, pay(lean, &checkoutpbv1.CustomerDetails{Phone: "+966501234567"})).reason)
 	require.Equal(t, "CUSTOMER_PHONE_REQUIRED", explain(t, pay(delivery, &checkoutpbv1.CustomerDetails{Name: "Faisal Alqahtani", Email: "faisal@example.com"})).reason)
 	require.NoError(t, pay(delivery, &checkoutpbv1.CustomerDetails{Name: "Faisal Alqahtani", Phone: "+966501234567"}))
+}
+
+func TestASharedPaymentLinkShowsAPictureOfWhatItAsksFor(t *testing.T) {
+	a := newAPI(t, 30)
+	link := a.link(true)
+
+	shown := a.visit(http.MethodGet, "/l/"+link.Id+"?lang=ar", nil, nil)
+	found := regexp.MustCompile(`<meta property="og:image" content="([^"]+)">`).FindStringSubmatch(shown.body)
+	require.Len(t, found, 2, "the page names its picture for chat apps")
+	image, err := url.Parse(html.UnescapeString(found[1]))
+	require.NoError(t, err)
+	require.Equal(t, "https", image.Scheme, "chat apps only fetch pictures by a full https address")
+	require.Equal(t, "checkout.fidraq.test", image.Host)
+	require.Equal(t, "ar", image.Query().Get("lang"), "the picture speaks the page's language")
+	require.Contains(t, shown.body, `<meta name="twitter:card" content="summary_large_image">`)
+
+	got := a.visit(http.MethodGet, image.RequestURI(), nil, nil)
+	require.Equal(t, http.StatusOK, got.status)
+	require.Equal(t, "image/png", got.header.Get("Content-Type"))
+	picture, err := png.Decode(strings.NewReader(got.body))
+	require.NoError(t, err)
+	require.NotEmpty(t, image.Query().Get("v"), "the address changes when the picture does")
+	require.Equal(t, 1200, picture.Bounds().Dx())
+	require.Less(t, len(got.body), 300*1024)
+
+	again := a.visit(http.MethodGet, image.RequestURI(), map[string]string{"If-None-Match": got.header.Get("ETag")}, nil)
+	require.Equal(t, http.StatusNotModified, again.status, "a chat app asking again gets a short answer")
+
+	ended := a.link(false)
+	endedPage := a.visit(http.MethodGet, "/l/"+ended.Id, nil, nil)
+	endedImage := regexp.MustCompile(`<meta property="og:image" content="([^"]+)">`).FindStringSubmatch(endedPage.body)
+	require.Len(t, endedImage, 2, "a link that ended still has a picture, saying so")
+	require.NotEqual(t, image.Query().Get("v"), html.UnescapeString(endedImage[1]))
 }

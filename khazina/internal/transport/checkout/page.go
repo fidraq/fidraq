@@ -58,6 +58,8 @@ type Pages struct {
 	catalog     pages.Catalog
 	assets      *pages.AssetServer
 	dashboard   string
+	origin      string
+	images      *images
 }
 
 func NewPages(cfg PagesConfig) (*Pages, error) {
@@ -81,6 +83,10 @@ func NewPages(cfg PagesConfig) (*Pages, error) {
 	if err != nil || dashboard.Scheme == "" || dashboard.Host == "" {
 		return nil, fmt.Errorf("the dashboard URL %q must be an absolute URL", cfg.DashboardURL)
 	}
+	drawn, err := newImages(cfg.Now)
+	if err != nil {
+		return nil, err
+	}
 	crossOrigin := http.NewCrossOriginProtection()
 	if err := crossOrigin.AddTrustedOrigin(base.Scheme + "://" + base.Host); err != nil {
 		return nil, fmt.Errorf("the checkout URL %q: %w", cfg.CheckoutURL, err)
@@ -95,6 +101,8 @@ func NewPages(cfg PagesConfig) (*Pages, error) {
 		catalog:     catalog,
 		assets:      assets,
 		dashboard:   dashboard.Scheme + "://" + dashboard.Host,
+		origin:      strings.TrimSuffix(base.String(), "/"),
+		images:      drawn,
 	}, nil
 }
 
@@ -102,11 +110,15 @@ func (p *Pages) Mount(r chi.Router) {
 	r.Get("/c/{session}", p.hosted)
 	r.Get("/e/{session}", p.embedded)
 	r.Get("/c/{session}/element", p.element)
+	r.Get("/c/{session}/image.png", p.sessionImage)
+	r.Head("/c/{session}/image.png", p.sessionImage)
 	r.Get("/c/{session}/challenge", p.challenge)
 	r.Get("/c/{session}/attempts/{attempt}/return", p.returned)
 	r.Post("/c/{session}/attempts/{attempt}/return", p.returned)
 	r.Get("/l/preview", p.linkPreview)
 	r.Get("/l/{link}", p.link)
+	r.Get("/l/{link}/image.png", p.linkImage)
+	r.Head("/l/{link}/image.png", p.linkImage)
 	r.Post("/l/{link}", p.openLink)
 	r.Method(http.MethodGet, "/v1/fidraq.js", p.assets.SDK())
 	r.Method(http.MethodHead, "/v1/fidraq.js", p.assets.SDK())
@@ -221,6 +233,15 @@ func (p *Pages) page(w http.ResponseWriter, r *http.Request, ctx context.Context
 		p.failed(w, ctx, c, err)
 		return
 	}
+	share := ""
+	if !embedded {
+		card, err := sessionCard(c, view)
+		if err != nil {
+			p.failed(w, ctx, c, err)
+			return
+		}
+		share = p.imageURL(c, "/c/"+publicid.Encode(publicid.Session, view.SessionID), card)
+	}
 	screen := screenOf(view)
 	returnURL, back := view.ReturnURL, ""
 	if !embedded && view.ReturnURL != "" {
@@ -248,6 +269,7 @@ func (p *Pages) page(w http.ResponseWriter, r *http.Request, ctx context.Context
 			TestMode:      view.TestMode,
 			OtherLanguage: withLanguage(r.URL, c.Other()),
 			BackURL:       back,
+			ShareImage:    share,
 		},
 		Screen:   screen,
 		Customer: customerFields(view.Customer, view.Entered, view.Form),
@@ -508,6 +530,11 @@ func (p *Pages) renderLink(w http.ResponseWriter, r *http.Request, ctx context.C
 		p.failed(w, ctx, c, err)
 		return
 	}
+	card, err := linkCard(c, page)
+	if err != nil {
+		p.failed(w, ctx, c, err)
+		return
+	}
 	action := &url.URL{Path: "/l/" + publicid.Encode(publicid.Link, linkID)}
 	if r.URL.Query().Has("lang") {
 		action.RawQuery = url.Values{"lang": {c.Lang.String()}}.Encode()
@@ -521,6 +548,7 @@ func (p *Pages) renderLink(w http.ResponseWriter, r *http.Request, ctx context.C
 			Amount:        amount,
 			TestMode:      page.TestMode,
 			OtherLanguage: withLanguage(r.URL, c.Other()),
+			ShareImage:    p.imageURL(c, "/l/"+publicid.Encode(publicid.Link, linkID), card),
 		},
 		Available: page.Available,
 		Customer:  customerFields(payments.CustomerDetails{}, linkDetails(form), page.Form),

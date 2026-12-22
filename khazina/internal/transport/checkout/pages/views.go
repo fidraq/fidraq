@@ -69,6 +69,7 @@ type Share struct {
 	Title       string
 	Description string
 	Locale      string
+	Image       string
 }
 
 func shareOf(c Copy, s Summary) *Share {
@@ -83,10 +84,11 @@ func shareOf(c Copy, s Summary) *Share {
 	if description == "" {
 		description = c.T("share_description")
 	}
-	return &Share{Site: s.Merchant, Title: title, Description: description, Locale: c.T("share_locale")}
+	return &Share{Site: s.Merchant, Title: title, Description: description, Locale: c.T("share_locale"), Image: s.ShareImage}
 }
 
 type Summary struct {
+	ShareImage    string
 	Merchant      string
 	Description   string
 	Amount        string

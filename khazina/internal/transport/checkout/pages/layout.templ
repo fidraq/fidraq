@@ -15,7 +15,17 @@ templ document(c Copy, assets Assets, title string, preload []string, share *Sha
 				<meta property="og:description" content={ share.Description }/>
 				<meta name="description" content={ share.Description }/>
 				<meta property="og:locale" content={ share.Locale }/>
-				<meta name="twitter:card" content="summary"/>
+				if share.Image != "" {
+					<meta property="og:image" content={ share.Image }/>
+					<meta property="og:image:type" content="image/png"/>
+					<meta property="og:image:width" content="1200"/>
+					<meta property="og:image:height" content="630"/>
+					<meta property="og:image:alt" content={ share.Title }/>
+					<meta name="twitter:card" content="summary_large_image"/>
+					<meta name="twitter:image" content={ share.Image }/>
+				} else {
+					<meta name="twitter:card" content="summary"/>
+				}
 			}
 			if c.Arabic() {
 				for _, font := range assets.ArabicFonts() {
