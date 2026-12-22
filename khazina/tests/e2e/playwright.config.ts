@@ -1,11 +1,12 @@
 import { defineConfig, devices } from '@playwright/test';
 
+const alone = ['**/speed.spec.ts', '**/webhooks.spec.ts'];
+
 export default defineConfig({
   globalSetup: './global-setup.ts',
   globalTeardown: './global-teardown.ts',
   testDir: './specs',
-  fullyParallel: false,
-  workers: 1,
+  workers: 4,
   forbidOnly: !!process.env.CI,
   timeout: 120000,
   reporter: 'html',
@@ -24,6 +25,15 @@ export default defineConfig({
     {
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
+      testIgnore: alone,
+      fullyParallel: true,
+    },
+    {
+      name: 'alone',
+      use: { ...devices['Desktop Chrome'] },
+      testMatch: alone,
+      dependencies: ['chromium'],
+      workers: 1,
     },
   ],
 });

@@ -172,7 +172,7 @@ depends = ["install"]
 dir = "khazina/tests/e2e"
 run = [
   "bun playwright install --with-deps chromium",
-  "bun playwright test -j 1",
+  "bun playwright test",
 ]
 
 [tasks.mpgs]
