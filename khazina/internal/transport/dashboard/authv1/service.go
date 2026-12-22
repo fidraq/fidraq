@@ -41,7 +41,11 @@ func (s *service) StartEmailSignIn(ctx context.Context, r *authpbv1.StartEmailSi
 		return nil, apierr.New(ctx, connect.CodeResourceExhausted, reason.RateLimited)
 	}
 	started, err := s.auth.StartEmailSignIn(ctx, r.Email, dashboard.Cookie(ctx, dashboard.SignInCookie))
+	var notInvited identity.ErrNotInvited
 	switch {
+	case errors.As(err, &notInvited):
+		log.Ctx(ctx).Info().Msg("refused a sign-in email to an address not on SIGN_IN_ALLOWED_EMAILS")
+		return nil, apierr.New(ctx, connect.CodePermissionDenied, reason.SignInNotInvited, reason.Params{"contact": notInvited.Contact})
 	case errors.Is(err, identity.ErrTooManyEmails):
 		log.Ctx(ctx).Info().Msg("refused a sign-in email over the per-address limit")
 		return nil, apierr.New(ctx, connect.CodeResourceExhausted, reason.SignInEmailsExhausted)

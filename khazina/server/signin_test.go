@@ -330,6 +330,47 @@ func (a *api) withSignInLimit(perMinute int) authv1connect.AuthServiceClient {
 	return authv1connect.NewAuthServiceClient(connect.NewClient(connecthttp.NewTransport(srv.Client(), srv.URL+dashboardAPIPath)))
 }
 
+func (a *api) inviteOnly(allowed []string, contact string) authv1connect.AuthServiceClient {
+	a.t.Helper()
+	deps := *a.deps
+	deps.dashboard.Auth = authv1.New(identity.New(a.deps.dbPool, a.mail, email.NewTemplates(), identity.AllowedEmails(allowed, contact)).Auth, 100, time.Now)
+	srv := httptest.NewServer(BuildRouter(&deps))
+	a.t.Cleanup(srv.Close)
+	return authv1connect.NewAuthServiceClient(connect.NewClient(connecthttp.NewTransport(srv.Client(), srv.URL+dashboardAPIPath)))
+}
+
+func TestAnInviteOnlyFidraqSendsCodesOnlyToInvitedAddresses(t *testing.T) {
+	a := build(t, 100)
+	auth := a.inviteOnly([]string{"salam@fidraq.com", "@credimax.com.bh"}, "salam@fidraq.com")
+	sent := func() int {
+		a.mail.mu.Lock()
+		defer a.mail.mu.Unlock()
+		return len(a.mail.sent)
+	}
+	before := sent()
+
+	for _, invited := range []string{"Salam@Fidraq.com", "khalid@credimax.com.bh"} {
+		_, err := auth.StartEmailSignIn(a.ctx, &authpbv1.StartEmailSignInRequest{Email: invited})
+		require.NoError(t, err, invited)
+	}
+	require.Equal(t, before+2, sent())
+
+	for _, stranger := range []string{"faisal@example.com", "salam@fidraq.co", "khalid@sub.credimax.com.bh"} {
+		_, err := auth.StartEmailSignIn(a.ctx, &authpbv1.StartEmailSignInRequest{Email: stranger})
+		got := explain(t, err)
+		require.Equal(t, connect.CodePermissionDenied, got.code, stranger)
+		require.Equal(t, "SIGN_IN_NOT_INVITED", got.reason, stranger)
+		require.Contains(t, got.localized, "salam@fidraq.com", "the refusal says where to ask for an invite")
+	}
+	require.Equal(t, before+2, sent(), "nothing is sent to an address that is not invited")
+
+	_, err := auth.StartEmailSignIn(with(a.ctx, map[string]string{"Accept-Language": "ar"}), &authpbv1.StartEmailSignInRequest{Email: "faisal@example.com"})
+	got := explain(t, err)
+	require.Equal(t, "ar", got.locale)
+	require.Contains(t, got.localized, "بدعوة فقط")
+	require.Contains(t, got.localized, "salam@fidraq.com")
+}
+
 func TestEachIPMaySendOnlySoManySignInEmailsAMinute(t *testing.T) {
 	a := build(t, 100)
 	auth := a.withSignInLimit(2)

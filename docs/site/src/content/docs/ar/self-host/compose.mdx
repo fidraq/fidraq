@@ -46,6 +46,10 @@ import { Steps } from '@astrojs/starlight/components';
 
 </Steps>
 
+## من يستطيع الدخول
+
+يستطيع أي أحد الدخول إلى لوحة التحكم افتراضيًا. لجعل الدخول بدعوة فقط، اضبط `SIGN_IN_ALLOWED_EMAILS` في `.env` على العناوين والنطاقات الكاملة المسموح لها، تفصل بينها فواصل، مثل `salam@fidraq.com, @fidraq.com`، واضبط `SIGN_IN_CONTACT` على العنوان الذي يراسله الناس لطلب دعوة. يُخبَر غيرهم بذلك مع هذا العنوان. شغّل `docker compose up -d` بعد تغييرهما.
+
 ## التحديث
 
 غيّر `FIDRAQ_VERSION` في `.env` إلى الإصدار الجديد، ثم شغّل `docker compose pull && docker compose up -d`. يذكر كل إصدار تغييرات قاعدة البيانات إن وُجدت، وهي تُطبَّق وحدها عند تشغيل khazina.

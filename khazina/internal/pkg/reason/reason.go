@@ -118,6 +118,7 @@ const (
 	SignInCodeExpired       Reason = "SIGN_IN_CODE_EXPIRED"
 	SignInEmailsExhausted   Reason = "SIGN_IN_EMAILS_EXHAUSTED"
 	SignInCodesPaused       Reason = "SIGN_IN_CODES_PAUSED"
+	SignInNotInvited        Reason = "SIGN_IN_NOT_INVITED"
 	DashboardOnly           Reason = "DASHBOARD_ONLY"
 	IDInvalid               Reason = "ID_INVALID"
 	ValueUnknown            Reason = "VALUE_UNKNOWN"

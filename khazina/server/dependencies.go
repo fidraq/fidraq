@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/netip"
+	"strings"
 	"time"
 
 	"github.com/rs/zerolog/log"
@@ -80,7 +81,11 @@ func InitDependencies(ctx context.Context, cfg *config.Config) (*dependencies, e
 		return nil, err
 	}
 
-	id := identity.New(dbPool, emailer, email.NewTemplates())
+	allowed, err := cfg.SignInAllowlist()
+	if err != nil {
+		return nil, err
+	}
+	id := identity.New(dbPool, emailer, email.NewTemplates(), identity.AllowedEmails(allowed, strings.TrimSpace(cfg.SignInContact)))
 
 	encryptionKey, err := cfg.GetEncryptionKey()
 	if err != nil {

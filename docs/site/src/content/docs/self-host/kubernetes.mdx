@@ -134,5 +134,6 @@ Add nodes to the cluster, and pods spread across them as they are next scheduled
 | `backups.retention`, `backups.schedule` | How long backups are kept (`30d`; also `w` for weeks and `m` for months) and when the nightly one runs, as six-field cron with seconds first (`0 0 3 * * *`). |
 | `backups.enabled` | Set to `false` to run without backups. Never do this with real payments. |
 | `smtp.addr`, `smtp.username` | Your SMTP server. It must support STARTTLS. |
+| `signIn.allowedEmails`, `signIn.contact` | Who may sign in to the dashboard: addresses and whole domains, separated by commas (`salam@fidraq.com, @fidraq.com`). Anyone else is told it is invite-only, with `signIn.contact` as the address to ask. Empty, the default, lets anyone sign in. |
 | `networkPolicy.metricsFrom` | Who may read metrics: the API's on port 9464 and Postgres's on 9187. Nobody outside the cluster can. |
 | `dashboards.enabled` | Adds Fidraq's Grafana dashboards as a ConfigMap for Grafana's sidecar to load. |

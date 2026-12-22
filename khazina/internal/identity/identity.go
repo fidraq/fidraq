@@ -15,10 +15,23 @@ type Identity struct {
 	Notices       *Notices
 }
 
-func New(db *pgxpool.Pool, emailer email.Emailer, templates email.Templates) *Identity {
+type Option func(*Auth)
+
+func AllowedEmails(entries []string, contact string) Option {
+	return func(a *Auth) {
+		a.allowed = entries
+		a.contact = contact
+	}
+}
+
+func New(db *pgxpool.Pool, emailer email.Emailer, templates email.Templates, options ...Option) *Identity {
 	queries := store.NewTransactionQuerier(db)
+	auth := &Auth{db: db, queries: queries, emailer: emailer, templates: templates}
+	for _, option := range options {
+		option(auth)
+	}
 	return &Identity{
-		Auth:          &Auth{db: db, queries: queries, emailer: emailer, templates: templates},
+		Auth:          auth,
 		Organizations: &Organizations{db: db, queries: queries},
 		Accounts:      NewAccounts(db),
 		APIKeys:       &APIKeys{db: db, queries: queries},

@@ -44,6 +44,12 @@ var (
 	ErrNoSession         = errors.New("no live session for this cookie")
 )
 
+type ErrNotInvited struct{ Contact string }
+
+func (e ErrNotInvited) Error() string {
+	return "this address is not on SIGN_IN_ALLOWED_EMAILS"
+}
+
 type ErrCodeWrong struct{ TriesLeft int }
 
 func (e ErrCodeWrong) Error() string {
@@ -71,6 +77,21 @@ type Auth struct {
 	queries   store.TransactionQuerier
 	emailer   email.Emailer
 	templates email.Templates
+	allowed   []string
+	contact   string
+}
+
+func (a *Auth) mayReceiveCodes(address string) bool {
+	if len(a.allowed) == 0 {
+		return true
+	}
+	_, domain, _ := strings.Cut(address, "@")
+	for _, entry := range a.allowed {
+		if entry == address || entry == "@"+domain {
+			return true
+		}
+	}
+	return false
 }
 
 func NormalizeEmail(address string) string {
@@ -79,6 +100,9 @@ func NormalizeEmail(address string) string {
 
 func (a *Auth) StartEmailSignIn(ctx context.Context, address, previousBrowserSecret string) (*SignInStarted, error) {
 	address = NormalizeEmail(address)
+	if !a.mayReceiveCodes(address) {
+		return nil, ErrNotInvited{Contact: a.contact}
+	}
 	browserSecret, err := newSecret()
 	if err != nil {
 		return nil, err
