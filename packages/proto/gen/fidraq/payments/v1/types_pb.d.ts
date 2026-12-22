@@ -1339,7 +1339,7 @@ export declare type Event = Message<"fidraq.payments.v1.Event"> & {
 export declare const EventSchema: GenMessage<Event>;
 
 /**
- * Where a resource lives. Test resources never move real money, and the two
+ * Where a resource lives. Test resources use test gateways only, and the two
  * environments never share gateways, intents or links.
  *
  * @generated from enum fidraq.payments.v1.Environment

@@ -18,7 +18,7 @@ export FIDRAQ_SECRET_KEY=sk_test_...
 export FIDRAQ_WEBHOOK_SECRET=whsec_...
 ```
 
-Or keep them in a `.env` file that your `.gitignore` already excludes. A coding agent runs commands on your machine, so it can still read that variable or file. That is why the agent only ever gets a test key: it can't move real money, and you can revoke it from the dashboard at any time. Put a live key only on your server, never where an agent works.
+Or keep them in a `.env` file that your `.gitignore` already excludes. A coding agent runs commands on your machine, so it can still read that variable or file. That is why the agent only ever gets a test key: it can't reach live payments, and you can revoke it from the dashboard at any time. Put a live key only on your server, never where an agent works.
 
 ## What agents can read
 

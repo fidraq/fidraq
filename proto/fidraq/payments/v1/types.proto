@@ -638,7 +638,7 @@ message Event {
   }
 }
 
-// Where a resource lives. Test resources never move real money, and the two
+// Where a resource lives. Test resources use test gateways only, and the two
 // environments never share gateways, intents or links.
 enum Environment {
   // Never valid in a request.

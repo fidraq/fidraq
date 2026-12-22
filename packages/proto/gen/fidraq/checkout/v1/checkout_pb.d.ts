@@ -288,7 +288,7 @@ export declare type Checkout = Message<"fidraq.checkout.v1.Checkout"> & {
   merchantDisplayName: string;
 
   /**
-   * Whether this checkout is in test mode, so it never moves real money.
+   * Whether this checkout is in test mode, paid through a test gateway.
    *
    * @generated from field: bool test_mode = 11;
    */

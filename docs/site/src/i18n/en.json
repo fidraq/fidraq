@@ -20,7 +20,7 @@
   "home.title": "Take card payments with Fidraq",
   "home.lede": "One call from your server makes a payment page. The customer pays there, and a signed webhook tells your server it’s done.",
   "home.start": "Start with the quickstart",
-  "home.note": "Test mode is free and never moves real money.",
+  "home.note": "Test mode is free and uses your bank's test merchant.",
   "home.request": "Request",
   "home.response": "Response",
   "home.flow": "How it works",

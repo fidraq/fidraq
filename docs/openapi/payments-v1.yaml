@@ -612,7 +612,7 @@ components:
         - ENVIRONMENT_TEST
         - ENVIRONMENT_LIVE
       description: |-
-        Where a resource lives. Test resources never move real money, and the two
+        Where a resource lives. Test resources use test gateways only, and the two
          environments never share gateways, intents or links.
     fidraq.payments.v1.Event:
       type: object

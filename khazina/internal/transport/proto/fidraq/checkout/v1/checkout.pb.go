@@ -836,7 +836,7 @@ type Checkout struct {
 	Description string `protobuf:"bytes,9,opt,name=description,proto3" json:"description,omitempty"`
 	// The merchant's name as customers should see it.
 	MerchantDisplayName string `protobuf:"bytes,10,opt,name=merchant_display_name,json=merchantDisplayName,proto3" json:"merchant_display_name,omitempty"`
-	// Whether this checkout is in test mode, so it never moves real money.
+	// Whether this checkout is in test mode, paid through a test gateway.
 	TestMode bool `protobuf:"varint,11,opt,name=test_mode,json=testMode,proto3" json:"test_mode,omitempty"`
 	// Customer details the merchant fixed; the page shows them read-only.
 	Customer *CustomerDetails `protobuf:"bytes,12,opt,name=customer,proto3" json:"customer,omitempty"`

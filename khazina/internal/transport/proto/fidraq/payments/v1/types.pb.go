@@ -25,7 +25,7 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// Where a resource lives. Test resources never move real money, and the two
+// Where a resource lives. Test resources use test gateways only, and the two
 // environments never share gateways, intents or links.
 type Environment int32
 

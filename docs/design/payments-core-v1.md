@@ -42,7 +42,7 @@ Non-goals for v1, each additive later because of how the core is shaped:
 
 | Term | Meaning |
 |---|---|
-| Account | One merchant business. Has a test and a live environment (`test`, `live`); test never moves real money. |
+| Account | One merchant business. Has a test and a live environment (`test`, `live`); test payments go through the bank's test merchant, and the two never share anything. |
 | Gateway | The merchant's account at a provider (their MPGS merchant id and credentials). One row in `gateways`. |
 | Gateway adapter | Our code for a type of gateway (`mpgs`). `gateways.type` says which adapter handles a gateway. Two banks' MPGS accounts are two gateways and one adapter. |
 | Payment intent | What is owed: amount, currency, description, the caller's `external_id`. Paid at most once. |

@@ -231,7 +231,7 @@ export const EnvironmentSchema = /*@__PURE__*/
   enumDesc(file_fidraq_payments_v1_types, 0);
 
 /**
- * Where a resource lives. Test resources never move real money, and the two
+ * Where a resource lives. Test resources use test gateways only, and the two
  * environments never share gateways, intents or links.
  *
  * @generated from enum fidraq.payments.v1.Environment
