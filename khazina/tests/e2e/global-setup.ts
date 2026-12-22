@@ -30,17 +30,20 @@ async function globalSetup() {
 
   const databaseUrl = pgContainer.getConnectionUri();
 
-  console.log('🏗️  Building khazina...');
-  const payImage = await GenericContainer
-    .fromDockerfile(path.resolve(__dirname, '../..'), 'Dockerfile')
-    .build();
+  const repoRoot = path.resolve(__dirname, '../../..');
+  const payImage = process.env.KHAZINA_E2E_IMAGE || 'fidraq-e2e-khazina';
+  if (!process.env.KHAZINA_E2E_IMAGE) {
+    console.log('🏗️  Building khazina...');
+    execFileSync('docker', ['build', '--quiet', '--file', path.join(repoRoot, 'khazina/Dockerfile'), '--tag', payImage, path.join(repoRoot, 'khazina')], { stdio: ['ignore', 'ignore', 'inherit'] });
+  }
 
   const containerDatabaseUrl = `postgres://${DB_CONFIG.user}:${DB_CONFIG.password}@db:${DB_CONFIG.port}/${DB_CONFIG.database}?sslmode=disable`;
 
-  console.log('🖥️  Building the dashboard image...');
-  const repoRoot = path.resolve(__dirname, '../../..');
-  const dashboardImage = 'fidraq-e2e-diwan';
-  execFileSync('docker', ['build', '--quiet', '--file', path.join(repoRoot, 'diwan/Dockerfile'), '--target', 'prod', '--tag', dashboardImage, repoRoot], { stdio: ['ignore', 'ignore', 'inherit'] });
+  const dashboardImage = process.env.KHAZINA_E2E_DASHBOARD_IMAGE || 'fidraq-e2e-diwan';
+  if (!process.env.KHAZINA_E2E_DASHBOARD_IMAGE) {
+    console.log('🖥️  Building the dashboard image...');
+    execFileSync('docker', ['build', '--quiet', '--file', path.join(repoRoot, 'diwan/Dockerfile'), '--target', 'prod', '--tag', dashboardImage, repoRoot], { stdio: ['ignore', 'ignore', 'inherit'] });
+  }
 
   console.log('📬 Starting Mailpit, which only takes mail over STARTTLS...');
   const certificates = mailCertificates('mail');
@@ -85,7 +88,7 @@ async function globalSetup() {
   const logFile = path.resolve(__dirname, 'logs', 'khazina.log');
   fs.mkdirSync(path.dirname(logFile), { recursive: true });
   fs.writeFileSync(logFile, '');
-  const payContainer = await payImage
+  const payContainer = await new GenericContainer(payImage)
     .withLogConsumer((stream) => {
       stream.on('data', (line) => {
         fs.appendFileSync(logFile, line);
