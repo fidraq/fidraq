@@ -202,7 +202,7 @@ test('the card fields light up, move on by themselves and say what is wrong', as
   const month = cardField(element, 'expiry-month');
   await month.click();
   await expect(numberCell).not.toHaveAttribute('data-focus');
-  await expect(numberCell).toHaveAttribute('data-invalid', '');
+  await expect(numberCell, "the gateway's own server decides whether the number is real, and its sandbox can take a while").toHaveAttribute('data-invalid', '', { timeout: 20000 });
   await expect(numberCell.locator('.error-mark'), 'a red mark takes the place of the card logos').toBeVisible();
   await expect(numberCell.locator('.brands')).toBeHidden();
   await expect(element.locator('[data-error-for="number"]')).toBeVisible();
