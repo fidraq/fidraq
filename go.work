@@ -1,3 +1,6 @@
 go 1.27.5
 
-use ./khazina
+use (
+	./deploy/postgres
+	./khazina
+)

@@ -1,3 +1,0 @@
-#!/usr/bin/env bash
-set -euo pipefail
-exec fidraq-barman wal-archive --zstd "$BACKUP_DESTINATION" "$DB_NAME" "$1"

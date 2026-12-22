@@ -34,6 +34,11 @@ spec:
     initdb:
       database: fidraq
       owner: fidraq
+      encoding: UTF8
+      localeCollate: C.UTF-8
+      localeCType: C.UTF-8
+      localeProvider: builtin
+      builtinLocale: C.UTF-8
     {{- end }}
   {{- if $restore.from }}
   externalClusters:

@@ -148,10 +148,12 @@ description = "Start the throwaway test Postgres on :5433"
 run = "docker compose up -d --wait testdb"
 
 [tasks.test]
-description = "Run khazina unit/integration tests"
+description = "Run khazina's unit and integration tests, and the Postgres image's tool"
 depends = ["test:db"]
-dir = "khazina"
-run = "go test ./... -count=1 -race"
+run = [
+  "cd khazina && go test ./... -count=1 -race",
+  "cd deploy/postgres && go test ./... -count=1 -race",
+]
 
 [tasks."test:mpgs"]
 description = "Run the MPGS contract tests against the Credimax sandbox (needs KHAZINA_TEST_MPGS_* in mise.local.toml); never part of check"
@@ -253,9 +255,11 @@ depends = ["gen:sql", "gen:templ", "gen:proto", "gen:i18n", "gen:currencies"]
 # ---------------------------------------------------------------------------
 
 [tasks."lint:khazina"]
-description = "golangci-lint on khazina"
-dir = "khazina"
-run = "golangci-lint run ./..."
+description = "golangci-lint on khazina and on the Postgres image's tool, with khazina's rules"
+run = [
+  "cd khazina && golangci-lint run ./...",
+  "cd deploy/postgres && golangci-lint run --config ../../khazina/.golangci.yaml ./...",
+]
 
 [tasks."lint:checkout"]
 description = "oxlint on the checkout page scripts (no build step, so nothing else checks them)"
@@ -288,7 +292,7 @@ api-linter --config=api-linter.yaml --descriptor-set-in="$image" --set-exit-stat
 [tasks."lint:comments"]
 description = "Fail on comments in hand-written code (directives like //go: and //nolint, sqlc -- name: lines and migrations are allowed)"
 run = '''
-files=$(git ls-files --cached --others --exclude-standard 'khazina/*.go' 'khazina/*.js' 'khazina/tests/e2e/*.ts' 'khazina/dev/*.ts' 'diwan/*.js' 'diwan/*.ts' 'diwan/public/*.js' 'diwan/src/*.ts' 'diwan/src/*.tsx' 'docs/site/*.mjs' 'docs/site/src/*.ts' 'docs/site/src/*.astro' 'packages/*.ts' \
+files=$(git ls-files --cached --others --exclude-standard 'khazina/*.go' 'khazina/*.js' 'khazina/tests/e2e/*.ts' 'khazina/dev/*.ts' 'diwan/*.js' 'diwan/*.ts' 'diwan/public/*.js' 'diwan/src/*.ts' 'diwan/src/*.tsx' 'docs/site/*.mjs' 'docs/site/src/*.ts' 'docs/site/src/*.astro' 'packages/*.ts' 'deploy/postgres/*.go' \
   | grep -vE '^packages/proto/gen/|/src/paraglide/|routeTree\.gen\.ts$|/components/ui/' \
   | while IFS= read -r f; do [ -f "$f" ] && printf '%s\n' "$f"; done \
   | xargs grep -L 'Code generated .* DO NOT EDIT')
@@ -305,10 +309,11 @@ hits=$(git grep -nE '"alert"' -- 'khazina/*.go' ':!khazina/internal/alerts/*' ':
 '''
 
 [tasks."lint:vulns"]
-description = "Fail on known vulnerabilities: govulncheck on khazina and bun audit on every JavaScript package"
+description = "Fail on known vulnerabilities: govulncheck on khazina and the Postgres image's tool, and bun audit on every JavaScript package"
 depends = ["install"]
 run = [
   "cd khazina && govulncheck ./...",
+  "cd deploy/postgres && govulncheck ./...",
   "bun audit",
 ]
 
@@ -318,7 +323,11 @@ run = '''
 work=$(awk '$1 == "go" { print $2 }' go.work)
 mod=$(awk '$1 == "go" { print $2 }' khazina/go.mod)
 docker=$(sed -nE 's/^FROM golang:([0-9.]+).*/\1/p' khazina/Dockerfile)
-[ -n "$work" ] && [ "$work" = "$mod" ] && [ "$work" = "$docker" ] || { echo "go.work $work, khazina/go.mod $mod, Dockerfile $docker: they must match" >&2; exit 1; }
+pgmod=$(awk '$1 == "go" { print $2 }' deploy/postgres/go.mod)
+pgdocker=$(sed -nE 's/^FROM golang:([0-9.]+).*/\1/p' deploy/postgres/Dockerfile)
+[ -n "$work" ] && [ "$work" = "$mod" ] && [ "$work" = "$docker" ] && [ "$work" = "$pgmod" ] && [ "$work" = "$pgdocker" ] || { echo "Go in go.work $work, khazina/go.mod $mod, khazina/Dockerfile $docker, deploy/postgres/go.mod $pgmod, deploy/postgres/Dockerfile $pgdocker: they must match" >&2; exit 1; }
+barman=$(sed -nE 's/.*barman-cli-cloud=([0-9.]+)-.*/\1/p' deploy/postgres/Dockerfile)
+[ "$barman" = 3.20.1 ] || { echo "deploy/postgres/Dockerfile installs Barman $barman, but the Barman Cloud plugin v0.16.0 on Kubernetes runs Barman 3.20.1. Backups from a newer Barman can't be restored by an older one, so moving from Compose to Kubernetes would break. Raise both together" >&2; exit 1; }
 pg=$(sed -nE 's/^FROM postgres:([0-9.]+)$/\1/p' deploy/postgres/Dockerfile)
 chart=$(sed -nE 's|^  image: ghcr.io/cloudnative-pg/postgresql:([0-9.]+)-.*|\1|p' deploy/helm/fidraq/values.yaml)
 e2e=$(sed -nE "s/.*PostgreSqlContainer\('postgres:([0-9.]+)'\).*/\1/p" khazina/tests/e2e/global-setup.ts)
@@ -340,9 +349,11 @@ helm template fidraq . --set secrets.existingSecret=fidraq --set smtp.from='Fidr
 '''
 
 [tasks."lint:tidy"]
-description = "Fail if khazina's go.mod or go.sum needs go mod tidy"
-dir = "khazina"
-run = "go mod tidy -diff"
+description = "Fail if khazina's or the Postgres image's go.mod or go.sum needs go mod tidy"
+run = [
+  "cd khazina && go mod tidy -diff",
+  "cd deploy/postgres && go mod tidy -diff",
+]
 
 [tasks."lint:breaking"]
 description = "Fail when the public API would break a client of the v0.1.0 release: buf breaking on the protos, and every REST route of v0.1.0 still served. Until the v0.1.0 tag exists nothing is frozen"

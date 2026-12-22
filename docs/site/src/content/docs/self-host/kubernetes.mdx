@@ -16,12 +16,12 @@ You need Kubernetes 1.32 or newer, an ingress controller (k3s ships Traefik), th
    ```sh
    helm repo add jetstack https://charts.jetstack.io
    helm repo add cnpg https://cloudnative-pg.github.io/charts
-   helm install cert-manager jetstack/cert-manager --namespace cert-manager --create-namespace --set crds.enabled=true --wait
-   helm install cnpg cnpg/cloudnative-pg --namespace cnpg-system --create-namespace --wait
-   helm install plugin-barman-cloud cnpg/plugin-barman-cloud --namespace cnpg-system --wait
+   helm install cert-manager jetstack/cert-manager --version v1.22.0 --namespace cert-manager --create-namespace --set crds.enabled=true --wait
+   helm install cnpg cnpg/cloudnative-pg --version 0.30.0 --namespace cnpg-system --create-namespace --wait
+   helm install plugin-barman-cloud cnpg/plugin-barman-cloud --version 0.9.0 --namespace cnpg-system --wait
    ```
 
-   Pin each with `--version` so an upgrade is your choice.
+   These are the versions Fidraq is tested with, so an upgrade stays your choice. Keep the Barman Cloud plugin at 0.9.0 or newer: older ones can't read backups made by a [Compose server](/self-host/compose/), which you need if you ever move one here.
 
 2. **Make the secrets.** The chart never makes secrets for you. Put the encryption key and the SMTP password in one Secret, in the namespace you install into:
 
@@ -90,6 +90,34 @@ helm upgrade fidraq oci://ghcr.io/fidraq/charts/fidraq --reuse-values \
 That restores to the latest change the bucket holds. To go back to a moment, like just before a mistake, add the time in UTC: `--set postgres.restore.to=2026-12-22T10:41:07Z`.
 
 The new database starts backing itself up under its own name, so it never writes over the backups it came from. The API switches to it by itself. The old database is kept until you delete it with `kubectl delete cluster fidraq-db`, once you are happy with the new one. For the next restore, restore from `fidraq-db-2` into `fidraq-db-3`.
+
+## Moving from Compose
+
+Compose keeps its backups the same way, in the same bucket layout, so moving a [Compose server](/self-host/compose/) to Kubernetes is a restore:
+
+<Steps>
+
+1. **Stop taking payments on the old server**, then send Postgres's last changes to the bucket and wait until they are there:
+
+   ```sh
+   docker compose stop khazina
+   docker compose exec backup fidraq-postgres flush
+   ```
+
+2. **Make the secrets** as in the install steps, with the values from the old server's `.env`: its `ENCRYPTION_KEY` in the `fidraq` Secret, since the gateway credentials in the database can't be read without it, and its bucket key and `BACKUP_ENCRYPTION_KEY` in `fidraq-backups`.
+
+3. **Install the chart** with the same bucket, restoring from the old server's `DB_NAME` (`fidraq-db` unless you changed it) into a new name:
+
+   ```sh
+   helm install fidraq oci://ghcr.io/fidraq/charts/fidraq \
+     ...the settings from the install steps... \
+     --set postgres.name=fidraq-db-2 \
+     --set postgres.restore.from=fidraq-db
+   ```
+
+4. **Point your three DNS names at the cluster**, check that you can sign in and see your payments, and then turn the old server off with `docker compose down`.
+
+</Steps>
 
 ## Growing to more nodes
 

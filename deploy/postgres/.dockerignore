@@ -1,0 +1,6 @@
+*
+!go.mod
+!go.sum
+!*.go
+!initdb
+*_test.go

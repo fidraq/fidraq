@@ -83,7 +83,7 @@ services:
         condition: service_healthy
         required: false
     healthcheck:
-      test: [CMD, fidraq-db-health]
+      test: [CMD, fidraq-postgres, ready]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -94,12 +94,13 @@ services:
     <<: *hardened
     image: ghcr.io/fidraq/fidraq/postgres:${FIDRAQ_VERSION}
     user: postgres
-    entrypoint: [fidraq-backups]
+    entrypoint: [fidraq-postgres, backups]
     environment:
       PGHOST: /var/run/postgresql
       PGUSER: postgres
       PGDATABASE: fidraq
       DUMP_KEEP_DAYS: ${DUMP_KEEP_DAYS:-14}
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
       <<: *backup-settings
     volumes:
       - db:/var/lib/postgresql:ro
@@ -111,7 +112,7 @@ services:
       db:
         condition: service_healthy
     healthcheck:
-      test: [CMD, fidraq-backup-health]
+      test: [CMD, fidraq-postgres, health]
       interval: 5m
       timeout: 30s
       start_period: 1h

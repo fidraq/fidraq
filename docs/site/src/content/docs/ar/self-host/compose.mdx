@@ -56,7 +56,9 @@ import { Steps } from '@astrojs/starlight/components';
 
 ما قد تخسره: تغييرات الدقيقة الأخيرة، إن ضاع قرص الخادم قبل نسخها.
 
-يعرض `docker compose ps` الحاوية `backup` بحالة unhealthy إن لم يستطع Postgres إرسال تغييراته إلى حاوية التخزين، أو لم تصلها نسخة ليلية منذ أكثر من يوم، ويخبرك `docker compose exec backup fidraq-backup-health` بالسبب. تحقق منه بعد كل تحديث، أو اجعل أدوات المراقبة لديك تتحقق منه.
+يعرض `docker compose ps` الحاوية `backup` بحالة unhealthy إن لم يستطع Postgres إرسال تغييراته إلى حاوية التخزين، أو لم تصلها نسخة ليلية منذ أكثر من يوم، ويخبرك `docker compose exec backup fidraq-postgres health` بالسبب. وإن ضبطت `ALERT_WEBHOOK_URL` في `.env`، تُرسل المشكلات نفسها إليه فور حدوثها، مثل تنبيهات فِضْرَق الأخرى: `backup_failed` و`backup_missing` و`log_backup_failing` (بعد خمس دقائق من الفشل) و`local_copy_failed`، كلٌّ منها مرة في الساعة على الأكثر ما دامت المشكلة قائمة.
+
+يعرض `docker compose exec backup fidraq-postgres list` النسخ الكاملة في حاوية التخزين، ويصنع `docker compose exec backup fidraq-postgres backup` نسخة الآن، قبل تحديث مثلًا.
 
 وتحفظ حاوية `backup` أيضًا نسخة محلية بـ `pg_dump` كل ليلة، تبقى 14 يومًا (`DUMP_KEEP_DAYS`). هي على الخادم نفسه، فتحميك من الأخطاء لا من ضياع الخادم؛ أما حاوية التخزين فتحميك من الاثنين.
 
@@ -85,6 +87,8 @@ docker compose up -d
 
 هذا يستعيد حتى آخر تغيير في حاوية التخزين. وللعودة إلى لحظة معيّنة، مثل ما قبل خطأ مباشرة، أضف الوقت بتوقيت UTC: `RESTORE_TO=2026-12-22T10:41:07Z`.
 
+تأخذ استعادة قاعدة بيانات كبيرة وقتًا، ويعرض `docker compose logs -f db` مدى تقدّمها. وإن توقّف `docker compose up -d` عن الانتظار، فشغّله مرة أخرى بعد انتهاء الاستعادة. وإن فشلت الاستعادة، لخطأ في كتابة `RESTORE_FROM` مثلًا، فصحّح `.env`، واحذف قاعدة البيانات التي لم تكتمل بـ `docker compose down` و`docker volume rm fidraq-db-2`، ثم ابدأ من جديد.
+
 تبدأ القاعدة الجديدة نسخ نفسها احتياطيًا باسمها هي، فلا تكتب أبدًا فوق النسخ التي جاءت منها، ويستخدمها khazina حالما تجهز. تبقى القديمة على الخادم، في Docker volume يحمل اسمها، حتى تحذفها بـ `docker volume rm fidraq-db` بعد أن تطمئن إلى الجديدة. وفي الاستعادة التالية، استعد من `fidraq-db-2` إلى `fidraq-db-3`. ولا يضر بقاء `RESTORE_FROM` في `.env`: فالقاعدة تُستعاد مرة واحدة فقط، عند إنشائها أول مرة.
 
 النسخة الاحتياطية التي لم تستعدها قط أمنية، لا نسخة احتياطية. استعدها على خادم احتياطي مرة كل شهر: انسخ `.env`، واضبط `DB_NAME` جديدًا و`RESTORE_FROM`، وشغّله.
@@ -98,7 +102,7 @@ docker compose stop khazina
 docker compose exec -T db dropdb -U postgres fidraq
 docker compose exec -T db createdb -U postgres -O fidraq fidraq
 docker compose exec -T backup ls /backups
-docker compose exec -T backup pg_restore -d fidraq /backups/fidraq-2026-12-22T0300Z.dump
+docker compose exec -T backup pg_restore -d fidraq /backups/fidraq-db-2026-12-22T0300Z.dump
 docker compose start khazina
 ```
 

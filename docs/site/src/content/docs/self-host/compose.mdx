@@ -56,7 +56,9 @@ Backups are on by default, and Postgres refuses to start until it knows where th
 
 What you can lose: changes from the last minute, if the server's disk is lost before they were copied.
 
-`docker compose ps` shows `backup` as unhealthy when Postgres can't send its changes to the bucket, or no nightly backup has reached it in over a day; `docker compose exec backup fidraq-backup-health` says which. Check it after every update, or have your monitoring check it.
+`docker compose ps` shows `backup` as unhealthy when Postgres can't send its changes to the bucket, or no nightly backup has reached it in over a day; `docker compose exec backup fidraq-postgres health` says which. With `ALERT_WEBHOOK_URL` set in `.env`, the same problems are posted there as they happen, like Fidraq's other alerts: `backup_failed`, `backup_missing`, `log_backup_failing` (after five minutes of failing) and `local_copy_failed`, each at most once an hour while it lasts.
+
+`docker compose exec backup fidraq-postgres list` lists the full backups in the bucket, and `docker compose exec backup fidraq-postgres backup` makes one now, for example before an update.
 
 The `backup` container also saves a local copy with `pg_dump` every night, kept 14 days (`DUMP_KEEP_DAYS`). It lives on the same server, so it covers mistakes but not losing the server; the bucket covers both.
 
@@ -85,6 +87,8 @@ docker compose up -d
 
 That restores to the latest change the bucket holds. To go back to a moment, like just before a mistake, add the time in UTC: `RESTORE_TO=2026-12-22T10:41:07Z`.
 
+A big database takes a while to restore, and `docker compose logs -f db` shows how far it is. If `docker compose up -d` gives up waiting, run it again once the restore is done. If the restore fails, say from a typo in `RESTORE_FROM`, fix `.env`, delete the half-made database with `docker compose down` and `docker volume rm fidraq-db-2`, and start again.
+
 The new database starts backing itself up under its own name, so it never writes over the backups it came from, and khazina uses it as soon as it is ready. The old one stays on the server, in the Docker volume named after it, until you delete it with `docker volume rm fidraq-db` once you are happy with the new one. For the next restore, restore from `fidraq-db-2` into `fidraq-db-3`. Leaving `RESTORE_FROM` in `.env` is harmless: a database restores only once, when it is first made.
 
 A backup you have never restored is a hope, not a backup. Restore on a spare server once a month: copy `.env`, set a new `DB_NAME` and `RESTORE_FROM`, and start it.
@@ -98,7 +102,7 @@ docker compose stop khazina
 docker compose exec -T db dropdb -U postgres fidraq
 docker compose exec -T db createdb -U postgres -O fidraq fidraq
 docker compose exec -T backup ls /backups
-docker compose exec -T backup pg_restore -d fidraq /backups/fidraq-2026-12-22T0300Z.dump
+docker compose exec -T backup pg_restore -d fidraq /backups/fidraq-db-2026-12-22T0300Z.dump
 docker compose start khazina
 ```
 
