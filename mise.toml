@@ -106,8 +106,13 @@ run = "mise exec -- watchexec --restart --exts go,sql,templ,js,css,toml --ignore
 description = "Run everything with the checkout on a public Cloudflare address, so 3-D Secure works and phones can pay"
 depends = ["dev:khazina:public", "dev:diwan", "dev:grafana"]
 
+[tasks."setup:tunnels"]
+description = "Make your own Cloudflare tunnels for the e2e tests, dev:public and CI, with one sign-in; safe to run again"
+dir = "khazina"
+run = "mise exec -- bun dev/setup-tunnels.ts"
+
 [tasks."dev:khazina:public"]
-description = "Run khazina on :8080 behind a Cloudflare quick tunnel, restarting on changes"
+description = "Run khazina on :8080 behind your own Cloudflare tunnel, or a quick one, restarting on changes"
 depends = ["setup", "dev:db"]
 dir = "khazina"
 env = { OTEL_EXPORTER_OTLP_ENDPOINT = "http://localhost:4318", OTEL_EXPORTER_OTLP_PROTOCOL = "http/protobuf", OTEL_METRIC_EXPORT_INTERVAL = "10000", OTEL_LOGS_EXPORTER = "otlp" }

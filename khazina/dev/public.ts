@@ -1,12 +1,19 @@
 import { spawn } from 'child_process';
 import fs from 'fs';
 import path from 'path';
-import { openTunnel } from './tunnel';
+import { openTunnel, runFixedTunnel } from './tunnel';
 
 const shared = path.resolve(import.meta.dir, '.checkout-url');
 
-console.log('Opening a Cloudflare quick tunnel, the first minute can be slow while its address reaches DNS');
-const tunnel = await openTunnel(Number(process.env.PORT ?? '8080'), { onWait: () => process.stdout.write('.') });
+const port = Number(process.env.PORT ?? '8080');
+const token = process.env.KHAZINA_DEV_TUNNEL_TOKEN ?? '';
+const host = process.env.KHAZINA_DEV_TUNNEL_HOST ?? '';
+if (token && !host) throw new Error('KHAZINA_DEV_TUNNEL_TOKEN is set without KHAZINA_DEV_TUNNEL_HOST; run mise run setup:tunnels again');
+console.log(token ? `Connecting your own tunnel at ${host}` : 'Opening a Cloudflare quick tunnel, the first minute can be slow while its address reaches DNS; mise run setup:tunnels gives you your own address instead');
+const onWait = () => process.stdout.write('.');
+const tunnel = token
+  ? await runFixedTunnel(token, [host], port, { onWait }).then((t) => ({ url: t.urls[0], exited: t.exited, close: t.close }))
+  : await openTunnel(port, { onWait });
 fs.writeFileSync(shared, tunnel.url);
 
 console.log(`\nPublic checkout: ${tunnel.url}`);

@@ -4,6 +4,14 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-tunnel
+  queue: max
+
 jobs:
   test:
     timeout-minutes: 60
@@ -20,4 +28,7 @@ jobs:
           KHAZINA_TEST_MPGS_MERCHANT_ID: ${{ secrets.KHAZINA_TEST_MPGS_MERCHANT_ID }}
           KHAZINA_TEST_MPGS_API_PASSWORD: ${{ secrets.KHAZINA_TEST_MPGS_API_PASSWORD }}
           KHAZINA_TEST_MPGS_NOTIFICATION_SECRET: ${{ secrets.KHAZINA_TEST_MPGS_NOTIFICATION_SECRET }}
+          KHAZINA_TEST_TUNNEL_TOKEN: ${{ secrets.KHAZINA_TEST_TUNNEL_TOKEN }}
+          KHAZINA_TEST_TUNNEL_CHECKOUT_HOST: ${{ vars.KHAZINA_TEST_TUNNEL_CHECKOUT_HOST }}
+          KHAZINA_TEST_TUNNEL_API_HOST: ${{ vars.KHAZINA_TEST_TUNNEL_API_HOST }}
           CI: true

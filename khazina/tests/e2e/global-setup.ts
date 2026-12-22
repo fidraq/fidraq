@@ -8,7 +8,7 @@ import { GenericContainer, Network, Wait } from 'testcontainers';
 import { DB_CONFIG, generateTestEncryptionKey } from './fixtures/config';
 import { connectSandboxGateway } from './fixtures/sandbox';
 import { startEdge } from './fixtures/edge';
-import { startTunnel } from './fixtures/tunnel';
+import { fixedTunnelSettings, startFixedTunnel, startTunnel } from './fixtures/tunnel';
 import { mailCertificates } from './fixtures/mail';
 
 
@@ -65,13 +65,23 @@ async function globalSetup() {
   console.log('🚇 Starting ephemeral tunnel...');
   const edgeKey = randomBytes(32).toString('base64url');
   process.env.KHAZINA_TEST_EDGE_KEY = edgeKey;
+  const fixed = fixedTunnelSettings();
   const edge = await startEdge(edgeKey);
   globalThis.edge = edge.server;
   const dashboardUrl = `http://localhost:${edge.port}`;
-  const [checkoutTunnel, apiTunnel] = await Promise.all([startTunnel(edge.port, 'checkout'), startTunnel(edge.port, 'api')]);
-  globalThis.tunnels = [checkoutTunnel.process, apiTunnel.process];
-  const baseUrl = checkoutTunnel.publicUrl;
-  const apiUrl = apiTunnel.publicUrl;
+  let baseUrl: string;
+  let apiUrl: string;
+  if (fixed) {
+    const tunnel = await startFixedTunnel(fixed, edge.port);
+    globalThis.tunnels = [tunnel.process];
+    baseUrl = tunnel.checkoutUrl;
+    apiUrl = tunnel.apiUrl;
+  } else {
+    const [checkoutTunnel, apiTunnel] = await Promise.all([startTunnel(edge.port, 'checkout'), startTunnel(edge.port, 'api')]);
+    globalThis.tunnels = [checkoutTunnel.process, apiTunnel.process];
+    baseUrl = checkoutTunnel.publicUrl;
+    apiUrl = apiTunnel.publicUrl;
+  }
   const logFile = path.resolve(__dirname, 'logs', 'khazina.log');
   fs.mkdirSync(path.dirname(logFile), { recursive: true });
   fs.writeFileSync(logFile, '');

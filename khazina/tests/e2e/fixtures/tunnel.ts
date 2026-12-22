@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { openTunnel } from '../../../dev/tunnel';
+import { openTunnel, runFixedTunnel } from '../../../dev/tunnel';
 
 export interface TunnelResult {
   process: { kill: () => void };
@@ -15,6 +15,37 @@ export async function startTunnel(edgePort: number, name: string): Promise<Tunne
   await reachesTheEdge(tunnel.url);
   console.log(`✅ The ${name} tunnel is live at: ${tunnel.url}`);
   return { process: { kill: tunnel.close }, publicUrl: tunnel.url };
+}
+
+export interface FixedTunnelSettings {
+  token: string;
+  checkoutHost: string;
+  apiHost: string;
+}
+
+export function fixedTunnelSettings(): FixedTunnelSettings | undefined {
+  const token = process.env.KHAZINA_TEST_TUNNEL_TOKEN ?? '';
+  if (!token) return undefined;
+  const checkoutHost = process.env.KHAZINA_TEST_TUNNEL_CHECKOUT_HOST ?? '';
+  const apiHost = process.env.KHAZINA_TEST_TUNNEL_API_HOST ?? '';
+  if (!checkoutHost || !apiHost) throw new Error('KHAZINA_TEST_TUNNEL_TOKEN is set without KHAZINA_TEST_TUNNEL_CHECKOUT_HOST and KHAZINA_TEST_TUNNEL_API_HOST; run mise run setup:tunnels again');
+  return { token, checkoutHost, apiHost };
+}
+
+export async function startFixedTunnel(settings: FixedTunnelSettings, edgePort: number): Promise<{ process: { kill: () => void }; checkoutUrl: string; apiUrl: string }> {
+  const log = path.resolve(__dirname, '..', 'logs', 'tunnel-fixed.log');
+  fs.mkdirSync(path.dirname(log), { recursive: true });
+  fs.writeFileSync(log, '');
+  const tunnel = await runFixedTunnel(settings.token, [settings.checkoutHost, settings.apiHost], edgePort, { log });
+  const [checkoutUrl, apiUrl] = tunnel.urls;
+  try {
+    await Promise.all([reachesTheEdge(checkoutUrl), reachesTheEdge(apiUrl)]);
+  } catch (err) {
+    tunnel.close();
+    throw new Error(`${err instanceof Error ? err.message : String(err)}; run mise run setup:tunnels again if the hostnames were changed in Cloudflare`);
+  }
+  console.log(`✅ The tunnel is live at ${checkoutUrl} and ${apiUrl}`);
+  return { process: { kill: tunnel.close }, checkoutUrl, apiUrl };
 }
 
 async function reachesTheEdge(publicUrl: string) {

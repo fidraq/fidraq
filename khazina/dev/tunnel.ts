@@ -14,6 +14,12 @@ interface Options {
   onWait?: () => void;
 }
 
+export interface FixedTunnel {
+  urls: string[];
+  exited: Promise<number | null>;
+  close: () => void;
+}
+
 const limitMs = 120000;
 const pollMs = 1000;
 
@@ -31,15 +37,46 @@ export async function openTunnel(port: number, options: Options = {}): Promise<T
   }
 }
 
+export async function runFixedTunnel(token: string, hostnames: string[], port: number, { log, onWait = () => {} }: Options = {}): Promise<FixedTunnel> {
+  const started = await startCloudflared(['--url', `http://127.0.0.1:${port}`, 'run'], { TUNNEL_TOKEN: token }, log);
+  try {
+    await Promise.race([until('cloudflared never connected to Cloudflare with this tunnel token', onWait, started.gone, async () => (await fetch(`http://127.0.0.1:${started.metrics}/ready`)).status === 200), started.failed]);
+    return { urls: hostnames.map((h) => `https://${h}`), exited: started.exited, close: started.stop };
+  } catch (err) {
+    started.stop();
+    throw started.explain(err);
+  }
+}
+
 async function openOnce(port: number, { log, onWait = () => {} }: Options): Promise<Tunnel> {
+  const started = await startCloudflared(['--url', `http://127.0.0.1:${port}`], {}, log);
+  try {
+    const url = await Promise.race([address(started.metrics, onWait, started.gone), started.failed]);
+    await Promise.race([published(new URL(url).hostname, onWait, started.gone), started.failed]);
+    return { url, exited: started.exited, close: started.stop };
+  } catch (err) {
+    started.stop();
+    throw started.explain(err);
+  }
+}
+
+interface Cloudflared {
+  metrics: number;
+  gone: AbortSignal;
+  failed: Promise<never>;
+  exited: Promise<number | null>;
+  stop: () => void;
+  explain: (err: unknown) => Error;
+}
+
+async function startCloudflared(args: string[], env: Record<string, string>, log?: string): Promise<Cloudflared> {
   const metrics = await freePort();
   const lines: string[] = [];
   const output = log ? fs.openSync(log, 'a') : 'ignore';
-  const child = spawn(
-    'cloudflared',
-    ['tunnel', '--no-autoupdate', '--protocol', 'http2', '--metrics', `127.0.0.1:${metrics}`, '--url', `http://127.0.0.1:${port}`],
-    { stdio: ['ignore', 'pipe', 'pipe'] },
-  );
+  const child = spawn('cloudflared', ['tunnel', '--no-autoupdate', '--protocol', 'http2', '--metrics', `127.0.0.1:${metrics}`, ...args], {
+    stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...process.env, KHAZINA_TEST_TUNNEL_TOKEN: '', KHAZINA_DEV_TUNNEL_TOKEN: '', ...env },
+  });
   const keep = (chunk: Buffer) => {
     if (output !== 'ignore') fs.writeSync(output, chunk);
     lines.push(...chunk.toString().split('\n').filter(Boolean));
@@ -60,16 +97,8 @@ async function openOnce(port: number, { log, onWait = () => {} }: Options): Prom
     child.once('exit', (code) => reject(new Error(`cloudflared stopped with code ${code} before the tunnel was ready`)));
   });
   failed.catch(() => {});
-
-  try {
-    const url = await Promise.race([address(metrics, onWait, gone.signal), failed]);
-    await Promise.race([published(new URL(url).hostname, onWait, gone.signal), failed]);
-    return { url, exited, close };
-  } catch (err) {
-    close();
-    const reason = err instanceof Error ? err.message : String(err);
-    throw new Error(`${reason}. cloudflared said:\n${lines.join('\n')}`);
-  }
+  const explain = (err: unknown) => new Error(`${err instanceof Error ? err.message : String(err)}. cloudflared said:\n${lines.join('\n')}`);
+  return { metrics, gone: gone.signal, failed, exited, stop: close, explain };
 }
 
 async function address(metrics: number, onWait: () => void, gone: AbortSignal): Promise<string> {
