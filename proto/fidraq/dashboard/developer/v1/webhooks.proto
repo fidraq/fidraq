@@ -1,0 +1,316 @@
+syntax = "proto3";
+
+package fidraq.dashboard.developer.v1;
+
+import "buf/validate/validate.proto";
+import "fidraq/dashboard/developer/v1/api_keys.proto";
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+import "google/protobuf/empty.proto";
+import "google/protobuf/field_mask.proto";
+import "google/protobuf/timestamp.proto";
+
+// Webhook endpoints: addresses on the merchant's server that Fidraq sends
+// events to, signed the Standard Webhooks way. An endpoint belongs to one
+// account and one environment. Only owners and admins can see or change them.
+service WebhookEndpointService {
+  // Creates an endpoint and returns it with its signing secret.
+  rpc CreateWebhookEndpoint(CreateWebhookEndpointRequest) returns (WebhookEndpoint) {
+    option (google.api.http) = {
+      post: "/dashboard/v1/webhookEndpoints"
+      body: "*"
+    };
+  }
+
+  // Lists an account's endpoints in one environment, oldest first.
+  rpc ListWebhookEndpoints(ListWebhookEndpointsRequest) returns (ListWebhookEndpointsResponse) {
+    option (google.api.http) = {get: "/dashboard/v1/webhookEndpoints"};
+  }
+
+  // Gets one endpoint, without its secret.
+  rpc GetWebhookEndpoint(GetWebhookEndpointRequest) returns (WebhookEndpoint) {
+    option (google.api.http) = {get: "/dashboard/v1/webhookEndpoints/{webhook_endpoint_id}"};
+  }
+
+  // Changes an endpoint's address, description, events, or whether it is on.
+  // Turning it back on after Fidraq turned it off starts it afresh.
+  rpc UpdateWebhookEndpoint(UpdateWebhookEndpointRequest) returns (WebhookEndpoint) {
+    option (google.api.http) = {
+      patch: "/dashboard/v1/webhookEndpoints/{webhook_endpoint_id}"
+      body: "webhook_endpoint"
+    };
+  }
+
+  // Deletes an endpoint and its delivery history. Nothing more is sent to it.
+  rpc DeleteWebhookEndpoint(DeleteWebhookEndpointRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {delete: "/dashboard/v1/webhookEndpoints/{webhook_endpoint_id}"};
+  }
+
+  // Shows an endpoint's signing secret.
+  rpc RevealWebhookSecret(RevealWebhookSecretRequest) returns (RevealWebhookSecretResponse) {
+    option (google.api.http) = {
+      post: "/dashboard/v1/webhookEndpoints/{webhook_endpoint_id}:revealSecret"
+      body: "*"
+    };
+  }
+
+  // Lists an endpoint's deliveries, newest first.
+  rpc ListWebhookDeliveries(ListWebhookDeliveriesRequest) returns (ListWebhookDeliveriesResponse) {
+    option (google.api.http) = {get: "/dashboard/v1/webhookEndpoints/{webhook_endpoint_id}/deliveries"};
+  }
+
+  // Sends an event to an endpoint again, with the same webhook-id.
+  rpc ResendWebhookEvent(ResendWebhookEventRequest) returns (WebhookDelivery) {
+    option (google.api.http) = {
+      post: "/dashboard/v1/webhookEndpoints/{webhook_endpoint_id}:resendEvent"
+      body: "*"
+    };
+  }
+}
+
+// The request for CreateWebhookEndpoint.
+message CreateWebhookEndpointRequest {
+  // The account the endpoint belongs to.
+  string account_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.pattern = "^acct_[0-9A-Za-z]{22}$"
+  ];
+  // The environment whose events it gets.
+  Environment environment = 2 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).enum = {
+      defined_only: true
+      not_in: [0]
+    }
+  ];
+  // The endpoint's address, its URL and the events it gets.
+  WebhookEndpoint webhook_endpoint = 3 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).required = true
+  ];
+}
+
+// The request for ListWebhookEndpoints.
+// (-- api-linter: core::0158::request-page-size-field=disabled
+//     api-linter: core::0158::request-page-token-field=disabled
+//     aip.dev/not-precedent: an account has at most 16 endpoints in an
+//     environment, so the list is always one page. --)
+message ListWebhookEndpointsRequest {
+  // The account whose endpoints to list.
+  string account_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.pattern = "^acct_[0-9A-Za-z]{22}$"
+  ];
+  // The environment to list.
+  Environment environment = 2 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).enum = {
+      defined_only: true
+      not_in: [0]
+    }
+  ];
+}
+
+// The response for ListWebhookEndpoints.
+// (-- api-linter: core::0158::response-next-page-token-field=disabled
+//     aip.dev/not-precedent: an account has at most 16 endpoints in an
+//     environment, so the list is always one page. --)
+message ListWebhookEndpointsResponse {
+  // The endpoints, oldest first.
+  repeated WebhookEndpoint webhook_endpoints = 1;
+  // How many endpoints the account can have in this mode.
+  // (-- api-linter: core::0132::response-unknown-fields=disabled
+  //     aip.dev/not-precedent: the limit is decided by the server, and the
+  //     list page is the one place the dashboard needs it. --)
+  int32 max_webhook_endpoints = 2;
+}
+
+// The request for GetWebhookEndpoint.
+message GetWebhookEndpointRequest {
+  // The endpoint's id, starting with we_.
+  string webhook_endpoint_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.pattern = "^we_[0-9A-Za-z]{22}$"
+  ];
+}
+
+// The request for UpdateWebhookEndpoint.
+message UpdateWebhookEndpointRequest {
+  // The endpoint's id, starting with we_.
+  string webhook_endpoint_id = 3 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.pattern = "^we_[0-9A-Za-z]{22}$"
+  ];
+  // The new values, in the fields named by update_mask.
+  WebhookEndpoint webhook_endpoint = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).required = true
+  ];
+  // The fields to change: url, description, event_types, enabled, or any of
+  // them. Unset means every field webhook_endpoint sets to a non-default value,
+  // so turning an endpoint off (enabled false) needs enabled named here.
+  google.protobuf.FieldMask update_mask = 2 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// The request for DeleteWebhookEndpoint.
+message DeleteWebhookEndpointRequest {
+  // The endpoint's id, starting with we_.
+  string webhook_endpoint_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.pattern = "^we_[0-9A-Za-z]{22}$"
+  ];
+}
+
+// The request for RevealWebhookSecret.
+message RevealWebhookSecretRequest {
+  // The endpoint's id, starting with we_.
+  string webhook_endpoint_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.pattern = "^we_[0-9A-Za-z]{22}$"
+  ];
+}
+
+// The response for RevealWebhookSecret.
+message RevealWebhookSecretResponse {
+  // The signing secret, starting with whsec_.
+  string secret = 1;
+}
+
+// The request for ListWebhookDeliveries.
+message ListWebhookDeliveriesRequest {
+  // The endpoint's id, starting with we_.
+  string webhook_endpoint_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.pattern = "^we_[0-9A-Za-z]{22}$"
+  ];
+  // The most deliveries to return, 1 to 100. Unset returns 25.
+  int32 page_size = 2 [(google.api.field_behavior) = OPTIONAL];
+  // The next_page_token of the previous page.
+  string page_token = 3 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// The response for ListWebhookDeliveries.
+message ListWebhookDeliveriesResponse {
+  // One page of deliveries, newest first.
+  repeated WebhookDelivery webhook_deliveries = 1;
+  // Pass as page_token for the next page. Empty on the last page.
+  string next_page_token = 2;
+}
+
+// The request for ResendWebhookEvent.
+message ResendWebhookEventRequest {
+  // The endpoint's id, starting with we_.
+  string webhook_endpoint_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.pattern = "^we_[0-9A-Za-z]{22}$"
+  ];
+  // The event to send again, starting with evt_.
+  string event_id = 2 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.pattern = "^evt_[0-9A-Za-z]{22}$"
+  ];
+}
+
+// An address on the merchant's server that gets events.
+message WebhookEndpoint {
+  // The endpoint's id, starting with we_.
+  string id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The environment whose events it gets.
+  Environment environment = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Where events are sent: an https address on the public internet, up to
+  // 2048 characters. Required when creating.
+  string url = 3 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.max_len = 2048
+  ];
+  // A note on what the endpoint is for.
+  string description = 4 [
+    (google.api.field_behavior) = OPTIONAL,
+    (buf.validate.field).string.max_len = 500
+  ];
+  // The events it gets, at least one when creating: payment_intent.succeeded,
+  // payment_intent.payment_failed, payment_intent.canceled,
+  // checkout_session.completed, checkout_session.expired or
+  // checkout_session.canceled.
+  repeated string event_types = 5 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).repeated = {
+      max_items: 16
+      unique: true
+    }
+  ];
+  // Whether events are sent. Fidraq turns it off after three days of failed
+  // deliveries and emails the account's owners and admins.
+  bool enabled = 6 [(google.api.field_behavior) = OPTIONAL];
+  // When Fidraq turned it off for failing. Unset if it never did, or if it was
+  // turned back on since.
+  google.protobuf.Timestamp disable_time = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // When its deliveries started failing. Unset while they succeed.
+  google.protobuf.Timestamp first_failure_time = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // When Fidraq turns it off if its deliveries are still failing then. Set
+  // only while it is on and failing.
+  google.protobuf.Timestamp turn_off_time = 12 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The signing secret, starting with whsec_. Set only in
+  // CreateWebhookEndpoint's answer; RevealWebhookSecret shows it later.
+  string secret = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // When the endpoint was created.
+  google.protobuf.Timestamp create_time = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // When it last changed.
+  google.protobuf.Timestamp update_time = 11 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// One event sent, or being sent, to one endpoint.
+message WebhookDelivery {
+  // The delivery's state.
+  enum State {
+    // Never returned.
+    STATE_UNSPECIFIED = 0;
+    // Not delivered yet; another try is coming.
+    STATE_PENDING = 1;
+    // The endpoint answered with a 2xx.
+    STATE_SUCCEEDED = 2;
+    // Every try failed, or the endpoint was turned off.
+    STATE_FAILED = 3;
+  }
+
+  // Why the last try got no answer.
+  enum Failure {
+    // An answer came, or no try was made yet.
+    FAILURE_UNSPECIFIED = 0;
+    // No answer within 15 seconds.
+    FAILURE_TIMEOUT = 1;
+    // The domain name was not found.
+    FAILURE_DNS = 2;
+    // The HTTPS certificate was not accepted.
+    FAILURE_TLS = 3;
+    // The server refused the connection.
+    FAILURE_REFUSED = 4;
+    // The address is not on the public internet.
+    FAILURE_NOT_PUBLIC = 5;
+    // The address is not HTTPS.
+    FAILURE_NOT_HTTPS = 6;
+    // Any other connection problem.
+    FAILURE_CONNECTION = 7;
+  }
+
+  // The event's id, starting with evt_. Also the webhook-id header.
+  string event_id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // What happened, like payment_intent.succeeded.
+  string event_type = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The delivery's state.
+  State state = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // How many times it was sent.
+  int32 attempt_count = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The HTTP status of the last answer. Unset if none came.
+  int32 response_status = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The start of the last answer's body, up to 1 KiB.
+  string response_body = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Why the last try got no answer. Unspecified if an answer came.
+  Failure failure = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // When it was last sent. Unset before the first try.
+  google.protobuf.Timestamp last_attempt_time = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // When the next try is due. Unset when none is coming.
+  google.protobuf.Timestamp next_attempt_time = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // When the delivery was made.
+  google.protobuf.Timestamp create_time = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
+}

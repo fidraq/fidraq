@@ -1,0 +1,7 @@
+---
+import { routeLang } from '../lib/i18n';
+import { statusTable } from '../lib/tables';
+import DataTable from './DataTable.astro';
+---
+
+<DataTable table={statusTable(routeLang(Astro.url))} />

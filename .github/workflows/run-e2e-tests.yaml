@@ -4,37 +4,83 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: true
+
 jobs:
   test:
     timeout-minutes: 60
-    runs-on: ubuntu-latest
+    concurrency:
+      group: e2e-tunnel
+      queue: max
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: oven-sh/setup-bun@b7a1c7ccf290d58743029c4f6903da283811b979 # v2.1.0
+      - uses: jdx/mise-action@90f833d396d0cc3674b631d2d225e306476c303a # v5.2.10
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          bun-version: latest
+          path: |
+            ~/.cache/ms-playwright
+            ~/.bun/install/cache
+          key: e2e-${{ runner.os }}-${{ hashFiles('bun.lock') }}
 
-      - name: Install dependencies
-        working-directory: khazina/tests/e2e
-        run: bun install --frozen-lockfile
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        id: buildx
 
-      - name: Install Playwright Browsers
-        working-directory: khazina/tests/e2e
-        run: bun run playwright install --with-deps
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: go-cache
+        with:
+          path: go-cache-mounts
+          key: e2e-go-mounts-${{ runner.os }}-${{ hashFiles('khazina/go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            e2e-go-mounts-${{ runner.os }}-${{ hashFiles('khazina/go.sum') }}-
+            e2e-go-mounts-${{ runner.os }}-
+
+      - uses: reproducible-containers/buildkit-cache-dance@5422eac04292c961a382e0f584ea0f03ad9da723 # v3.4.0
+        with:
+          builder: ${{ steps.buildx.outputs.name }}
+          cache-dir: go-cache-mounts
+          dockerfile: khazina/Dockerfile
+          skip-extraction: ${{ steps.go-cache.outputs.cache-hit }}
+
+      - name: Build khazina
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: khazina
+          file: khazina/Dockerfile
+          load: true
+          tags: fidraq-e2e-khazina
+          cache-from: type=gha,scope=e2e-khazina
+          cache-to: type=gha,mode=max,scope=e2e-khazina
+
+      - name: Build the dashboard
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: diwan/Dockerfile
+          target: prod
+          load: true
+          tags: fidraq-e2e-diwan
+          cache-from: type=gha,scope=e2e-diwan
+          cache-to: type=gha,mode=max,scope=e2e-diwan
 
       - name: Run Playwright tests
-        working-directory: khazina/tests/e2e
-        run: bun run playwright test -j 1
+        run: mise run test:e2e
         env:
+          KHAZINA_E2E_IMAGE: fidraq-e2e-khazina
+          KHAZINA_E2E_DASHBOARD_IMAGE: fidraq-e2e-diwan
           KHAZINA_TEST_MPGS_BASE_URL: ${{ secrets.KHAZINA_TEST_MPGS_BASE_URL }}
           KHAZINA_TEST_MPGS_MERCHANT_ID: ${{ secrets.KHAZINA_TEST_MPGS_MERCHANT_ID }}
           KHAZINA_TEST_MPGS_API_PASSWORD: ${{ secrets.KHAZINA_TEST_MPGS_API_PASSWORD }}
+          KHAZINA_TEST_MPGS_NOTIFICATION_SECRET: ${{ secrets.KHAZINA_TEST_MPGS_NOTIFICATION_SECRET }}
+          KHAZINA_TEST_TUNNEL_TOKEN: ${{ secrets.KHAZINA_TEST_TUNNEL_TOKEN }}
+          KHAZINA_TEST_TUNNEL_CHECKOUT_HOST: ${{ vars.KHAZINA_TEST_TUNNEL_CHECKOUT_HOST }}
+          KHAZINA_TEST_TUNNEL_API_HOST: ${{ vars.KHAZINA_TEST_TUNNEL_API_HOST }}
           CI: true
-
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
-        if: always()
-        with:
-          name: e2e-debug-bundle
-          path: khazina/tests/e2e/playwright-report/
-          retention-days: 30

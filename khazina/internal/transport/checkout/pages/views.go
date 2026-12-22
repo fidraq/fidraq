@@ -1,0 +1,202 @@
+package pages
+
+import "github.com/a-h/templ"
+
+type Screen string
+
+const (
+	ScreenPay             Screen = "pay"
+	ScreenPaid            Screen = "paid"
+	ScreenSessionExpired  Screen = "session_expired"
+	ScreenSessionCanceled Screen = "session_canceled"
+	ScreenUnavailable     Screen = "unavailable"
+)
+
+func (a Assets) ArabicFonts() []string {
+	var out []string
+	for _, name := range []string{"plex-arabic-400.woff2", "plex-arabic-600.woff2"} {
+		if path, ok := a.Fonts[name]; ok {
+			out = append(out, path)
+		}
+	}
+	return out
+}
+
+type Assets struct {
+	Style     string
+	Fidraq    string
+	Types     string
+	Hosted    string
+	Element   string
+	Challenge string
+	Return    string
+	Preview   string
+	Refused   string
+	Fonts     map[string]string
+}
+
+type Field struct {
+	Value  string
+	Locked bool
+	Ask    string
+}
+
+func (f Field) Shown() bool {
+	return f.Locked || (f.Ask != "" && f.Ask != "off")
+}
+
+func (f Field) Required() bool {
+	return f.Ask == "required"
+}
+
+type Customer struct {
+	Name    Field
+	Phone   Field
+	Email   Field
+	Contact Field
+}
+
+func (c Customer) AsksAnything() bool {
+	return c.AsksContact() || c.Name.Shown()
+}
+
+func (c Customer) AsksContact() bool {
+	return c.Contact.Shown() || c.Email.Shown() || c.Phone.Shown()
+}
+
+type Share struct {
+	Site        string
+	Title       string
+	Description string
+	Locale      string
+	Image       string
+}
+
+func shareOf(c Copy, s Summary) *Share {
+	if s.Preview || s.Merchant == "" {
+		return nil
+	}
+	title := c.F("share_title", map[string]string{"amount": s.Amount, "merchant": s.Merchant})
+	if s.TestMode {
+		title = c.F("share_title_test", map[string]string{"title": title})
+	}
+	description := s.Description
+	if description == "" {
+		description = c.T("share_description")
+	}
+	return &Share{Site: s.Merchant, Title: title, Description: description, Locale: c.T("share_locale"), Image: s.ShareImage}
+}
+
+type Summary struct {
+	ShareImage    string
+	Merchant      string
+	Description   string
+	Amount        string
+	TestMode      bool
+	OtherLanguage string
+	Preview       bool
+	BackURL       string
+}
+
+type Checkout struct {
+	Copy     Copy
+	Assets   Assets
+	Summary  Summary
+	Screen   Screen
+	Customer Customer
+	Brands   []Brand
+	Embedded bool
+	Element  string
+	Data     any
+}
+
+type Element struct {
+	Device  bool
+	Copy    Copy
+	Assets  Assets
+	Brands  []Brand
+	Preload []string
+	Data    any
+}
+
+type Challenge struct {
+	Copy   Copy
+	Assets Assets
+}
+
+func (c Checkout) shows(s Screen) bool {
+	return c.Screen == s
+}
+
+type LinkForm struct {
+	Name    string
+	Phone   string
+	Email   string
+	Contact string
+}
+
+type Link struct {
+	Copy      Copy
+	Assets    Assets
+	Summary   Summary
+	Available bool
+	Customer  Customer
+	Error     string
+	Action    string
+
+	PreviewOrigin string
+	CurrencyNames string
+}
+
+type Return struct {
+	Copy      Copy
+	Assets    Assets
+	Target    string
+	SessionID string
+	AttemptID string
+}
+
+type Message struct {
+	Copy    Copy
+	Assets  Assets
+	Title   string
+	Body    string
+	Refused string
+}
+
+func direction(kind string) string {
+	if kind == "tel" || kind == "email" {
+		return "ltr"
+	}
+	return "auto"
+}
+
+const deviceTheme = "device"
+
+func linkBody(previewOrigin, currencyNames string) templ.Attributes {
+	if previewOrigin == "" {
+		return templ.Attributes{"data-theme": deviceTheme}
+	}
+	return templ.Attributes{"data-preview-origin": previewOrigin, "data-currency-names": currencyNames}
+}
+
+func bodyClass(embedded bool) templ.Attributes {
+	if embedded {
+		return templ.Attributes{"class": "embedded"}
+	}
+	return templ.Attributes{"data-theme": deviceTheme}
+}
+
+func messageBody(refused string) templ.Attributes {
+	if refused == "" {
+		return templ.Attributes{"class": "lone", "data-theme": deviceTheme}
+	}
+	return templ.Attributes{"class": "lone", "data-refused": refused}
+}
+
+func elementBody(device bool) templ.Attributes {
+	if device {
+		return templ.Attributes{"class": "element", "data-theme": deviceTheme}
+	}
+	return templ.Attributes{"class": "element"}
+}

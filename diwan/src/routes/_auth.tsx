@@ -1,28 +1,24 @@
-import { createFileRoute, Outlet, redirect } from '@tanstack/react-router'
-import { useSessionStore } from '../core/session/store'
-import { useWorkspaceStore } from '@/core/workspace/store'
-import { SENTINEL_PROJECT_ID } from '@/core/workspace/constants'
+import { createFileRoute, Outlet, redirect } from "@tanstack/react-router"
+import { workspaceQuery } from "@/core/api/queries"
+import { isSignedOut } from "@/core/session/session"
+import { AuthFrame } from "@/components/app/AuthFrame"
 
-export const Route = createFileRoute('/_auth')({
-  component: RouteComponent,
-  beforeLoad: () => {
-    const { isAuthenticated } = useSessionStore.getState()
-    if (isAuthenticated) {
-      const { lastActiveProjectId } = useWorkspaceStore.getState()
-      throw redirect({
-        to: '/$projectId',
-        params: { projectId: lastActiveProjectId ?? SENTINEL_PROJECT_ID },
-      })
+export const Route = createFileRoute("/_auth")({
+  beforeLoad: async ({ context }) => {
+    try {
+      await context.queryClient.ensureQueryData(workspaceQuery())
+    } catch (err) {
+      if (isSignedOut(err)) return
+      throw err
     }
+    throw redirect({ to: "/" })
   },
+  pendingComponent: () => <AuthFrame>{null}</AuthFrame>,
+  pendingMs: 0,
+  pendingMinMs: 0,
+  component: () => (
+    <AuthFrame>
+      <Outlet />
+    </AuthFrame>
+  ),
 })
-
-function RouteComponent() {
-  return (
-    <div dir="auto" className="flex min-h-screen items-center justify-center bg-zinc-50 p-4 font-sans text-zinc-900">
-      <div className="w-full max-w-md space-y-8 rounded-2xl bg-white p-8 shadow-sm border border-zinc-100">
-        <Outlet />
-      </div>
-    </div>
-  );
-}

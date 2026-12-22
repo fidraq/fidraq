@@ -1,0 +1,33 @@
+---
+import { routeLang, translator } from '../lib/i18n';
+import { reasons } from '../lib/reasons';
+
+const lang = routeLang(Astro.url);
+const t = translator(lang);
+---
+
+<table class="fd-reasons">
+  <thead>
+    <tr><th>{t('reasons.reason')}</th><th>{t('reasons.message')}</th></tr>
+  </thead>
+  <tbody>
+    {reasons(lang).map((r) => (
+      <tr id={r.reason}>
+        <td><a href={`#${r.reason}`}><code>{r.reason}</code></a></td>
+        <td>{r.message}</td>
+      </tr>
+    ))}
+  </tbody>
+</table>
+
+<style>
+  tr:target td {
+    background: var(--sl-color-accent-low);
+  }
+  td:first-child {
+    white-space: nowrap;
+  }
+  a {
+    font-weight: 400 !important;
+  }
+</style>

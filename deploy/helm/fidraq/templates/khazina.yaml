@@ -1,0 +1,148 @@
+{{- $name := printf "%s-khazina" (include "fidraq.name" .) -}}
+{{- $ctx := dict "root" . "name" "khazina" -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "fidraq.labels" . | nindent 4 }}
+    app.kubernetes.io/name: khazina
+spec:
+  replicas: {{ .Values.khazina.replicas }}
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      {{- include "fidraq.selector" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "fidraq.labels" . | nindent 8 }}
+        app.kubernetes.io/name: khazina
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: {{ add .Values.drainSeconds 40 }}
+      securityContext:
+        {{- include "fidraq.podSecurity" . | nindent 8 }}
+      {{- include "fidraq.spread" $ctx | nindent 6 }}
+      containers:
+        - name: khazina
+          image: {{ include "fidraq.image" $ctx }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- include "fidraq.containerSecurity" . | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: admin
+              containerPort: 9464
+          env:
+            - name: PORT
+              value: "8080"
+            - name: ADMIN_ADDR
+              value: ":9464"
+            - name: PGSSLMODE
+              value: verify-full
+            - name: PGSSLROOTCERT
+              value: /etc/fidraq/database/ca.crt
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "fidraq.database" . }}-app
+                  key: uri
+            - name: ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "fidraq.secret" . }}
+                  key: ENCRYPTION_KEY
+            - name: MAIL_FROM
+              value: {{ required "smtp.from is the sender of sign-in codes, like Fidraq <no-reply@example.com>, on a domain your SMTP provider has verified" .Values.smtp.from | quote }}
+            - name: SMTP_ADDR
+              value: {{ required "smtp.addr is the SMTP server that sends sign-in codes, like smtp.resend.com:587" .Values.smtp.addr | quote }}
+            - name: SMTP_USERNAME
+              value: {{ .Values.smtp.username | quote }}
+            - name: SMTP_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "fidraq.secret" . }}
+                  key: SMTP_PASSWORD
+            - name: DASHBOARD_URL
+              value: https://{{ .Values.hosts.dashboard }}
+            - name: API_URL
+              value: https://{{ .Values.hosts.api }}
+            - name: CHECKOUT_URL
+              value: https://{{ .Values.hosts.checkout }}
+            - name: TRUSTED_PROXIES
+              value: {{ .Values.trustedProxies | quote }}
+            {{- with .Values.alertWebhookURL }}
+            - name: ALERT_WEBHOOK_URL
+              value: {{ . | quote }}
+            {{- end }}
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: admin
+            periodSeconds: 2
+            failureThreshold: 2
+          livenessProbe:
+            httpGet:
+              path: /livez
+              port: admin
+            periodSeconds: 10
+            failureThreshold: 3
+          startupProbe:
+            httpGet:
+              path: /livez
+              port: admin
+            periodSeconds: 2
+            failureThreshold: 75
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: {{ .Values.drainSeconds }}
+          volumeMounts:
+            - name: database-ca
+              mountPath: /etc/fidraq/database
+              readOnly: true
+          resources:
+            {{- toYaml .Values.khazina.resources | nindent 12 }}
+      volumes:
+        - name: database-ca
+          secret:
+            secretName: {{ include "fidraq.database" . }}-ca
+            items:
+              - key: ca.crt
+                path: ca.crt
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "fidraq.labels" . | nindent 4 }}
+    app.kubernetes.io/name: khazina
+spec:
+  selector:
+    {{- include "fidraq.selector" $ctx | nindent 4 }}
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+{{- if gt (int .Values.khazina.replicas) 1 }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "fidraq.labels" . | nindent 4 }}
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      {{- include "fidraq.selector" $ctx | nindent 6 }}
+{{- end }}

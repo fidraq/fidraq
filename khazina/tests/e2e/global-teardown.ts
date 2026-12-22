@@ -1,5 +1,4 @@
 import './fixtures/types';
-import { dumpDb } from './fixtures/db';
 
 async function globalTeardown() {
   console.log('🧹 Cleaning up...');
@@ -15,17 +14,14 @@ async function globalTeardown() {
     } catch {}
   }
 
-  try {
-    await dumpDb();
-  } catch (e) {
-    console.log('📋 DB dump failed:', e);
+  for (const tunnel of globalThis.tunnels ?? []) {
+    console.log('🔪 Closing a tunnel...');
+    tunnel.kill();
   }
 
-  if (globalThis.tunnelProcess) {
-    console.log('🔪 Killing tunnel process...');
-    globalThis.tunnelProcess.kill();
-  }
-
+  globalThis.edge?.close();
+  await globalThis.dashboardContainer?.stop();
+  await globalThis.mailContainer?.stop();
   await globalThis.payContainer?.stop();
   await globalThis.pgContainer?.stop();
   await globalThis.sharedNetwork?.stop();

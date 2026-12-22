@@ -1,0 +1,62 @@
+{{- if .Values.backups.enabled }}
+{{- $b := .Values.backups }}
+{{- $need := "backups need somewhere to go: set backups.destination (like s3://fidraq-backups/), backups.endpoint (your S3 address, like https://<account>.r2.cloudflarestorage.com) and backups.credentialsSecret (a secret with ACCESS_KEY_ID and ACCESS_SECRET_KEY). To run without backups, which is never safe for real payments, set backups.enabled=false" }}
+{{- if or (not $b.destination) (not $b.endpoint) (not $b.credentialsSecret) }}
+{{- fail $need }}
+{{- end }}
+{{- if not (hasPrefix "s3://" $b.destination) }}
+{{- fail "backups.destination must be a bucket path like s3://fidraq-backups/" }}
+{{- end }}
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  name: {{ include "fidraq.name" . }}-backups
+  labels:
+    {{- include "fidraq.labels" . | nindent 4 }}
+spec:
+  retentionPolicy: {{ $b.retention | quote }}
+  configuration:
+    destinationPath: {{ $b.destination }}
+    endpointURL: {{ $b.endpoint }}
+    s3Credentials:
+      accessKeyId:
+        name: {{ $b.credentialsSecret }}
+        key: ACCESS_KEY_ID
+      secretAccessKey:
+        name: {{ $b.credentialsSecret }}
+        key: ACCESS_SECRET_KEY
+      {{- with $b.encryptionKeySecret }}
+      sseCustomerKey:
+        name: {{ . }}
+        key: ENCRYPTION_KEY
+      {{- end }}
+    wal:
+      compression: zstd
+      maxParallel: 4
+    data:
+      compression: zstd
+  instanceSidecarConfiguration:
+    env:
+      - name: AWS_REQUEST_CHECKSUM_CALCULATION
+        value: when_required
+      - name: AWS_RESPONSE_CHECKSUM_VALIDATION
+        value: when_required
+{{- if not .Values.postgres.existingCluster }}
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: {{ include "fidraq.database" . }}-daily
+  labels:
+    {{- include "fidraq.labels" . | nindent 4 }}
+spec:
+  schedule: {{ $b.schedule | quote }}
+  immediate: true
+  backupOwnerReference: self
+  cluster:
+    name: {{ include "fidraq.database" . }}
+  method: plugin
+  pluginConfiguration:
+    name: barman-cloud.cloudnative-pg.io
+{{- end }}
+{{- end }}

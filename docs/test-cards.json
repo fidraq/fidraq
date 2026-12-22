@@ -1,0 +1,8 @@
+{
+  "gateway": "Mastercard Gateway (MPGS) test system",
+  "cards": [
+    { "name": "frictionless", "number": "5123456789012346", "month": "01", "year": "39", "cvc": "100", "result": { "en": "Pays without a bank check", "ar": "تدفع دون تحقق من البنك" } },
+    { "name": "challenge", "number": "5123450000000008", "month": "01", "year": "39", "cvc": "100", "result": { "en": "Asks for 3-D Secure, then pays", "ar": "تطلب 3-D Secure ثم تدفع" } },
+    { "name": "declined", "number": "5123456789012346", "month": "05", "year": "39", "cvc": "100", "result": { "en": "Declined", "ar": "مرفوضة" } }
+  ]
+}

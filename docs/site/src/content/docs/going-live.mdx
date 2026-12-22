@@ -1,0 +1,22 @@
+---
+title: Going live
+description: Connect your MPGS merchant, turn on payment updates, and switch your server to a live key.
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+<Steps>
+
+1. **Connect your gateway.** Switch the dashboard to live mode, open Settings, then Gateways, and add your Mastercard Gateway (MPGS) merchant: the merchant id and API password your bank gave you. Fidraq checks them with the gateway before saving.
+
+2. **Turn on payment updates.** They let MPGS tell Fidraq about a payment within seconds instead of waiting for Fidraq to check. On the gateway's card, choose Set up and follow the steps: in Merchant Administration open Admin, then Webhook Notifications, tick Enabled, keep the format JSON/REST and leave Notification URL empty, then copy the Notification Secret and paste it into Fidraq. The card shows "Receiving" after the first update arrives. Without updates Fidraq still checks every unfinished payment itself, only more slowly.
+
+3. **Add your domains** if you use an embedded page or elements: Settings, then Domains, in live mode.
+
+4. **Add a live webhook endpoint** under Developers, then Webhooks, in live mode. Test and live endpoints and secrets are separate.
+
+5. **Create a live key** under Developers, then API keys, and deploy it to your server in place of the test key.
+
+</Steps>
+
+Make one small real payment and refund it in Merchant Administration to see the whole path work.

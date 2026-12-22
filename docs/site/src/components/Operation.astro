@@ -1,0 +1,130 @@
+---
+import { Code } from '@astrojs/starlight/components';
+import type { Operation } from '../lib/openapi';
+import { localPath, routeLang, translator } from '../lib/i18n';
+import FieldList from './FieldList.astro';
+import Samples from './Samples.astro';
+
+interface Props {
+  op: Operation;
+}
+const { op } = Astro.props;
+const lang = routeLang(Astro.url);
+const t = translator(lang);
+const returns = op.returns.startsWith('list ') ? t('reference.returnsList', { name: op.returns.replace(/^list /, '').replace(/ response$/, '') }) : t('reference.returnsOne', { name: op.returns });
+---
+
+<section class="fd-op" id={op.slug}>
+  <div class="fd-op-text">
+    <h2><a href={`#${op.slug}`}>{op.title}</a></h2>
+    <p class="fd-endpoint">
+      <span class="fd-method" data-method={op.method}>{op.method}</span>
+      <code>{op.path}</code>
+    </p>
+    <p>{op.description}</p>
+    {op.pathParams.length > 0 && (<><h3>{t('reference.pathParams')}</h3><FieldList fields={op.pathParams} /></>)}
+    {op.headers.length > 0 && (<><h3>{t('reference.headers')}</h3><FieldList fields={op.headers} /></>)}
+    {op.queryParams.length > 0 && (<><h3>{t('reference.queryParams')}</h3><FieldList fields={op.queryParams} /></>)}
+    {op.body.length > 0 && (<><h3>{t('reference.body')}</h3><FieldList fields={op.body} /></>)}
+    <h3>{t('reference.returns')}</h3>
+    <p>{returns} {t('reference.errors')} <a href={localPath(lang, '/errors/')}>{t('reference.errorsLink')}</a>.</p>
+  </div>
+  <div class="fd-op-code">
+    <div class="fd-sticky">
+      <Samples samples={op.samples} />
+      <Code code={op.response} lang="json" title="Response" />
+    </div>
+  </div>
+</section>
+
+<style>
+  .fd-op {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem 3rem;
+    padding-block: 2.5rem;
+    border-top: 1px solid var(--sl-color-hairline);
+  }
+
+  .fd-op:first-child {
+    border-top: 0;
+    padding-top: 0.5rem;
+  }
+
+  .fd-op h2 {
+    margin: 0;
+    font-size: 1.375rem;
+  }
+
+  .fd-op h2 a {
+    color: var(--sl-color-white) !important;
+    font-weight: 600 !important;
+    text-decoration: none !important;
+  }
+
+  .fd-op h3 {
+    margin-top: 2rem;
+    margin-bottom: 0.5rem;
+    font-size: 0.8125rem;
+    color: var(--sl-color-gray-3);
+  }
+
+  .fd-endpoint {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+  }
+
+  .fd-endpoint code {
+    background: none !important;
+    border: 0 !important;
+    padding: 0 !important;
+    font-size: 0.8125rem !important;
+    color: var(--sl-color-gray-2) !important;
+  }
+
+  .fd-method {
+    font-family: var(--sl-font-mono);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    padding: 0.1rem 0.4rem;
+    border-radius: 5px;
+    color: var(--fd-method-get);
+    background: color-mix(in srgb, var(--fd-method-get) 12%, transparent);
+  }
+
+  .fd-method[data-method='POST'] {
+    color: var(--fd-method-post);
+    background: color-mix(in srgb, var(--fd-method-post) 12%, transparent);
+  }
+
+  .fd-method[data-method='PATCH'] {
+    color: var(--fd-method-patch);
+    background: color-mix(in srgb, var(--fd-method-patch) 12%, transparent);
+  }
+
+  .fd-op-code {
+    min-width: 0;
+  }
+
+  .fd-sticky > :global(* + *) {
+    margin-top: 1rem;
+  }
+
+  .fd-op-code :global(.expressive-code pre) {
+    max-height: 32rem;
+    overflow: auto;
+  }
+
+  @media (min-width: 72rem) {
+    .fd-op {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+
+    .fd-sticky {
+      position: sticky;
+      top: calc(var(--sl-nav-height) + 1.5rem);
+    }
+  }
+</style>

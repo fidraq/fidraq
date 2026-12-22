@@ -1,3 +1,13 @@
 mise.local.toml
 *.pem
 .env
+
+# The public checkout address dev:public shares while it runs
+khazina/dev/.checkout-url
+khazina/dev/.shop-key
+
+# The JavaScript workspace installs every package here
+node_modules/
+
+# Helm and the local k3d cluster keep their state inside the project
+.cache/

@@ -1,0 +1,2598 @@
+openapi: 3.1.0
+info:
+  title: Fidraq API
+  version: v1
+  description: The Fidraq payments API. Send your secret key as a bearer token, or as the username of basic auth with an empty password. Test keys start with sk_test_ and live keys with sk_live_. Send an Idempotency-Key header (any printable ASCII, up to 255 characters, kept 24 hours) on a create to retry it safely.
+servers:
+  - url: https://api.fidraq.com
+components:
+  securitySchemes:
+    secretKey:
+      type: http
+      scheme: bearer
+      description: Your secret key, such as sk_test_….
+    secretKeyAsUsername:
+      type: http
+      scheme: basic
+      description: "Your secret key as the username and an empty password, as in curl -u sk_test_…:"
+  schemas:
+    fidraq.payments.v1.Attempt:
+      type: object
+      properties:
+        id:
+          type: string
+          examples:
+            - att_5Lw9RcT2xQm8JvN4kB7yHs
+          title: id
+          description: The attempt's id, starting with att_.
+          readOnly: true
+        paymentIntentId:
+          type: string
+          examples:
+            - pi_8Jd2KwQ5nVx7LmR3pT9sYb
+          title: payment_intent_id
+          description: The intent the attempt pays.
+          readOnly: true
+        gatewayId:
+          type: string
+          title: gateway_id
+          description: The gateway the attempt went through.
+          readOnly: true
+        method:
+          examples:
+            - METHOD_CARD
+          title: method
+          description: How the customer paid.
+          readOnly: true
+          $ref: '#/components/schemas/fidraq.payments.v1.Attempt.Method'
+        state:
+          examples:
+            - STATE_FAILED
+          title: state
+          description: Where the attempt is in its life.
+          readOnly: true
+          $ref: '#/components/schemas/fidraq.payments.v1.Attempt.State'
+        cancellationReason:
+          title: cancellation_reason
+          description: Why the attempt was canceled, when it was.
+          readOnly: true
+          $ref: '#/components/schemas/fidraq.payments.v1.Attempt.CancellationReason'
+        paymentMethodDetails:
+          title: payment_method_details
+          description: What the gateway told us about the card.
+          readOnly: true
+          $ref: '#/components/schemas/fidraq.payments.v1.PaymentMethodDetails'
+        authentication:
+          title: authentication
+          description: How the customer was authenticated.
+          readOnly: true
+          $ref: '#/components/schemas/fidraq.payments.v1.Authentication'
+        failureCode:
+          type: string
+          examples:
+            - card_declined
+          title: failure_code
+          description: Why the attempt failed, such as card_declined or insufficient_funds.
+          readOnly: true
+        gatewayFailureCode:
+          type: string
+          title: gateway_failure_code
+          description: The gateway's own failure code, for support.
+          readOnly: true
+        customer:
+          title: customer
+          description: The customer details the attempt was made with.
+          readOnly: true
+          $ref: '#/components/schemas/fidraq.payments.v1.CustomerDetails'
+        expireTime:
+          title: expire_time
+          description: When the attempt runs out of time if it is still open.
+          readOnly: true
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        createTime:
+          title: create_time
+          description: When the attempt was created.
+          readOnly: true
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        updateTime:
+          title: update_time
+          description: When the attempt last changed.
+          readOnly: true
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        gatewayReference:
+          type: string
+          title: gateway_reference
+          description: |-
+            The id the gateway knows this attempt by, like the order id in the
+             Mastercard Gateway. Search for it in the gateway's portal to find the
+             payment there, for example to refund it. Empty if the gateway has none.
+          readOnly: true
+      title: Attempt
+      additionalProperties: false
+      description: One try at paying an intent through a gateway.
+    fidraq.payments.v1.Attempt.CancellationReason:
+      type: string
+      title: CancellationReason
+      enum:
+        - CANCELLATION_REASON_UNSPECIFIED
+        - CANCELLATION_REASON_MERCHANT_CANCELED
+        - CANCELLATION_REASON_CUSTOMER_CANCELED
+      description: Why an attempt was canceled.
+    fidraq.payments.v1.Attempt.Method:
+      type: string
+      title: Method
+      enum:
+        - METHOD_UNSPECIFIED
+        - METHOD_CARD
+        - METHOD_APPLE_PAY
+      description: How the customer paid.
+    fidraq.payments.v1.Attempt.State:
+      type: string
+      title: State
+      enum:
+        - STATE_UNSPECIFIED
+        - STATE_CREATED
+        - STATE_REQUIRES_ACTION
+        - STATE_PROCESSING
+        - STATE_CAPTURING
+        - STATE_SUCCEEDED
+        - STATE_FAILED
+        - STATE_EXPIRED
+        - STATE_CANCELED
+      description: Where the attempt is in its life.
+    fidraq.payments.v1.Authentication:
+      type: object
+      properties:
+        method:
+          title: method
+          description: How the customer was asked.
+          readOnly: true
+          $ref: '#/components/schemas/fidraq.payments.v1.Authentication.Method'
+        result:
+          title: result
+          description: What came of it.
+          readOnly: true
+          $ref: '#/components/schemas/fidraq.payments.v1.Authentication.Result'
+        eci:
+          type: string
+          title: eci
+          description: The electronic commerce indicator the issuer returned.
+          readOnly: true
+        liabilityShift:
+          type:
+            - boolean
+            - "null"
+          title: liability_shift
+          description: Whether fraud liability moved to the issuer, when the gateway says.
+          readOnly: true
+      title: Authentication
+      additionalProperties: false
+      description: How the customer proved they hold the card.
+    fidraq.payments.v1.Authentication.Method:
+      type: string
+      title: Method
+      enum:
+        - METHOD_UNSPECIFIED
+        - METHOD_THREE_D_SECURE
+        - METHOD_DEVICE
+        - METHOD_NONE
+      description: How the customer was asked.
+    fidraq.payments.v1.Authentication.Result:
+      type: string
+      title: Result
+      enum:
+        - RESULT_UNSPECIFIED
+        - RESULT_AUTHENTICATED
+        - RESULT_ATTEMPTED
+        - RESULT_FAILED
+        - RESULT_UNAVAILABLE
+      description: What came of it.
+    fidraq.payments.v1.CancelCheckoutSessionRequest:
+      type: object
+      properties:
+        checkoutSessionId:
+          type: string
+          title: checkout_session_id
+          pattern: ^cs_[0-9A-Za-z]{22}$
+          description: The session's id, starting with cs_.
+      title: CancelCheckoutSessionRequest
+      required:
+        - checkoutSessionId
+      additionalProperties: false
+      description: The request for CancelCheckoutSession.
+    fidraq.payments.v1.CancelPaymentIntentRequest:
+      type: object
+      properties:
+        paymentIntentId:
+          type: string
+          title: payment_intent_id
+          pattern: ^pi_[0-9A-Za-z]{22}$
+          description: The intent's id, starting with pi_.
+      title: CancelPaymentIntentRequest
+      required:
+        - paymentIntentId
+      additionalProperties: false
+      description: The request for CancelPaymentIntent.
+    fidraq.payments.v1.CardDetails:
+      type: object
+      properties:
+        brand:
+          type: string
+          examples:
+            - mastercard
+          title: brand
+          description: The card network, such as visa or mastercard.
+          readOnly: true
+        localBrand:
+          type: string
+          title: local_brand
+          description: A local scheme the card also belongs to, such as benefit or mada.
+          readOnly: true
+        last4:
+          type: string
+          examples:
+            - "2346"
+          title: last4
+          description: The card number's last four digits.
+          readOnly: true
+        expiryMonth:
+          type: integer
+          title: expiry_month
+          format: int32
+          description: The expiry month, 1 to 12.
+          readOnly: true
+        expiryYear:
+          type: integer
+          title: expiry_year
+          format: int32
+          description: The expiry year, like 2029.
+          readOnly: true
+        funding:
+          type: string
+          title: funding
+          description: credit, debit or prepaid, when the gateway knows.
+          readOnly: true
+        regionCode:
+          type: string
+          title: region_code
+          description: The CLDR region that issued the card, like BH.
+          readOnly: true
+      title: CardDetails
+      additionalProperties: false
+      description: What the gateway told us about a card. Never the full number.
+    fidraq.payments.v1.CheckoutSession:
+      type: object
+      properties:
+        id:
+          type: string
+          examples:
+            - cs_4Vq8hT2mXkP9nR7wLcB3dZ
+          title: id
+          description: The session's id, starting with cs_.
+          readOnly: true
+        accountId:
+          type: string
+          examples:
+            - acct_6Mb2Wq9RtX4kLp7NvH3cZy
+          title: account_id
+          description: The account the session belongs to.
+          readOnly: true
+        environment:
+          examples:
+            - ENVIRONMENT_TEST
+          title: environment
+          description: The environment the session lives in.
+          readOnly: true
+          $ref: '#/components/schemas/fidraq.payments.v1.Environment'
+        paymentIntent:
+          title: payment_intent
+          description: The intent the session collects.
+          readOnly: true
+          $ref: '#/components/schemas/fidraq.payments.v1.PaymentIntent'
+        paymentLinkId:
+          type: string
+          title: payment_link_id
+          description: The payment link the session was opened from, if any.
+          readOnly: true
+        state:
+          examples:
+            - STATE_OPEN
+          title: state
+          description: Where the session is in its life.
+          readOnly: true
+          $ref: '#/components/schemas/fidraq.payments.v1.CheckoutSession.State'
+        uiMode:
+          examples:
+            - UI_MODE_HOSTED_PAGE
+          title: ui_mode
+          description: How the customer sees the checkout.
+          readOnly: true
+          $ref: '#/components/schemas/fidraq.payments.v1.UiMode'
+        customer:
+          title: customer
+          description: Customer details fixed by the merchant; the customer cannot change them.
+          readOnly: true
+          $ref: '#/components/schemas/fidraq.payments.v1.CustomerDetails'
+        url:
+          type: string
+          examples:
+            - https://checkout.fidraq.com/c/cs_4Vq8hT2mXkP9nR7wLcB3dZ
+          title: url
+          description: The Fidraq page to send the customer to. Set only for UI_MODE_HOSTED_PAGE.
+          readOnly: true
+        clientSecret:
+          type: string
+          title: client_secret
+          description: |-
+            The key fidraq.js needs to show this session in the browser. Set only for
+             UI_MODE_EMBEDDED_PAGE and UI_MODE_ELEMENTS. Hand it to your own page only,
+             never log it or put it in a URL.
+          readOnly: true
+        returnUrl:
+          type: string
+          examples:
+            - https://shop.example/orders/{CHECKOUT_SESSION_ID}
+          title: return_url
+          description: |-
+            Where the customer lands on the merchant's site after paying. Set only for
+             UI_MODE_EMBEDDED_PAGE and UI_MODE_ELEMENTS.
+          readOnly: true
+        expireTime:
+          title: expire_time
+          description: When the session closes if it is still unpaid.
+          readOnly: true
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        completeTime:
+          title: complete_time
+          description: When the session was paid.
+          readOnly: true
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        cancelTime:
+          title: cancel_time
+          description: When the merchant canceled the session.
+          readOnly: true
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        createTime:
+          title: create_time
+          description: When the session was created.
+          readOnly: true
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        updateTime:
+          title: update_time
+          description: When the session last changed.
+          readOnly: true
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        customerFields:
+          title: customer_fields
+          description: Which customer details the page asks for, as the session was created with.
+          readOnly: true
+          $ref: '#/components/schemas/fidraq.payments.v1.CustomerFields'
+      title: CheckoutSession
+      additionalProperties: false
+      description: |-
+        A checkout for one payment intent: a Fidraq page, a Fidraq page inside the
+         merchant's site, or the merchant's own page built with fidraq.js elements.
+    fidraq.payments.v1.CheckoutSession.State:
+      type: string
+      title: State
+      enum:
+        - STATE_UNSPECIFIED
+        - STATE_OPEN
+        - STATE_COMPLETE
+        - STATE_EXPIRED
+        - STATE_CANCELED
+      description: Where the session is in its life.
+    fidraq.payments.v1.CreateCheckoutSessionRequest:
+      type: object
+      properties:
+        uiMode:
+          title: ui_mode
+          description: (OPTIONAL) How the customer sees the checkout. Unset means UI_MODE_HOSTED_PAGE.
+          $ref: '#/components/schemas/fidraq.payments.v1.UiMode'
+        amount:
+          type: string
+          examples:
+            - "150.00"
+          title: amount
+          description: |-
+            The amount as a plain decimal, like 150.00. At most as many decimals as
+             the currency has.
+        currencyCode:
+          type: string
+          examples:
+            - SAR
+          title: currency_code
+          description: The ISO 4217 currency, like SAR. The active gateway must accept it.
+        description:
+          type: string
+          examples:
+            - Order 1001
+          title: description
+          description: (OPTIONAL) What the customer is paying for, shown on the checkout page.
+        externalId:
+          type: string
+          examples:
+            - order_1001
+          title: external_id
+          description: (OPTIONAL) The merchant's own reference, such as an order number.
+        customer:
+          title: customer
+          description: (OPTIONAL) Customer details to fix on the page; the customer cannot change them.
+          $ref: '#/components/schemas/fidraq.payments.v1.CustomerDetails'
+        returnUrl:
+          type: string
+          examples:
+            - https://shop.example/orders/{CHECKOUT_SESSION_ID}
+          title: return_url
+          description: |-
+            (OPTIONAL) Where to send the customer after paying, an https address on your site.
+             {CHECKOUT_SESSION_ID} in it is replaced with the session's id, so your
+             page can look the session up and check that it is paid. Required for
+             UI_MODE_EMBEDDED_PAGE and UI_MODE_ELEMENTS. Optional for
+             UI_MODE_HOSTED_PAGE, which then also links back to it; without it the
+             hosted page shows its own paid screen.
+        ttl:
+          title: ttl
+          description: |-
+            (OPTIONAL) How long the session stays open, from 15 minutes to 30 days. Unset means
+             24 hours.
+          writeOnly: true
+          $ref: '#/components/schemas/google.protobuf.Duration'
+        metadata:
+          type: object
+          examples:
+            - order_id: "1001"
+            - order_id: "1001"
+          title: metadata
+          additionalProperties:
+            type: string
+            title: value
+          description: |-
+            (OPTIONAL) Your own key-value pairs, saved on the session's payment intent and sent
+             with its webhooks. At most 20 keys of up to 40 characters, and values of
+             up to 500.
+        idempotencyKey:
+          type: string
+          anyOf:
+            - format: uuid
+            - const: ""
+          title: idempotency_key
+          description: |-
+            (OPTIONAL) A fresh UUID for each new session. Sending it again with the same request
+             returns the session it created; with a different request it is refused.
+             Keys are kept per account and environment.
+        customerFields:
+          title: customer_fields
+          description: |-
+            (OPTIONAL) Which customer details the page asks for. Unset asks for the name on the
+             card and one "Email or phone" box, both required.
+          $ref: '#/components/schemas/fidraq.payments.v1.CustomerFields'
+      title: CreateCheckoutSessionRequest
+      required:
+        - amount
+        - currencyCode
+      additionalProperties: false
+      description: The request for CreateCheckoutSession.
+    fidraq.payments.v1.CreatePaymentLinkRequest:
+      type: object
+      properties:
+        amount:
+          type: string
+          examples:
+            - "250.00"
+          title: amount
+          description: The amount as a plain decimal, like 150.00.
+        currencyCode:
+          type: string
+          examples:
+            - SAR
+          title: currency_code
+          description: The ISO 4217 currency, like SAR.
+        description:
+          type: string
+          examples:
+            - Annual membership
+          title: description
+          description: What the customer is paying for, shown on the checkout page.
+        expireTime:
+          title: expire_time
+          description: (OPTIONAL) When the link stops opening checkout sessions. Unset means never.
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        metadata:
+          type: object
+          examples:
+            - plan: annual
+            - plan: annual
+          title: metadata
+          additionalProperties:
+            type: string
+            title: value
+          description: |-
+            (OPTIONAL) Your own key-value pairs, copied onto every payment intent the link
+             makes. At most 20 keys of up to 40 characters, and values of up to 500.
+        idempotencyKey:
+          type: string
+          anyOf:
+            - format: uuid
+            - const: ""
+          title: idempotency_key
+          description: |-
+            (OPTIONAL) A fresh UUID for each new link. Sending it again with the same request
+             returns the link it created; with a different request it is refused.
+             Keys are kept per account and environment.
+        customerFields:
+          title: customer_fields
+          description: |-
+            (OPTIONAL) Which customer details the link's checkout asks for. Unset asks for the
+             name on the card and one "Email or phone" box, both required.
+          $ref: '#/components/schemas/fidraq.payments.v1.CustomerFields'
+      title: CreatePaymentLinkRequest
+      required:
+        - amount
+        - currencyCode
+        - description
+      additionalProperties: false
+      description: The request for CreatePaymentLink.
+    fidraq.payments.v1.CreatePaymentMethodDomainRequest:
+      type: object
+      properties:
+        paymentMethodDomain:
+          title: payment_method_domain
+          description: The domain to add.
+          $ref: '#/components/schemas/fidraq.payments.v1.PaymentMethodDomain'
+      title: CreatePaymentMethodDomainRequest
+      required:
+        - paymentMethodDomain
+      additionalProperties: false
+      description: The request for CreatePaymentMethodDomain.
+    fidraq.payments.v1.CustomerDetails:
+      type: object
+      properties:
+        name:
+          type: string
+          examples:
+            - Abdullah Al-Qahtani
+          title: name
+          description: (OPTIONAL) The customer's full name.
+        phone:
+          type: string
+          examples:
+            - "+966501234567"
+          title: phone
+          description: '(OPTIONAL) The customer''s phone number: 6 to 15 digits, optionally starting with +.'
+        email:
+          type: string
+          examples:
+            - abdullah@example.com
+          title: email
+          description: (OPTIONAL) The customer's email address.
+      title: CustomerDetails
+      additionalProperties: false
+      description: Who is paying, as the merchant or the customer gave it.
+    fidraq.payments.v1.CustomerFields:
+      type: object
+      properties:
+        name:
+          title: name
+          description: |-
+            (OPTIONAL) The cardholder's name, asked for as "Name on card". Unset means
+             required: card networks expect it for 3-D Secure, so turning it off can
+             mean more customers are asked for a code by their bank.
+          $ref: '#/components/schemas/fidraq.payments.v1.CustomerFields.Requirement'
+        email:
+          title: email
+          description: |-
+            (OPTIONAL) The customer's email. When email and phone are both unset, the page asks
+             for one box, "Email or phone", and needs one of the two: card networks
+             expect one for 3-D Secure. When only one of them is set, the other is off.
+          $ref: '#/components/schemas/fidraq.payments.v1.CustomerFields.Requirement'
+        phone:
+          title: phone
+          description: (OPTIONAL) The customer's phone number. See email for how the two work together.
+          $ref: '#/components/schemas/fidraq.payments.v1.CustomerFields.Requirement'
+      title: CustomerFields
+      additionalProperties: false
+      description: |-
+        Which customer details the checkout page asks for. Details you set on the
+         session yourself are shown locked whatever these say.
+    fidraq.payments.v1.CustomerFields.Requirement:
+      type: string
+      title: Requirement
+      enum:
+        - REQUIREMENT_UNSPECIFIED
+        - REQUIREMENT_OFF
+        - REQUIREMENT_OPTIONAL
+        - REQUIREMENT_REQUIRED
+      description: Whether the page asks for a detail.
+    fidraq.payments.v1.Environment:
+      type: string
+      title: Environment
+      enum:
+        - ENVIRONMENT_UNSPECIFIED
+        - ENVIRONMENT_TEST
+        - ENVIRONMENT_LIVE
+      description: |-
+        Where a resource lives. Test resources use test gateways only, and the two
+         environments never share gateways, intents or links.
+    fidraq.payments.v1.Event:
+      type: object
+      not:
+        required:
+          - paymentIntent
+          - checkoutSession
+      properties:
+        id:
+          type: string
+          examples:
+            - evt_3Xk7MwP2vRn9TbL5qJ8cYd
+          title: id
+          description: |-
+            The event's id, starting with evt_. The webhook-id header carries the same
+             value, including on retries and resends, so use it to skip duplicates.
+          readOnly: true
+        type:
+          type: string
+          examples:
+            - payment_intent.payment_failed
+          title: type
+          description: What happened, like payment_intent.succeeded.
+          readOnly: true
+        accountId:
+          type: string
+          examples:
+            - acct_6Mb2Wq9RtX4kLp7NvH3cZy
+          title: account_id
+          description: The account it happened in.
+          readOnly: true
+        environment:
+          examples:
+            - ENVIRONMENT_TEST
+          title: environment
+          description: The environment it happened in.
+          readOnly: true
+          $ref: '#/components/schemas/fidraq.payments.v1.Environment'
+        createTime:
+          title: create_time
+          description: When it happened.
+          readOnly: true
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        paymentIntent:
+          title: payment_intent
+          description: Set for payment_intent.* events.
+          readOnly: true
+          $ref: '#/components/schemas/fidraq.payments.v1.PaymentIntent'
+        checkoutSession:
+          title: checkout_session
+          description: Set for checkout_session.* events. Its client_secret is left out.
+          readOnly: true
+          $ref: '#/components/schemas/fidraq.payments.v1.CheckoutSession'
+      title: Event
+      additionalProperties: false
+      description: |-
+        Something that happened to a payment intent or a checkout session. Webhooks
+         send it, and ListEvents returns it. The object is a copy taken at the moment
+         it happened, so a late delivery never shows newer state.
+
+        At most one of `paymentIntent`, `checkoutSession` may be set.
+    fidraq.payments.v1.GatewayRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          title: id
+          description: The request's id, starting with greq_.
+          readOnly: true
+        attemptId:
+          type: string
+          title: attempt_id
+          description: The attempt the call was made for, if any.
+          readOnly: true
+        httpMethod:
+          type: string
+          title: http_method
+          description: The HTTP method.
+          readOnly: true
+        url:
+          type: string
+          title: url
+          description: The URL called, with secrets removed.
+          readOnly: true
+        requestHeaders:
+          type: string
+          title: request_headers
+          description: The request headers, with secrets removed.
+          readOnly: true
+        requestBody:
+          type: string
+          title: request_body
+          description: The request body, with secrets removed.
+          readOnly: true
+        responseHeaders:
+          type: string
+          title: response_headers
+          description: The response headers.
+          readOnly: true
+        responseBody:
+          type: string
+          title: response_body
+          description: The response body, with secrets removed.
+          readOnly: true
+        httpStatus:
+          type: integer
+          title: http_status
+          format: int32
+          description: The HTTP status, or 0 when no answer came.
+          readOnly: true
+        error:
+          type: string
+          title: error
+          description: Why the call failed before an answer came, if it did.
+          readOnly: true
+        startTime:
+          title: start_time
+          description: When the call started.
+          readOnly: true
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        finishTime:
+          title: finish_time
+          description: When the call finished.
+          readOnly: true
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+      title: GatewayRequest
+      additionalProperties: false
+      description: One call we made to a gateway, logged with secrets removed.
+    fidraq.payments.v1.GetCheckoutSessionRequest:
+      type: object
+      properties:
+        checkoutSessionId:
+          type: string
+          title: checkout_session_id
+          pattern: ^cs_[0-9A-Za-z]{22}$
+          description: The session's id, starting with cs_.
+      title: GetCheckoutSessionRequest
+      required:
+        - checkoutSessionId
+      additionalProperties: false
+      description: The request for GetCheckoutSession.
+    fidraq.payments.v1.GetEventRequest:
+      type: object
+      properties:
+        eventId:
+          type: string
+          title: event_id
+          pattern: ^evt_[0-9A-Za-z]{22}$
+          description: The event's id, starting with evt_.
+      title: GetEventRequest
+      required:
+        - eventId
+      additionalProperties: false
+      description: The request for GetEvent.
+    fidraq.payments.v1.GetPaymentIntentRequest:
+      type: object
+      properties:
+        paymentIntentId:
+          type: string
+          title: payment_intent_id
+          pattern: ^pi_[0-9A-Za-z]{22}$
+          description: The intent's id, starting with pi_.
+      title: GetPaymentIntentRequest
+      required:
+        - paymentIntentId
+      additionalProperties: false
+      description: The request for GetPaymentIntent.
+    fidraq.payments.v1.GetPaymentLinkRequest:
+      type: object
+      properties:
+        paymentLinkId:
+          type: string
+          title: payment_link_id
+          pattern: ^plink_[0-9A-Za-z]{22}$
+          description: The link's id, starting with plink_.
+      title: GetPaymentLinkRequest
+      required:
+        - paymentLinkId
+      additionalProperties: false
+      description: The request for GetPaymentLink.
+    fidraq.payments.v1.GetPaymentMethodDomainRequest:
+      type: object
+      properties:
+        paymentMethodDomainId:
+          type: string
+          title: payment_method_domain_id
+          pattern: ^pmd_[0-9A-Za-z]{22}$
+          description: The domain's id, starting with pmd_.
+      title: GetPaymentMethodDomainRequest
+      required:
+        - paymentMethodDomainId
+      additionalProperties: false
+      description: The request for GetPaymentMethodDomain.
+    fidraq.payments.v1.GetPaymentSettingsRequest:
+      type: object
+      title: GetPaymentSettingsRequest
+      additionalProperties: false
+      description: The request for GetPaymentSettings.
+    fidraq.payments.v1.ListAttemptsRequest:
+      type: object
+      properties:
+        paymentIntentId:
+          type: string
+          title: payment_intent_id
+          pattern: ^pi_[0-9A-Za-z]{22}$
+          description: The intent's id, starting with pi_.
+        pageSize:
+          type: integer
+          title: page_size
+          format: int32
+          description: (OPTIONAL) The most attempts to return, 1 to 100. Unset returns 25.
+        pageToken:
+          type: string
+          title: page_token
+          description: (OPTIONAL) The next_page_token of the previous page.
+      title: ListAttemptsRequest
+      required:
+        - paymentIntentId
+      additionalProperties: false
+      description: The request for ListAttempts.
+    fidraq.payments.v1.ListAttemptsResponse:
+      type: object
+      properties:
+        attempts:
+          type: array
+          items:
+            $ref: '#/components/schemas/fidraq.payments.v1.Attempt'
+          title: attempts
+          description: One page of attempts.
+        nextPageToken:
+          type: string
+          title: next_page_token
+          description: Pass as page_token for the next page. Empty on the last page.
+      title: ListAttemptsResponse
+      additionalProperties: false
+      description: The response for ListAttempts.
+    fidraq.payments.v1.ListCheckoutSessionsRequest:
+      type: object
+      properties:
+        paymentLinkId:
+          type:
+            - string
+            - "null"
+          title: payment_link_id
+          pattern: ^plink_[0-9A-Za-z]{22}$
+          description: (OPTIONAL) Only sessions opened from this payment link.
+        paymentIntentId:
+          type:
+            - string
+            - "null"
+          title: payment_intent_id
+          pattern: ^pi_[0-9A-Za-z]{22}$
+          description: (OPTIONAL) Only the session that collects this payment intent.
+        pageSize:
+          type: integer
+          title: page_size
+          format: int32
+          description: (OPTIONAL) The most sessions to return, 1 to 100. Unset returns 25.
+        pageToken:
+          type: string
+          title: page_token
+          description: (OPTIONAL) The next_page_token of the previous page.
+      title: ListCheckoutSessionsRequest
+      additionalProperties: false
+      description: The request for ListCheckoutSessions.
+    fidraq.payments.v1.ListCheckoutSessionsResponse:
+      type: object
+      properties:
+        checkoutSessions:
+          type: array
+          items:
+            $ref: '#/components/schemas/fidraq.payments.v1.CheckoutSession'
+          title: checkout_sessions
+          description: One page of sessions.
+        nextPageToken:
+          type: string
+          title: next_page_token
+          description: Pass as page_token for the next page. Empty on the last page.
+      title: ListCheckoutSessionsResponse
+      additionalProperties: false
+      description: The response for ListCheckoutSessions.
+    fidraq.payments.v1.ListEventsRequest:
+      type: object
+      properties:
+        afterEventId:
+          type: string
+          anyOf:
+            - pattern: ^evt_[0-9A-Za-z]{22}$
+            - const: ""
+          title: after_event_id
+          description: |-
+            (OPTIONAL) The last event you have. Unset starts from the oldest event kept. An id
+             older than 30 days is refused, because the events after it may be gone.
+        pageSize:
+          type: integer
+          title: page_size
+          format: int32
+          description: (OPTIONAL) The most events to return, 1 to 100. Unset returns 25.
+      title: ListEventsRequest
+      additionalProperties: false
+      description: |-
+        The request for ListEvents. Unlike other lists it pages by event id rather
+         than a page token, so you can store the last id you handled and continue
+         from it any time within 30 days.
+    fidraq.payments.v1.ListEventsResponse:
+      type: object
+      properties:
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/fidraq.payments.v1.Event'
+          title: events
+          description: Events oldest first.
+        hasMore:
+          type: boolean
+          title: has_more
+          description: True when more events follow; ask again with the last event's id.
+      title: ListEventsResponse
+      additionalProperties: false
+      description: The response for ListEvents.
+    fidraq.payments.v1.ListGatewayRequestsRequest:
+      type: object
+      properties:
+        paymentIntentId:
+          type: string
+          title: payment_intent_id
+          pattern: ^pi_[0-9A-Za-z]{22}$
+          description: The intent's id, starting with pi_.
+        pageSize:
+          type: integer
+          title: page_size
+          format: int32
+          description: (OPTIONAL) The most requests to return, 1 to 100. Unset returns 25.
+        pageToken:
+          type: string
+          title: page_token
+          description: (OPTIONAL) The next_page_token of the previous page.
+      title: ListGatewayRequestsRequest
+      required:
+        - paymentIntentId
+      additionalProperties: false
+      description: The request for ListGatewayRequests.
+    fidraq.payments.v1.ListGatewayRequestsResponse:
+      type: object
+      properties:
+        gatewayRequests:
+          type: array
+          items:
+            $ref: '#/components/schemas/fidraq.payments.v1.GatewayRequest'
+          title: gateway_requests
+          description: One page of gateway requests.
+        nextPageToken:
+          type: string
+          title: next_page_token
+          description: Pass as page_token for the next page. Empty on the last page.
+      title: ListGatewayRequestsResponse
+      additionalProperties: false
+      description: The response for ListGatewayRequests.
+    fidraq.payments.v1.ListPaymentIntentsRequest:
+      type: object
+      properties:
+        states:
+          type: array
+          items:
+            $ref: '#/components/schemas/fidraq.payments.v1.PaymentIntent.State'
+          title: states
+          maxItems: 8
+          uniqueItems: true
+          description: (OPTIONAL) Only intents in one of these states. Empty lists every state.
+        externalId:
+          type: string
+          title: external_id
+          description: (OPTIONAL) Only intents with this external id.
+        pageSize:
+          type: integer
+          title: page_size
+          format: int32
+          description: (OPTIONAL) The most intents to return, 1 to 100. Unset returns 25.
+        pageToken:
+          type: string
+          title: page_token
+          description: (OPTIONAL) The next_page_token of the previous page.
+        payerEmail:
+          type: string
+          title: payer_email
+          description: |-
+            (OPTIONAL) Only intents whose customer gave this email, on the checkout or while
+             paying. Case does not matter.
+        amount:
+          type: string
+          title: amount
+          pattern: ^([0-9]{1,20}(\.[0-9]{1,20})?)?$
+          description: |-
+            (OPTIONAL) Only intents for exactly this amount, as a plain decimal like 150.00.
+             Needs currency_code.
+        currencyCode:
+          type: string
+          title: currency_code
+          pattern: ^([A-Z]{3})?$
+          description: (OPTIONAL) Only intents in this ISO 4217 currency, like SAR.
+        needsAttention:
+          type: boolean
+          title: needs_attention
+          description: |-
+            (OPTIONAL) Only intents from the last 24 hours that need a look: the customer's
+             card was declined and they have not paid since, or the payment has waited
+             on the bank for more than 30 minutes. A payment whose checkout has run
+             out is left out, because it is about to be canceled. The same payments
+             the dashboard's Home counts.
+      title: ListPaymentIntentsRequest
+      additionalProperties: false
+      description: The request for ListPaymentIntents.
+    fidraq.payments.v1.ListPaymentIntentsResponse:
+      type: object
+      properties:
+        paymentIntents:
+          type: array
+          items:
+            $ref: '#/components/schemas/fidraq.payments.v1.PaymentIntent'
+          title: payment_intents
+          description: One page of intents.
+        nextPageToken:
+          type: string
+          title: next_page_token
+          description: Pass as page_token for the next page. Empty on the last page.
+      title: ListPaymentIntentsResponse
+      additionalProperties: false
+      description: The response for ListPaymentIntents.
+    fidraq.payments.v1.ListPaymentLinksRequest:
+      type: object
+      properties:
+        pageSize:
+          type: integer
+          title: page_size
+          format: int32
+          description: (OPTIONAL) The most links to return, 1 to 100. Unset returns 25.
+        pageToken:
+          type: string
+          title: page_token
+          description: (OPTIONAL) The next_page_token of the previous page.
+      title: ListPaymentLinksRequest
+      additionalProperties: false
+      description: The request for ListPaymentLinks.
+    fidraq.payments.v1.ListPaymentLinksResponse:
+      type: object
+      properties:
+        paymentLinks:
+          type: array
+          items:
+            $ref: '#/components/schemas/fidraq.payments.v1.PaymentLink'
+          title: payment_links
+          description: One page of links.
+        nextPageToken:
+          type: string
+          title: next_page_token
+          description: Pass as page_token for the next page. Empty on the last page.
+      title: ListPaymentLinksResponse
+      additionalProperties: false
+      description: The response for ListPaymentLinks.
+    fidraq.payments.v1.ListPaymentMethodDomainsRequest:
+      type: object
+      properties:
+        pageSize:
+          type: integer
+          title: page_size
+          format: int32
+          description: (OPTIONAL) At most this many domains; 0 means the default.
+        pageToken:
+          type: string
+          title: page_token
+          description: (OPTIONAL) The next_page_token of the previous page.
+      title: ListPaymentMethodDomainsRequest
+      additionalProperties: false
+      description: The request for ListPaymentMethodDomains.
+    fidraq.payments.v1.ListPaymentMethodDomainsResponse:
+      type: object
+      properties:
+        paymentMethodDomains:
+          type: array
+          items:
+            $ref: '#/components/schemas/fidraq.payments.v1.PaymentMethodDomain'
+          title: payment_method_domains
+          description: The domains on this page.
+        nextPageToken:
+          type: string
+          title: next_page_token
+          description: Pass as page_token for the next page; empty on the last page.
+      title: ListPaymentMethodDomainsResponse
+      additionalProperties: false
+      description: The response for ListPaymentMethodDomains.
+    fidraq.payments.v1.PaymentIntent:
+      type: object
+      properties:
+        id:
+          type: string
+          examples:
+            - pi_8Jd2KwQ5nVx7LmR3pT9sYb
+          title: id
+          description: The intent's id, starting with pi_.
+          readOnly: true
+        accountId:
+          type: string
+          examples:
+            - acct_6Mb2Wq9RtX4kLp7NvH3cZy
+          title: account_id
+          description: The account the intent belongs to.
+          readOnly: true
+        environment:
+          examples:
+            - ENVIRONMENT_TEST
+          title: environment
+          description: The environment the intent lives in.
+          readOnly: true
+          $ref: '#/components/schemas/fidraq.payments.v1.Environment'
+        amount:
+          type: string
+          examples:
+            - "150.00"
+          title: amount
+          description: The amount as a plain decimal with every minor digit, like 150.00.
+          readOnly: true
+        currencyCode:
+          type: string
+          examples:
+            - SAR
+          title: currency_code
+          description: The ISO 4217 currency, like SAR.
+          readOnly: true
+        state:
+          examples:
+            - STATE_REQUIRES_PAYMENT_METHOD
+          title: state
+          description: Where the intent is in its life.
+          readOnly: true
+          $ref: '#/components/schemas/fidraq.payments.v1.PaymentIntent.State'
+        cancellationReason:
+          title: cancellation_reason
+          description: Why the intent was canceled, when it was.
+          readOnly: true
+          $ref: '#/components/schemas/fidraq.payments.v1.PaymentIntent.CancellationReason'
+        description:
+          type: string
+          examples:
+            - Order 1001
+          title: description
+          description: What the customer is paying for.
+          readOnly: true
+        externalId:
+          type: string
+          examples:
+            - order_1001
+          title: external_id
+          description: The merchant's own reference, such as an order number.
+          readOnly: true
+        payer:
+          title: payer
+          description: |-
+            Who is paying: the details fixed on the checkout session, with any gaps
+             filled from the latest attempt. Set before the intent is paid too.
+          readOnly: true
+          $ref: '#/components/schemas/fidraq.payments.v1.CustomerDetails'
+        succeedTime:
+          title: succeed_time
+          description: When the intent was paid.
+          readOnly: true
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        cancelTime:
+          title: cancel_time
+          description: When the intent was canceled.
+          readOnly: true
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        createTime:
+          title: create_time
+          description: When the intent was created.
+          readOnly: true
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        updateTime:
+          title: update_time
+          description: When the intent last changed.
+          readOnly: true
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        metadata:
+          type: object
+          examples:
+            - order_id: "1001"
+            - order_id: "1001"
+          title: metadata
+          additionalProperties:
+            type: string
+            title: value
+          description: |-
+            The merchant's own key-value pairs, set when the session or link that made
+             the intent was created.
+          readOnly: true
+      title: PaymentIntent
+      additionalProperties: false
+      description: |-
+        One amount the merchant wants to collect, paid through any number of attempts
+         until one succeeds or the intent is canceled.
+    fidraq.payments.v1.PaymentIntent.CancellationReason:
+      type: string
+      title: CancellationReason
+      enum:
+        - CANCELLATION_REASON_UNSPECIFIED
+        - CANCELLATION_REASON_MERCHANT_CANCELED
+        - CANCELLATION_REASON_EXPIRED
+      description: Why an intent was canceled.
+    fidraq.payments.v1.PaymentIntent.State:
+      type: string
+      title: State
+      enum:
+        - STATE_UNSPECIFIED
+        - STATE_REQUIRES_PAYMENT_METHOD
+        - STATE_REQUIRES_ACTION
+        - STATE_PROCESSING
+        - STATE_SUCCEEDED
+        - STATE_CANCELED
+      description: Where the intent is in its life.
+    fidraq.payments.v1.PaymentLink:
+      type: object
+      properties:
+        id:
+          type: string
+          examples:
+            - plink_2Rt6YbN8kWq3XzL5mJ7vHd
+          title: id
+          description: The link's id, starting with plink_.
+          readOnly: true
+        accountId:
+          type: string
+          examples:
+            - acct_6Mb2Wq9RtX4kLp7NvH3cZy
+          title: account_id
+          description: The account the link belongs to.
+          readOnly: true
+        environment:
+          examples:
+            - ENVIRONMENT_TEST
+          title: environment
+          description: The environment the link lives in.
+          readOnly: true
+          $ref: '#/components/schemas/fidraq.payments.v1.Environment'
+        amount:
+          type: string
+          examples:
+            - "250.00"
+          title: amount
+          description: The amount as a plain decimal with every minor digit, like 150.00.
+          readOnly: true
+        currencyCode:
+          type: string
+          examples:
+            - SAR
+          title: currency_code
+          description: The ISO 4217 currency, like SAR.
+          readOnly: true
+        description:
+          type: string
+          examples:
+            - Annual membership
+          title: description
+          description: What the customer is paying for, shown on the checkout page.
+          readOnly: true
+        active:
+          type: boolean
+          examples:
+            - false
+          title: active
+          description: (OPTIONAL) Whether the link opens new checkout sessions.
+        url:
+          type: string
+          examples:
+            - https://checkout.fidraq.com/l/plink_2Rt6YbN8kWq3XzL5mJ7vHd
+          title: url
+          description: The link to share with customers.
+          readOnly: true
+        expireTime:
+          title: expire_time
+          description: (OPTIONAL) When the link stops opening checkout sessions. Unset means never.
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        createTime:
+          title: create_time
+          description: When the link was created.
+          readOnly: true
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        updateTime:
+          title: update_time
+          description: When the link last changed.
+          readOnly: true
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        customerFields:
+          title: customer_fields
+          description: |-
+            Which customer details the link's checkout asks for, as the link was
+             created with. Every session the link opens asks for the same.
+          readOnly: true
+          $ref: '#/components/schemas/fidraq.payments.v1.CustomerFields'
+        metadata:
+          type: object
+          title: metadata
+          additionalProperties:
+            type: string
+            title: value
+          description: |-
+            The merchant's own key-value pairs, copied onto every payment intent the
+             link makes.
+          readOnly: true
+      title: PaymentLink
+      additionalProperties: false
+      description: |-
+        A reusable link that opens a new checkout session for a fixed amount each
+         time a customer follows it.
+    fidraq.payments.v1.PaymentMethodDetails:
+      type: object
+      properties:
+        card:
+          title: card
+          description: A card.
+          $ref: '#/components/schemas/fidraq.payments.v1.CardDetails'
+      title: PaymentMethodDetails
+      additionalProperties: false
+      description: What the gateway told us about the payment method.
+    fidraq.payments.v1.PaymentMethodDomain:
+      type: object
+      properties:
+        id:
+          type: string
+          examples:
+            - pmd_7Hn3QxW9bLk2TrV5mY8cPd
+          title: id
+          description: The domain's id, starting with pmd_.
+          readOnly: true
+        accountId:
+          type: string
+          examples:
+            - acct_6Mb2Wq9RtX4kLp7NvH3cZy
+          title: account_id
+          description: The account the domain belongs to.
+          readOnly: true
+        environment:
+          examples:
+            - ENVIRONMENT_TEST
+          title: environment
+          description: The environment the domain counts in.
+          readOnly: true
+          $ref: '#/components/schemas/fidraq.payments.v1.Environment'
+        domainName:
+          type: string
+          examples:
+            - shop.example.com
+          title: domain_name
+          description: (IMMUTABLE) The host name, like shop.example.com. Each subdomain is added on its own.
+        enabled:
+          type:
+            - boolean
+            - "null"
+          examples:
+            - true
+          title: enabled
+          description: (OPTIONAL) Whether checkouts work on the domain. Defaults to true.
+        createTime:
+          title: create_time
+          description: When the domain was added.
+          readOnly: true
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        updateTime:
+          title: update_time
+          description: When the domain last changed.
+          readOnly: true
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+      title: PaymentMethodDomain
+      required:
+        - domainName
+      additionalProperties: false
+      description: |-
+        A site where an account's customers may pay through an embedded page or
+         fidraq.js elements.
+    fidraq.payments.v1.PaymentSettings:
+      type: object
+      properties:
+        accountId:
+          type: string
+          title: account_id
+          description: The account the settings belong to.
+          readOnly: true
+        environment:
+          examples:
+            - ENVIRONMENT_TEST
+          title: environment
+          description: The environment the settings apply to.
+          readOnly: true
+          $ref: '#/components/schemas/fidraq.payments.v1.Environment'
+        defaultCurrencyCode:
+          type: string
+          examples:
+            - SAR
+          title: default_currency_code
+          pattern: ^([A-Z]{3})?$
+          description: |-
+            (OPTIONAL) The ISO 4217 currency new payments and links start with, such as SAR.
+             It must be one of currency_codes when set. When the account can charge
+             exactly one currency and none was picked, it is that currency. Otherwise
+             it is empty until the merchant picks one, and empty again if no gateway
+             takes the picked currency any more: it is never guessed.
+        currencyCodes:
+          type: array
+          items:
+            type: string
+            readOnly: true
+          title: currency_codes
+          description: |-
+            The ISO 4217 currencies the account can charge in this environment now:
+             the ones an active gateway takes, in alphabetical order.
+          readOnly: true
+        updateTime:
+          title: update_time
+          description: When the settings were last changed. Unset until they first are.
+          readOnly: true
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+      title: PaymentSettings
+      additionalProperties: false
+      description: How an account takes payments in one environment.
+    fidraq.payments.v1.UiMode:
+      type: string
+      title: UiMode
+      enum:
+        - UI_MODE_UNSPECIFIED
+        - UI_MODE_HOSTED_PAGE
+        - UI_MODE_EMBEDDED_PAGE
+        - UI_MODE_ELEMENTS
+      description: How the customer sees a checkout session.
+    fidraq.payments.v1.UpdatePaymentLinkRequest:
+      type: object
+      properties:
+        paymentLinkId:
+          type: string
+          title: payment_link_id
+          pattern: ^plink_[0-9A-Za-z]{22}$
+          description: The link's id, starting with plink_.
+        paymentLink:
+          title: payment_link
+          description: The new values, in the fields named by update_mask.
+          $ref: '#/components/schemas/fidraq.payments.v1.PaymentLink'
+        updateMask:
+          title: update_mask
+          description: |-
+            (OPTIONAL) The fields to change: active, expire_time, or both. Naming expire_time
+             while leaving it unset clears it. Unset means every field payment_link
+             sets to a non-default value, so turning a link off (active false) needs
+             active named here.
+          $ref: '#/components/schemas/google.protobuf.FieldMask'
+      title: UpdatePaymentLinkRequest
+      required:
+        - paymentLinkId
+        - paymentLink
+      additionalProperties: false
+      description: The request for UpdatePaymentLink.
+    fidraq.payments.v1.UpdatePaymentMethodDomainRequest:
+      type: object
+      properties:
+        paymentMethodDomainId:
+          type: string
+          title: payment_method_domain_id
+          pattern: ^pmd_[0-9A-Za-z]{22}$
+          description: The domain's id, starting with pmd_.
+        paymentMethodDomain:
+          title: payment_method_domain
+          description: The new values. Only enabled can change.
+          $ref: '#/components/schemas/fidraq.payments.v1.PaymentMethodDomain'
+        updateMask:
+          title: update_mask
+          description: (OPTIONAL) The fields to change; only enabled. Unset means every field that is set.
+          $ref: '#/components/schemas/google.protobuf.FieldMask'
+      title: UpdatePaymentMethodDomainRequest
+      required:
+        - paymentMethodDomainId
+        - paymentMethodDomain
+      additionalProperties: false
+      description: The request for UpdatePaymentMethodDomain.
+    fidraq.payments.v1.UpdatePaymentSettingsRequest:
+      type: object
+      properties:
+        paymentSettings:
+          title: payment_settings
+          description: The new values, in the fields named by update_mask.
+          $ref: '#/components/schemas/fidraq.payments.v1.PaymentSettings'
+        updateMask:
+          title: update_mask
+          description: |-
+            (OPTIONAL) The fields to change; only default_currency_code can change. Naming it
+             while leaving it empty clears it, so the first chargeable currency is
+             used again. Unset means every field payment_settings sets.
+          $ref: '#/components/schemas/google.protobuf.FieldMask'
+      title: UpdatePaymentSettingsRequest
+      required:
+        - paymentSettings
+      additionalProperties: false
+      description: The request for UpdatePaymentSettings.
+    google.protobuf.Any:
+      type: object
+      properties:
+        '@type':
+          type: string
+          description: A URL/resource name that uniquely identifies the type of the serialized message.
+      additionalProperties: true
+      description: Contains an arbitrary serialized message along with a @type that describes the type of the serialized message.
+    google.protobuf.Duration:
+      type: string
+      pattern: ^-?[0-9]+(\.[0-9]{1,9})?s$
+      description: A signed duration in seconds, with up to nine fractional digits and an `s` suffix (for example, `3s` or `-0.001s`).
+    google.protobuf.FieldMask:
+      type: string
+      description: Comma-separated field paths in lowerCamelCase (for example, `user.displayName,photo`).
+    google.protobuf.Timestamp:
+      type: string
+      examples:
+        - "2023-01-15T01:30:15.01Z"
+        - "2024-12-25T12:00:00Z"
+      format: date-time
+      description: A point in time in RFC 3339 format, with up to nanosecond precision. Output uses UTC (`Z`); input may use an offset from UTC.
+    google.rpc.BadRequest:
+      type: object
+      properties:
+        fieldViolations:
+          type: array
+          items:
+            type: object
+            properties:
+              field:
+                type: string
+                description: A path that leads to a field in the request body.
+              description:
+                type: string
+                description: A description of why the request element is bad.
+      title: BadRequest
+      description: A message type used to describe a bad request.
+    google.rpc.DebugInfo:
+      type: object
+      properties:
+        stackEntries:
+          type: array
+          items:
+            type: string
+        detail:
+          type: string
+      title: DebugInfo
+      description: Contains debugging information.
+    google.rpc.ErrorInfo:
+      type: object
+      properties:
+        reason:
+          type: string
+          description: The reason of the error. This is a constant value that identifies the proximate cause of the error. Error reasons are unique within a particular domain of errors. This should be at most 63 characters and match a regular expression of `[A-Z][A-Z0-9_]+[A-Z0-9]`, which represents UPPER_SNAKE_CASE.
+        domain:
+          type: string
+          description: 'The logical grouping to which the "reason" belongs. The error domain is typically the registered service name of the tool or product that generates the error. Example: "pubsub.googleapis.com". If the error is generated by some common infrastructure, the error domain must be a globally unique value that identifies the infrastructure. For Google API infrastructure, the error domain is "googleapis.com".'
+        metadata:
+          type: object
+          additionalProperties:
+            type: string
+          description: 'Additional structured details about this error. Keys must match a regular expression of `[a-z][a-zA-Z0-9-_]+` but should ideally be lowerCamelCase. Also, they must be limited to 64 characters in length. When identifying the current value of an exceeded limit, the units should be contained in the key, not the value.  For example, rather than `{"instanceLimit": "100/request"}`, should be returned as, `{"instanceLimitPerRequest": "100"}`, if the client exceeds the number of instances that can be created in a single (batch) request.'
+      title: ErrorInfo
+      description: Describes the cause of the error with structured details.
+    google.rpc.Help:
+      type: object
+      properties:
+        links:
+          type: array
+          items:
+            type: object
+            properties:
+              description:
+                type: string
+                description: A description of the link.
+              url:
+                type: string
+                description: The URL of the link.
+      title: Help
+      description: Provides links to documentation or for performing an out-of-band action.
+    google.rpc.LocalizedMessage:
+      type: object
+      properties:
+        locale:
+          type: string
+          description: The locale used following the specification defined at http://www.rfc-editor.org/rfc/bcp/bcp47.txt.
+        message:
+          type: string
+          description: The localized message in the locale.
+      title: LocalizedMessage
+      description: A message type used to provide a localized message.
+    google.rpc.PreconditionFailure:
+      type: object
+      properties:
+        violations:
+          type: array
+          items:
+            type: object
+            properties:
+              type:
+                type: string
+                description: The type of PreconditionFailure. We recommend using a service-specific enum type to define the supported precondition violation types.
+              subject:
+                type: string
+                description: The subject, relative to the type, that failed the precondition.
+              description:
+                type: string
+                description: A description of how the precondition failed.
+      title: PreconditionFailure
+      description: A message type used to describe a failed precondition.
+    google.rpc.QuotaFailure:
+      type: object
+      properties:
+        violations:
+          type: array
+          items:
+            type: object
+            properties:
+              subject:
+                type: string
+                description: The subject on which the quota check failed.
+              description:
+                type: string
+                description: A description of how the quota check failed.
+      title: QuotaFailure
+      description: Describes how a quota check failed.
+    google.rpc.RequestInfo:
+      type: object
+      properties:
+        requestId:
+          type: string
+          description: An opaque string that could be used by the client to trace the request.
+        servingData:
+          type: string
+          description: The serving data that were used to process the request.
+      title: RequestInfo
+      description: Contains metadata about the request that clients can attach when filing a bug or providing other forms of feedback.
+    google.rpc.ResourceInfo:
+      type: object
+      properties:
+        resourceType:
+          type: string
+          description: A name for the type of resource being accessed, e.g. "sql table", "cloud storage bucket", etc.
+        resourceName:
+          type: string
+          description: The name of the resource being accessed.
+        owner:
+          type: string
+          description: The owner of the resource (optional).
+        description:
+          type: string
+          description: A description of the resource (optional).
+      title: ResourceInfo
+      description: Describes the resource that is being accessed.
+    google.rpc.RetryInfo:
+      type: object
+      properties:
+        retryDelay:
+          type: string
+          pattern: ^-?[0-9]+(\.[0-9]{1,9})?s$
+          description: Clients consuming this error should wait at least this long before retrying. The value is a duration string, following the protobuf Duration format (e.g., "1.5s" for one and a half seconds).
+      title: RetryInfo
+      description: Describes when the clients can retry a failed request.
+    google.rpc.Status:
+      type: object
+      properties:
+        code:
+          type: integer
+          format: int32
+          description: The status code, which should be an enum value of google.rpc.Code.
+        message:
+          type: string
+          description: A developer-facing error message.
+        details:
+          type: array
+          items:
+            anyOf:
+              - allOf:
+                  - $ref: '#/components/schemas/google.rpc.ErrorInfo'
+                properties:
+                  '@type':
+                    type: string
+                    const: type.googleapis.com/google.rpc.ErrorInfo
+                title: ErrorInfo
+                required:
+                  - '@type'
+              - allOf:
+                  - $ref: '#/components/schemas/google.rpc.RetryInfo'
+                properties:
+                  '@type':
+                    type: string
+                    const: type.googleapis.com/google.rpc.RetryInfo
+                title: RetryInfo
+                required:
+                  - '@type'
+              - allOf:
+                  - $ref: '#/components/schemas/google.rpc.DebugInfo'
+                properties:
+                  '@type':
+                    type: string
+                    const: type.googleapis.com/google.rpc.DebugInfo
+                title: DebugInfo
+                required:
+                  - '@type'
+              - allOf:
+                  - $ref: '#/components/schemas/google.rpc.QuotaFailure'
+                properties:
+                  '@type':
+                    type: string
+                    const: type.googleapis.com/google.rpc.QuotaFailure
+                title: QuotaFailure
+                required:
+                  - '@type'
+              - allOf:
+                  - $ref: '#/components/schemas/google.rpc.PreconditionFailure'
+                properties:
+                  '@type':
+                    type: string
+                    const: type.googleapis.com/google.rpc.PreconditionFailure
+                title: PreconditionFailure
+                required:
+                  - '@type'
+              - allOf:
+                  - $ref: '#/components/schemas/google.rpc.BadRequest'
+                properties:
+                  '@type':
+                    type: string
+                    const: type.googleapis.com/google.rpc.BadRequest
+                title: BadRequest
+                required:
+                  - '@type'
+              - allOf:
+                  - $ref: '#/components/schemas/google.rpc.RequestInfo'
+                properties:
+                  '@type':
+                    type: string
+                    const: type.googleapis.com/google.rpc.RequestInfo
+                title: RequestInfo
+                required:
+                  - '@type'
+              - allOf:
+                  - $ref: '#/components/schemas/google.rpc.ResourceInfo'
+                properties:
+                  '@type':
+                    type: string
+                    const: type.googleapis.com/google.rpc.ResourceInfo
+                title: ResourceInfo
+                required:
+                  - '@type'
+              - allOf:
+                  - $ref: '#/components/schemas/google.rpc.Help'
+                properties:
+                  '@type':
+                    type: string
+                    const: type.googleapis.com/google.rpc.Help
+                title: Help
+                required:
+                  - '@type'
+              - allOf:
+                  - $ref: '#/components/schemas/google.rpc.LocalizedMessage'
+                properties:
+                  '@type':
+                    type: string
+                    const: type.googleapis.com/google.rpc.LocalizedMessage
+                title: LocalizedMessage
+                required:
+                  - '@type'
+              - $ref: '#/components/schemas/google.protobuf.Any'
+          description: A list of messages that carry the error details.
+      description: The Status type defines a logical error model suitable for gRPC and REST APIs.
+security:
+  - secretKey: []
+  - secretKeyAsUsername: []
+paths:
+  /v1/checkoutSessions:
+    get:
+      tags:
+        - CheckoutSessionService
+      summary: List checkout sessions
+      description: Lists an account's sessions in one environment, newest first.
+      operationId: CheckoutSessionService_ListCheckoutSessions
+      parameters:
+        - name: paymentLinkId
+          in: query
+          description: (OPTIONAL) Only sessions opened from this payment link.
+          required: false
+          schema:
+            type: string
+            title: payment_link_id
+            pattern: ^plink_[0-9A-Za-z]{22}$
+        - name: paymentIntentId
+          in: query
+          description: (OPTIONAL) Only the session that collects this payment intent.
+          required: false
+          schema:
+            type: string
+            title: payment_intent_id
+            pattern: ^pi_[0-9A-Za-z]{22}$
+        - name: pageSize
+          in: query
+          description: (OPTIONAL) The most sessions to return, 1 to 100. Unset returns 25.
+          required: false
+          schema:
+            type: integer
+            title: page_size
+            format: int32
+        - name: pageToken
+          in: query
+          description: (OPTIONAL) The next_page_token of the previous page.
+          required: false
+          schema:
+            type: string
+            title: page_token
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/fidraq.payments.v1.ListCheckoutSessionsResponse'
+    post:
+      tags:
+        - CheckoutSessionService
+      summary: Create a checkout session
+      description: Creates a session and its intent. Send the customer to the session's url.
+      operationId: CheckoutSessionService_CreateCheckoutSession
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          description: 'A key to retry this create safely, instead of idempotency_key in the body: 1 to 255 printable ASCII characters, kept 24 hours. The same key with the same request returns what the first one made; with a different request it is refused. A UUID key matches in any case.'
+          schema:
+            type: string
+            maxLength: 255
+            minLength: 1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/fidraq.payments.v1.CreateCheckoutSessionRequest'
+        required: true
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/fidraq.payments.v1.CheckoutSession'
+  /v1/checkoutSessions/{checkoutSessionId}:
+    get:
+      tags:
+        - CheckoutSessionService
+      summary: Get a checkout session
+      description: Gets one session.
+      operationId: CheckoutSessionService_GetCheckoutSession
+      parameters:
+        - name: checkoutSessionId
+          in: path
+          description: The session's id, starting with cs_.
+          required: true
+          schema:
+            type: string
+            title: checkout_session_id
+            pattern: ^cs_[0-9A-Za-z]{22}$
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/fidraq.payments.v1.CheckoutSession'
+  /v1/checkoutSessions/{checkoutSessionId}:cancel:
+    post:
+      tags:
+        - CheckoutSessionService
+      summary: Cancel a checkout session
+      description: |-
+        Cancels an open session and its intent. Fails while a payment is being
+         captured. Canceling a canceled session changes nothing.
+      operationId: CheckoutSessionService_CancelCheckoutSession
+      parameters:
+        - name: checkoutSessionId
+          in: path
+          description: The session's id, starting with cs_.
+          required: true
+          schema:
+            type: string
+            title: checkout_session_id
+            pattern: ^cs_[0-9A-Za-z]{22}$
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/fidraq.payments.v1.CheckoutSession'
+  /v1/events:
+    get:
+      tags:
+        - EventService
+      summary: List events
+      description: Lists events oldest first, starting after the last one you have.
+      operationId: EventService_ListEvents
+      parameters:
+        - name: afterEventId
+          in: query
+          description: |-
+            (OPTIONAL) The last event you have. Unset starts from the oldest event kept. An id
+             older than 30 days is refused, because the events after it may be gone.
+          required: false
+          schema:
+            type: string
+            anyOf:
+              - pattern: ^evt_[0-9A-Za-z]{22}$
+              - const: ""
+            title: after_event_id
+        - name: pageSize
+          in: query
+          description: (OPTIONAL) The most events to return, 1 to 100. Unset returns 25.
+          required: false
+          schema:
+            type: integer
+            title: page_size
+            format: int32
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/fidraq.payments.v1.ListEventsResponse'
+  /v1/events/{eventId}:
+    get:
+      tags:
+        - EventService
+      summary: Get an event
+      description: Gets one event.
+      operationId: EventService_GetEvent
+      parameters:
+        - name: eventId
+          in: path
+          description: The event's id, starting with evt_.
+          required: true
+          schema:
+            type: string
+            title: event_id
+            pattern: ^evt_[0-9A-Za-z]{22}$
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/fidraq.payments.v1.Event'
+  /v1/paymentIntents:
+    get:
+      tags:
+        - PaymentIntentService
+      summary: List payment intents
+      description: Lists an account's intents in one environment, newest first.
+      operationId: PaymentIntentService_ListPaymentIntents
+      parameters:
+        - name: states
+          in: query
+          description: (OPTIONAL) Only intents in one of these states. Empty lists every state.
+          required: false
+          schema:
+            type: array
+            items:
+              $ref: '#/components/schemas/fidraq.payments.v1.PaymentIntent.State'
+            title: states
+            maxItems: 8
+            uniqueItems: true
+        - name: externalId
+          in: query
+          description: (OPTIONAL) Only intents with this external id.
+          required: false
+          schema:
+            type: string
+            title: external_id
+        - name: pageSize
+          in: query
+          description: (OPTIONAL) The most intents to return, 1 to 100. Unset returns 25.
+          required: false
+          schema:
+            type: integer
+            title: page_size
+            format: int32
+        - name: pageToken
+          in: query
+          description: (OPTIONAL) The next_page_token of the previous page.
+          required: false
+          schema:
+            type: string
+            title: page_token
+        - name: payerEmail
+          in: query
+          description: |-
+            (OPTIONAL) Only intents whose customer gave this email, on the checkout or while
+             paying. Case does not matter.
+          required: false
+          schema:
+            type: string
+            title: payer_email
+        - name: amount
+          in: query
+          description: |-
+            (OPTIONAL) Only intents for exactly this amount, as a plain decimal like 150.00.
+             Needs currency_code.
+          required: false
+          schema:
+            type: string
+            title: amount
+            pattern: ^([0-9]{1,20}(\.[0-9]{1,20})?)?$
+        - name: currencyCode
+          in: query
+          description: (OPTIONAL) Only intents in this ISO 4217 currency, like SAR.
+          required: false
+          schema:
+            type: string
+            title: currency_code
+            pattern: ^([A-Z]{3})?$
+        - name: needsAttention
+          in: query
+          description: |-
+            (OPTIONAL) Only intents from the last 24 hours that need a look: the customer's
+             card was declined and they have not paid since, or the payment has waited
+             on the bank for more than 30 minutes. A payment whose checkout has run
+             out is left out, because it is about to be canceled. The same payments
+             the dashboard's Home counts.
+          required: false
+          schema:
+            type: boolean
+            title: needs_attention
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/fidraq.payments.v1.ListPaymentIntentsResponse'
+  /v1/paymentIntents/{paymentIntentId}:
+    get:
+      tags:
+        - PaymentIntentService
+      summary: Get a payment intent
+      description: Gets one intent.
+      operationId: PaymentIntentService_GetPaymentIntent
+      parameters:
+        - name: paymentIntentId
+          in: path
+          description: The intent's id, starting with pi_.
+          required: true
+          schema:
+            type: string
+            title: payment_intent_id
+            pattern: ^pi_[0-9A-Za-z]{22}$
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/fidraq.payments.v1.PaymentIntent'
+  /v1/paymentIntents/{paymentIntentId}/attempts:
+    get:
+      tags:
+        - PaymentIntentService
+      summary: List the attempts of a payment
+      description: Lists the attempts made to pay an intent, newest first.
+      operationId: PaymentIntentService_ListAttempts
+      parameters:
+        - name: paymentIntentId
+          in: path
+          description: The intent's id, starting with pi_.
+          required: true
+          schema:
+            type: string
+            title: payment_intent_id
+            pattern: ^pi_[0-9A-Za-z]{22}$
+        - name: pageSize
+          in: query
+          description: (OPTIONAL) The most attempts to return, 1 to 100. Unset returns 25.
+          required: false
+          schema:
+            type: integer
+            title: page_size
+            format: int32
+        - name: pageToken
+          in: query
+          description: (OPTIONAL) The next_page_token of the previous page.
+          required: false
+          schema:
+            type: string
+            title: page_token
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/fidraq.payments.v1.ListAttemptsResponse'
+  /v1/paymentIntents/{paymentIntentId}/gatewayRequests:
+    get:
+      tags:
+        - PaymentIntentService
+      summary: List the gateway requests of a payment
+      description: Lists the calls made to the gateway for an intent, newest first.
+      operationId: PaymentIntentService_ListGatewayRequests
+      parameters:
+        - name: paymentIntentId
+          in: path
+          description: The intent's id, starting with pi_.
+          required: true
+          schema:
+            type: string
+            title: payment_intent_id
+            pattern: ^pi_[0-9A-Za-z]{22}$
+        - name: pageSize
+          in: query
+          description: (OPTIONAL) The most requests to return, 1 to 100. Unset returns 25.
+          required: false
+          schema:
+            type: integer
+            title: page_size
+            format: int32
+        - name: pageToken
+          in: query
+          description: (OPTIONAL) The next_page_token of the previous page.
+          required: false
+          schema:
+            type: string
+            title: page_token
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/fidraq.payments.v1.ListGatewayRequestsResponse'
+  /v1/paymentIntents/{paymentIntentId}:cancel:
+    post:
+      tags:
+        - PaymentIntentService
+      summary: Cancel a payment intent
+      description: |-
+        Cancels an unpaid intent that has no checkout session. Cancel the session
+         instead when it has one. Canceling a canceled intent changes nothing.
+      operationId: PaymentIntentService_CancelPaymentIntent
+      parameters:
+        - name: paymentIntentId
+          in: path
+          description: The intent's id, starting with pi_.
+          required: true
+          schema:
+            type: string
+            title: payment_intent_id
+            pattern: ^pi_[0-9A-Za-z]{22}$
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/fidraq.payments.v1.PaymentIntent'
+  /v1/paymentLinks:
+    get:
+      tags:
+        - PaymentLinkService
+      summary: List payment links
+      description: Lists an account's links in one environment, newest first.
+      operationId: PaymentLinkService_ListPaymentLinks
+      parameters:
+        - name: pageSize
+          in: query
+          description: (OPTIONAL) The most links to return, 1 to 100. Unset returns 25.
+          required: false
+          schema:
+            type: integer
+            title: page_size
+            format: int32
+        - name: pageToken
+          in: query
+          description: (OPTIONAL) The next_page_token of the previous page.
+          required: false
+          schema:
+            type: string
+            title: page_token
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/fidraq.payments.v1.ListPaymentLinksResponse'
+    post:
+      tags:
+        - PaymentLinkService
+      summary: Create a payment link
+      description: Creates a link.
+      operationId: PaymentLinkService_CreatePaymentLink
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          description: 'A key to retry this create safely, instead of idempotency_key in the body: 1 to 255 printable ASCII characters, kept 24 hours. The same key with the same request returns what the first one made; with a different request it is refused. A UUID key matches in any case.'
+          schema:
+            type: string
+            maxLength: 255
+            minLength: 1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/fidraq.payments.v1.CreatePaymentLinkRequest'
+        required: true
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/fidraq.payments.v1.PaymentLink'
+  /v1/paymentLinks/{paymentLinkId}:
+    get:
+      tags:
+        - PaymentLinkService
+      summary: Get a payment link
+      description: Gets one link.
+      operationId: PaymentLinkService_GetPaymentLink
+      parameters:
+        - name: paymentLinkId
+          in: path
+          description: The link's id, starting with plink_.
+          required: true
+          schema:
+            type: string
+            title: payment_link_id
+            pattern: ^plink_[0-9A-Za-z]{22}$
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/fidraq.payments.v1.PaymentLink'
+    patch:
+      tags:
+        - PaymentLinkService
+      summary: Update a payment link
+      description: Changes whether a link is active and when it expires.
+      operationId: PaymentLinkService_UpdatePaymentLink
+      parameters:
+        - name: paymentLinkId
+          in: path
+          description: The link's id, starting with plink_.
+          required: true
+          schema:
+            type: string
+            title: payment_link_id
+            pattern: ^plink_[0-9A-Za-z]{22}$
+        - name: updateMask
+          in: query
+          description: |-
+            The fields to change: active, expire_time, or both. Naming expire_time
+             while leaving it unset clears it. Unset means every field payment_link
+             sets to a non-default value, so turning a link off (active false) needs
+             active named here.
+          required: false
+          schema:
+            type: string
+      requestBody:
+        description: The new values, in the fields named by update_mask.
+        content:
+          application/json:
+            schema:
+              title: payment_link
+              description: The new values, in the fields named by update_mask.
+              $ref: '#/components/schemas/fidraq.payments.v1.PaymentLink'
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/fidraq.payments.v1.PaymentLink'
+  /v1/paymentMethodDomains:
+    get:
+      tags:
+        - PaymentMethodDomainService
+      summary: List domains
+      description: Lists an account's domains in one environment, newest first.
+      operationId: PaymentMethodDomainService_ListPaymentMethodDomains
+      parameters:
+        - name: pageSize
+          in: query
+          description: (OPTIONAL) At most this many domains; 0 means the default.
+          required: false
+          schema:
+            type: integer
+            title: page_size
+            format: int32
+        - name: pageToken
+          in: query
+          description: (OPTIONAL) The next_page_token of the previous page.
+          required: false
+          schema:
+            type: string
+            title: page_token
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/fidraq.payments.v1.ListPaymentMethodDomainsResponse'
+    post:
+      tags:
+        - PaymentMethodDomainService
+      summary: Add a domain
+      description: Adds a domain.
+      operationId: PaymentMethodDomainService_CreatePaymentMethodDomain
+      requestBody:
+        description: The domain to add.
+        content:
+          application/json:
+            schema:
+              title: payment_method_domain
+              description: The domain to add.
+              $ref: '#/components/schemas/fidraq.payments.v1.PaymentMethodDomain'
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/fidraq.payments.v1.PaymentMethodDomain'
+  /v1/paymentMethodDomains/{paymentMethodDomainId}:
+    get:
+      tags:
+        - PaymentMethodDomainService
+      summary: Get a domain
+      description: Gets one domain.
+      operationId: PaymentMethodDomainService_GetPaymentMethodDomain
+      parameters:
+        - name: paymentMethodDomainId
+          in: path
+          description: The domain's id, starting with pmd_.
+          required: true
+          schema:
+            type: string
+            title: payment_method_domain_id
+            pattern: ^pmd_[0-9A-Za-z]{22}$
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/fidraq.payments.v1.PaymentMethodDomain'
+    patch:
+      tags:
+        - PaymentMethodDomainService
+      summary: Update a domain
+      description: Turns a domain on or off.
+      operationId: PaymentMethodDomainService_UpdatePaymentMethodDomain
+      parameters:
+        - name: paymentMethodDomainId
+          in: path
+          description: The domain's id, starting with pmd_.
+          required: true
+          schema:
+            type: string
+            title: payment_method_domain_id
+            pattern: ^pmd_[0-9A-Za-z]{22}$
+        - name: updateMask
+          in: query
+          description: The fields to change; only enabled. Unset means every field that is set.
+          required: false
+          schema:
+            type: string
+      requestBody:
+        description: The new values. Only enabled can change.
+        content:
+          application/json:
+            schema:
+              title: payment_method_domain
+              description: The new values. Only enabled can change.
+              $ref: '#/components/schemas/fidraq.payments.v1.PaymentMethodDomain'
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/fidraq.payments.v1.PaymentMethodDomain'
+  /v1/paymentSettings:
+    get:
+      tags:
+        - PaymentSettingsService
+      summary: Get payment settings
+      description: Gets an account's payment settings in one environment.
+      operationId: PaymentSettingsService_GetPaymentSettings
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/fidraq.payments.v1.PaymentSettings'
+    patch:
+      tags:
+        - PaymentSettingsService
+      summary: Update payment settings
+      description: Changes the settings named by update_mask.
+      operationId: PaymentSettingsService_UpdatePaymentSettings
+      parameters:
+        - name: updateMask
+          in: query
+          description: |-
+            The fields to change; only default_currency_code can change. Naming it
+             while leaving it empty clears it, so the first chargeable currency is
+             used again. Unset means every field payment_settings sets.
+          required: false
+          schema:
+            type: string
+      requestBody:
+        description: The new values, in the fields named by update_mask.
+        content:
+          application/json:
+            schema:
+              title: payment_settings
+              description: The new values, in the fields named by update_mask.
+              $ref: '#/components/schemas/fidraq.payments.v1.PaymentSettings'
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/fidraq.payments.v1.PaymentSettings'
+tags:
+  - name: CheckoutSessionService
+    description: Creates hosted checkout pages. Each session creates its own payment intent.
+  - name: EventService
+    description: |-
+      Reads the events of the last 30 days, the same ones webhooks send. Use it to
+       catch up after your server was unreachable for longer than webhooks retry.
+  - name: PaymentIntentService
+    description: |-
+      Reads and cancels payment intents. Intents are created through checkout
+       sessions.
+  - name: PaymentLinkService
+    description: Creates and manages reusable payment links.
+  - name: PaymentMethodDomainService
+    description: |-
+      Manages the sites where an account's customers may pay through an embedded
+       page or fidraq.js elements. Checkouts on any other site are refused.
+  - name: PaymentSettingsService
+    description: An account's payment settings, one set per environment.

@@ -1,0 +1,738 @@
+package server
+
+import (
+	"encoding/json"
+	"html"
+	"image/png"
+	"io"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect/v2"
+
+	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/types/known/durationpb"
+	"google.golang.org/protobuf/types/known/fieldmaskpb"
+
+	"github.com/fidraq/fidraq/khazina/internal/payments/gateway/gatewaytest"
+	"github.com/fidraq/fidraq/khazina/internal/pkg/publicid"
+	checkoutpbv1 "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/checkout/v1"
+	activitypbv1 "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/activity/v1"
+	gatewaypbv1 "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/gateway/v1"
+	paymentspbv1 "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/payments/v1"
+)
+
+var checkoutData = regexp.MustCompile(`(?s)<script id="checkout-data" type="application/json">(.*?)</script>`)
+
+type page struct {
+	status int
+	header http.Header
+	body   string
+}
+
+func (p page) data(t *testing.T) map[string]any {
+	t.Helper()
+	m := checkoutData.FindStringSubmatch(p.body)
+	require.Len(t, m, 2, "the page hands its script its data")
+	var out map[string]any
+	require.NoError(t, json.Unmarshal([]byte(m[1]), &out))
+	return out
+}
+
+func (a *api) visit(method, path string, headers map[string]string, form url.Values) page {
+	a.t.Helper()
+	var body io.Reader
+	if form != nil {
+		body = strings.NewReader(form.Encode())
+	}
+	req, err := http.NewRequestWithContext(a.ctx, method, a.url+path, body)
+	require.NoError(a.t, err)
+	if form != nil {
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	}
+	req.Header.Set("X-Forwarded-For", "212.26.0.1")
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	res, err := client.Do(req)
+	require.NoError(a.t, err)
+	defer func() { require.NoError(a.t, res.Body.Close()) }()
+	raw, err := io.ReadAll(res.Body)
+	require.NoError(a.t, err)
+	return page{status: res.StatusCode, header: res.Header, body: string(raw)}
+}
+
+func (a *api) secretOf(cs *paymentspbv1.CheckoutSession) string {
+	a.t.Helper()
+	if cs.ClientSecret != "" {
+		return cs.ClientSecret
+	}
+	p := a.visit(http.MethodGet, "/c/"+cs.Id, map[string]string{"X-Forwarded-For": "198.51.100.77"}, nil)
+	require.Equal(a.t, http.StatusOK, p.status)
+	secret, ok := p.data(a.t)["clientSecret"].(string)
+	require.True(a.t, ok, "the hosted page hands its script the client secret")
+	cs.ClientSecret = secret
+	return secret
+}
+
+func (a *api) pay(cs *paymentspbv1.CheckoutSession, token string, o gatewaytest.Outcome) *checkoutpbv1.Attempt {
+	a.t.Helper()
+	a.fake.WillForToken(token, o)
+	attempt, err := a.checkout.CreateAttempt(a.asCustomer(a.secretOf(cs)), attemptRequest(cs.PaymentIntent.Id, token))
+	require.NoError(a.t, err)
+	return attempt
+}
+
+func TestTheCheckoutPageShowsTheSessionWithoutCallingTheGateway(t *testing.T) {
+	a := newAPI(t, 30)
+	cs := a.hostedSession()
+
+	got := a.visit(http.MethodGet, "/c/"+cs.Id, nil, nil)
+
+	require.Equal(t, http.StatusOK, got.status)
+	require.Contains(t, got.body, "Order 1001")
+	require.Contains(t, got.body, `<bdi data-field="amount">12.500 BHD</bdi>`)
+	require.Contains(t, got.body, `lang="en" dir="ltr"`)
+	data := got.data(t)
+	require.Equal(t, "pay", data["screen"])
+	require.Equal(t, cs.Id, data["sessionId"])
+	require.True(t, strings.HasPrefix(data["clientSecret"].(string), cs.Id+"_secret_"), "the hosted page is the session's own page, so it drives fidraq.js with the secret")
+	require.Equal(t, false, data["embedded"])
+	require.Equal(t, 0, a.fake.Prepares(), "a link preview or crawler costs no gateway call")
+	frame := regexp.MustCompile(`<iframe data-fidraq-element src="([^"]*)"`).FindStringSubmatch(got.body)
+	require.Len(t, frame, 2, "the card frame starts loading with the page's own first answer")
+	require.Equal(t, "/c/"+cs.Id+"/element?lang=en&amp;theme=device", frame[1], "the frame's address names only the session, never its secret")
+}
+
+func TestEveryCheckoutPageIsLockedDown(t *testing.T) {
+	a := newAPI(t, 30)
+	cs := a.hostedSession()
+	link := a.link(true)
+
+	checkout := a.visit(http.MethodGet, "/c/"+cs.Id, nil, nil)
+	require.NotContains(t, checkout.header.Get("Content-Security-Policy"), "gateway.fidraq.test", "the page itself never runs gateway code; only the element frame does")
+	element := a.visit(http.MethodGet, "/c/"+cs.Id+"/element", nil, nil)
+	csp := element.header.Get("Content-Security-Policy")
+	require.Contains(t, csp, "script-src 'self' https://gateway.fidraq.test;", "the element frame runs scripts only from us and the gateway's own host")
+	require.Contains(t, csp, "connect-src 'self' https://gateway.fidraq.test;")
+	require.Contains(t, csp, "frame-ancestors 'self'", "a hosted session's element sits only inside our own page")
+	require.Equal(t, "SAMEORIGIN", element.header.Get("X-Frame-Options"))
+	require.Contains(t, element.body, `<link rel="preload" as="script" href="https://gateway.fidraq.test/hosted-fields.js">`, "the element starts fetching the gateway's card script with its own first response")
+	require.NotContains(t, checkout.body, `rel="preload"`, "the page itself never asks for gateway code")
+
+	for name, got := range map[string]page{
+		"checkout":  checkout,
+		"link":      a.visit(http.MethodGet, "/l/"+link.Id, nil, nil),
+		"not found": a.visit(http.MethodGet, "/c/cs_short", nil, nil),
+	} {
+		csp := got.header.Get("Content-Security-Policy")
+		require.Contains(t, csp, "default-src 'none'", name)
+		require.Contains(t, csp, "frame-src 'self' https:", name)
+		require.Contains(t, csp, "frame-ancestors 'none'", name)
+		require.Contains(t, csp, "form-action 'self' https:", name)
+		require.Contains(t, csp, "base-uri 'none'", name)
+		require.Equal(t, "same-origin", got.header.Get("Referrer-Policy"), "%s: the session id in the URL never leaks to the gateway or the bank", name)
+		require.Equal(t, "no-store", got.header.Get("Cache-Control"), name)
+		require.Equal(t, "DENY", got.header.Get("X-Frame-Options"), name)
+		require.Equal(t, "nosniff", got.header.Get("X-Content-Type-Options"), name)
+		require.Equal(t, "camera=(), microphone=(), geolocation=()", got.header.Get("Permissions-Policy"), name)
+	}
+	require.NotContains(t, a.visit(http.MethodGet, "/l/"+link.Id, nil, nil).header.Get("Content-Security-Policy"), "gateway.fidraq.test", "the link page loads no gateway script")
+}
+
+func TestTheLinkPreviewShowsOnlyInsideTheDashboard(t *testing.T) {
+	a := newAPI(t, 30)
+
+	preview := a.visit(http.MethodGet, "/l/preview?lang=ar", nil, nil)
+	require.Equal(t, http.StatusOK, preview.status)
+	csp := preview.header.Get("Content-Security-Policy")
+	require.Contains(t, csp, "frame-ancestors https://dashboard.fidraq.test;", "only the dashboard can frame the preview, so no other site can dress it up")
+	require.Contains(t, csp, "script-src 'self';", "the preview runs only our own script")
+	require.Empty(t, preview.header.Get("X-Frame-Options"), "X-Frame-Options cannot name the dashboard; the policy decides")
+	require.Contains(t, preview.body, `data-preview-origin="https://dashboard.fidraq.test"`, "the script accepts values only from the dashboard's origin")
+	require.Contains(t, preview.body, `dir="rtl"`)
+	require.Contains(t, preview.body, `&#34;BHD&#34;:&#34;د.ب.`, "the preview names the currency the way the checkout does")
+	require.NotContains(t, preview.body, "method=\"post\"", "the preview form cannot send anything")
+	require.Contains(t, preview.body, "<fieldset class=\"preview-fields\" disabled>")
+
+	posted := a.visit(http.MethodPost, "/l/preview", nil, nil)
+	require.NotEqual(t, http.StatusOK, posted.status, "nothing can be opened through the preview")
+}
+
+func TestTheCheckoutSpeaksTheCustomersLanguage(t *testing.T) {
+	a := newAPI(t, 30)
+	cs := a.hostedSession()
+
+	arabic := a.visit(http.MethodGet, "/c/"+cs.Id, map[string]string{"Accept-Language": "ar-SA,ar;q=0.9"}, nil)
+	require.Contains(t, arabic.body, `lang="ar" dir="rtl"`)
+	require.Contains(t, arabic.body, "ادفع \u206812.500 د.ب.\u200f\u2069")
+	require.Equal(t, "ar", arabic.header.Get("Content-Language"))
+	require.Equal(t, "ar", arabic.data(t)["lang"])
+	require.Contains(t, arabic.body, `<link rel="preload" as="font" type="font/woff2" href="/assets/v1/plex-arabic-400.woff2" crossorigin="anonymous">`, "the Arabic page fetches its font with the page")
+	require.Contains(t, arabic.header.Get("Content-Security-Policy"), "font-src 'self'")
+	font := a.visit(http.MethodGet, "/assets/v1/plex-arabic-600.woff2", nil, nil)
+	require.Equal(t, http.StatusOK, font.status)
+	require.Equal(t, "font/woff2", font.header.Get("Content-Type"))
+	english := a.visit(http.MethodGet, "/c/"+cs.Id+"?lang=en", nil, nil)
+	require.NotContains(t, english.body, "plex-arabic", "English pages never pay for the Arabic font")
+	require.Contains(t, arabic.body, `href="/c/`+cs.Id+`?lang=en"`, "the switch offers the other language")
+
+	chosen := a.visit(http.MethodGet, "/c/"+cs.Id+"?lang=en", map[string]string{"Accept-Language": "ar"}, nil)
+	require.Contains(t, chosen.body, `lang="en"`, "a language picked on the page beats the browser's")
+	require.Equal(t, "en", chosen.header.Get("Content-Language"))
+}
+
+func TestTheCheckoutShowsHowTheSessionEnded(t *testing.T) {
+	a := newAPI(t, 30)
+
+	paid := a.hostedSession()
+	a.pay(paid, "tok-paid", gatewaytest.Approve)
+	got := a.visit(http.MethodGet, "/c/"+paid.Id, nil, nil)
+	require.Equal(t, "paid", got.data(t)["screen"])
+	require.Contains(t, got.body, "\u206812.500 BHD\u2069 paid to")
+
+	canceled := a.hostedSession()
+	_, err := a.sessions.CancelCheckoutSession(a.asMerchant(), &paymentspbv1.CancelCheckoutSessionRequest{CheckoutSessionId: canceled.Id})
+	require.NoError(t, err)
+	require.Equal(t, "session_canceled", a.visit(http.MethodGet, "/c/"+canceled.Id, nil, nil).data(t)["screen"])
+
+	expired := a.hostedSession()
+	id, err := publicid.Decode(publicid.Session, expired.Id)
+	require.NoError(t, err)
+	_, err = a.db.Exec(a.ctx, "UPDATE checkout_sessions SET expires_at = now() - interval '1 minute' WHERE id = $1", id)
+	require.NoError(t, err)
+	require.Equal(t, "session_expired", a.visit(http.MethodGet, "/c/"+expired.Id, nil, nil).data(t)["screen"])
+}
+
+func TestTheCheckoutSaysSoWhenItCannotTakeCards(t *testing.T) {
+	a := newAPI(t, 30)
+	cs := a.hostedSession()
+	_, err := a.gateways.DeactivateGateway(a.asMerchant(), &gatewaypbv1.DeactivateGatewayRequest{GatewayId: publicid.Encode(publicid.Gateway, a.gateway.ID)})
+	require.NoError(t, err)
+
+	got := a.visit(http.MethodGet, "/c/"+cs.Id, nil, nil)
+
+	require.Equal(t, "unavailable", got.data(t)["screen"])
+	require.NotContains(t, got.body, "data-fidraq-element", "no card form to start when cards cannot be taken")
+	element := a.visit(http.MethodGet, "/c/"+cs.Id+"/element", nil, nil)
+	require.NotContains(t, element.header.Get("Content-Security-Policy"), "gateway.fidraq.test", "no gateway, no gateway scripts")
+	require.NotContains(t, element.body, `rel="preload"`, "no gateway, nothing to fetch ahead")
+}
+
+func TestTheMerchantsDetailsAreLockedAndEverythingIsEscaped(t *testing.T) {
+	a := newAPI(t, 30)
+	cs, err := a.sessions.CreateCheckoutSession(a.asMerchant(), &paymentspbv1.CreateCheckoutSessionRequest{
+		AccountId: a.accountID(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST, Amount: "3", CurrencyCode: "BHD",
+		Description: "Tea & <b>cakes</b>",
+		Customer:    &paymentspbv1.CustomerDetails{Name: "Faisal <script>alert(1)</script>"},
+		Ttl:         durationpb.New(time.Hour),
+	})
+	require.NoError(t, err)
+
+	got := a.visit(http.MethodGet, "/c/"+cs.Id, nil, nil)
+
+	require.Contains(t, got.body, "Tea &amp; &lt;b&gt;cakes&lt;/b&gt;")
+	require.NotContains(t, got.body, "<script>alert(1)")
+	require.Regexp(t, `name="name" value="Faisal &lt;script&gt;alert\(1\)&lt;/script&gt;" readonly data-locked`, got.body, "what the merchant fixed is read-only")
+	require.Regexp(t, `name="contact" value="" autocomplete="email"`, got.body, "what the merchant left empty is the customer's to fill")
+}
+
+func TestAMissingOrBrokenSessionIsNotFound(t *testing.T) {
+	a := newAPI(t, 30)
+
+	for _, path := range []string{"/c/cs_short", "/c/" + publicid.Encode(publicid.Session, a.account.ID), "/c/pi_0000000000000000000000"} {
+		got := a.visit(http.MethodGet, path, nil, nil)
+		require.Equal(t, http.StatusNotFound, got.status, path)
+		require.Contains(t, got.body, "This payment page doesn&#39;t exist", path)
+	}
+}
+
+func TestTheBanksReturnContinuesTheAttemptOnce(t *testing.T) {
+	a := newAPI(t, 30)
+	cs := a.hostedSession()
+	attempt := a.pay(cs, "tok-3ds", gatewaytest.ChallengeThenApprove)
+	attemptID, err := publicid.Decode(publicid.Attempt, attempt.Id)
+	require.NoError(t, err)
+
+	got := a.visit(http.MethodPost, "/c/"+cs.Id+"/attempts/"+attempt.Id+"/return", nil, url.Values{"gatewayRecommendation": {"PROCEED"}})
+
+	require.Equal(t, http.StatusOK, got.status)
+	require.Equal(t, 1, a.fake.Continues(attemptID), "the return asks the gateway once and trusts nothing it was posted")
+	require.Equal(t, 1, a.fake.Captures(attemptID))
+	require.Contains(t, got.body, `data-target="/c/`+cs.Id+`"`, "opened as a whole page, the return goes back to the hosted page")
+	require.Contains(t, got.header.Get("Content-Security-Policy"), "frame-ancestors 'self'", "the return runs inside the challenge window on our own page")
+	paid, err := a.checkout.GetAttempt(a.asCustomer(a.secretOf(cs)), &checkoutpbv1.GetAttemptRequest{AttemptId: attempt.Id})
+	require.NoError(t, err)
+	require.Equal(t, checkoutpbv1.Attempt_STATE_SUCCEEDED, paid.State)
+
+	again := a.visit(http.MethodGet, "/c/"+cs.Id+"/attempts/"+attempt.Id+"/return", nil, nil)
+	require.Equal(t, http.StatusOK, again.status)
+	require.Equal(t, 1, a.fake.Captures(attemptID), "a second return never captures twice")
+}
+
+func TestTheReturnDecidesFromTheGatewayNotFromWhatWasPosted(t *testing.T) {
+	a := newAPI(t, 30)
+	cs := a.hostedSession()
+	attempt := a.pay(cs, "tok-3ds-fails", gatewaytest.ChallengeFails)
+	attemptID, err := publicid.Decode(publicid.Attempt, attempt.Id)
+	require.NoError(t, err)
+
+	got := a.visit(http.MethodPost, "/c/"+cs.Id+"/attempts/"+attempt.Id+"/return", nil, url.Values{"gatewayRecommendation": {"PROCEED"}, "result": {"SUCCESS"}})
+
+	require.Equal(t, http.StatusOK, got.status)
+	require.Equal(t, 0, a.fake.Captures(attemptID), "a forged PROCEED moves no money")
+	failed, err := a.checkout.GetAttempt(a.asCustomer(a.secretOf(cs)), &checkoutpbv1.GetAttemptRequest{AttemptId: attempt.Id})
+	require.NoError(t, err)
+	require.Equal(t, checkoutpbv1.Attempt_STATE_FAILED, failed.State)
+}
+
+func TestAReturnOverTheLimitLeavesTheAttemptForTheCheckoutToContinue(t *testing.T) {
+	a := newAPI(t, 1)
+	cs := a.session()
+	attempt := a.pay(cs, "tok-3ds", gatewaytest.ChallengeThenApprove)
+	attemptID, err := publicid.Decode(publicid.Attempt, attempt.Id)
+	require.NoError(t, err)
+
+	got := a.visit(http.MethodPost, "/c/"+cs.Id+"/attempts/"+attempt.Id+"/return", map[string]string{"X-Forwarded-For": "212.26.0.9"}, url.Values{})
+
+	require.Equal(t, http.StatusOK, got.status, "the page still tells the checkout the bank is done")
+	require.Contains(t, got.body, `data-attempt="`+attempt.Id+`"`)
+	require.Equal(t, 0, a.fake.Continues(attemptID))
+	waiting, err := a.checkout.GetAttempt(a.asCustomer(a.secretOf(cs)), &checkoutpbv1.GetAttemptRequest{AttemptId: attempt.Id})
+	require.NoError(t, err)
+	require.Equal(t, checkoutpbv1.Attempt_STATE_REQUIRES_ACTION, waiting.State, "nothing is decided without the gateway; the checkout continues it")
+}
+
+func TestAReturnForAnotherSessionsAttemptDoesNothing(t *testing.T) {
+	a := newAPI(t, 30)
+	mine := a.hostedSession()
+	attempt := a.pay(mine, "tok-3ds", gatewaytest.ChallengeThenApprove)
+	attemptID, err := publicid.Decode(publicid.Attempt, attempt.Id)
+	require.NoError(t, err)
+	other := a.hostedSession()
+
+	got := a.visit(http.MethodPost, "/c/"+other.Id+"/attempts/"+attempt.Id+"/return", nil, url.Values{})
+
+	require.Equal(t, http.StatusOK, got.status, "the page still tells the frame to refresh")
+	require.Equal(t, 0, a.fake.Continues(attemptID))
+}
+
+func TestCheckoutPagesAreRateLimited(t *testing.T) {
+	a := newAPI(t, 2)
+	cs := a.hostedSession()
+
+	for range 2 {
+		require.Equal(t, http.StatusOK, a.visit(http.MethodGet, "/c/"+cs.Id, nil, nil).status)
+	}
+	refused := a.visit(http.MethodGet, "/c/"+cs.Id, nil, nil)
+
+	require.Equal(t, http.StatusTooManyRequests, refused.status)
+	require.Contains(t, refused.body, "Too many tries from your network")
+}
+
+func TestARefusedFrameTellsTheMerchantsPageWhy(t *testing.T) {
+	a := newAPI(t, 2)
+	cs := a.hostedSession()
+	for range 2 {
+		a.visit(http.MethodGet, "/c/"+cs.Id+"/element", nil, nil)
+	}
+
+	busy := a.visit(http.MethodGet, "/c/"+cs.Id+"/element", nil, nil)
+	open := newAPI(t, 30)
+	missing := open.visit(http.MethodGet, "/c/cs_0000000000000000000000/element", nil, nil)
+	top := open.visit(http.MethodGet, "/c/cs_0000000000000000000000", nil, nil)
+
+	require.Equal(t, http.StatusTooManyRequests, busy.status)
+	require.Contains(t, busy.body, `data-refused="too_many_requests"`, "the frame names the reason, so fidraq.js does not blame the merchant's domains")
+	require.Contains(t, busy.header.Get("Content-Security-Policy"), "frame-ancestors *", "a refusal holds nothing, so any page that framed the element may show it")
+	require.Empty(t, busy.header.Get("X-Frame-Options"))
+	require.Contains(t, busy.body, "/assets/v1/refused.js")
+	require.Equal(t, http.StatusNotFound, missing.status)
+	require.Contains(t, missing.body, `data-refused="not_found"`)
+	require.Equal(t, "DENY", top.header.Get("X-Frame-Options"), "a page opened on its own still refuses framing")
+	require.NotContains(t, top.body, "data-refused")
+}
+
+func TestOneSessionCannotUseUpItsNetworksLimit(t *testing.T) {
+	a := newAPI(t, 2)
+	busy, other := a.hostedSession(), a.hostedSession()
+
+	for _, ip := range []string{"212.26.0.1", "212.26.0.2"} {
+		require.Equal(t, http.StatusOK, a.visit(http.MethodGet, "/c/"+busy.Id, map[string]string{"X-Forwarded-For": ip}, nil).status)
+	}
+	require.Equal(t, http.StatusTooManyRequests, a.visit(http.MethodGet, "/c/"+busy.Id, map[string]string{"X-Forwarded-For": "212.26.0.3"}, nil).status, "a session is limited whatever network it comes from")
+	require.Equal(t, http.StatusOK, a.visit(http.MethodGet, "/c/"+other.Id, map[string]string{"X-Forwarded-For": "212.26.0.3"}, nil).status, "a refused session spent nothing from its network")
+}
+
+func TestTwoTabsGetTheActiveAttemptInTheErrorTheScriptReads(t *testing.T) {
+	a := newAPI(t, 30)
+	cs := a.hostedSession()
+	first := a.pay(cs, "tok-3ds", gatewaytest.ChallengeThenApprove)
+	body, err := protojson.Marshal(attemptRequest(cs.PaymentIntent.Id, "tok-second"))
+	require.NoError(t, err)
+
+	req, err := http.NewRequestWithContext(a.ctx, http.MethodPost, a.url+"/fidraq.checkout.v1.CheckoutService/CreateAttempt", strings.NewReader(string(body)))
+	require.NoError(t, err)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+a.secretOf(cs))
+	req.Header.Set("X-Forwarded-For", "212.26.0.1")
+	res, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, res.Body.Close()) }()
+
+	var got struct {
+		Code    string `json:"code"`
+		Details []struct {
+			Type  string `json:"type"`
+			Debug struct {
+				Attempt struct {
+					ID    string `json:"id"`
+					State string `json:"state"`
+				} `json:"attempt"`
+			} `json:"debug"`
+		} `json:"details"`
+	}
+	require.NoError(t, json.NewDecoder(res.Body).Decode(&got))
+	require.Equal(t, "failed_precondition", got.Code)
+	found := false
+	for _, d := range got.Details {
+		if d.Type == "fidraq.checkout.v1.ActiveAttempt" {
+			found = true
+			require.Equal(t, first.Id, d.Debug.Attempt.ID)
+			require.Equal(t, "STATE_REQUIRES_ACTION", d.Debug.Attempt.State)
+		}
+	}
+	require.True(t, found, "the element frame finds the other tab's attempt in this detail's JSON")
+}
+
+func (a *api) link(active bool) *paymentspbv1.PaymentLink {
+	a.t.Helper()
+	link, err := a.links.CreatePaymentLink(a.asMerchant(), &paymentspbv1.CreatePaymentLinkRequest{
+		AccountId: a.accountID(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST, Amount: "5", CurrencyCode: "BHD", Description: "Gym month",
+	})
+	require.NoError(a.t, err)
+	if !active {
+		link, err = a.links.UpdatePaymentLink(a.asMerchant(), &paymentspbv1.UpdatePaymentLinkRequest{
+			PaymentLinkId: link.Id, PaymentLink: &paymentspbv1.PaymentLink{}, UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"active"}},
+		})
+		require.NoError(a.t, err)
+	}
+	return link
+}
+
+func TestALinkPageAsksWhoIsPayingAndCreatesNothing(t *testing.T) {
+	a := newAPI(t, 30)
+	link := a.link(true)
+
+	got := a.visit(http.MethodGet, "/l/"+link.Id, nil, nil)
+
+	require.Equal(t, http.StatusOK, got.status)
+	require.Contains(t, got.body, "Gym month")
+	require.Contains(t, got.body, `<form class="pay" method="post" action="/l/`+link.Id+`">`)
+	require.Contains(t, got.body, `name="contact"`)
+	require.Contains(t, got.body, `autocomplete="cc-name"`)
+	sessions, err := a.sessions.ListCheckoutSessions(a.asMerchant(), &paymentspbv1.ListCheckoutSessionsRequest{
+		AccountId: a.accountID(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST,
+	})
+	require.NoError(t, err)
+	require.Empty(t, sessions.CheckoutSessions, "a WhatsApp preview never creates a session")
+}
+
+func TestOpeningALinkGoesToANewCheckout(t *testing.T) {
+	a := newAPI(t, 30)
+	link := a.link(true)
+
+	got := a.visit(http.MethodPost, "/l/"+link.Id+"?lang=ar", nil, url.Values{"name": {"Faisal"}, "phone": {"+966 55 000 0000"}, "email": {""}})
+
+	require.Equal(t, http.StatusSeeOther, got.status)
+	location, err := url.Parse(got.header.Get("Location"))
+	require.NoError(t, err)
+	require.True(t, strings.HasPrefix(location.Path, "/c/cs_"))
+	require.Equal(t, "ar", location.Query().Get("lang"), "the language the customer chose follows them")
+	checkout := a.visit(http.MethodGet, location.Path, nil, nil)
+	require.Regexp(t, `name="name" value="Faisal" readonly data-locked`, checkout.body, "what they typed on the link page is fixed on the checkout")
+	require.Regexp(t, `name="phone" value="\+966550000000" readonly data-locked`, checkout.body)
+}
+
+func TestTheLinkPagesOneContactBoxTakesAnEmailOrAPhone(t *testing.T) {
+	a := newAPI(t, 30)
+	link := a.link(true)
+	for typed, want := range map[string]string{
+		"faisal@example.com": `name="email" value="faisal@example.com" readonly data-locked`,
+		"+966 55 000 0000":   `name="phone" value="\+966550000000" readonly data-locked`,
+	} {
+		got := a.visit(http.MethodPost, "/l/"+link.Id, nil, url.Values{"name": {"Faisal"}, "contact": {typed}})
+		require.Equal(t, http.StatusSeeOther, got.status, typed)
+		checkout := a.visit(http.MethodGet, got.header.Get("Location"), nil, nil)
+		require.Regexp(t, want, checkout.body, typed)
+		require.NotContains(t, checkout.body, `name="contact"`, "once one is given, the box is not asked again")
+	}
+
+	empty := a.visit(http.MethodPost, "/l/"+link.Id, nil, url.Values{"name": {"Faisal"}, "contact": {""}})
+	require.Equal(t, http.StatusUnprocessableEntity, empty.status)
+	require.Contains(t, empty.body, "Enter an email or a phone number")
+}
+
+func TestALinkWithNoGatewayTellsThePayerNotTheMerchant(t *testing.T) {
+	a := newAPI(t, 30)
+	link := a.link(true)
+	_, err := a.gateways.DeactivateGateway(a.asMerchant(), &gatewaypbv1.DeactivateGatewayRequest{GatewayId: publicid.Encode(publicid.Gateway, a.gateway.ID)})
+	require.NoError(t, err)
+
+	got := a.visit(http.MethodPost, "/l/"+link.Id, nil, url.Values{"name": {"Faisal"}, "phone": {"+966 55 000 0000"}})
+
+	require.Equal(t, http.StatusConflict, got.status)
+	require.Contains(t, got.body, "can&#39;t accept card payments at the moment")
+	require.NotContains(t, got.body, "gateway", "a payer is never told to set up a gateway")
+}
+
+func TestABadLinkFormSaysWhatIsWrongInTheCustomersLanguage(t *testing.T) {
+	a := newAPI(t, 30)
+	link := a.link(true)
+
+	got := a.visit(http.MethodPost, "/l/"+link.Id, map[string]string{"Accept-Language": "ar"}, url.Values{"name": {"Faisal"}, "phone": {"call me"}})
+
+	require.Equal(t, http.StatusUnprocessableEntity, got.status)
+	require.Contains(t, got.body, "يجب أن يتكون رقم الهاتف")
+	require.Contains(t, got.body, `name="name" value="Faisal"`, "what they typed stays in the form")
+}
+
+func TestALinkRefusesFormsFromOtherSites(t *testing.T) {
+	a := newAPI(t, 30)
+	link := a.link(true)
+	form := url.Values{"name": {"Faisal"}, "phone": {"+966550000000"}}
+
+	for name, headers := range map[string]map[string]string{
+		"other origin":     {"Origin": "https://evil.example"},
+		"cross-site fetch": {"Sec-Fetch-Site": "cross-site"},
+	} {
+		require.Equal(t, http.StatusForbidden, a.visit(http.MethodPost, "/l/"+link.Id, headers, form).status, name)
+	}
+	require.Equal(t, http.StatusSeeOther, a.visit(http.MethodPost, "/l/"+link.Id, map[string]string{"Origin": "https://checkout.fidraq.test"}, form).status)
+	require.Equal(t, http.StatusSeeOther, a.visit(http.MethodPost, "/l/"+link.Id, map[string]string{"Origin": "null", "Sec-Fetch-Site": "same-origin"}, form).status, "a browser that sends Sec-Fetch-Site is trusted on it, whatever its Origin says")
+}
+
+func TestAnInactiveLinkSaysSo(t *testing.T) {
+	a := newAPI(t, 30)
+	link := a.link(false)
+
+	got := a.visit(http.MethodGet, "/l/"+link.Id, nil, nil)
+
+	require.Contains(t, got.body, "This payment link isn&#39;t available")
+	require.NotContains(t, got.body, `<form class="pay" method="post"`)
+}
+
+func TestOpeningLinksIsLimitedPerNetwork(t *testing.T) {
+	a := newAPI(t, 2)
+	link := a.link(true)
+	form := url.Values{"name": {"Faisal"}, "phone": {"+966550000000"}}
+
+	for range 2 {
+		require.Equal(t, http.StatusSeeOther, a.visit(http.MethodPost, "/l/"+link.Id, nil, form).status)
+	}
+	refused := a.visit(http.MethodPost, "/l/"+link.Id, nil, form)
+
+	require.Equal(t, http.StatusTooManyRequests, refused.status)
+	require.Contains(t, refused.body, "Too many tries from your network")
+}
+
+func TestAssetsKeepOneAddressPerMajorVersion(t *testing.T) {
+	a := newAPI(t, 30)
+	cs := a.hostedSession()
+	got := a.visit(http.MethodGet, "/c/"+cs.Id, nil, nil)
+	require.Contains(t, got.body, `<script src="/assets/v1/hosted.js"`, "a page from any release finds its script on any pod during a rolling deploy")
+
+	asset := a.visit(http.MethodGet, "/assets/v1/element.js", nil, nil)
+
+	require.Equal(t, http.StatusOK, asset.status)
+	require.Equal(t, "text/javascript; charset=utf-8", asset.header.Get("Content-Type"))
+	require.Equal(t, "no-cache", asset.header.Get("Cache-Control"), "browsers revalidate, so a new release reaches them at once")
+	require.Contains(t, asset.body, "CheckoutService")
+	etag := asset.header.Get("ETag")
+	require.NotEmpty(t, etag)
+
+	again := a.visit(http.MethodGet, "/assets/v1/element.js", map[string]string{"If-None-Match": etag}, nil)
+	require.Equal(t, http.StatusNotModified, again.status, "an unchanged script costs a 304, not a download")
+	require.Empty(t, again.body)
+	require.Equal(t, http.StatusNotFound, a.visit(http.MethodGet, "/assets/v1/missing.js", nil, nil).status)
+}
+
+func TestTheReturnPageRemembersTheAttemptCameBack(t *testing.T) {
+	a := newAPI(t, 30)
+	cs := a.hostedSession()
+	attempt := a.pay(cs, "tok-3ds", gatewaytest.ChallengeThenApprove)
+
+	got := a.visit(http.MethodGet, "/c/"+cs.Id+"/attempts/"+attempt.Id+"/return", nil, nil)
+
+	require.Contains(t, got.body, `data-session="`+cs.Id+`"`, "the return script knows which checkout the attempt belongs to")
+	require.Contains(t, got.body, `data-attempt="`+attempt.Id+`"`, "the return script records the attempt for the checkout, framed or not")
+}
+
+func TestHomeSumsUpTodayInTheViewersZone(t *testing.T) {
+	a := newAPI(t, 30)
+	cs := a.hostedSession()
+	a.pay(cs, "tok-home", gatewaytest.Approve)
+
+	got, err := a.activity.GetActivitySummary(a.asMerchant(), &activitypbv1.GetActivitySummaryRequest{AccountId: a.accountID(), Environment: activitypbv1.Environment_ENVIRONMENT_TEST, TimeZone: "Pacific/Kiritimati"})
+	require.NoError(t, err)
+	require.Equal(t, "Pacific/Kiritimati", got.TimeZone)
+	require.Len(t, got.Currencies, 1)
+	bhd := got.Currencies[0]
+	require.Equal(t, "BHD", bhd.CurrencyCode)
+	require.Equal(t, cs.PaymentIntent.Amount, bhd.TodayAmount, "amounts are plain decimals with the currency's places")
+	require.Equal(t, int32(1), bhd.TodayCount)
+	require.Len(t, bhd.TodayHourlyAmounts, 24)
+	require.Len(t, bhd.YesterdayHourlyAmounts, 24)
+	require.Equal(t, "0.000", bhd.YesterdayAmount)
+	kiritimati, err := time.LoadLocation("Pacific/Kiritimati")
+	require.NoError(t, err)
+	hour := time.Now().In(kiritimati).Hour()
+	require.Equal(t, cs.PaymentIntent.Amount, bhd.TodayHourlyAmounts[hour], "the payment sits in this hour on the viewer's clock")
+
+	_, err = a.activity.GetActivitySummary(a.asArabicMerchant(), &activitypbv1.GetActivitySummaryRequest{AccountId: a.accountID(), Environment: activitypbv1.Environment_ENVIRONMENT_TEST, TimeZone: "Riyadh"})
+	problem := explain(t, err)
+	require.Equal(t, connect.CodeInvalidArgument, problem.code)
+	require.Equal(t, "TIME_ZONE_UNKNOWN", problem.reason)
+	require.Contains(t, problem.localized, "Riyadh ليست منطقة زمنية معروفة")
+
+	_, err = a.activity.GetActivitySummary(a.asMerchant(), &activitypbv1.GetActivitySummaryRequest{AccountId: a.accountID(), Environment: activitypbv1.Environment_ENVIRONMENT_TEST})
+	require.Equal(t, "FIELD_REQUIRED", explain(t, err).reason)
+}
+
+func TestASharedCheckoutLinkPreviewsTheBusinessAndAmountButNoCustomer(t *testing.T) {
+	a := newAPI(t, 30)
+	cs, err := a.sessions.CreateCheckoutSession(a.asMerchant(), &paymentspbv1.CreateCheckoutSessionRequest{
+		AccountId: a.accountID(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST, UiMode: paymentspbv1.UiMode_UI_MODE_HOSTED_PAGE,
+		Amount: "12.500", CurrencyCode: "BHD", Description: "Order 1001",
+		Customer: &paymentspbv1.CustomerDetails{Name: "Faisal Alqahtani", Email: "faisal@example.com", Phone: "+966501234567"},
+	})
+	require.NoError(t, err)
+
+	english := a.visit(http.MethodGet, "/c/"+cs.Id+"?lang=en", nil, nil)
+	arabic := a.visit(http.MethodGet, "/c/"+cs.Id+"?lang=ar", nil, nil)
+	element := a.visit(http.MethodGet, "/c/"+cs.Id+"/element", nil, nil)
+
+	require.Regexp(t, `<meta property="og:title" content="Test mode: [^"]*Pay [^"]*12\.500 BHD[^"]* to [^"]*Test Account[^"]*">`, english.body)
+	require.Contains(t, english.body, `<meta property="og:description" content="Order 1001">`)
+	require.Contains(t, english.body, `<meta property="og:site_name" content="Test Account">`)
+	require.Regexp(t, `<meta property="og:title" content="وضع الاختبار: [^"]*ادفع [^"]+ إلى [^"]*Test Account[^"]*">`, arabic.body)
+	require.Contains(t, arabic.body, `<meta property="og:locale" content="ar_SA">`)
+	for _, page := range []string{english.body, arabic.body} {
+		head := page[:strings.Index(page, "</head>")]
+		for _, private := range []string{"Faisal", "faisal@example.com", "501234567"} {
+			require.NotContains(t, head, private, "a link preview shows no customer details")
+		}
+	}
+	require.NotContains(t, element.body, "og:title", "the card frame is never shared")
+
+	found := regexp.MustCompile(`<meta property="og:image" content="([^"]+)">`).FindStringSubmatch(english.body)
+	require.Len(t, found, 2, "a checkout sent in a chat shows its picture too")
+	image, err := url.Parse(html.UnescapeString(found[1]))
+	require.NoError(t, err)
+	require.Equal(t, "https://checkout.fidraq.test/c/"+cs.Id+"/image.png", image.Scheme+"://"+image.Host+image.Path)
+	got := a.visit(http.MethodGet, image.RequestURI(), nil, nil)
+	require.Equal(t, http.StatusOK, got.status)
+	require.Equal(t, "image/png", got.header.Get("Content-Type"))
+	_, err = png.Decode(strings.NewReader(got.body))
+	require.NoError(t, err)
+
+	head := a.visit(http.MethodHead, image.RequestURI(), nil, nil)
+	require.Equal(t, http.StatusOK, head.status)
+	require.Empty(t, head.body)
+	require.Equal(t, got.header.Get("Content-Length"), head.header.Get("Content-Length"))
+
+	_, err = a.sessions.CancelCheckoutSession(a.asMerchant(), &paymentspbv1.CancelCheckoutSessionRequest{CheckoutSessionId: cs.Id})
+	require.NoError(t, err)
+	canceled := regexp.MustCompile(`<meta property="og:image" content="([^"]+)">`).FindStringSubmatch(a.visit(http.MethodGet, "/c/"+cs.Id+"?lang=en", nil, nil).body)
+	require.Len(t, canceled, 2)
+	require.NotEqual(t, found[1], canceled[1], "a canceled checkout gets a new picture that says so")
+	stale := a.visit(http.MethodGet, image.RequestURI(), map[string]string{"If-None-Match": got.header.Get("ETag")}, nil)
+	require.Equal(t, http.StatusOK, stale.status, "the old picture is not confirmed once the checkout changed")
+	require.NotEqual(t, got.header.Get("ETag"), stale.header.Get("ETag"))
+
+	missing := a.visit(http.MethodGet, "/c/cs_nothing/image.png", nil, nil)
+	require.Equal(t, http.StatusNotFound, missing.status)
+	require.Equal(t, "text/plain; charset=utf-8", missing.header.Get("Content-Type"), "a picture address never answers with a web page")
+}
+
+func TestTheMerchantChoosesWhichDetailsTheCheckoutAsksFor(t *testing.T) {
+	a := newAPI(t, 30)
+	create := func(fields *paymentspbv1.CustomerFields) *paymentspbv1.CheckoutSession {
+		cs, err := a.sessions.CreateCheckoutSession(a.asMerchant(), &paymentspbv1.CreateCheckoutSessionRequest{
+			AccountId: a.accountID(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST, UiMode: paymentspbv1.UiMode_UI_MODE_HOSTED_PAGE,
+			Amount: "3", CurrencyCode: "BHD", Description: "Delivery", CustomerFields: fields,
+		})
+		require.NoError(t, err)
+		return cs
+	}
+	lean := create(nil)
+	delivery := create(&paymentspbv1.CustomerFields{Phone: paymentspbv1.CustomerFields_REQUIREMENT_REQUIRED, Email: paymentspbv1.CustomerFields_REQUIREMENT_OPTIONAL})
+
+	leanPage := a.visit(http.MethodGet, "/c/"+lean.Id, nil, nil).body
+	deliveryPage := a.visit(http.MethodGet, "/c/"+delivery.Id, nil, nil).body
+
+	require.Contains(t, leanPage, "Email or phone")
+	require.Contains(t, leanPage, "Name on card")
+	require.NotContains(t, leanPage, `name="phone"`)
+	require.NotContains(t, leanPage, `class="pill"`, "the lean page asks only for what it needs")
+	require.NotContains(t, deliveryPage, `name="contact"`)
+	require.Regexp(t, `name="phone" value="" autocomplete="tel" dir="ltr" required aria-describedby="phone-error"`, deliveryPage)
+	require.Regexp(t, `name="email" value="" autocomplete="email" dir="ltr" aria-describedby="email-error" maxlength="320" id="field-email"> <span class="pill" aria-hidden="true">Optional`, deliveryPage)
+	require.Equal(t, paymentspbv1.CustomerFields_REQUIREMENT_REQUIRED, delivery.CustomerFields.Phone)
+	require.Equal(t, paymentspbv1.CustomerFields_REQUIREMENT_UNSPECIFIED, lean.CustomerFields.Phone)
+
+	tries := 0
+	pay := func(cs *paymentspbv1.CheckoutSession, customer *checkoutpbv1.CustomerDetails) error {
+		tries++
+		token := "tok-fields-" + string(rune('a'+tries))
+		r := attemptRequest(cs.PaymentIntent.Id, token)
+		r.Customer = customer
+		a.fake.WillForToken(token, gatewaytest.Approve)
+		_, err := a.checkout.CreateAttempt(a.asCustomer(a.secretOf(cs)), r)
+		return err
+	}
+	require.Equal(t, "CUSTOMER_CONTACT_REQUIRED", explain(t, pay(lean, &checkoutpbv1.CustomerDetails{Name: "Faisal Alqahtani"})).reason)
+	require.Equal(t, "CUSTOMER_NAME_REQUIRED", explain(t, pay(lean, &checkoutpbv1.CustomerDetails{Phone: "+966501234567"})).reason)
+	require.Equal(t, "CUSTOMER_PHONE_REQUIRED", explain(t, pay(delivery, &checkoutpbv1.CustomerDetails{Name: "Faisal Alqahtani", Email: "faisal@example.com"})).reason)
+	require.NoError(t, pay(delivery, &checkoutpbv1.CustomerDetails{Name: "Faisal Alqahtani", Phone: "+966501234567"}))
+}
+
+func TestASharedPaymentLinkShowsAPictureOfWhatItAsksFor(t *testing.T) {
+	a := newAPI(t, 30)
+	link := a.link(true)
+
+	shown := a.visit(http.MethodGet, "/l/"+link.Id+"?lang=ar", nil, nil)
+	require.Equal(t, "max-age=31536000", shown.header.Get("Strict-Transport-Security"), "every address is https, so browsers are told to stay on it")
+	found := regexp.MustCompile(`<meta property="og:image" content="([^"]+)">`).FindStringSubmatch(shown.body)
+	require.Len(t, found, 2, "the page names its picture for chat apps")
+	image, err := url.Parse(html.UnescapeString(found[1]))
+	require.NoError(t, err)
+	require.Equal(t, "https", image.Scheme, "chat apps only fetch pictures by a full https address")
+	require.Equal(t, "checkout.fidraq.test", image.Host)
+	require.Equal(t, "ar", image.Query().Get("lang"), "the picture speaks the page's language")
+	require.Contains(t, shown.body, `<meta name="twitter:card" content="summary_large_image">`)
+
+	got := a.visit(http.MethodGet, image.RequestURI(), nil, nil)
+	require.Equal(t, http.StatusOK, got.status)
+	require.Equal(t, "image/png", got.header.Get("Content-Type"))
+	picture, err := png.Decode(strings.NewReader(got.body))
+	require.NoError(t, err)
+	require.NotEmpty(t, image.Query().Get("v"), "the address changes when the picture does")
+	require.Equal(t, 1200, picture.Bounds().Dx())
+	require.Less(t, len(got.body), 300*1024)
+
+	again := a.visit(http.MethodGet, image.RequestURI(), map[string]string{"If-None-Match": got.header.Get("ETag")}, nil)
+	require.Equal(t, http.StatusNotModified, again.status, "a chat app asking again gets a short answer")
+
+	ended := a.link(false)
+	endedPage := a.visit(http.MethodGet, "/l/"+ended.Id, nil, nil)
+	endedImage := regexp.MustCompile(`<meta property="og:image" content="([^"]+)">`).FindStringSubmatch(endedPage.body)
+	require.Len(t, endedImage, 2, "a link that ended still has a picture, saying so")
+	require.NotEqual(t, image.Query().Get("v"), html.UnescapeString(endedImage[1]))
+}

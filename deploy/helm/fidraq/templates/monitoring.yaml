@@ -1,0 +1,97 @@
+{{- if .Values.metrics.podMonitor }}
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: {{ include "fidraq.name" . }}-khazina
+  labels:
+    {{- include "fidraq.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "fidraq.selector" (dict "root" . "name" "khazina") | nindent 6 }}
+  podMetricsEndpoints:
+    - port: admin
+      path: /metrics
+{{- if not .Values.postgres.existingCluster }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: {{ include "fidraq.name" . }}-db
+  labels:
+    {{- include "fidraq.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      cnpg.io/cluster: {{ include "fidraq.database" . }}
+  podMetricsEndpoints:
+    - port: metrics
+{{- end }}
+{{- end }}
+{{- if and .Values.metrics.alerts .Values.backups.enabled }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ include "fidraq.name" . }}-backups
+  labels:
+    {{- include "fidraq.labels" . | nindent 4 }}
+spec:
+  groups:
+    - name: fidraq-backups
+      rules:
+        - alert: FidraqDatabaseLogNotBackedUp
+          expr: |
+            (cnpg_pg_stat_archiver_last_failed_time > cnpg_pg_stat_archiver_last_archived_time)
+            and on (namespace, pod) cnpg_pg_replication_in_recovery == 0
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: Postgres cannot copy its log to the backup bucket
+            description: "{{ "{{ $labels.pod }}" }} has failed to upload its log for 5 minutes, so the newest payments are only on its disk. Check the plugin-barman-cloud container's log and the bucket's keys."
+        - alert: FidraqDatabaseLogBackupLate
+          expr: |
+            cnpg_pg_stat_archiver_seconds_since_last_archival > 900
+            and on (namespace, pod) cnpg_pg_replication_in_recovery == 0
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: Postgres has not copied its log to the backup bucket for 15 minutes
+            description: "Khazina writes all the time, so a quiet log on {{ "{{ $labels.pod }}" }} means archiving is stuck or the database is not being written to."
+        - alert: FidraqNightlyBackupFailed
+          expr: |
+            barman_cloud_cloudnative_pg_io_last_failed_backup_timestamp > barman_cloud_cloudnative_pg_io_last_available_backup_timestamp
+          for: 10m
+          labels:
+            severity: critical
+          annotations:
+            summary: The last full backup of the database failed
+            description: "Run kubectl get backups -n {{ .Release.Namespace }} to see why. Restores still work from the previous full backup and the log, but only as far back as that backup."
+        - alert: FidraqNightlyBackupMissing
+          expr: |
+            time() - barman_cloud_cloudnative_pg_io_last_available_backup_timestamp > 26 * 3600
+            and on (namespace, pod) cnpg_pg_replication_in_recovery == 0
+          for: 10m
+          labels:
+            severity: critical
+          annotations:
+            summary: No full backup of the database in over a day
+            description: "The daily ScheduledBackup has not finished in 26 hours. Run kubectl get scheduledbackups,backups -n {{ .Release.Namespace }}."
+{{- end }}
+{{- if .Values.dashboards.enabled }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "fidraq.name" . }}-dashboards
+  labels:
+    {{- include "fidraq.labels" . | nindent 4 }}
+    grafana_dashboard: "1"
+data:
+  {{- range $path, $_ := .Files.Glob "dashboards/*.json" }}
+  {{ base $path }}: |-
+    {{- $.Files.Get $path | nindent 4 }}
+  {{- end }}
+{{- end }}

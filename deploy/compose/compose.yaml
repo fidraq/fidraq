@@ -1,0 +1,161 @@
+name: fidraq
+
+x-hardened: &hardened
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+
+x-backup-settings: &backup-settings
+  DB_NAME: ${DB_NAME:-fidraq-db}
+  BACKUPS_ENABLED: ${BACKUPS_ENABLED:-true}
+  BACKUP_DESTINATION: ${BACKUP_DESTINATION:-}
+  BACKUP_ENDPOINT: ${BACKUP_ENDPOINT:-}
+  BACKUP_ACCESS_KEY_ID: ${BACKUP_ACCESS_KEY_ID:-}
+  BACKUP_SECRET_ACCESS_KEY: ${BACKUP_SECRET_ACCESS_KEY:-}
+  BACKUP_ENCRYPTION_KEY: ${BACKUP_ENCRYPTION_KEY:-}
+  BACKUP_RETENTION: ${BACKUP_RETENTION:-30d}
+
+services:
+  caddy:
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DASHBOARD_HOST: ${DASHBOARD_HOST:?set DASHBOARD_HOST in .env, like dashboard.example.com}
+      API_HOST: ${API_HOST:?set API_HOST in .env, like api.example.com}
+      CHECKOUT_HOST: ${CHECKOUT_HOST:?set CHECKOUT_HOST in .env, like checkout.example.com}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env, the address Let's Encrypt writes to about your certificates}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks: [edge]
+    depends_on: [khazina, diwan]
+
+  khazina:
+    <<: *hardened
+    image: ghcr.io/fidraq/fidraq/khazina:${FIDRAQ_VERSION:?set FIDRAQ_VERSION in .env, like 0.1.0}
+    environment:
+      DATABASE_URL: postgres://fidraq:${POSTGRES_PASSWORD}@db:5432/fidraq?sslmode=disable
+      PORT: "8080"
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?set ENCRYPTION_KEY in .env, make one with openssl rand -base64 32}
+      MAIL_FROM: ${MAIL_FROM:?set MAIL_FROM in .env, like Fidraq <no-reply@example.com>, on a domain your SMTP provider has verified}
+      SMTP_ADDR: ${SMTP_ADDR:?set SMTP_ADDR in .env, like smtp.resend.com:587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      DASHBOARD_URL: https://${DASHBOARD_HOST}
+      API_URL: https://${API_HOST}
+      CHECKOUT_URL: https://${CHECKOUT_HOST}
+      TRUSTED_PROXIES: 172.31.250.128/25
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+    networks: [edge, data]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  diwan:
+    <<: *hardened
+    image: ghcr.io/fidraq/fidraq/diwan:${FIDRAQ_VERSION}
+    environment:
+      KHAZINA_URL: http://khazina:8080
+      CHECKOUT_URL: https://${CHECKOUT_HOST}
+    tmpfs: [/tmp]
+    networks: [edge]
+
+  db:
+    image: ghcr.io/fidraq/fidraq/postgres:${FIDRAQ_VERSION}
+    restart: unless-stopped
+    environment:
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env, make one with openssl rand -hex 24}
+      <<: *backup-settings
+      RESTORE_FROM: ${RESTORE_FROM:-}
+      RESTORE_TO: ${RESTORE_TO:-}
+    volumes:
+      - db:/var/lib/postgresql
+      - db-socket:/var/run/postgresql
+    networks: [data, outbound]
+    depends_on:
+      bucket:
+        condition: service_healthy
+        required: false
+    healthcheck:
+      test: [CMD, fidraq-postgres, ready]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 1h
+      start_interval: 2s
+
+  backup:
+    <<: *hardened
+    image: ghcr.io/fidraq/fidraq/postgres:${FIDRAQ_VERSION}
+    user: postgres
+    entrypoint: [fidraq-postgres, backups]
+    environment:
+      PGHOST: /var/run/postgresql
+      PGUSER: postgres
+      PGDATABASE: fidraq
+      DUMP_KEEP_DAYS: ${DUMP_KEEP_DAYS:-14}
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+      <<: *backup-settings
+    volumes:
+      - db:/var/lib/postgresql:ro
+      - db-socket:/var/run/postgresql
+      - backups:/backups
+    tmpfs: [/tmp]
+    networks: [outbound]
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, fidraq-postgres, health]
+      interval: 5m
+      timeout: 30s
+      start_period: 1h
+      start_interval: 30s
+
+  bucket:
+    <<: *hardened
+    image: rustfs/rustfs:1.1.0
+    profiles: [local-bucket]
+    environment:
+      RUSTFS_ACCESS_KEY: ${BACKUP_ACCESS_KEY_ID:-}
+      RUSTFS_SECRET_KEY: ${BACKUP_SECRET_ACCESS_KEY:-}
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: :9000
+      RUSTFS_OBS_USE_STDOUT: "true"
+      RUSTFS_OBS_LOG_DIRECTORY: ""
+    volumes:
+      - bucket:/data
+    tmpfs: [/tmp]
+    networks: [outbound]
+    healthcheck:
+      test: [CMD, curl, -fs, -o, /dev/null, http://127.0.0.1:9000/health/ready]
+      interval: 10s
+      timeout: 5s
+      start_period: 1m
+      start_interval: 1s
+
+networks:
+  edge:
+    ipam:
+      config:
+        - subnet: 172.31.250.0/24
+          ip_range: 172.31.250.128/25
+          gateway: 172.31.250.1
+  data:
+    internal: true
+  outbound:
+
+volumes:
+  caddy-data:
+  caddy-config:
+  db:
+    name: ${DB_NAME:-fidraq-db}
+  db-socket:
+  backups:
+  bucket:

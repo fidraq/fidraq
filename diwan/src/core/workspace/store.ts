@@ -1,10 +1,10 @@
-import { create } from 'zustand'
-import { persist } from 'zustand/middleware'
+import { create } from "zustand"
+import { persist } from "zustand/middleware"
 
 interface WorkspaceState {
-  lastActiveProjectId: string | null
+  lastAccountId: string | null
   actions: {
-    setLastActiveProject: (id: string) => void
+    remember: (accountId: string) => void
     clear: () => void
   }
 }
@@ -12,22 +12,19 @@ interface WorkspaceState {
 export const useWorkspaceStore = create<WorkspaceState>()(
   persist(
     (set) => ({
-      lastActiveProjectId: null,
+      lastAccountId: null,
       actions: {
-        setLastActiveProject: (id) => set({ lastActiveProjectId: id }),
-        clear: () => set({ lastActiveProjectId: null }),
+        remember: (accountId) => set({ lastAccountId: accountId }),
+        clear: () => set({ lastAccountId: null }),
       },
     }),
     {
-      name: 'fidraq-workspace-context',
-      partialize: (state) => ({ lastActiveProjectId: state.lastActiveProjectId }),
+      name: "fidraq-workspace",
+      partialize: (state) => ({ lastAccountId: state.lastAccountId }),
       merge: (persisted, current) => {
-        const state = persisted as Partial<WorkspaceState> | undefined
-        return {
-          ...current,
-          lastActiveProjectId: state?.lastActiveProjectId ?? current.lastActiveProjectId,
-        }
+        const saved = typeof persisted === "object" && persisted !== null && "lastAccountId" in persisted ? persisted.lastAccountId : undefined
+        return { ...current, lastAccountId: typeof saved === "string" ? saved : null }
       },
-    }
-  )
+    },
+  ),
 )

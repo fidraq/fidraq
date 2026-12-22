@@ -1,0 +1,89 @@
+version: "2"
+
+run:
+  build-tags:
+    - sandbox
+
+linters:
+  default: standard
+  enable:
+    - depguard
+    - gocognit
+    - bodyclose
+    - errorlint
+    - misspell
+    - unconvert
+    - unparam
+    - forbidigo
+  settings:
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: ^store\.(UpdatePaymentAttempt|UpdatePaymentIntentStatus|UpdateCheckoutSessionStatus)Params$
+          msg: don't update attempts, intents or sessions directly. Use locked.write, writeIntent or writeSession in payments/core.go, which start from the locked row so no column is lost
+        - pattern: ^.*\.(UpdatePaymentAttempt|UpdatePaymentIntentStatus|UpdateCheckoutSessionStatus)$
+          msg: don't update attempts, intents or sessions directly. Use locked.write, writeIntent or writeSession in payments/core.go, which start from the locked row so no column is lost
+    errcheck:
+      exclude-functions:
+        - (github.com/jackc/pgx/v5.Tx).Rollback
+        - (*database/sql.DB).Close
+    gocognit:
+      min-complexity: 20
+    depguard:
+      rules:
+        identity:
+          files: ["**/internal/identity/**"]
+          deny:
+            - pkg: github.com/fidraq/fidraq/khazina/internal/payments
+              desc: identity can't import payments. Sign-in and accounts must work without the payments code
+            - pkg: github.com/fidraq/fidraq/khazina/internal/transport
+              desc: business code can't import transport. Transport calls business code, never the other way round
+        payments:
+          files: ["**/internal/payments/**"]
+          deny:
+            - pkg: github.com/fidraq/fidraq/khazina/internal/transport
+              desc: business code can't import transport. Transport calls business code, never the other way round
+            - pkg: google.golang.org/protobuf
+              desc: payments can't use protobuf. Use plain Go types; transport converts them
+            - pkg: connectrpc.com
+              desc: payments can't use connect. Return plain Go errors and values; transport turns them into RPC responses
+        payments-wall:
+          files: ["**/internal/payments/**", "!$test"]
+          deny:
+            - pkg: github.com/fidraq/fidraq/khazina/internal/identity/store
+              desc: payments can't read identity's tables. Ask identity through its Go API, like Accounts and Scope
+        gateway-contract:
+          files: ["**/internal/payments/gateway/**", "**/internal/payments/mpgs/**"]
+          deny:
+            - pkg: github.com/fidraq/fidraq/khazina/internal/payments$
+              desc: gateway code can't import payments. Adapters only talk to the gateway; payments calls them
+            - pkg: github.com/fidraq/fidraq/khazina/internal/payments/store
+              desc: gateway code can't import store. Adapters use their own types; payments saves them to the database
+        fake-gateway:
+          files: ["$all", "!$test"]
+          deny:
+            - pkg: github.com/fidraq/fidraq/khazina/internal/payments/gateway/gatewaytest
+              desc: the fake gateway is only for tests
+        clients:
+          files: ["**/internal/clients/**"]
+          deny:
+            - pkg: github.com/fidraq/fidraq/khazina/internal/payments
+              desc: clients can't import payments. A client only talks to one outside API; adapters use clients
+            - pkg: github.com/fidraq/fidraq/khazina/internal/identity
+              desc: clients can't import identity. A client only talks to one outside API
+  exclusions:
+    generated: strict
+    rules:
+      - path: _test\.go
+        linters: [gocognit, unparam]
+      - path: (internal/payments/core\.go|internal/payments/store/|internal/testutil/seed/)
+        linters: [forbidigo]
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/fidraq/fidraq

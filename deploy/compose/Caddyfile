@@ -1,0 +1,20 @@
+{
+	email {$ACME_EMAIL}
+}
+
+(secure) {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+}
+
+{$DASHBOARD_HOST} {
+	import secure
+	reverse_proxy diwan:8080
+}
+
+{$API_HOST}, {$CHECKOUT_HOST} {
+	import secure
+	reverse_proxy khazina:8080
+}

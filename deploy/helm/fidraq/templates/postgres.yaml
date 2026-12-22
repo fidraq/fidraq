@@ -1,0 +1,70 @@
+{{- if not .Values.postgres.existingCluster }}
+{{- $db := include "fidraq.database" . }}
+{{- $restore := .Values.postgres.restore }}
+{{- if and $restore.from (not .Values.backups.enabled) }}
+{{- fail "postgres.restore.from reads the backups, so backups.destination, backups.endpoint and backups.credentialsSecret must be set" }}
+{{- end }}
+{{- if eq $restore.from $db }}
+{{- fail (printf "postgres.restore.from is %s, the database being created; give the new database its own postgres.name, like %s-2, so its backups never overwrite the ones it restores from" $db $restore.from) }}
+{{- end }}
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: {{ $db }}
+  labels:
+    {{- include "fidraq.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  imageName: {{ .Values.postgres.image }}
+  instances: {{ .Values.postgres.instances }}
+  primaryUpdateStrategy: unsupervised
+  enablePDB: {{ gt (int .Values.postgres.instances) 1 }}
+  bootstrap:
+    {{- if $restore.from }}
+    recovery:
+      source: {{ $restore.from }}
+      database: fidraq
+      owner: fidraq
+      {{- with $restore.to }}
+      recoveryTarget:
+        targetTime: {{ . | quote }}
+      {{- end }}
+    {{- else }}
+    initdb:
+      database: fidraq
+      owner: fidraq
+      encoding: UTF8
+      localeCollate: C.UTF-8
+      localeCType: C.UTF-8
+      localeProvider: builtin
+      builtinLocale: C.UTF-8
+    {{- end }}
+  {{- if $restore.from }}
+  externalClusters:
+    - name: {{ $restore.from }}
+      plugin:
+        name: barman-cloud.cloudnative-pg.io
+        parameters:
+          barmanObjectName: {{ include "fidraq.name" . }}-backups
+          serverName: {{ $restore.from }}
+  {{- end }}
+  {{- if .Values.backups.enabled }}
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      isWALArchiver: true
+      parameters:
+        barmanObjectName: {{ include "fidraq.name" . }}-backups
+        serverName: {{ $db }}
+  postgresql:
+    parameters:
+      archive_timeout: {{ .Values.backups.walEvery | quote }}
+  {{- end }}
+  storage:
+    size: {{ .Values.postgres.storage }}
+    {{- with .Values.postgres.storageClass }}
+    storageClass: {{ . }}
+    {{- end }}
+  affinity:
+    podAntiAffinityType: preferred
+{{- end }}

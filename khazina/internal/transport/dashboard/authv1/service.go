@@ -3,116 +3,88 @@ package authv1
 import (
 	"context"
 	"errors"
+	"strconv"
+	"time"
 
-	"connectrpc.com/connect"
-	"github.com/fidraq/fidraq/khazina/internal/app/auth"
-	fidraqcontext "github.com/fidraq/fidraq/khazina/internal/pkg/context"
-	authpbv1 "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/auth/v1"
-	"github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/auth/v1/authpbv1connect"
+	"connectrpc.com/connect/v2"
 	"github.com/rs/zerolog/log"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	"github.com/fidraq/fidraq/khazina/internal/identity"
+	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
+	"github.com/fidraq/fidraq/khazina/internal/transport/apierr"
+	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard"
+	authpbv1 "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/auth/v1"
+	"github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/auth/v1/authv1connect"
+	"github.com/fidraq/fidraq/khazina/internal/transport/ratelimit"
+	"github.com/fidraq/fidraq/khazina/internal/transport/rpc"
 )
 
-var errInternal = errors.New("internal server error")
+const trackedIPs = 100_000
 
 type service struct {
-	auth auth.AuthService
+	auth  identity.AuthService
+	perIP *ratelimit.Limiter
 }
 
-func New(auth auth.AuthService) authpbv1connect.AuthServiceHandler {
-	return &service{
-		auth: auth,
-	}
+func New(auth identity.AuthService, emailsPerMinute int, now func() time.Time) authv1connect.AuthServiceHandler {
+	return &service{auth: auth, perIP: ratelimit.New(emailsPerMinute, trackedIPs, now)}
 }
 
-func (s *service) InitiateAuth(ctx context.Context, r *connect.Request[authpbv1.InitiateAuthRequest]) (*connect.Response[authpbv1.InitiateAuthResponse], error) {
-	_, err := s.auth.InitiateAuth(ctx, auth.InitiateAuthRequest{
-		Email: r.Msg.Email,
-	})
+func (s *service) StartEmailSignIn(ctx context.Context, r *authpbv1.StartEmailSignInRequest) (*authpbv1.StartEmailSignInResponse, error) {
+	ip, err := rpc.PeerIP(ctx)
 	if err != nil {
-		log.Ctx(ctx).Error().Err(err).Msg("failed to call InitiateAuth")
-		return nil, connect.NewError(connect.CodeInternal, errInternal)
+		return nil, apierr.From(ctx, err)
 	}
-
-	return &connect.Response[authpbv1.InitiateAuthResponse]{
-		Msg: &authpbv1.InitiateAuthResponse{},
-	}, nil
+	if !s.perIP.Allow(ratelimit.IPKey(ip)) {
+		log.Ctx(ctx).Info().Msg("refused a sign-in email over the per-IP limit")
+		return nil, apierr.New(ctx, connect.CodeResourceExhausted, reason.RateLimited)
+	}
+	started, err := s.auth.StartEmailSignIn(ctx, r.Email, dashboard.Cookie(ctx, dashboard.SignInCookie))
+	switch {
+	case errors.Is(err, identity.ErrTooManyEmails):
+		log.Ctx(ctx).Info().Msg("refused a sign-in email over the per-address limit")
+		return nil, apierr.New(ctx, connect.CodeResourceExhausted, reason.SignInEmailsExhausted)
+	case err != nil:
+		log.Ctx(ctx).Error().Err(err).Msg("failed to start an email sign-in")
+		return nil, apierr.New(ctx, connect.CodeInternal, reason.Internal)
+	}
+	dashboard.SetCookie(ctx, dashboard.SignInCookie, started.BrowserSecret, started.ExpiresAt)
+	return &authpbv1.StartEmailSignInResponse{ResendTime: timestamppb.New(started.ResendAt), ExpireTime: timestamppb.New(started.ExpiresAt)}, nil
 }
 
-func (s *service) CompleteAuth(ctx context.Context, r *connect.Request[authpbv1.CompleteAuthRequest]) (*connect.Response[authpbv1.CompleteAuthResponse], error) {
-	resp, err := s.auth.CompleteAuth(ctx, auth.CompleteAuthRequest{
-		Token: r.Msg.Token,
-	})
+func (s *service) VerifyEmailCode(ctx context.Context, r *authpbv1.VerifyEmailCodeRequest) (*authpbv1.VerifyEmailCodeResponse, error) {
+	ip, err := rpc.PeerIP(ctx)
 	if err != nil {
-		if errors.Is(err, auth.ErrAuthIntentTokenInvalid) {
-			log.Ctx(ctx).Info().Msg("invalid auth token attempt")
-			return nil, connect.NewError(connect.CodeInvalidArgument, nil)
+		return nil, apierr.From(ctx, err)
+	}
+	signedIn, err := s.auth.VerifyEmailCode(ctx, ratelimit.Network(ip), dashboard.Cookie(ctx, dashboard.SignInCookie), r.Code, dashboard.Cookie(ctx, dashboard.SessionCookie))
+	var wrong identity.ErrCodeWrong
+	switch {
+	case errors.As(err, &wrong):
+		if wrong.TriesLeft == 0 {
+			return nil, apierr.New(ctx, connect.CodeFailedPrecondition, reason.SignInCodeExpired)
 		}
-
-		log.Ctx(ctx).Error().Err(err).Msg("failed to call CompleteAuth")
-		return nil, connect.NewError(connect.CodeInternal, errInternal)
+		return nil, apierr.New(ctx, connect.CodeInvalidArgument, reason.SignInCodeWrong, reason.Params{"tries_left": strconv.Itoa(wrong.TriesLeft)})
+	case errors.Is(err, identity.ErrSignInExpired):
+		return nil, apierr.New(ctx, connect.CodeFailedPrecondition, reason.SignInCodeExpired)
+	case errors.Is(err, identity.ErrTooManyWrongCodes):
+		log.Ctx(ctx).Info().Msg("refused a sign-in code over the per-network limit")
+		return nil, apierr.New(ctx, connect.CodeResourceExhausted, reason.SignInCodesPaused)
+	case err != nil:
+		log.Ctx(ctx).Error().Err(err).Msg("failed to verify a sign-in code")
+		return nil, apierr.New(ctx, connect.CodeInternal, reason.Internal)
 	}
-
-	return &connect.Response[authpbv1.CompleteAuthResponse]{
-		Msg: &authpbv1.CompleteAuthResponse{
-			AccessToken:  resp.AccessToken,
-			RefreshToken: resp.RefreshToken,
-		},
-	}, nil
+	dashboard.ClearCookie(ctx, dashboard.SignInCookie)
+	dashboard.SetCookie(ctx, dashboard.SessionCookie, signedIn.SessionSecret, signedIn.ExpiresAt)
+	return &authpbv1.VerifyEmailCodeResponse{}, nil
 }
 
-func (s *service) RefreshToken(ctx context.Context, r *connect.Request[authpbv1.RefreshTokenRequest]) (*connect.Response[authpbv1.RefreshTokenResponse], error) {
-	resp, err := s.auth.RefreshToken(ctx, auth.RefreshTokenRequest{
-		Token: r.Msg.RefreshToken,
-	})
-	if err != nil {
-		if errors.Is(err, auth.ErrSessionExpired) {
-			log.Ctx(ctx).Info().Msg("token is expired")
-			return nil, connect.NewError(connect.CodeUnauthenticated, nil)
-		}
-		if errors.Is(err, auth.ErrSessionRevoked) {
-			log.Ctx(ctx).Info().Msg("token is revoked")
-			return nil, connect.NewError(connect.CodeUnauthenticated, nil)
-		}
-		if errors.Is(err, auth.ErrInvalidArgument) {
-			log.Ctx(ctx).Info().Msg("invalid argument")
-			return nil, connect.NewError(connect.CodeInvalidArgument, nil)
-		}
-
-		log.Ctx(ctx).Error().Err(err).Msg("failed to call RefreshToken")
-		return nil, connect.NewError(connect.CodeInternal, errInternal)
+func (s *service) SignOut(ctx context.Context, _ *authpbv1.SignOutRequest) (*authpbv1.SignOutResponse, error) {
+	if err := s.auth.SignOut(ctx, dashboard.Cookie(ctx, dashboard.SessionCookie)); err != nil {
+		log.Ctx(ctx).Error().Err(err).Msg("failed to sign out")
+		return nil, apierr.New(ctx, connect.CodeInternal, reason.Internal)
 	}
-
-	return &connect.Response[authpbv1.RefreshTokenResponse]{
-		Msg: &authpbv1.RefreshTokenResponse{
-			AccessToken:  resp.AccessToken,
-			RefreshToken: resp.RefreshToken,
-		},
-	}, nil
-}
-
-func (s *service) Logout(ctx context.Context, r *connect.Request[authpbv1.LogoutRequest]) (*connect.Response[authpbv1.LogoutResponse], error) {
-	sessionID, err := fidraqcontext.SessionID(ctx)
-	if err != nil {
-		log.Ctx(ctx).Error().Err(err).Msg("failed to get session id from context")
-		return nil, connect.NewError(connect.CodeUnauthenticated, nil)
-	}
-
-	customerID, err := fidraqcontext.CustomerID(ctx)
-	if err != nil {
-		log.Ctx(ctx).Error().Err(err).Msg("failed to get customer id from context")
-		return nil, connect.NewError(connect.CodeUnauthenticated, nil)
-	}
-
-	_, err = s.auth.Logout(ctx, auth.LogoutRequest{
-		SessionID:  sessionID,
-		CustomerID: customerID,
-	})
-	if err != nil {
-		log.Ctx(ctx).Error().Err(err).Msg("failed to call Logout")
-		return nil, connect.NewError(connect.CodeInternal, errInternal)
-	}
-
-	return &connect.Response[authpbv1.LogoutResponse]{
-		Msg: &authpbv1.LogoutResponse{},
-	}, nil
+	dashboard.ClearCookie(ctx, dashboard.SessionCookie)
+	return &authpbv1.SignOutResponse{}, nil
 }

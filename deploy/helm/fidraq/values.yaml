@@ -1,0 +1,89 @@
+image:
+  registry: ghcr.io/fidraq/fidraq
+  tag: ""
+  pullPolicy: IfNotPresent
+
+hosts:
+  dashboard: dashboard.example.com
+  api: api.example.com
+  checkout: checkout.example.com
+
+secrets:
+  existingSecret: ""
+
+smtp:
+  from: ""
+  addr: smtp.resend.com:587
+  username: resend
+
+trustedProxies: 10.42.0.0/16
+
+alertWebhookURL: ""
+
+khazina:
+  replicas: 2
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
+
+diwan:
+  replicas: 2
+  resources:
+    requests:
+      cpu: 20m
+      memory: 32Mi
+    limits:
+      memory: 128Mi
+
+drainSeconds: 10
+
+postgres:
+  image: ghcr.io/cloudnative-pg/postgresql:19.0-minimal-trixie
+  name: ""
+  instances: 1
+  storage: 10Gi
+  storageClass: ""
+  existingCluster: ""
+  restore:
+    from: ""
+    to: ""
+
+backups:
+  enabled: true
+  destination: ""
+  endpoint: ""
+  credentialsSecret: ""
+  encryptionKeySecret: ""
+  retention: 30d
+  schedule: "0 0 3 * * *"
+  walEvery: 60s
+
+ingress:
+  enabled: true
+  className: ""
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+  tls:
+    enabled: true
+    secretName: fidraq-tls
+  redirectToHTTPS: true
+
+networkPolicy:
+  enabled: true
+  ingressFrom:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+  operatorNamespace: cnpg-system
+  metricsFrom: []
+
+metrics:
+  podMonitor: false
+  alerts: false
+
+dashboards:
+  enabled: false

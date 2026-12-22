@@ -1,0 +1,57 @@
+---
+title: Checkout modes
+description: Show the payment on Fidraq's page, inside your page, or as a card form in your own page.
+---
+
+A session's `uiMode` says who draws the page.
+
+| `uiMode` | What the customer sees | You get | `returnUrl` |
+|---|---|---|---|
+| `UI_MODE_HOSTED_PAGE` (default) | Fidraq's payment page | `url` to redirect to | optional |
+| `UI_MODE_EMBEDDED_PAGE` | Fidraq's page inside your page | `clientSecret` for fidraq.js | required |
+| `UI_MODE_ELEMENTS` | your own page, with Fidraq's card form | `clientSecret` for fidraq.js | required |
+
+`returnUrl` is where the customer goes after paying. It must be `https` (or `http` for `localhost`), and `{CHECKOUT_SESSION_ID}` in it is replaced by the session id. Whatever the mode, confirm the payment on your server with the API or a [webhook](/webhooks/), never from the visit.
+
+## Hosted page
+
+Redirect the customer to the session's `url`. Nothing else is needed, and nothing on your site touches card data.
+
+## Embedded page and elements
+
+Both run in your page through fidraq.js, so the site must be one of your account's payment method domains first: add it in the dashboard (Settings, then Domains) or with `POST /v1/paymentMethodDomains`. `localhost` works in test mode.
+
+Pass the session's `clientSecret` to the browser. It opens only that one session, so it is safe in your page, unlike your secret key.
+
+```html
+<script src="https://checkout.fidraq.com/v1/fidraq.js"></script>
+<div id="checkout"></div>
+<script>
+  const fidraq = Fidraq({ locale: 'ar' });
+  const checkout = await fidraq.initEmbeddedCheckout({ clientSecret });
+  checkout.mount('#checkout');
+</script>
+```
+
+With elements, you draw the page and Fidraq adds only the card form:
+
+```js
+const fidraq = Fidraq({ locale: 'en' });
+const checkout = await fidraq.initCheckout({ clientSecret, appearance: { variables: { colorPrimary: '#0b6e4f' } } });
+checkout.on('change', (e) => { payButton.disabled = e.status !== 'open'; });
+checkout.createPaymentElement().mount('#payment');
+payButton.onclick = async () => {
+  const result = await checkout.confirm({ customer: { name: nameInput.value, email: emailInput.value } });
+  if (result.type === 'error') showError(result.error.message);
+};
+```
+
+`confirm` resolves to `{ type: 'success' }` or `{ type: 'error', error: { code, message } }`, with the message in the customer's language. On success it sends the customer to `returnUrl`. 3-D Secure opens as a window over your page and closes by itself. The card fields live in the gateway's own frames inside Fidraq's frame, so card numbers never reach your page.
+
+## What the customer is asked for
+
+Banks want the cardholder's name and an email or phone for 3-D Secure, so by default the checkout asks for one "Email or phone" box and the name on the card, and a payment without them is refused with a message the customer can read. Set `customerFields` when you create a session or link to choose for yourself: each of `name`, `email` and `phone` is `REQUIREMENT_OFF`, `REQUIREMENT_OPTIONAL` or `REQUIREMENT_REQUIRED`. Turn on only one of email and phone and the other stays off.
+
+What you pass in `customer` is shown locked, so the customer cannot change it. With elements there is no Fidraq form, so send these in `customer` when you create the session or in `confirm`.
+
+The element emits `ready`, `change`, `focus`, `blur`, and `loaderror` if it cannot load within 30 seconds, most often because the site is not a payment method domain. Types are at `/v1/fidraq.d.ts`.

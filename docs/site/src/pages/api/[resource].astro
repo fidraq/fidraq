@@ -1,0 +1,17 @@
+---
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import Operation from '../../components/Operation.astro';
+import { resources, type Resource } from '../../lib/openapi';
+
+export function getStaticPaths() {
+  return resources.map((r) => ({ params: { resource: r.slug }, props: { resource: r } }));
+}
+
+const { resource } = Astro.props as { resource: Resource };
+---
+
+<StarlightPage frontmatter={{ title: resource.title, description: resource.description, tableOfContents: false }}>
+  <div class="fd-reference">
+    {resource.operations.map((op) => <Operation op={op} />)}
+  </div>
+</StarlightPage>

@@ -1,0 +1,32 @@
+// (-- api-linter: core::0191::proto-version=disabled
+//     aip.dev/not-precedent: protovalidate's shared rules extend
+//     buf.validate.MapRules, and only proto2 or editions files can extend a
+//     message that is not an option. --)
+syntax = "proto2";
+
+package fidraq.validate.v1;
+
+import "buf/validate/validate.proto";
+
+extend buf.validate.MapRules {
+  // The merchant's own key-value pairs: at most 20, keys of 1 to 40
+  // characters, values of at most 500, all on one line with no control or
+  // text-direction characters.
+  optional bool metadata = 100101 [
+    (buf.validate.predefined).cel = {
+      id: "metadata.too_many"
+      message: "must have at most 20 keys"
+      expression: "!rule || size(this) <= 20"
+    },
+    (buf.validate.predefined).cel = {
+      id: "metadata.key"
+      message: "keys must be 1 to 40 characters on one line"
+      expression: "!rule || this.all(k, size(k) >= 1 && size(k) <= 40 && !k.matches('[\\\\p{Cc}\\\\p{Zl}\\\\p{Zp}\\\\x{061C}\\\\x{200E}\\\\x{200F}\\\\x{202A}-\\\\x{202E}\\\\x{2066}-\\\\x{2069}]'))"
+    },
+    (buf.validate.predefined).cel = {
+      id: "metadata.value"
+      message: "values must be at most 500 characters on one line"
+      expression: "!rule || this.all(k, size(this[k]) <= 500 && !this[k].matches('[\\\\p{Cc}\\\\p{Zl}\\\\p{Zp}\\\\x{061C}\\\\x{200E}\\\\x{200F}\\\\x{202A}-\\\\x{202E}\\\\x{2066}-\\\\x{2069}]'))"
+    }
+  ];
+}

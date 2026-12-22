@@ -1,0 +1,138 @@
+---
+title: Run on Kubernetes
+description: Run Fidraq on Kubernetes with its Helm chart, on one node or many, with CloudNativePG for the database.
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+The Helm chart runs Fidraq the same way on one node or many. It starts two copies of the API and two of the dashboard, spreads them across nodes when there are several, and keeps one of each running while a node is drained. Updates roll one pod at a time, and each pod waits a few seconds before stopping so no request is dropped.
+
+You need Kubernetes 1.32 or newer, an ingress controller (k3s ships Traefik), the [CloudNativePG](https://cloudnative-pg.io) operator 1.30 or newer, which runs Postgres for you, its [Barman Cloud plugin](https://cloudnative-pg.io/plugin-barman-cloud/), which backs it up, and [cert-manager](https://cert-manager.io), which the plugin needs. You also need an S3 bucket for the backups, such as Cloudflare R2 or Hetzner Object Storage. HTTPS comes from your ingress: cert-manager, or a certificate you put in a Secret yourself. The chart serves every address over HTTPS, sends `http://` visitors there, and Fidraq tells browsers to stay on HTTPS. The redirect uses a Traefik Middleware; with another ingress controller, set `ingress.redirectToHTTPS=false` and turn on its own redirect.
+
+<Steps>
+
+1. **Install cert-manager, CloudNativePG and the Barman Cloud plugin** once per cluster. The plugin goes in the same namespace as the operator:
+
+   ```sh
+   helm repo add jetstack https://charts.jetstack.io
+   helm repo add cnpg https://cloudnative-pg.github.io/charts
+   helm install cert-manager jetstack/cert-manager --version v1.22.0 --namespace cert-manager --create-namespace --set crds.enabled=true --wait
+   helm install cnpg cnpg/cloudnative-pg --version 0.30.0 --namespace cnpg-system --create-namespace --wait
+   helm install plugin-barman-cloud cnpg/plugin-barman-cloud --version 0.9.0 --namespace cnpg-system --wait
+   ```
+
+   These are the versions Fidraq is tested with, so an upgrade stays your choice. Keep the Barman Cloud plugin at 0.9.0 or newer: older ones can't read backups made by a [Compose server](/self-host/compose/), which you need if you ever move one here.
+
+2. **Make the secrets.** The chart never makes secrets for you. Put the encryption key and the SMTP password in one Secret, in the namespace you install into:
+
+   ```sh
+   kubectl create secret generic fidraq \
+     --from-literal=ENCRYPTION_KEY="$(openssl rand -base64 32)" \
+     --from-literal=SMTP_PASSWORD='your Resend API key'
+   ```
+
+   Keep a copy of the encryption key somewhere safe: the gateway credentials in the database can't be read without it.
+
+3. **Make a bucket for the backups** at your storage provider, with a key that can read and write only that bucket, and put the key in a second Secret:
+
+   ```sh
+   kubectl create secret generic fidraq-backups \
+     --from-literal=ACCESS_KEY_ID='your key id' \
+     --from-literal=ACCESS_SECRET_KEY='your secret key' \
+     --from-literal=ENCRYPTION_KEY="$(openssl rand 32 | base64)"
+   ```
+
+   `ENCRYPTION_KEY` here is optional, and different from Fidraq's own. With it, your provider stores the backups encrypted with a key only you hold, so the bucket's keys alone can't read them; Hetzner Object Storage needs it for encryption at all. Keep it in your password manager: **without it, the backups cannot be restored.**
+
+4. **Install the chart** with your host names and bucket:
+
+   ```sh
+   helm install fidraq oci://ghcr.io/fidraq/charts/fidraq \
+     --set secrets.existingSecret=fidraq \
+     --set hosts.dashboard=dashboard.example.com \
+     --set hosts.api=api.example.com \
+     --set hosts.checkout=checkout.example.com \
+     --set smtp.from='Fidraq <no-reply@example.com>' \
+     --set backups.destination=s3://fidraq-backups/ \
+     --set backups.endpoint=https://<account id>.r2.cloudflarestorage.com \
+     --set backups.credentialsSecret=fidraq-backups \
+     --set backups.encryptionKeySecret=fidraq-backups
+   ```
+
+   For Hetzner Object Storage the endpoint is your location's, like `https://fsn1.your-objectstorage.com`.
+
+   The sender must be on a domain you have verified with your SMTP provider. For certificates from cert-manager, add `--set ingress.annotations.cert-manager\.io/cluster-issuer=letsencrypt` with the name of your issuer.
+
+   The first pod creates the database tables; pods that start at the same time wait their turn.
+
+</Steps>
+
+## Backups
+
+Backups are on by default, and the chart refuses to install until it knows where they go. Postgres copies every change to the bucket as it happens, at least once a minute, and the whole database once a night at 03:00 UTC. Both are compressed. After 30 days old backups are deleted, so you can restore to any second of the last 30 days.
+
+What you can lose: changes from the last minute, and only if the server's disk is lost before they were copied. Put Postgres on storage that outlives the server, such as your cloud's block volumes (`postgres.storageClass`), and losing a server loses nothing. Running `postgres.instances=3` keeps two more copies on other nodes as well.
+
+To check: `kubectl get cluster` shows `Continuous Archiving` as `True` and `kubectl get backups` lists the nightly ones. With the Prometheus operator, `metrics.podMonitor=true` and `metrics.alerts=true` raise an alert when copying the changes fails or falls behind, or a nightly backup fails or is missing.
+
+A backup you have never restored is a hope, not a backup. Restore into a test cluster once a month, the same way as below.
+
+## Restoring
+
+A restore makes a new database from the backups; the old one is never changed. Give the new one its own name, and say which one to restore from:
+
+```sh
+helm upgrade fidraq oci://ghcr.io/fidraq/charts/fidraq --reuse-values \
+  --set postgres.name=fidraq-db-2 \
+  --set postgres.restore.from=fidraq-db
+```
+
+That restores to the latest change the bucket holds. To go back to a moment, like just before a mistake, add the time in UTC: `--set postgres.restore.to=2026-12-22T10:41:07Z`.
+
+The new database starts backing itself up under its own name, so it never writes over the backups it came from. The API switches to it by itself. The old database is kept until you delete it with `kubectl delete cluster fidraq-db`, once you are happy with the new one. For the next restore, restore from `fidraq-db-2` into `fidraq-db-3`.
+
+## Moving from Compose
+
+Compose keeps its backups the same way, in the same bucket layout, so moving a [Compose server](/self-host/compose/) to Kubernetes is a restore:
+
+<Steps>
+
+1. **Stop taking payments on the old server**, then send Postgres's last changes to the bucket and wait until they are there:
+
+   ```sh
+   docker compose stop khazina
+   docker compose exec backup fidraq-postgres flush
+   ```
+
+2. **Make the secrets** as in the install steps, with the values from the old server's `.env`: its `ENCRYPTION_KEY` in the `fidraq` Secret, since the gateway credentials in the database can't be read without it, and its bucket key and `BACKUP_ENCRYPTION_KEY` in `fidraq-backups`.
+
+3. **Install the chart** with the same bucket, restoring from the old server's `DB_NAME` (`fidraq-db` unless you changed it) into a new name:
+
+   ```sh
+   helm install fidraq oci://ghcr.io/fidraq/charts/fidraq \
+     ...the settings from the install steps... \
+     --set postgres.name=fidraq-db-2 \
+     --set postgres.restore.from=fidraq-db
+   ```
+
+4. **Point your three DNS names at the cluster**, check that you can sign in and see your payments, and then turn the old server off with `docker compose down`.
+
+</Steps>
+
+## Growing to more nodes
+
+Add nodes to the cluster, and pods spread across them as they are next scheduled, at the next update or with `kubectl rollout restart`. To keep Postgres running when a node fails, raise `postgres.instances` to 3: CloudNativePG adds two replicas on other nodes and switches over by itself.
+
+## Settings worth knowing
+
+| Setting | What it does |
+| --- | --- |
+| `khazina.replicas`, `diwan.replicas` | How many copies of the API and the dashboard run. Two or more keeps them up through an update or a node drain. |
+| `postgres.instances` | How many Postgres servers CloudNativePG runs. One to start, three for failover. |
+| `trustedProxies` | The addresses Fidraq accepts a forwarded customer address from. The default is k3s's pod network. The network policies let only pods in `networkPolicy.ingressFrom` and the dashboard reach the API, so other pods cannot pretend to be a customer, as long as your cluster's network plugin enforces network policies (k3s's does). Kubernetes keeps a customer's own address only for a service with `externalTrafficPolicy: Local`, so set that on your ingress controller's service, or use the PROXY protocol behind a cloud load balancer. |
+| `networkPolicy.ingressFrom` | Where your ingress controller runs. Only pods there can reach the API and the dashboard. The default is the `kube-system` namespace, where k3s runs Traefik; with ingress-nginx, point it at that namespace instead. |
+| `backups.retention`, `backups.schedule` | How long backups are kept (`30d`; also `w` for weeks and `m` for months) and when the nightly one runs, as six-field cron with seconds first (`0 0 3 * * *`). |
+| `backups.enabled` | Set to `false` to run without backups. Never do this with real payments. |
+| `smtp.addr`, `smtp.username` | Your SMTP server. It must support STARTTLS. |
+| `networkPolicy.metricsFrom` | Who may read metrics: the API's on port 9464 and Postgres's on 9187. Nobody outside the cluster can. |
+| `dashboards.enabled` | Adds Fidraq's Grafana dashboards as a ConfigMap for Grafana's sidecar to load. |

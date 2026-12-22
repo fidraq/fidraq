@@ -1,0 +1,16 @@
+{
+  "statuses": [
+    { "code": "invalid_argument", "http": 400, "retry": false, "meaning": { "en": "The request is wrong: a field breaks a rule, or the body is not JSON or is larger than 64 KiB", "ar": "الطلب خاطئ: حقل يخالف قاعدة، أو المحتوى ليس JSON أو أكبر من 64 KiB" } },
+    { "code": "failed_precondition", "http": 400, "retry": false, "meaning": { "en": "The object cannot do that now, for example it is already paid or expired", "ar": "لا يمكن تنفيذ ذلك على الكائن الآن، كأن يكون مدفوعًا أو منتهيًا" } },
+    { "code": "unauthenticated", "http": 401, "retry": false, "meaning": { "en": "No secret key, or one that is unknown or revoked", "ar": "لا يوجد مفتاح سري، أو المفتاح غير معروف أو مُبطل" } },
+    { "code": "permission_denied", "http": 403, "retry": false, "meaning": { "en": "The key may not do this: it lacks the permission, or it is a test key used for live", "ar": "المفتاح لا يملك هذه الصلاحية، أو هو مفتاح تجريبي استُخدم للوضع الحي" } },
+    { "code": "not_found", "http": 404, "retry": false, "meaning": { "en": "No such object in this account and mode, or no such path", "ar": "لا يوجد هذا الكائن في هذا الحساب والوضع، أو لا يوجد هذا المسار" } },
+    { "code": "", "http": 405, "retry": false, "meaning": { "en": "The path exists but not with this HTTP method; the Allow header lists the right ones", "ar": "المسار موجود لكن ليس بهذه الطريقة، وترويسة Allow تذكر الطرق الصحيحة" } },
+    { "code": "already_exists", "http": 409, "retry": false, "meaning": { "en": "The idempotency key was used for a different request, or the object already exists", "ar": "مفتاح عدم التكرار استُخدم لطلب مختلف، أو الكائن موجود من قبل" } },
+    { "code": "resource_exhausted", "http": 429, "retry": true, "meaning": { "en": "Too many requests; wait a moment", "ar": "طلبات كثيرة جدًا، أعد المحاولة بعد قليل" } },
+    { "code": "canceled", "http": 499, "retry": true, "meaning": { "en": "Your client closed the request before the answer came", "ar": "أغلق العميل لديك الطلب قبل وصول الرد" } },
+    { "code": "internal", "http": 500, "retry": true, "meaning": { "en": "Fidraq had a problem; nothing was charged twice", "ar": "حدثت مشكلة لدى فضرق، ولم يُخصم أي مبلغ مرتين" } },
+    { "code": "unavailable", "http": 503, "retry": true, "meaning": { "en": "The gateway or Fidraq is briefly unavailable", "ar": "البوابة أو فضرق غير متاح لحظيًّا" } },
+    { "code": "deadline_exceeded", "http": 504, "retry": true, "meaning": { "en": "The call took too long to finish", "ar": "استغرق الطلب وقتًا أطول من اللازم" } }
+  ]
+}

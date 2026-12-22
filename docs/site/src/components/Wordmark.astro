@@ -1,0 +1,13 @@
+---
+import { wordmarks } from '@fidraq/brand/wordmark';
+import { routeLang, translator } from '../lib/i18n';
+
+const lang = routeLang(Astro.url);
+const t = translator(lang);
+const mark = wordmarks[lang];
+---
+
+<svg viewBox={mark.viewBox} role="img" aria-label={t('brand.name')} class="fd-wordmark">
+  <path fill="currentColor" d={mark.ink}></path>
+  <path fill="var(--fd-brand)" d={mark.dot}></path>
+</svg>

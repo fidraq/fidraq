@@ -1,0 +1,107 @@
+import type { Page } from '@playwright/test';
+import { test, expect } from '../fixtures/test';
+import { cardFormReady, expectPaid, fillCard, fillDetails, frictionlessCard, paidAttempt, paymentElement, sandboxMerchant } from '../fixtures/fidraq';
+import { copy, dashboard, expectHome, signInThroughDashboard } from '../fixtures/dashboard';
+
+const sandboxMerchantEmail = 'sandbox-merchant@example.com';
+
+async function box(page: Page, selector: string) {
+  const found = await page.locator(selector).first().boundingBox();
+  if (!found) throw new Error(`${selector} is not on the page`);
+  return found;
+}
+
+test('a merchant sells through a payment link and sees the payment in the dashboard, in English and Arabic', async ({ page, context }) => {
+  const merchant = await sandboxMerchant();
+  const t = copy('en');
+  await signInThroughDashboard(page, 'en', sandboxMerchantEmail);
+  await expectHome(page, 'en');
+  const testMode = `${dashboard()}/${merchant.accountId}/test`;
+
+  await page.goto(`${testMode}/settings/gateways`);
+  await expect(page.getByText('Credimax sandbox')).toBeVisible();
+  await expect(page.getByText(t('gateway_active')).first()).toBeVisible();
+
+  await page.goto(`${testMode}/links/new`);
+  await page.getByLabel(t('link_what')).fill('Saudi coffee, 250 g');
+  await page.getByLabel(t('link_price')).fill('1.250');
+  await page.getByRole('button', { name: t('link_create_submit') }).click();
+  await page.waitForURL((url) => /\/links\/[^/]+$/.test(url.pathname) && !url.pathname.endsWith('/links/new'));
+  const open = page.locator('a[target="_blank"][href*="/l/"]:not([href$="/l/preview"])').first();
+  await expect(open).toBeVisible();
+  const linkUrl = (await open.getAttribute('href'))!;
+
+  const shopper = await context.newPage();
+  await shopper.goto(linkUrl);
+  await expect(shopper.getByText('Saudi coffee, 250 g')).toBeVisible();
+  await shopper.locator('input[name="name"]').fill('Faisal Al-Qahtani');
+  await shopper.locator('input[name="contact"]').fill('+966 50 123 4567');
+  await shopper.locator('form.pay button[type="submit"]').click();
+  await expect(shopper).toHaveURL(/\/c\/cs_/);
+  await cardFormReady(shopper);
+  await fillDetails(shopper);
+  await fillCard(paymentElement(shopper), frictionlessCard);
+  await shopper.locator('[data-pay]').click();
+  await expectPaid(shopper);
+  const checkoutSessionId = new URL(shopper.url()).pathname.split('/')[2];
+  await shopper.close();
+  const paid = await paidAttempt(merchant, checkoutSessionId);
+  expect(paid.gatewayReference, 'MPGS knows the payment by a reference Fidraq chose').not.toBe('');
+
+  await page.goto(`${testMode}/payments`);
+  const row = page.getByRole('row').filter({ hasText: 'Saudi coffee, 250 g' });
+  await expect(row).toHaveCount(1);
+  await row.click();
+  await expect(page).toHaveURL(new RegExp(`/payments/${paid.paymentIntentId}$`));
+  await expect(page.getByText(t('payment_bank_reference'))).toBeVisible();
+  await expect(page.getByText(t('payment_refund_in_bank'))).toBeVisible();
+  await expect(page.locator('dd .font-mono').filter({ hasText: new RegExp(`^${paid.gatewayReference}$`) })).toBeVisible();
+
+  await page.goto(`${testMode}/developers/api-keys`);
+  await page.getByRole('button', { name: t('api_key_create') }).first().click();
+  await page.getByLabel(t('api_key_name')).fill('Riyadh shop server');
+  await page.getByRole('dialog').getByRole('button', { name: t('api_key_create') }).click();
+  await expect(page.getByRole('dialog').getByText(/sk_test_/)).toBeVisible();
+  await page.getByRole('button', { name: t('api_key_done') }).click();
+  await page.getByRole('button', { name: t('api_key_revoke_label', { name: 'Riyadh shop server' }) }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: t('api_key_revoke') }).click();
+  await expect(page.getByText(t('api_key_revoked', { name: 'Riyadh shop server' }))).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'Riyadh shop server' })).toHaveCount(0);
+
+  await page.goto(testMode);
+  await page.getByRole('button', { name: /Sandbox Merchant/ }).first().click();
+  await page.getByRole('menuitem', { name: t('language_switch') }).click();
+  await expectHome(page, 'ar');
+
+  const end = await box(page, 'figure path.stroke-chart-today');
+  const dot = await box(page, 'figure span.bg-chart-today.size-2\\.5');
+  const line = await page.locator('figure path.stroke-chart-today').evaluate((path: SVGPathElement) => {
+    const svg = path.ownerSVGElement!;
+    const last = path.getPointAtLength(path.getTotalLength());
+    const point = svg.createSVGPoint();
+    point.x = last.x;
+    point.y = last.y;
+    const screen = point.matrixTransform(path.getScreenCTM()!);
+    return { x: screen.x, y: screen.y };
+  });
+  expect(end.width, 'today has a line to end in').toBeGreaterThan(0);
+  expect(Math.abs(dot.x + dot.width / 2 - line.x), 'the dot sits on the end of today\'s line').toBeLessThan(2);
+  expect(Math.abs(dot.y + dot.height / 2 - line.y)).toBeLessThan(2);
+
+  const ar = copy('ar');
+  await page.goto(`${testMode}/developers/webhooks`);
+  await page.getByRole('button', { name: ar('webhook_add') }).first().click();
+  const rows = await page.getByRole('dialog').locator('label:has(code)').evaluateAll((labels) =>
+    labels.map((label) => {
+      const code = label.querySelector('code')!;
+      const range = document.createRange();
+      range.selectNodeContents(code);
+      const text = range.getBoundingClientRect();
+      const box = label.querySelector('[role="checkbox"]')!.getBoundingClientRect();
+      return { event: code.textContent, gap: Math.round(box.x - (text.x + text.width)) };
+    }),
+  );
+  expect(rows.length, 'the dialog lists the events').toBeGreaterThan(3);
+  const far = rows.filter(({ gap }) => gap < 0 || gap >= 24);
+  expect(far, 'in Arabic every event name sits just left of its checkbox').toEqual([]);
+});

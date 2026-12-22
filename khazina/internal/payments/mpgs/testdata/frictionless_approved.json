@@ -1,0 +1,559 @@
+{
+  "attempt_id": "0754d4d1-262d-44ea-a498-8667293f2aef",
+  "answers": [
+    {
+      "method": "POST",
+      "path": "session",
+      "status": 201,
+      "body": {
+        "merchant": "TESTMERCHANT",
+        "result": "SUCCESS",
+        "session": {
+          "aes256Key": "[redacted]",
+          "authenticationLimit": 5,
+          "id": "SESSION0002047775544K9423616G00",
+          "updateStatus": "NO_UPDATE",
+          "version": "3122294501"
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "session/SESSION0002047775544K9423616G00",
+      "status": 200,
+      "body": {
+        "merchant": "TESTMERCHANT",
+        "session": {
+          "id": "SESSION0002047775544K9423616G00",
+          "updateStatus": "SUCCESS",
+          "version": "0b0e620e02"
+        },
+        "sourceOfFunds": {
+          "provided": {
+            "card": {
+              "brand": "MASTERCARD",
+              "expiry": {
+                "month": "1",
+                "year": "39"
+              },
+              "fundingMethod": "DEBIT",
+              "number": "512345xxxxxx2346",
+              "scheme": "MASTERCARD",
+              "securityCode": "xxx"
+            }
+          },
+          "type": "CARD"
+        },
+        "version": "100"
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "order/0754d4d1-262d-44ea-a498-8667293f2aef/transaction/auth",
+      "status": 201,
+      "body": {
+        "authentication": {
+          "3ds2": {
+            "authenticationScheme": "MASTERCARD",
+            "directoryServerId": "A999999999",
+            "methodCompleted": false,
+            "methodSupported": "SUPPORTED",
+            "protocolVersion": "2.2.0",
+            "requestorId": "MAS00001_INT_MPGS_APTESTMERCHANT",
+            "requestorName": "R B CONSULT"
+          },
+          "acceptVersions": "3DS1,3DS2,PASSKEY",
+          "channel": "PAYER_BROWSER",
+          "purpose": "PAYMENT_TRANSACTION",
+          "redirect": {
+            "customizedHtml": {
+              "3ds2": {
+                "methodPostData": "eyJ0aHJlZURTTWV0aG9kTm90aWZpY2F0aW9uVVJMIjoiaHR0cHM6Ly9hcC5nYXRld2F5Lm1hc3RlcmNhcmQuY29tL2NhbGxiYWNrSW50ZXJmYWNlL2dhdGV3YXkvYTBlNDg0NDc2YmViYzlmZjY3ODUzNjAzZGM5MDNhZDkwYWYwZDU4ZGI4OTQ5M2JmYTAxNWYxZDY1YTVlMzEyMCIsInRocmVlRFNTZXJ2ZXJUcmFuc0lEIjoiMThjMmIyYTYtMjU2OC00OTU1LTgyMjctMmZhM2Q5NDVlNTViIn0=",
+                "methodUrl": "https://ap.gateway.mastercard.com/acs/mastercard/v2/method"
+              }
+            },
+            "html": "\u003cdiv id=\"initiate3dsSimpleRedirect\" xmlns=\"http://www.w3.org/1999/html\"\u003e \u003ciframe id=\"methodFrame\" name=\"methodFrame\" height=\"100\" width=\"200\" \u003e \u003c/iframe\u003e \u003cform id =\"initiate3dsSimpleRedirectForm\" method=\"POST\" action=\"https://ap.gateway.mastercard.com/acs/mastercard/v2/method\" target=\"methodFrame\"\u003e \u003cinput type=\"hidden\" name=\"threeDSMethodData\" value=\"eyJ0aHJlZURTTWV0aG9kTm90aWZpY2F0aW9uVVJMIjoiaHR0cHM6Ly9hcC5nYXRld2F5Lm1hc3RlcmNhcmQuY29tL2NhbGxiYWNrSW50ZXJmYWNlL2dhdGV3YXkvYTBlNDg0NDc2YmViYzlmZjY3ODUzNjAzZGM5MDNhZDkwYWYwZDU4ZGI4OTQ5M2JmYTAxNWYxZDY1YTVlMzEyMCIsInRocmVlRFNTZXJ2ZXJUcmFuc0lEIjoiMThjMmIyYTYtMjU2OC00OTU1LTgyMjctMmZhM2Q5NDVlNTViIn0=\" /\u003e \u003c/form\u003e \u003cscript id=\"initiate-authentication-script\"\u003e var e=document.getElementById(\"initiate3dsSimpleRedirectForm\"); if (e) { e.submit(); if (e.parentNode !== null) { e.parentNode.removeChild(e); } } \u003c/script\u003e \u003c/div\u003e"
+          },
+          "version": "3DS2"
+        },
+        "merchant": "TESTMERCHANT",
+        "order": {
+          "authenticationStatus": "AUTHENTICATION_AVAILABLE",
+          "creationTime": "2026-12-21T22:10:33.799Z",
+          "currency": "BHD",
+          "id": "0754d4d1-262d-44ea-a498-8667293f2aef",
+          "lastUpdatedTime": "2026-12-21T22:10:33.786Z",
+          "merchantCategoryCode": "7392",
+          "status": "AUTHENTICATION_INITIATED",
+          "totalAuthorizedAmount": 0,
+          "totalCapturedAmount": 0,
+          "totalRefundedAmount": 0
+        },
+        "response": {
+          "gatewayCode": "AUTHENTICATION_IN_PROGRESS",
+          "gatewayRecommendation": "PROCEED"
+        },
+        "result": "SUCCESS",
+        "sourceOfFunds": {
+          "provided": {
+            "card": {
+              "brand": "MASTERCARD",
+              "expiry": {
+                "month": "1",
+                "year": "39"
+              },
+              "fundingMethod": "DEBIT",
+              "number": "512345xxxxxx2346",
+              "scheme": "MASTERCARD"
+            }
+          },
+          "type": "CARD"
+        },
+        "timeOfLastUpdate": "2026-12-21T22:10:33.786Z",
+        "timeOfRecord": "2026-12-21T22:10:33.799Z",
+        "transaction": {
+          "amount": 0,
+          "authenticationStatus": "AUTHENTICATION_AVAILABLE",
+          "currency": "BHD",
+          "id": "auth",
+          "type": "AUTHENTICATION"
+        },
+        "version": "100"
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "order/0754d4d1-262d-44ea-a498-8667293f2aef/transaction/auth",
+      "status": 201,
+      "body": {
+        "authentication": {
+          "3ds": {
+            "acsEci": "02",
+            "authenticationToken": "mHyn+7YFi1EUAREAAAAvNUe6Hv8=",
+            "transactionId": "566ecb1f-9103-4911-8677-edd8c48afc45"
+          },
+          "3ds2": {
+            "3dsServerTransactionId": "18c2b2a6-2568-4955-8227-2fa3d945e55b",
+            "acsReference": "MPGS_ACS_SANDBOX",
+            "acsTransactionId": "837dfd52-8b3d-47d8-afb2-c6da7404fed2",
+            "authenticationScheme": "MASTERCARD",
+            "directoryServerId": "A999999999",
+            "dsReference": "MC_DS_SANDBOX",
+            "dsTransactionId": "566ecb1f-9103-4911-8677-edd8c48afc45",
+            "methodCompleted": true,
+            "methodSupported": "SUPPORTED",
+            "protocolVersion": "2.2.0",
+            "requestorId": "MAS00001_INT_MPGS_APTESTMERCHANT",
+            "requestorName": "R B CONSULT",
+            "transactionStatus": "Y"
+          },
+          "amount": 1.000,
+          "payerInteraction": "NOT_REQUIRED",
+          "psd2": {
+            "trustedMerchantStatus": "ON_LIST"
+          },
+          "redirect": {
+            "domainName": "ap.gateway.mastercard.com",
+            "html": "\u003cdiv id=\"threedsFrictionLessRedirect\" xmlns=\"http://www.w3.org/1999/html\"\u003e \u003ciframe id=\"challengeFrame\" name=\"challengeFrame\"\u003e \u003c/iframe\u003e \u003cform id=\"threedsFrictionLessRedirectForm\" method=\"POST\" action=\"https://return.fidraq.test/back\" target=\"challengeFrame\"\u003e \u003cinput type=\"hidden\" name=\"order.id\" value=\"0754d4d1-262d-44ea-a498-8667293f2aef\" /\u003e \u003cinput type=\"hidden\" name=\"transaction.id\" value=\"auth\" /\u003e \u003cinput type=\"hidden\" name=\"response.gatewayRecommendation\" value=\"PROCEED\" /\u003e \u003cinput type=\"hidden\" name=\"encryptedData.ciphertext\" value=\"249AdtXgR3mtHq6xdj4URai0DltIqcYtMNcns4BGKPg71BN/DXMf/cas0B+NEmo8DlA8VF42iu8xHzHBImr+v5RNUi41Qi1IPK7wV2zXYXLoKPqHiCER+MwVzYbU1NDTDI/zfuGmUIjkC7E262+PpDPkI5bjFVP4kZhFG2cowGwECm1p+gC6grSUUyuh8/FYM67HlnQeMhOsaWilmP4eqDHh9IkxNkRA8db/J9AURlkWZ8lw4IZngKwIonoDPoZ9pFqJ2/cTAM6m0/XFXs4ZYwSNyD4FZyp9nIFPC84Y0MjL67+BoWmbIavTJutOuBRaImO1AtV9QjuF27GTOwMdFfS6E+CDSwjmgsGyAt8acF8WesSN5X4PNScRRgYr10e48bt5nv5MQ7anB6LQKMsPLAvtf9RiPFRwroMp/EuCDuNUI9PdEDjpiY2wPcIxCflxnHjqGIlp6Jpx/5B0h/h4tvVQbhfHNn4GgnY893DhdkAMnKze2iWzo2Th30rXatcjDKdnNuaNmc4zJc4liMvvjDnY60EHCDPbThM3Z2zURj98ORQ1t0gCG2vtvLNeNcOyAYagZ3+XYD4XvH9DlunESReehhL9CDFxDcf27d747AOY9Eby2OBN0XLk5bM=\" /\u003e \u003cinput type=\"hidden\" name=\"encryptedData.nonce\" value=\"x66Koh++xJ6AAQZE\" /\u003e \u003cinput type=\"hidden\" name=\"encryptedData.tag\" value=\"wlZkViJH7ELzL3pIhJYbuQ==\" /\u003e \u003cinput type=\"hidden\" name=\"result\" value=\"SUCCESS\" /\u003e \u003c/form\u003e \u003cscript id=\"authenticate-payer-script\"\u003e var e=document.getElementById(\"threedsFrictionLessRedirectForm\"); if (e) { e.submit(); if (e.parentNode !== null) { e.parentNode.removeChild(e); } } \u003c/script\u003e \u003c/div\u003e"
+          },
+          "time": "2026-12-21T22:10:35.958Z",
+          "version": "3DS2"
+        },
+        "customer": {
+          "email": "faisal@example.com",
+          "mobilePhone": "+966501234567"
+        },
+        "device": {
+          "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+          "ipAddress": "8.8.8.8"
+        },
+        "encryptedData": {
+          "ciphertext": "249AdtXgR3mtHq6xdj4URai0DltIqcYtMNcns4BGKPg71BN/DXMf/cas0B+NEmo8DlA8VF42iu8xHzHBImr+v5RNUi41Qi1IPK7wV2zXYXLoKPqHiCER+MwVzYbU1NDTDI/zfuGmUIjkC7E262+PpDPkI5bjFVP4kZhFG2cowGwECm1p+gC6grSUUyuh8/FYM67HlnQeMhOsaWilmP4eqDHh9IkxNkRA8db/J9AURlkWZ8lw4IZngKwIonoDPoZ9pFqJ2/cTAM6m0/XFXs4ZYwSNyD4FZyp9nIFPC84Y0MjL67+BoWmbIavTJutOuBRaImO1AtV9QjuF27GTOwMdFfS6E+CDSwjmgsGyAt8acF8WesSN5X4PNScRRgYr10e48bt5nv5MQ7anB6LQKMsPLAvtf9RiPFRwroMp/EuCDuNUI9PdEDjpiY2wPcIxCflxnHjqGIlp6Jpx/5B0h/h4tvVQbhfHNn4GgnY893DhdkAMnKze2iWzo2Th30rXatcjDKdnNuaNmc4zJc4liMvvjDnY60EHCDPbThM3Z2zURj98ORQ1t0gCG2vtvLNeNcOyAYagZ3+XYD4XvH9DlunESReehhL9CDFxDcf27d747AOY9Eby2OBN0XLk5bM=",
+          "nonce": "x66Koh++xJ6AAQZE",
+          "tag": "wlZkViJH7ELzL3pIhJYbuQ=="
+        },
+        "merchant": "TESTMERCHANT",
+        "order": {
+          "amount": 1.000,
+          "authenticationStatus": "AUTHENTICATION_SUCCESSFUL",
+          "creationTime": "2026-12-21T22:10:33.799Z",
+          "currency": "BHD",
+          "id": "0754d4d1-262d-44ea-a498-8667293f2aef",
+          "lastUpdatedTime": "2026-12-21T22:10:35.957Z",
+          "merchantCategoryCode": "7392",
+          "status": "AUTHENTICATED",
+          "totalAuthorizedAmount": 0,
+          "totalCapturedAmount": 0,
+          "totalRefundedAmount": 0,
+          "valueTransfer": {
+            "accountType": "NOT_A_TRANSFER"
+          }
+        },
+        "response": {
+          "gatewayCode": "APPROVED",
+          "gatewayRecommendation": "PROCEED"
+        },
+        "result": "SUCCESS",
+        "sourceOfFunds": {
+          "provided": {
+            "card": {
+              "brand": "MASTERCARD",
+              "expiry": {
+                "month": "1",
+                "year": "39"
+              },
+              "fundingMethod": "DEBIT",
+              "nameOnCard": "Faisal Alqahtani",
+              "number": "512345xxxxxx2346",
+              "scheme": "MASTERCARD"
+            }
+          },
+          "type": "CARD"
+        },
+        "timeOfLastUpdate": "2026-12-21T22:10:35.957Z",
+        "timeOfRecord": "2026-12-21T22:10:33.799Z",
+        "transaction": {
+          "acquirer": {
+            "merchantId": "00000000"
+          },
+          "amount": 1.000,
+          "authenticationStatus": "AUTHENTICATION_SUCCESSFUL",
+          "currency": "BHD",
+          "id": "auth",
+          "type": "AUTHENTICATION"
+        },
+        "version": "100"
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "order/0754d4d1-262d-44ea-a498-8667293f2aef/transaction/capture",
+      "status": 201,
+      "body": {
+        "authentication": {
+          "3ds": {
+            "acsEci": "02",
+            "authenticationToken": "mHyn+7YFi1EUAREAAAAvNUe6Hv8=",
+            "transactionId": "566ecb1f-9103-4911-8677-edd8c48afc45"
+          },
+          "3ds2": {
+            "acsReference": "MPGS_ACS_SANDBOX",
+            "acsTransactionId": "837dfd52-8b3d-47d8-afb2-c6da7404fed2",
+            "authenticationScheme": "MASTERCARD",
+            "dsReference": "MC_DS_SANDBOX",
+            "dsTransactionId": "566ecb1f-9103-4911-8677-edd8c48afc45",
+            "protocolVersion": "2.2.0",
+            "transactionStatus": "Y"
+          },
+          "amount": 1.000,
+          "time": "2026-12-21T22:10:35.958Z",
+          "transactionId": "auth",
+          "version": "3DS2"
+        },
+        "authorizationResponse": {
+          "cardSecurityCodeError": "M",
+          "commercialCard": "888",
+          "commercialCardIndicator": "3",
+          "financialNetworkCode": "777",
+          "posData": "1025100006600",
+          "posEntryMode": "812",
+          "processingCode": "003000",
+          "responseCode": "00",
+          "stan": "218453",
+          "transactionIdentifier": "123456789"
+        },
+        "customer": {
+          "email": "faisal@example.com",
+          "mobilePhone": "+966501234567"
+        },
+        "device": {
+          "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+          "ipAddress": "8.8.8.8"
+        },
+        "gatewayEntryPoint": "WEB_SERVICES_API",
+        "merchant": "TESTMERCHANT",
+        "order": {
+          "acceptPartialAmount": false,
+          "amount": 1.000,
+          "authenticationStatus": "AUTHENTICATION_SUCCESSFUL",
+          "chargeback": {
+            "amount": 0,
+            "currency": "BHD"
+          },
+          "creationTime": "2026-12-21T22:10:35.951Z",
+          "currency": "BHD",
+          "id": "0754d4d1-262d-44ea-a498-8667293f2aef",
+          "lastUpdatedTime": "2026-12-21T22:10:36.893Z",
+          "merchantAmount": 1.000,
+          "merchantCategoryCode": "7392",
+          "merchantCurrency": "BHD",
+          "reference": "order-1001",
+          "status": "CAPTURED",
+          "totalAuthorizedAmount": 1.000,
+          "totalCapturedAmount": 1.000,
+          "totalDisbursedAmount": 0.000,
+          "totalRefundedAmount": 0.000
+        },
+        "response": {
+          "acquirerCode": "00",
+          "acquirerMessage": "Approved",
+          "cardSecurityCode": {
+            "acquirerCode": "M",
+            "gatewayCode": "MATCH"
+          },
+          "gatewayCode": "APPROVED",
+          "gatewayRecommendation": "NO_ACTION"
+        },
+        "result": "SUCCESS",
+        "risk": {
+          "response": {
+            "gatewayCode": "ACCEPTED",
+            "provider": "Brighterion",
+            "review": {
+              "decision": "NOT_REQUIRED"
+            },
+            "rule": [
+              {
+                "data": "NO_LIABILITY_SHIFT",
+                "name": "MSO_3D_SECURE",
+                "recommendation": "NO_ACTION",
+                "type": "MSO_RULE"
+              },
+              {
+                "data": "512345",
+                "name": "MSO_BIN_RANGE",
+                "recommendation": "NO_ACTION",
+                "type": "MSO_RULE"
+              },
+              {
+                "data": "M",
+                "name": "MSO_CSC",
+                "recommendation": "NO_ACTION",
+                "type": "MSO_RULE"
+              },
+              {
+                "data": "8.8.8.8",
+                "name": "MSO_IP_ADDRESS_RANGE",
+                "recommendation": "NO_ACTION",
+                "type": "MSO_RULE"
+              },
+              {
+                "data": "USA",
+                "name": "MSO_IP_COUNTRY",
+                "recommendation": "NO_ACTION",
+                "type": "MSO_RULE"
+              }
+            ],
+            "totalScore": 9
+          }
+        },
+        "sourceOfFunds": {
+          "provided": {
+            "card": {
+              "brand": "MASTERCARD",
+              "expiry": {
+                "month": "1",
+                "year": "39"
+              },
+              "fundingMethod": "DEBIT",
+              "issuerCountryCode": "LBR",
+              "number": "512345xxxxxx2346",
+              "scheme": "MASTERCARD",
+              "storedOnFile": "NOT_STORED"
+            }
+          },
+          "type": "CARD"
+        },
+        "timeOfLastUpdate": "2026-12-21T22:10:36.893Z",
+        "timeOfRecord": "2026-12-21T22:10:36.517Z",
+        "transaction": {
+          "acquirer": {
+            "batch": 20261221,
+            "date": "1221",
+            "id": "CREDIMAX_S2I",
+            "merchantId": "00000000",
+            "settlementDate": "2026-12-21",
+            "timeZone": "+0300",
+            "transactionId": "123456789"
+          },
+          "amount": 1.000,
+          "authenticationStatus": "AUTHENTICATION_SUCCESSFUL",
+          "authorizationCode": "218453",
+          "currency": "BHD",
+          "id": "capture",
+          "receipt": "635522218453",
+          "source": "INTERNET",
+          "stan": "218453",
+          "terminal": "CDXS2I03",
+          "type": "PAYMENT"
+        },
+        "version": "100"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "order/0754d4d1-262d-44ea-a498-8667293f2aef/transaction/capture",
+      "status": 200,
+      "body": {
+        "authentication": {
+          "3ds": {
+            "acsEci": "02",
+            "authenticationToken": "mHyn+7YFi1EUAREAAAAvNUe6Hv8=",
+            "transactionId": "566ecb1f-9103-4911-8677-edd8c48afc45"
+          },
+          "3ds2": {
+            "acsReference": "MPGS_ACS_SANDBOX",
+            "acsTransactionId": "837dfd52-8b3d-47d8-afb2-c6da7404fed2",
+            "authenticationScheme": "MASTERCARD",
+            "dsReference": "MC_DS_SANDBOX",
+            "dsTransactionId": "566ecb1f-9103-4911-8677-edd8c48afc45",
+            "protocolVersion": "2.2.0",
+            "transactionStatus": "Y"
+          },
+          "amount": 1.000,
+          "time": "2026-12-21T22:10:35.958Z",
+          "transactionId": "auth",
+          "version": "3DS2"
+        },
+        "authorizationResponse": {
+          "cardSecurityCodeError": "M",
+          "commercialCard": "888",
+          "commercialCardIndicator": "3",
+          "financialNetworkCode": "777",
+          "posData": "1025100006600",
+          "posEntryMode": "812",
+          "processingCode": "003000",
+          "responseCode": "00",
+          "stan": "218453",
+          "transactionIdentifier": "123456789"
+        },
+        "customer": {
+          "email": "faisal@example.com",
+          "mobilePhone": "+966501234567"
+        },
+        "device": {
+          "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+          "ipAddress": "8.8.8.8"
+        },
+        "gatewayEntryPoint": "WEB_SERVICES_API",
+        "merchant": "TESTMERCHANT",
+        "order": {
+          "acceptPartialAmount": false,
+          "amount": 1.000,
+          "authenticationStatus": "AUTHENTICATION_SUCCESSFUL",
+          "chargeback": {
+            "amount": 0,
+            "currency": "BHD"
+          },
+          "creationTime": "2026-12-21T22:10:35.951Z",
+          "currency": "BHD",
+          "id": "0754d4d1-262d-44ea-a498-8667293f2aef",
+          "lastUpdatedTime": "2026-12-21T22:10:36.893Z",
+          "merchantAmount": 1.000,
+          "merchantCategoryCode": "7392",
+          "merchantCurrency": "BHD",
+          "reference": "order-1001",
+          "status": "CAPTURED",
+          "totalAuthorizedAmount": 1.000,
+          "totalCapturedAmount": 1.000,
+          "totalDisbursedAmount": 0.000,
+          "totalRefundedAmount": 0.000
+        },
+        "response": {
+          "acquirerCode": "00",
+          "acquirerMessage": "Approved",
+          "cardSecurityCode": {
+            "acquirerCode": "M",
+            "gatewayCode": "MATCH"
+          },
+          "gatewayCode": "APPROVED",
+          "gatewayRecommendation": "NO_ACTION"
+        },
+        "result": "SUCCESS",
+        "risk": {
+          "response": {
+            "gatewayCode": "ACCEPTED",
+            "provider": "Brighterion",
+            "review": {
+              "decision": "NOT_REQUIRED"
+            },
+            "rule": [
+              {
+                "data": "NO_LIABILITY_SHIFT",
+                "name": "MSO_3D_SECURE",
+                "recommendation": "NO_ACTION",
+                "type": "MSO_RULE"
+              },
+              {
+                "data": "512345",
+                "name": "MSO_BIN_RANGE",
+                "recommendation": "NO_ACTION",
+                "type": "MSO_RULE"
+              },
+              {
+                "data": "M",
+                "name": "MSO_CSC",
+                "recommendation": "NO_ACTION",
+                "type": "MSO_RULE"
+              },
+              {
+                "data": "8.8.8.8",
+                "name": "MSO_IP_ADDRESS_RANGE",
+                "recommendation": "NO_ACTION",
+                "type": "MSO_RULE"
+              },
+              {
+                "data": "USA",
+                "name": "MSO_IP_COUNTRY",
+                "recommendation": "NO_ACTION",
+                "type": "MSO_RULE"
+              }
+            ],
+            "totalScore": 9
+          }
+        },
+        "sourceOfFunds": {
+          "provided": {
+            "card": {
+              "brand": "MASTERCARD",
+              "expiry": {
+                "month": "1",
+                "year": "39"
+              },
+              "fundingMethod": "DEBIT",
+              "issuerCountryCode": "LBR",
+              "number": "512345xxxxxx2346",
+              "scheme": "MASTERCARD",
+              "storedOnFile": "NOT_STORED"
+            }
+          },
+          "type": "CARD"
+        },
+        "timeOfLastUpdate": "2026-12-21T22:10:36.893Z",
+        "timeOfRecord": "2026-12-21T22:10:36.517Z",
+        "transaction": {
+          "acquirer": {
+            "batch": 20261221,
+            "date": "1221",
+            "id": "CREDIMAX_S2I",
+            "merchantId": "00000000",
+            "settlementDate": "2026-12-21",
+            "timeZone": "+0300",
+            "transactionId": "123456789"
+          },
+          "amount": 1.000,
+          "authenticationStatus": "AUTHENTICATION_SUCCESSFUL",
+          "authorizationCode": "218453",
+          "currency": "BHD",
+          "id": "capture",
+          "receipt": "635522218453",
+          "source": "INTERNET",
+          "stan": "218453",
+          "terminal": "CDXS2I03",
+          "type": "PAYMENT"
+        },
+        "version": "100"
+      }
+    }
+  ]
+}

@@ -3,40 +3,80 @@ syntax = "proto3";
 package fidraq.dashboard.auth.v1;
 
 import "buf/validate/validate.proto";
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+import "google/protobuf/timestamp.proto";
 
-option go_package = "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/auth/v1;authpbv1";
-
+// Signs dashboard users in with a code sent by email. A signed-in browser
+// holds its session in an HttpOnly cookie that scripts cannot read.
 service AuthService {
-  rpc InitiateAuth(InitiateAuthRequest) returns (InitiateAuthResponse);
-  rpc CompleteAuth(CompleteAuthRequest) returns (CompleteAuthResponse);
-  rpc RefreshToken(RefreshTokenRequest) returns (RefreshTokenResponse);
-  rpc Logout(LogoutRequest) returns (LogoutResponse);
+  // Emails a 6-digit code and ties it to this browser with a cookie. It
+  // answers the same whether or not the email has an account, so it never
+  // tells who uses Fidraq.
+  // (-- api-linter: core::0136::prepositions=disabled
+  //     aip.dev/not-precedent: "sign in" is the word dashboard users know. --)
+  rpc StartEmailSignIn(StartEmailSignInRequest) returns (StartEmailSignInResponse) {
+    option (google.api.http) = {
+      post: "/dashboard/v1/auth:startEmailSignIn"
+      body: "*"
+    };
+  }
+
+  // Checks the code from the email. The cookie set by StartEmailSignIn says
+  // which sign-in it belongs to. On success the browser gets its session
+  // cookie.
+  rpc VerifyEmailCode(VerifyEmailCodeRequest) returns (VerifyEmailCodeResponse) {
+    option (google.api.http) = {
+      post: "/dashboard/v1/auth:verifyEmailCode"
+      body: "*"
+    };
+  }
+
+  // Ends this browser's session and clears its cookie.
+  rpc SignOut(SignOutRequest) returns (SignOutResponse) {
+    option (google.api.http) = {
+      post: "/dashboard/v1/auth:signOut"
+      body: "*"
+    };
+  }
 }
 
-message InitiateAuthRequest {
-  string email = 1 [(buf.validate.field).cel = {
-    id: "init_auth.email"
-    message: "InitAuthRequest email must be valid"
-    expression: "this.isEmail()"
-  }];
-}
-message InitiateAuthResponse {}
-
-message CompleteAuthRequest {
-  string token = 2;
-}
-message CompleteAuthResponse {
-  string access_token = 1;
-  string refresh_token = 2;
+// The request for StartEmailSignIn.
+message StartEmailSignInRequest {
+  // Where to send the code.
+  string email = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).cel = {
+      id: "start_email_sign_in.email"
+      message: "email must be a valid email address"
+      expression: "size(this) <= 320 && this.isEmail()"
+    }
+  ];
 }
 
-message RefreshTokenRequest {
-  string refresh_token = 1;
-}
-message RefreshTokenResponse {
-  string access_token = 1;
-  string refresh_token = 2;
+// The response for StartEmailSignIn.
+message StartEmailSignInResponse {
+  // When a new code may be asked for.
+  google.protobuf.Timestamp resend_time = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // When the code stops working.
+  google.protobuf.Timestamp expire_time = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
-message LogoutRequest {}
-message LogoutResponse {}
+// The request for VerifyEmailCode.
+message VerifyEmailCodeRequest {
+  // The 6-digit code from the email.
+  string code = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.pattern = "^[0-9]{6}$"
+  ];
+}
+
+// The response for VerifyEmailCode.
+message VerifyEmailCodeResponse {}
+
+// The request for SignOut.
+message SignOutRequest {}
+
+// The response for SignOut.
+message SignOutResponse {}

@@ -9,138 +9,274 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as DashboardRouteImport } from './routes/_dashboard'
-import { Route as AuthRouteImport } from './routes/_auth'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as DashboardProjectIdRouteImport } from './routes/_dashboard/$projectId'
-import { Route as AuthMagicLinkRouteImport } from './routes/_auth/magic-link'
-import { Route as AuthAuthRouteImport } from './routes/_auth/auth'
-import { Route as DashboardProjectIdSettingsRouteImport } from './routes/_dashboard/$projectId/settings'
-import { Route as DashboardProjectIdInvoicesRouteImport } from './routes/_dashboard/$projectId/invoices'
-import { Route as DashboardProjectIdGatewaysRouteImport } from './routes/_dashboard/$projectId/gateways'
+import { Route as AppRouteImport } from './routes/_app'
+import { Route as AuthRouteImport } from './routes/_auth'
+import { Route as WelcomeRouteImport } from './routes/welcome'
+import { Route as AppAccountIdRouteImport } from './routes/_app/$accountId'
+import { Route as AuthSignInRouteImport } from './routes/_auth/sign-in'
+import { Route as DevCatalogueRouteImport } from './routes/dev/catalogue'
+import { Route as AppAccountIdChar123ModeChar125RouteImport } from './routes/_app/$accountId/{-$mode}'
+import { Route as AppAccountIdChar123ModeChar125IndexRouteImport } from './routes/_app/$accountId/{-$mode}/index'
+import { Route as AppAccountIdChar123ModeChar125DevelopersApiKeysRouteImport } from './routes/_app/$accountId/{-$mode}/developers/api-keys'
+import { Route as AppAccountIdChar123ModeChar125LinksIndexRouteImport } from './routes/_app/$accountId/{-$mode}/links/index'
+import { Route as AppAccountIdChar123ModeChar125LinksLinkIdRouteImport } from './routes/_app/$accountId/{-$mode}/links/$linkId'
+import { Route as AppAccountIdChar123ModeChar125LinksNewRouteImport } from './routes/_app/$accountId/{-$mode}/links/new'
+import { Route as AppAccountIdChar123ModeChar125PaymentsIndexRouteImport } from './routes/_app/$accountId/{-$mode}/payments/index'
+import { Route as AppAccountIdChar123ModeChar125PaymentsPaymentIdRouteImport } from './routes/_app/$accountId/{-$mode}/payments/$paymentId'
+import { Route as AppAccountIdChar123ModeChar125SettingsDomainsRouteImport } from './routes/_app/$accountId/{-$mode}/settings/domains'
+import { Route as AppAccountIdChar123ModeChar125SettingsGatewaysRouteImport } from './routes/_app/$accountId/{-$mode}/settings/gateways'
+import { Route as AppAccountIdChar123ModeChar125DevelopersWebhooksIndexRouteImport } from './routes/_app/$accountId/{-$mode}/developers/webhooks/index'
+import { Route as AppAccountIdChar123ModeChar125DevelopersWebhooksEndpointIdRouteImport } from './routes/_app/$accountId/{-$mode}/developers/webhooks/$endpointId'
 
-const DashboardRoute = DashboardRouteImport.update({
-  id: '/_dashboard',
+const IndexRoute = IndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppRoute = AppRouteImport.update({
+  id: '/_app',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthRoute = AuthRouteImport.update({
   id: '/_auth',
   getParentRoute: () => rootRouteImport,
 } as any)
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
+const WelcomeRoute = WelcomeRouteImport.update({
+  id: '/welcome',
+  path: '/welcome',
   getParentRoute: () => rootRouteImport,
 } as any)
-const DashboardProjectIdRoute = DashboardProjectIdRouteImport.update({
-  id: '/$projectId',
-  path: '/$projectId',
-  getParentRoute: () => DashboardRoute,
+const AppAccountIdRoute = AppAccountIdRouteImport.update({
+  id: '/$accountId',
+  path: '/$accountId',
+  getParentRoute: () => AppRoute,
 } as any)
-const AuthMagicLinkRoute = AuthMagicLinkRouteImport.update({
-  id: '/magic-link',
-  path: '/magic-link',
+const AuthSignInRoute = AuthSignInRouteImport.update({
+  id: '/sign-in',
+  path: '/sign-in',
   getParentRoute: () => AuthRoute,
 } as any)
-const AuthAuthRoute = AuthAuthRouteImport.update({
-  id: '/auth',
-  path: '/auth',
-  getParentRoute: () => AuthRoute,
+const DevCatalogueRoute = DevCatalogueRouteImport.update({
+  id: '/dev/catalogue',
+  path: '/dev/catalogue',
+  getParentRoute: () => rootRouteImport,
 } as any)
-const DashboardProjectIdSettingsRoute =
-  DashboardProjectIdSettingsRouteImport.update({
-    id: '/settings',
-    path: '/settings',
-    getParentRoute: () => DashboardProjectIdRoute,
+const AppAccountIdChar123ModeChar125Route =
+  AppAccountIdChar123ModeChar125RouteImport.update({
+    id: '/{-$mode}',
+    path: '/{-$mode}',
+    getParentRoute: () => AppAccountIdRoute,
   } as any)
-const DashboardProjectIdInvoicesRoute =
-  DashboardProjectIdInvoicesRouteImport.update({
-    id: '/invoices',
-    path: '/invoices',
-    getParentRoute: () => DashboardProjectIdRoute,
+const AppAccountIdChar123ModeChar125IndexRoute =
+  AppAccountIdChar123ModeChar125IndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => AppAccountIdChar123ModeChar125Route,
   } as any)
-const DashboardProjectIdGatewaysRoute =
-  DashboardProjectIdGatewaysRouteImport.update({
-    id: '/gateways',
-    path: '/gateways',
-    getParentRoute: () => DashboardProjectIdRoute,
+const AppAccountIdChar123ModeChar125DevelopersApiKeysRoute =
+  AppAccountIdChar123ModeChar125DevelopersApiKeysRouteImport.update({
+    id: '/developers/api-keys',
+    path: '/developers/api-keys',
+    getParentRoute: () => AppAccountIdChar123ModeChar125Route,
+  } as any)
+const AppAccountIdChar123ModeChar125LinksIndexRoute =
+  AppAccountIdChar123ModeChar125LinksIndexRouteImport.update({
+    id: '/links/',
+    path: '/links/',
+    getParentRoute: () => AppAccountIdChar123ModeChar125Route,
+  } as any)
+const AppAccountIdChar123ModeChar125LinksLinkIdRoute =
+  AppAccountIdChar123ModeChar125LinksLinkIdRouteImport.update({
+    id: '/links/$linkId',
+    path: '/links/$linkId',
+    getParentRoute: () => AppAccountIdChar123ModeChar125Route,
+  } as any)
+const AppAccountIdChar123ModeChar125LinksNewRoute =
+  AppAccountIdChar123ModeChar125LinksNewRouteImport.update({
+    id: '/links/new',
+    path: '/links/new',
+    getParentRoute: () => AppAccountIdChar123ModeChar125Route,
+  } as any)
+const AppAccountIdChar123ModeChar125PaymentsIndexRoute =
+  AppAccountIdChar123ModeChar125PaymentsIndexRouteImport.update({
+    id: '/payments/',
+    path: '/payments/',
+    getParentRoute: () => AppAccountIdChar123ModeChar125Route,
+  } as any)
+const AppAccountIdChar123ModeChar125PaymentsPaymentIdRoute =
+  AppAccountIdChar123ModeChar125PaymentsPaymentIdRouteImport.update({
+    id: '/payments/$paymentId',
+    path: '/payments/$paymentId',
+    getParentRoute: () => AppAccountIdChar123ModeChar125Route,
+  } as any)
+const AppAccountIdChar123ModeChar125SettingsDomainsRoute =
+  AppAccountIdChar123ModeChar125SettingsDomainsRouteImport.update({
+    id: '/settings/domains',
+    path: '/settings/domains',
+    getParentRoute: () => AppAccountIdChar123ModeChar125Route,
+  } as any)
+const AppAccountIdChar123ModeChar125SettingsGatewaysRoute =
+  AppAccountIdChar123ModeChar125SettingsGatewaysRouteImport.update({
+    id: '/settings/gateways',
+    path: '/settings/gateways',
+    getParentRoute: () => AppAccountIdChar123ModeChar125Route,
+  } as any)
+const AppAccountIdChar123ModeChar125DevelopersWebhooksIndexRoute =
+  AppAccountIdChar123ModeChar125DevelopersWebhooksIndexRouteImport.update({
+    id: '/developers/webhooks/',
+    path: '/developers/webhooks/',
+    getParentRoute: () => AppAccountIdChar123ModeChar125Route,
+  } as any)
+const AppAccountIdChar123ModeChar125DevelopersWebhooksEndpointIdRoute =
+  AppAccountIdChar123ModeChar125DevelopersWebhooksEndpointIdRouteImport.update({
+    id: '/developers/webhooks/$endpointId',
+    path: '/developers/webhooks/$endpointId',
+    getParentRoute: () => AppAccountIdChar123ModeChar125Route,
   } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/auth': typeof AuthAuthRoute
-  '/magic-link': typeof AuthMagicLinkRoute
-  '/$projectId': typeof DashboardProjectIdRouteWithChildren
-  '/$projectId/gateways': typeof DashboardProjectIdGatewaysRoute
-  '/$projectId/invoices': typeof DashboardProjectIdInvoicesRoute
-  '/$projectId/settings': typeof DashboardProjectIdSettingsRoute
+  '/welcome': typeof WelcomeRoute
+  '/$accountId': typeof AppAccountIdRouteWithChildren
+  '/sign-in': typeof AuthSignInRoute
+  '/dev/catalogue': typeof DevCatalogueRoute
+  '/$accountId/{-$mode}': typeof AppAccountIdChar123ModeChar125RouteWithChildren
+  '/$accountId/{-$mode}/': typeof AppAccountIdChar123ModeChar125IndexRoute
+  '/$accountId/{-$mode}/developers/api-keys': typeof AppAccountIdChar123ModeChar125DevelopersApiKeysRoute
+  '/$accountId/{-$mode}/links/$linkId': typeof AppAccountIdChar123ModeChar125LinksLinkIdRoute
+  '/$accountId/{-$mode}/links/new': typeof AppAccountIdChar123ModeChar125LinksNewRoute
+  '/$accountId/{-$mode}/payments/$paymentId': typeof AppAccountIdChar123ModeChar125PaymentsPaymentIdRoute
+  '/$accountId/{-$mode}/settings/domains': typeof AppAccountIdChar123ModeChar125SettingsDomainsRoute
+  '/$accountId/{-$mode}/settings/gateways': typeof AppAccountIdChar123ModeChar125SettingsGatewaysRoute
+  '/$accountId/{-$mode}/links/': typeof AppAccountIdChar123ModeChar125LinksIndexRoute
+  '/$accountId/{-$mode}/payments/': typeof AppAccountIdChar123ModeChar125PaymentsIndexRoute
+  '/$accountId/{-$mode}/developers/webhooks/$endpointId': typeof AppAccountIdChar123ModeChar125DevelopersWebhooksEndpointIdRoute
+  '/$accountId/{-$mode}/developers/webhooks/': typeof AppAccountIdChar123ModeChar125DevelopersWebhooksIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/auth': typeof AuthAuthRoute
-  '/magic-link': typeof AuthMagicLinkRoute
-  '/$projectId': typeof DashboardProjectIdRouteWithChildren
-  '/$projectId/gateways': typeof DashboardProjectIdGatewaysRoute
-  '/$projectId/invoices': typeof DashboardProjectIdInvoicesRoute
-  '/$projectId/settings': typeof DashboardProjectIdSettingsRoute
+  '/welcome': typeof WelcomeRoute
+  '/$accountId': typeof AppAccountIdRouteWithChildren
+  '/sign-in': typeof AuthSignInRoute
+  '/dev/catalogue': typeof DevCatalogueRoute
+  '/$accountId/{-$mode}': typeof AppAccountIdChar123ModeChar125IndexRoute
+  '/$accountId/{-$mode}/developers/api-keys': typeof AppAccountIdChar123ModeChar125DevelopersApiKeysRoute
+  '/$accountId/{-$mode}/links/$linkId': typeof AppAccountIdChar123ModeChar125LinksLinkIdRoute
+  '/$accountId/{-$mode}/links/new': typeof AppAccountIdChar123ModeChar125LinksNewRoute
+  '/$accountId/{-$mode}/payments/$paymentId': typeof AppAccountIdChar123ModeChar125PaymentsPaymentIdRoute
+  '/$accountId/{-$mode}/settings/domains': typeof AppAccountIdChar123ModeChar125SettingsDomainsRoute
+  '/$accountId/{-$mode}/settings/gateways': typeof AppAccountIdChar123ModeChar125SettingsGatewaysRoute
+  '/$accountId/{-$mode}/links': typeof AppAccountIdChar123ModeChar125LinksIndexRoute
+  '/$accountId/{-$mode}/payments': typeof AppAccountIdChar123ModeChar125PaymentsIndexRoute
+  '/$accountId/{-$mode}/developers/webhooks/$endpointId': typeof AppAccountIdChar123ModeChar125DevelopersWebhooksEndpointIdRoute
+  '/$accountId/{-$mode}/developers/webhooks': typeof AppAccountIdChar123ModeChar125DevelopersWebhooksIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/_app': typeof AppRouteWithChildren
   '/_auth': typeof AuthRouteWithChildren
-  '/_dashboard': typeof DashboardRouteWithChildren
-  '/_auth/auth': typeof AuthAuthRoute
-  '/_auth/magic-link': typeof AuthMagicLinkRoute
-  '/_dashboard/$projectId': typeof DashboardProjectIdRouteWithChildren
-  '/_dashboard/$projectId/gateways': typeof DashboardProjectIdGatewaysRoute
-  '/_dashboard/$projectId/invoices': typeof DashboardProjectIdInvoicesRoute
-  '/_dashboard/$projectId/settings': typeof DashboardProjectIdSettingsRoute
+  '/welcome': typeof WelcomeRoute
+  '/_app/$accountId': typeof AppAccountIdRouteWithChildren
+  '/_auth/sign-in': typeof AuthSignInRoute
+  '/dev/catalogue': typeof DevCatalogueRoute
+  '/_app/$accountId/{-$mode}': typeof AppAccountIdChar123ModeChar125RouteWithChildren
+  '/_app/$accountId/{-$mode}/': typeof AppAccountIdChar123ModeChar125IndexRoute
+  '/_app/$accountId/{-$mode}/developers/api-keys': typeof AppAccountIdChar123ModeChar125DevelopersApiKeysRoute
+  '/_app/$accountId/{-$mode}/links/$linkId': typeof AppAccountIdChar123ModeChar125LinksLinkIdRoute
+  '/_app/$accountId/{-$mode}/links/new': typeof AppAccountIdChar123ModeChar125LinksNewRoute
+  '/_app/$accountId/{-$mode}/payments/$paymentId': typeof AppAccountIdChar123ModeChar125PaymentsPaymentIdRoute
+  '/_app/$accountId/{-$mode}/settings/domains': typeof AppAccountIdChar123ModeChar125SettingsDomainsRoute
+  '/_app/$accountId/{-$mode}/settings/gateways': typeof AppAccountIdChar123ModeChar125SettingsGatewaysRoute
+  '/_app/$accountId/{-$mode}/links/': typeof AppAccountIdChar123ModeChar125LinksIndexRoute
+  '/_app/$accountId/{-$mode}/payments/': typeof AppAccountIdChar123ModeChar125PaymentsIndexRoute
+  '/_app/$accountId/{-$mode}/developers/webhooks/$endpointId': typeof AppAccountIdChar123ModeChar125DevelopersWebhooksEndpointIdRoute
+  '/_app/$accountId/{-$mode}/developers/webhooks/': typeof AppAccountIdChar123ModeChar125DevelopersWebhooksIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
-    | '/auth'
-    | '/magic-link'
-    | '/$projectId'
-    | '/$projectId/gateways'
-    | '/$projectId/invoices'
-    | '/$projectId/settings'
+    | '/welcome'
+    | '/$accountId'
+    | '/sign-in'
+    | '/dev/catalogue'
+    | '/$accountId/{-$mode}'
+    | '/$accountId/{-$mode}/'
+    | '/$accountId/{-$mode}/developers/api-keys'
+    | '/$accountId/{-$mode}/links/$linkId'
+    | '/$accountId/{-$mode}/links/new'
+    | '/$accountId/{-$mode}/payments/$paymentId'
+    | '/$accountId/{-$mode}/settings/domains'
+    | '/$accountId/{-$mode}/settings/gateways'
+    | '/$accountId/{-$mode}/links/'
+    | '/$accountId/{-$mode}/payments/'
+    | '/$accountId/{-$mode}/developers/webhooks/$endpointId'
+    | '/$accountId/{-$mode}/developers/webhooks/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
-    | '/auth'
-    | '/magic-link'
-    | '/$projectId'
-    | '/$projectId/gateways'
-    | '/$projectId/invoices'
-    | '/$projectId/settings'
+    | '/welcome'
+    | '/$accountId'
+    | '/sign-in'
+    | '/dev/catalogue'
+    | '/$accountId/{-$mode}'
+    | '/$accountId/{-$mode}/developers/api-keys'
+    | '/$accountId/{-$mode}/links/$linkId'
+    | '/$accountId/{-$mode}/links/new'
+    | '/$accountId/{-$mode}/payments/$paymentId'
+    | '/$accountId/{-$mode}/settings/domains'
+    | '/$accountId/{-$mode}/settings/gateways'
+    | '/$accountId/{-$mode}/links'
+    | '/$accountId/{-$mode}/payments'
+    | '/$accountId/{-$mode}/developers/webhooks/$endpointId'
+    | '/$accountId/{-$mode}/developers/webhooks'
   id:
     | '__root__'
     | '/'
+    | '/_app'
     | '/_auth'
-    | '/_dashboard'
-    | '/_auth/auth'
-    | '/_auth/magic-link'
-    | '/_dashboard/$projectId'
-    | '/_dashboard/$projectId/gateways'
-    | '/_dashboard/$projectId/invoices'
-    | '/_dashboard/$projectId/settings'
+    | '/welcome'
+    | '/_app/$accountId'
+    | '/_auth/sign-in'
+    | '/dev/catalogue'
+    | '/_app/$accountId/{-$mode}'
+    | '/_app/$accountId/{-$mode}/'
+    | '/_app/$accountId/{-$mode}/developers/api-keys'
+    | '/_app/$accountId/{-$mode}/links/$linkId'
+    | '/_app/$accountId/{-$mode}/links/new'
+    | '/_app/$accountId/{-$mode}/payments/$paymentId'
+    | '/_app/$accountId/{-$mode}/settings/domains'
+    | '/_app/$accountId/{-$mode}/settings/gateways'
+    | '/_app/$accountId/{-$mode}/links/'
+    | '/_app/$accountId/{-$mode}/payments/'
+    | '/_app/$accountId/{-$mode}/developers/webhooks/$endpointId'
+    | '/_app/$accountId/{-$mode}/developers/webhooks/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AppRoute: typeof AppRouteWithChildren
   AuthRoute: typeof AuthRouteWithChildren
-  DashboardRoute: typeof DashboardRouteWithChildren
+  WelcomeRoute: typeof WelcomeRoute
+  DevCatalogueRoute: typeof DevCatalogueRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/_dashboard': {
-      id: '/_dashboard'
+    '/': {
+      id: '/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_app': {
+      id: '/_app'
       path: ''
       fullPath: '/'
-      preLoaderRoute: typeof DashboardRouteImport
+      preLoaderRoute: typeof AppRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_auth': {
@@ -150,101 +286,205 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/': {
-      id: '/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
+    '/welcome': {
+      id: '/welcome'
+      path: '/welcome'
+      fullPath: '/welcome'
+      preLoaderRoute: typeof WelcomeRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_dashboard/$projectId': {
-      id: '/_dashboard/$projectId'
-      path: '/$projectId'
-      fullPath: '/$projectId'
-      preLoaderRoute: typeof DashboardProjectIdRouteImport
-      parentRoute: typeof DashboardRoute
+    '/_app/$accountId': {
+      id: '/_app/$accountId'
+      path: '/$accountId'
+      fullPath: '/$accountId'
+      preLoaderRoute: typeof AppAccountIdRouteImport
+      parentRoute: typeof AppRoute
     }
-    '/_auth/magic-link': {
-      id: '/_auth/magic-link'
-      path: '/magic-link'
-      fullPath: '/magic-link'
-      preLoaderRoute: typeof AuthMagicLinkRouteImport
+    '/_auth/sign-in': {
+      id: '/_auth/sign-in'
+      path: '/sign-in'
+      fullPath: '/sign-in'
+      preLoaderRoute: typeof AuthSignInRouteImport
       parentRoute: typeof AuthRoute
     }
-    '/_auth/auth': {
-      id: '/_auth/auth'
-      path: '/auth'
-      fullPath: '/auth'
-      preLoaderRoute: typeof AuthAuthRouteImport
-      parentRoute: typeof AuthRoute
+    '/dev/catalogue': {
+      id: '/dev/catalogue'
+      path: '/dev/catalogue'
+      fullPath: '/dev/catalogue'
+      preLoaderRoute: typeof DevCatalogueRouteImport
+      parentRoute: typeof rootRouteImport
     }
-    '/_dashboard/$projectId/settings': {
-      id: '/_dashboard/$projectId/settings'
-      path: '/settings'
-      fullPath: '/$projectId/settings'
-      preLoaderRoute: typeof DashboardProjectIdSettingsRouteImport
-      parentRoute: typeof DashboardProjectIdRoute
+    '/_app/$accountId/{-$mode}': {
+      id: '/_app/$accountId/{-$mode}'
+      path: '/{-$mode}'
+      fullPath: '/$accountId/{-$mode}'
+      preLoaderRoute: typeof AppAccountIdChar123ModeChar125RouteImport
+      parentRoute: typeof AppAccountIdRoute
     }
-    '/_dashboard/$projectId/invoices': {
-      id: '/_dashboard/$projectId/invoices'
-      path: '/invoices'
-      fullPath: '/$projectId/invoices'
-      preLoaderRoute: typeof DashboardProjectIdInvoicesRouteImport
-      parentRoute: typeof DashboardProjectIdRoute
+    '/_app/$accountId/{-$mode}/': {
+      id: '/_app/$accountId/{-$mode}/'
+      path: '/'
+      fullPath: '/$accountId/{-$mode}/'
+      preLoaderRoute: typeof AppAccountIdChar123ModeChar125IndexRouteImport
+      parentRoute: typeof AppAccountIdChar123ModeChar125Route
     }
-    '/_dashboard/$projectId/gateways': {
-      id: '/_dashboard/$projectId/gateways'
-      path: '/gateways'
-      fullPath: '/$projectId/gateways'
-      preLoaderRoute: typeof DashboardProjectIdGatewaysRouteImport
-      parentRoute: typeof DashboardProjectIdRoute
+    '/_app/$accountId/{-$mode}/developers/api-keys': {
+      id: '/_app/$accountId/{-$mode}/developers/api-keys'
+      path: '/developers/api-keys'
+      fullPath: '/$accountId/{-$mode}/developers/api-keys'
+      preLoaderRoute: typeof AppAccountIdChar123ModeChar125DevelopersApiKeysRouteImport
+      parentRoute: typeof AppAccountIdChar123ModeChar125Route
+    }
+    '/_app/$accountId/{-$mode}/links/': {
+      id: '/_app/$accountId/{-$mode}/links/'
+      path: '/links'
+      fullPath: '/$accountId/{-$mode}/links/'
+      preLoaderRoute: typeof AppAccountIdChar123ModeChar125LinksIndexRouteImport
+      parentRoute: typeof AppAccountIdChar123ModeChar125Route
+    }
+    '/_app/$accountId/{-$mode}/links/$linkId': {
+      id: '/_app/$accountId/{-$mode}/links/$linkId'
+      path: '/links/$linkId'
+      fullPath: '/$accountId/{-$mode}/links/$linkId'
+      preLoaderRoute: typeof AppAccountIdChar123ModeChar125LinksLinkIdRouteImport
+      parentRoute: typeof AppAccountIdChar123ModeChar125Route
+    }
+    '/_app/$accountId/{-$mode}/links/new': {
+      id: '/_app/$accountId/{-$mode}/links/new'
+      path: '/links/new'
+      fullPath: '/$accountId/{-$mode}/links/new'
+      preLoaderRoute: typeof AppAccountIdChar123ModeChar125LinksNewRouteImport
+      parentRoute: typeof AppAccountIdChar123ModeChar125Route
+    }
+    '/_app/$accountId/{-$mode}/payments/': {
+      id: '/_app/$accountId/{-$mode}/payments/'
+      path: '/payments'
+      fullPath: '/$accountId/{-$mode}/payments/'
+      preLoaderRoute: typeof AppAccountIdChar123ModeChar125PaymentsIndexRouteImport
+      parentRoute: typeof AppAccountIdChar123ModeChar125Route
+    }
+    '/_app/$accountId/{-$mode}/payments/$paymentId': {
+      id: '/_app/$accountId/{-$mode}/payments/$paymentId'
+      path: '/payments/$paymentId'
+      fullPath: '/$accountId/{-$mode}/payments/$paymentId'
+      preLoaderRoute: typeof AppAccountIdChar123ModeChar125PaymentsPaymentIdRouteImport
+      parentRoute: typeof AppAccountIdChar123ModeChar125Route
+    }
+    '/_app/$accountId/{-$mode}/settings/domains': {
+      id: '/_app/$accountId/{-$mode}/settings/domains'
+      path: '/settings/domains'
+      fullPath: '/$accountId/{-$mode}/settings/domains'
+      preLoaderRoute: typeof AppAccountIdChar123ModeChar125SettingsDomainsRouteImport
+      parentRoute: typeof AppAccountIdChar123ModeChar125Route
+    }
+    '/_app/$accountId/{-$mode}/settings/gateways': {
+      id: '/_app/$accountId/{-$mode}/settings/gateways'
+      path: '/settings/gateways'
+      fullPath: '/$accountId/{-$mode}/settings/gateways'
+      preLoaderRoute: typeof AppAccountIdChar123ModeChar125SettingsGatewaysRouteImport
+      parentRoute: typeof AppAccountIdChar123ModeChar125Route
+    }
+    '/_app/$accountId/{-$mode}/developers/webhooks/': {
+      id: '/_app/$accountId/{-$mode}/developers/webhooks/'
+      path: '/developers/webhooks'
+      fullPath: '/$accountId/{-$mode}/developers/webhooks/'
+      preLoaderRoute: typeof AppAccountIdChar123ModeChar125DevelopersWebhooksIndexRouteImport
+      parentRoute: typeof AppAccountIdChar123ModeChar125Route
+    }
+    '/_app/$accountId/{-$mode}/developers/webhooks/$endpointId': {
+      id: '/_app/$accountId/{-$mode}/developers/webhooks/$endpointId'
+      path: '/developers/webhooks/$endpointId'
+      fullPath: '/$accountId/{-$mode}/developers/webhooks/$endpointId'
+      preLoaderRoute: typeof AppAccountIdChar123ModeChar125DevelopersWebhooksEndpointIdRouteImport
+      parentRoute: typeof AppAccountIdChar123ModeChar125Route
     }
   }
 }
 
+interface AppAccountIdChar123ModeChar125RouteChildren {
+  AppAccountIdChar123ModeChar125IndexRoute: typeof AppAccountIdChar123ModeChar125IndexRoute
+  AppAccountIdChar123ModeChar125DevelopersApiKeysRoute: typeof AppAccountIdChar123ModeChar125DevelopersApiKeysRoute
+  AppAccountIdChar123ModeChar125LinksLinkIdRoute: typeof AppAccountIdChar123ModeChar125LinksLinkIdRoute
+  AppAccountIdChar123ModeChar125LinksNewRoute: typeof AppAccountIdChar123ModeChar125LinksNewRoute
+  AppAccountIdChar123ModeChar125PaymentsPaymentIdRoute: typeof AppAccountIdChar123ModeChar125PaymentsPaymentIdRoute
+  AppAccountIdChar123ModeChar125SettingsDomainsRoute: typeof AppAccountIdChar123ModeChar125SettingsDomainsRoute
+  AppAccountIdChar123ModeChar125SettingsGatewaysRoute: typeof AppAccountIdChar123ModeChar125SettingsGatewaysRoute
+  AppAccountIdChar123ModeChar125LinksIndexRoute: typeof AppAccountIdChar123ModeChar125LinksIndexRoute
+  AppAccountIdChar123ModeChar125PaymentsIndexRoute: typeof AppAccountIdChar123ModeChar125PaymentsIndexRoute
+  AppAccountIdChar123ModeChar125DevelopersWebhooksEndpointIdRoute: typeof AppAccountIdChar123ModeChar125DevelopersWebhooksEndpointIdRoute
+  AppAccountIdChar123ModeChar125DevelopersWebhooksIndexRoute: typeof AppAccountIdChar123ModeChar125DevelopersWebhooksIndexRoute
+}
+
+const AppAccountIdChar123ModeChar125RouteChildren: AppAccountIdChar123ModeChar125RouteChildren =
+  {
+    AppAccountIdChar123ModeChar125IndexRoute:
+      AppAccountIdChar123ModeChar125IndexRoute,
+    AppAccountIdChar123ModeChar125DevelopersApiKeysRoute:
+      AppAccountIdChar123ModeChar125DevelopersApiKeysRoute,
+    AppAccountIdChar123ModeChar125LinksLinkIdRoute:
+      AppAccountIdChar123ModeChar125LinksLinkIdRoute,
+    AppAccountIdChar123ModeChar125LinksNewRoute:
+      AppAccountIdChar123ModeChar125LinksNewRoute,
+    AppAccountIdChar123ModeChar125PaymentsPaymentIdRoute:
+      AppAccountIdChar123ModeChar125PaymentsPaymentIdRoute,
+    AppAccountIdChar123ModeChar125SettingsDomainsRoute:
+      AppAccountIdChar123ModeChar125SettingsDomainsRoute,
+    AppAccountIdChar123ModeChar125SettingsGatewaysRoute:
+      AppAccountIdChar123ModeChar125SettingsGatewaysRoute,
+    AppAccountIdChar123ModeChar125LinksIndexRoute:
+      AppAccountIdChar123ModeChar125LinksIndexRoute,
+    AppAccountIdChar123ModeChar125PaymentsIndexRoute:
+      AppAccountIdChar123ModeChar125PaymentsIndexRoute,
+    AppAccountIdChar123ModeChar125DevelopersWebhooksEndpointIdRoute:
+      AppAccountIdChar123ModeChar125DevelopersWebhooksEndpointIdRoute,
+    AppAccountIdChar123ModeChar125DevelopersWebhooksIndexRoute:
+      AppAccountIdChar123ModeChar125DevelopersWebhooksIndexRoute,
+  }
+
+const AppAccountIdChar123ModeChar125RouteWithChildren =
+  AppAccountIdChar123ModeChar125Route._addFileChildren(
+    AppAccountIdChar123ModeChar125RouteChildren,
+  )
+
+interface AppAccountIdRouteChildren {
+  AppAccountIdChar123ModeChar125Route: typeof AppAccountIdChar123ModeChar125RouteWithChildren
+}
+
+const AppAccountIdRouteChildren: AppAccountIdRouteChildren = {
+  AppAccountIdChar123ModeChar125Route:
+    AppAccountIdChar123ModeChar125RouteWithChildren,
+}
+
+const AppAccountIdRouteWithChildren = AppAccountIdRoute._addFileChildren(
+  AppAccountIdRouteChildren,
+)
+
+interface AppRouteChildren {
+  AppAccountIdRoute: typeof AppAccountIdRouteWithChildren
+}
+
+const AppRouteChildren: AppRouteChildren = {
+  AppAccountIdRoute: AppAccountIdRouteWithChildren,
+}
+
+const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
+
 interface AuthRouteChildren {
-  AuthAuthRoute: typeof AuthAuthRoute
-  AuthMagicLinkRoute: typeof AuthMagicLinkRoute
+  AuthSignInRoute: typeof AuthSignInRoute
 }
 
 const AuthRouteChildren: AuthRouteChildren = {
-  AuthAuthRoute: AuthAuthRoute,
-  AuthMagicLinkRoute: AuthMagicLinkRoute,
+  AuthSignInRoute: AuthSignInRoute,
 }
 
 const AuthRouteWithChildren = AuthRoute._addFileChildren(AuthRouteChildren)
 
-interface DashboardProjectIdRouteChildren {
-  DashboardProjectIdGatewaysRoute: typeof DashboardProjectIdGatewaysRoute
-  DashboardProjectIdInvoicesRoute: typeof DashboardProjectIdInvoicesRoute
-  DashboardProjectIdSettingsRoute: typeof DashboardProjectIdSettingsRoute
-}
-
-const DashboardProjectIdRouteChildren: DashboardProjectIdRouteChildren = {
-  DashboardProjectIdGatewaysRoute: DashboardProjectIdGatewaysRoute,
-  DashboardProjectIdInvoicesRoute: DashboardProjectIdInvoicesRoute,
-  DashboardProjectIdSettingsRoute: DashboardProjectIdSettingsRoute,
-}
-
-const DashboardProjectIdRouteWithChildren =
-  DashboardProjectIdRoute._addFileChildren(DashboardProjectIdRouteChildren)
-
-interface DashboardRouteChildren {
-  DashboardProjectIdRoute: typeof DashboardProjectIdRouteWithChildren
-}
-
-const DashboardRouteChildren: DashboardRouteChildren = {
-  DashboardProjectIdRoute: DashboardProjectIdRouteWithChildren,
-}
-
-const DashboardRouteWithChildren = DashboardRoute._addFileChildren(
-  DashboardRouteChildren,
-)
-
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AppRoute: AppRouteWithChildren,
   AuthRoute: AuthRouteWithChildren,
-  DashboardRoute: DashboardRouteWithChildren,
+  WelcomeRoute: WelcomeRoute,
+  DevCatalogueRoute: DevCatalogueRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -2,51 +2,35 @@ package server
 
 import (
 	"net/http"
+	"strings"
 
-	"connectrpc.com/connect"
-	"connectrpc.com/grpcreflect"
-	"connectrpc.com/validate"
-	"github.com/go-chi/chi"
-	"github.com/go-chi/chi/middleware"
-	"github.com/rs/cors"
-	"github.com/rs/zerolog/log"
+	"connectrpc.com/connect/v2"
+	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
 
-	"github.com/fidraq/fidraq/khazina/internal/config"
+	"github.com/fidraq/fidraq/khazina/internal/payments"
 	"github.com/fidraq/fidraq/khazina/internal/transport/checkout"
-	saftamiddleware "github.com/fidraq/fidraq/khazina/internal/transport/middleware"
-	"github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/auth/v1/authpbv1connect"
-	"github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/project/v1/projectpbv1connect"
-	"github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/workspace/v1/workspacepbv1connect"
+	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard"
+	"github.com/fidraq/fidraq/khazina/internal/transport/gatewayapi"
+	fidraqmiddleware "github.com/fidraq/fidraq/khazina/internal/transport/middleware"
+	"github.com/fidraq/fidraq/khazina/internal/transport/paymentsapi"
 )
 
-func BuildRouter(cfg *config.Config, deps *dependencies) *chi.Mux {
+const dashboardAPIPath = "/api"
+
+func BuildRouter(deps *dependencies) *chi.Mux {
 	r := chi.NewRouter()
 
 	r.Use(middleware.RequestID)
-	r.Use(middleware.RealIP)
+	if deps.httpsOnly {
+		r.Use(strictTransport)
+	}
+	r.Use(fidraqmiddleware.ClientIP(deps.trustedProxies))
 	r.Use(middleware.Recoverer)
-	r.Use(saftamiddleware.ZeroLogger)
+	r.Use(fidraqmiddleware.ZeroLogger)
+	r.Use(fidraqmiddleware.Language)
+	r.Use(withAlerts(deps.alerts))
 
-	mountHealthCheck(r, deps)
-
-	r.Group(func(webRouter chi.Router) {
-		webRouter.Use(saftamiddleware.DynamicCORS(deps.tenantSvc))
-		webRouter.Use(saftamiddleware.TenantResolver(deps.tenantSvc))
-
-		mountWebRoutes(webRouter, cfg, deps)
-	})
-
-	r.Group(func(dashRouter chi.Router) {
-		dashRouter.Use(cors.AllowAll().Handler)
-
-		mountDashboardRoutes(dashRouter, deps)
-		mountReflection(dashRouter)
-	})
-
-	return r
-}
-
-func mountHealthCheck(r chi.Router, deps *dependencies) {
 	r.Get("/health", func(w http.ResponseWriter, r *http.Request) {
 		if err := deps.dbPool.Ping(r.Context()); err != nil {
 			w.WriteHeader(http.StatusServiceUnavailable)
@@ -54,62 +38,64 @@ func mountHealthCheck(r chi.Router, deps *dependencies) {
 		}
 		w.WriteHeader(http.StatusOK)
 	})
-}
 
-func mountWebRoutes(r chi.Router, cfg *config.Config, deps *dependencies) {
-	h := checkout.New(deps.paymentSvc, deps.tenantSvc, deps.gatewaySvc, cfg.VerifyDomainSecret)
-
-	r.Get("/verify-domain", h.VerifyDomainHandler)
-	r.Get("/checkout/{invoice_id}", h.CheckoutPageHandler)
-	r.Post("/checkout/{invoice_id}/payment-intents", h.CreatePaymentIntentHandler)
-	r.Route("/checkout/{invoice_id}/payment-intents/{payment_intent_id}", func(r chi.Router) {
-		r.Route("/card-authentication", func(r chi.Router) {
-			r.Post("/prepare", h.PrepareCardAuthenticationHandler)
-			r.Post("/authenticate", h.AuthenticateCardholderHandler)
-			r.Post("/return", h.CardAuthenticationReturnHandler)
-			r.Post("/verify", h.VerifyCardAuthenticationHandler)
-		})
-		r.Post("/capture", h.CapturePaymentIntentHandler)
-	})
-}
-
-func mountDashboardRoutes(r chi.Router, deps *dependencies) {
-	interceptors := []connect.Interceptor{
-		deps.authInterceptor,
-		validate.NewInterceptor(),
+	routers := byHost{}
+	on := func(host string) chi.Router {
+		if existing, ok := routers[host]; ok {
+			return existing
+		}
+		router := chi.NewRouter()
+		routers[host] = router
+		return router
 	}
+	mountAPI(on(deps.hosts.API), deps)
+	mountCheckout(on(deps.hosts.Checkout), deps)
+	mountDashboard(on(deps.hosts.Dashboard), deps)
 
-	dashboardAuthPath, dashboardAuthHandler := authpbv1connect.NewAuthServiceHandler(
-		deps.dashboardAuthSvc,
-		connect.WithInterceptors(interceptors...),
-	)
-	r.Mount(dashboardAuthPath, dashboardAuthHandler)
-
-	dashboardWorkspacePath, dashboardWorkspaceHandler := workspacepbv1connect.NewWorkspaceServiceHandler(
-		deps.dashboardWorkspaceSvc,
-		connect.WithInterceptors(interceptors...),
-	)
-	r.Mount(dashboardWorkspacePath, dashboardWorkspaceHandler)
-
-	dashboardProjectPath, dashboardProjectHandler := projectpbv1connect.NewProjectServiceHandler(
-		deps.dashboardProjectSvc,
-		connect.WithInterceptors(interceptors...),
-	)
-	r.Mount(dashboardProjectPath, dashboardProjectHandler)
+	if len(routers) == 1 {
+		r.Mount("/", routers[deps.hosts.API])
+		return r
+	}
+	r.Mount("/", routers)
+	return r
 }
 
-func mountReflection(r chi.Router) {
-	reflector := grpcreflect.NewStaticReflector(
-		authpbv1connect.AuthServiceName,
-		workspacepbv1connect.WorkspaceServiceName,
-		projectpbv1connect.ProjectServiceName,
-	)
+func servicesOf(pay *payments.Payments) paymentsapi.Services {
+	return paymentsapi.Services{Intents: pay.Intents, Sessions: pay.Sessions, Links: pay.Links, Domains: pay.Domains, Settings: pay.Settings, Events: pay.Events}
+}
 
-	v1Path, v1Handler := grpcreflect.NewHandlerV1(reflector)
-	r.Mount(v1Path, v1Handler)
+func mountAPI(r chi.Router, deps *dependencies) {
+	deps.paymentsAPI.Mount(r)
+	r.Handle(gatewayapi.Pattern, deps.gatewayNotices)
+}
 
-	v1AlphaPath, v1AlphaHandler := grpcreflect.NewHandlerV1Alpha(reflector)
-	r.Mount(v1AlphaPath, v1AlphaHandler)
+func mountCheckout(r chi.Router, deps *dependencies) {
+	checkout.Mount(r, deps.rpcTracing, deps.payments.Sessions, deps.payments.Intents, deps.checkoutLimits)
+	deps.checkoutPages.Mount(r)
+}
 
-	log.Debug().Msg("reflection mounted on " + v1Path + " and " + v1AlphaPath)
+func mountDashboard(r chi.Router, deps *dependencies) {
+	api := chi.NewRouter()
+	dashboard.Mount(api, deps.rpcTracing, deps.dashboard, func(server *connect.Server) []string {
+		return paymentsapi.Register(server, servicesOf(deps.payments))
+	})
+	r.Mount(dashboardAPIPath, http.StripPrefix(dashboardAPIPath, api))
+}
+
+type byHost map[string]chi.Router
+
+func (h byHost) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	next, ok := h[strings.ToLower(r.Host)]
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	next.ServeHTTP(w, r)
+}
+
+func strictTransport(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Strict-Transport-Security", "max-age=31536000")
+		next.ServeHTTP(w, r)
+	})
 }

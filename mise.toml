@@ -5,25 +5,45 @@
 #
 # Secrets live in mise.local.toml (gitignored, created by `mise run setup`).
 
+[settings]
+idiomatic_version_file_enable_tools = ["go"]
+
 [tools]
-go = "1.25.9"
-bun = "1.4.3"
-buf = "1.73.0"
+bun = "1.4.5"
+buf = "1.75.0"
 watchexec = "2.8.0"
-sqlc = "1.30.0"
-"aqua:a-h/templ" = "0.3.943" # must match github.com/a-h/templ in khazina/go.mod (checked by check:templ)
-mockery = "3.7.0"
-"go:github.com/go-delve/delve/cmd/dlv" = "1.26.1"
-"aqua:golang-migrate/migrate" = "4.19.1"
-hurl = "8.0.1"
+sqlc = "1.31.1"
+"aqua:a-h/templ" = "0.3.1118" # must match github.com/a-h/templ in khazina/go.mod (checked by check:templ)
+"go:github.com/go-delve/delve/cmd/dlv" = "1.27.2"
+"aqua:golang-migrate/migrate" = "4.20.1"
+hurl = "8.1.0"
+"go:github.com/golangci/golangci-lint/v2/cmd/golangci-lint" = "2.15.0"
+"go:golang.org/x/vuln/cmd/govulncheck" = "1.10.0"
+"go:github.com/googleapis/api-linter/v2/cmd/api-linter" = "2.4.1"
+"go:google.golang.org/protobuf/cmd/protoc-gen-go" = "1.36.12" # must match google.golang.org/protobuf in khazina/go.mod
+"go:connectrpc.com/connect/v2/cmd/protoc-gen-connect-go" = "2.0.2" # must match connectrpc.com/connect/v2 in khazina/go.mod
+"go:connectrpc.com/protoc-gen-connect-openapi" = "0.31.0"
+cloudflared = "2026.11.1"
+helm = "4.3.3"
+k3d = "5.9.0"
+kubeconform = "0.8.0"
 
 # Dev defaults only. Production sets the same variables in its own environment.
 [env]
 DATABASE_URL = "postgres://fidraq:fidraq@localhost:5432/fidraq?sslmode=disable"
 PORT = "8080"
 DASHBOARD_URL = "http://localhost:5173"
-EMAILER = "stdout"
-VITE_API_URL = "http://localhost:8080"
+CHECKOUT_URL = "http://localhost:8080"
+API_URL = "http://localhost:8080"
+MAIL_FROM = "Fidraq <no-reply@fidraq.localhost>"
+SMTP_ADDR = "localhost:1025"
+MAILPIT_URL = "http://localhost:8025"
+KHAZINA_URL = "http://localhost:8080"
+VITE_CHECKOUT_URL = "http://localhost:8080"
+HELM_CONFIG_HOME = "{{config_root}}/.cache/helm/config"
+HELM_CACHE_HOME = "{{config_root}}/.cache/helm/cache"
+HELM_DATA_HOME = "{{config_root}}/.cache/helm/data"
+KUBECONFIG = "{{config_root}}/.cache/kube/config"
 
 # ---------------------------------------------------------------------------
 # setup
@@ -46,12 +66,10 @@ ensure() {
 }
 
 ensure ENCRYPTION_KEY "openssl rand -base64 32"
-ensure VERIFY_DOMAIN_SECRET "openssl rand -hex 16"
-ensure JWT_PRIVATE_KEY "openssl genrsa 2048 2>/dev/null | base64 | tr -d '\n'"
-ensure RESEND_API_KEY "true" 'Only needed with EMAILER = "resend"'
 ensure KHAZINA_TEST_MPGS_BASE_URL "echo https://credimax.gateway.mastercard.com" "MPGS test merchant, used by the e2e tests"
 ensure KHAZINA_TEST_MPGS_MERCHANT_ID "true"
 ensure KHAZINA_TEST_MPGS_API_PASSWORD "true"
+ensure KHAZINA_TEST_MPGS_NOTIFICATION_SECRET "true" "From Merchant Administration, Admin, Webhook Notifications; the e2e tests check that payment updates arrive"
 ensure HURL_VARIABLE_base_url "echo '{% raw %}{{ env.KHAZINA_TEST_MPGS_BASE_URL }}{% endraw %}'" "Hurl reads these (CLI and Neovim); they reuse the test merchant values above"
 ensure HURL_VARIABLE_merchant_id "echo '{% raw %}{{ env.KHAZINA_TEST_MPGS_MERCHANT_ID }}{% endraw %}'"
 ensure HURL_VARIABLE_api_password "echo '{% raw %}{{ env.KHAZINA_TEST_MPGS_API_PASSWORD }}{% endraw %}'"
@@ -65,23 +83,66 @@ echo "$f is up to date"
 # ---------------------------------------------------------------------------
 
 [tasks.dev]
-description = "Run Postgres, khazina and diwan with hot reload"
-depends = ["dev:khazina", "dev:diwan"]
+description = "Run Postgres, Mailpit, khazina and diwan with hot reload, and Grafana on :3300 showing khazina's traces, metrics and logs"
+depends = ["dev:khazina", "dev:diwan", "dev:grafana"]
+
+[tasks."dev:grafana"]
+description = "Load the Fidraq dashboards into the dev Grafana on :3300"
+depends = ["dev:db"]
+run = "bun khazina/dev/observe.ts"
 
 [tasks."dev:db"]
-description = "Start the dev Postgres on :5432"
-run = "docker compose up -d --wait db"
+description = "Start the dev Postgres on :5432, the Mailpit inbox on :8025 and Grafana with Loki, Tempo and Prometheus on :3300"
+run = "docker compose up -d --wait db mail observe"
 
 [tasks."dev:khazina"]
 description = "Run khazina on :8080, restarting on changes"
-depends = ["setup", "dev:db", "check:templ"]
+depends = ["setup", "dev:db"]
 dir = "khazina"
-run = "mise exec -- watchexec --restart --exts go,templ,sql --ignore '*_templ.go' -- 'templ generate && go run .'"
+env = { OTEL_EXPORTER_OTLP_ENDPOINT = "http://localhost:4318", OTEL_EXPORTER_OTLP_PROTOCOL = "http/protobuf", OTEL_METRIC_EXPORT_INTERVAL = "10000", OTEL_LOGS_EXPORTER = "otlp" }
+run = "mise exec -- watchexec --restart --exts go,sql,templ,js,css,toml --ignore '*_templ.go' --ignore 'tests/e2e/**' -- 'templ generate && go run .'"
+
+[tasks."dev:public"]
+description = "Run everything with the checkout on a public Cloudflare address, so 3-D Secure works and phones can pay"
+depends = ["dev:khazina:public", "dev:diwan", "dev:grafana"]
+
+[tasks."setup:tunnels"]
+description = "Make your own Cloudflare tunnels for the e2e tests, dev:public and CI, with one sign-in; safe to run again"
+dir = "khazina"
+run = "mise exec -- bun dev/setup-tunnels.ts"
+
+[tasks."dev:khazina:public"]
+description = "Run khazina on :8080 behind your own Cloudflare tunnel, or a quick one, restarting on changes"
+depends = ["setup", "dev:db"]
+dir = "khazina"
+env = { OTEL_EXPORTER_OTLP_ENDPOINT = "http://localhost:4318", OTEL_EXPORTER_OTLP_PROTOCOL = "http/protobuf", OTEL_METRIC_EXPORT_INTERVAL = "10000", OTEL_LOGS_EXPORTER = "otlp" }
+run = "mise exec -- bun dev/public.ts"
+
+[tasks."dev:seed"]
+description = "Sign in as dev@fidraq.test, connect the MPGS test merchant, add localhost as a domain, save a test secret key for the dev shop and print a checkout to pay"
+depends = ["setup"]
+dir = "khazina"
+run = "mise exec -- bun dev/seed.ts setup"
+
+[tasks."dev:shop"]
+description = "Run a pretend merchant site on :4242: its server calls the REST API with the test key mise run dev:seed saved, and the pages use fidraq.js for embedded checkout and elements"
+depends = ["setup"]
+dir = "khazina"
+run = "mise exec -- bun dev/seed.ts shop"
+
+[tasks."dev:reset"]
+description = "Wipe the dev database and the Mailpit inbox"
+run = '''
+docker compose rm --stop --force db mail
+docker volume rm --force fidraq_pgdata
+echo "The dev database and inbox are empty. mise run dev starts fresh."
+'''
 
 [tasks."dev:diwan"]
 description = "Run diwan on :5173"
+depends = ["install"]
 dir = "diwan"
-run = ["bun install --frozen-lockfile", "bun run dev"]
+run = "bun run dev"
 
 # ---------------------------------------------------------------------------
 # test
@@ -92,19 +153,26 @@ description = "Start the throwaway test Postgres on :5433"
 run = "docker compose up -d --wait testdb"
 
 [tasks.test]
-description = "Run khazina unit/integration tests"
+description = "Run khazina's unit and integration tests, and the Postgres image's tool"
+depends = ["test:db"]
+run = [
+  "cd khazina && go test ./... -count=1 -race",
+  "cd deploy/postgres && go test ./... -count=1 -race",
+]
+
+[tasks."test:mpgs"]
+description = "Run the MPGS contract tests against the Credimax sandbox (needs KHAZINA_TEST_MPGS_* in mise.local.toml); never part of check"
 depends = ["test:db"]
 dir = "khazina"
-run = "go test ./... -count=1 -race"
+run = "go test -tags sandbox -run Sandbox -count=1 -race ./..."
 
 [tasks."test:e2e"]
-description = "Run Playwright e2e tests (needs MPGS test creds in mise.local.toml)"
-depends = ["setup"]
+description = "Run Playwright e2e tests against khazina in containers"
+depends = ["install"]
 dir = "khazina/tests/e2e"
 run = [
-  "bun install --frozen-lockfile",
-  "bun playwright install chromium",
-  "mise exec -- bun playwright test -j 1",
+  "bun playwright install --with-deps chromium",
+  "bun playwright test",
 ]
 
 [tasks.mpgs]
@@ -122,16 +190,35 @@ description = "Generate Go from SQL queries (sqlc)"
 dir = "khazina"
 run = "sqlc generate"
 
+[tasks.install]
+description = "Install every JavaScript package (diwan, docs, e2e, brand) from the workspace lockfile"
+run = "bun install --frozen-lockfile"
+
+[tasks."dev:docs"]
+description = "Run the docs site on :4321"
+depends = ["install"]
+dir = "docs/site"
+run = "bun run dev"
+
+[tasks."lint:docs"]
+description = "Build the docs site: fails on a broken link, a bad OpenAPI file or a reason with no Arabic message"
+depends = ["install"]
+dir = "docs/site"
+run = "bun run build"
+
+[tasks."gen:i18n"]
+description = "Generate diwan's paraglide messages (Vite also does this in dev and build)"
+depends = ["install"]
+dir = "diwan"
+run = "bun run i18n"
+
 [tasks."check:templ"]
-description = "Fail if the templ CLI and the templ library in go.mod differ"
+description = "Fail if the templ CLI and the templ library in khazina/go.mod differ"
 dir = "khazina"
 run = '''
 lib=$(go list -m github.com/a-h/templ | awk '{print $2}')
 cli=$(templ version)
-if [ "$lib" != "$cli" ]; then
-  echo "templ mismatch: go.mod has $lib, mise has $cli. Update aqua:a-h/templ in mise.toml." >&2
-  exit 1
-fi
+[ "$lib" = "$cli" ] || { echo "the templ library in go.mod is $lib but the templ CLI is $cli: set aqua:a-h/templ in mise.toml to the same version" >&2; exit 1; }
 '''
 
 [tasks."gen:templ"]
@@ -140,43 +227,193 @@ depends = ["check:templ"]
 dir = "khazina"
 run = "templ generate"
 
-[tasks."gen:mocks"]
-description = "Generate mocks (mockery)"
+[tasks."gen:currencies"]
+description = "Generate the currency tables for khazina and diwan from the ISO 4217 list in khazina/internal/pkg/money/iso4217.xml"
 dir = "khazina"
-run = "mockery"
+run = "go run ./internal/pkg/money/iso4217gen -source internal/pkg/money/iso4217.xml -go internal/pkg/money/currencies_gen.go -ts ../diwan/src/lib/currencies.gen.ts"
+
+[tasks."update:currencies"]
+description = "Download the latest ISO 4217 list from SIX, the standard's maintainer, then regenerate"
+dir = "khazina"
+run = [
+  "curl -fsSL -o internal/pkg/money/iso4217.xml https://www.six-group.com/dam/download/financial-information/data-center/iso-currrency/lists/list-one.xml",
+  "mise run gen:currencies",
+]
 
 [tasks."gen:proto"]
-description = "Generate Go + TS from protos (buf)"
+description = "Generate Go into khazina, TypeScript into packages/proto, and the public API's OpenAPI file in docs/openapi (buf, with the plugins pinned here and in packages/proto)"
+depends = ["install"]
 dir = "proto"
-run = "buf generate"
+run = [
+  "buf generate",
+  "buf generate \"buf.build/googleapis/googleapis:$(awk '/name: buf.build\\/googleapis\\/googleapis/{f=1} f&&/commit:/{print $2; exit}' buf.lock)\" --path google/rpc/error_details.proto --template buf.gen.errors.yaml",
+  "buf generate \"buf.build/gnostic/gnostic:$(awk '/name: buf.build\\/gnostic\\/gnostic/{f=1} f&&/commit:/{print $2; exit}' buf.lock)\" --path gnostic/openapi/v3 --template buf.gen.gnostic.yaml",
+  "buf generate --template buf.gen.openapi.yaml --path fidraq/payments/v1",
+]
 
 [tasks.gen]
 description = "Run all code generation"
-depends = ["gen:sql", "gen:templ", "gen:mocks", "gen:proto"]
+depends = ["gen:sql", "gen:templ", "gen:proto", "gen:i18n", "gen:currencies"]
 
 # ---------------------------------------------------------------------------
 # lint
 # ---------------------------------------------------------------------------
 
-[tasks.lint]
-description = "go vet + diwan eslint"
-depends = ["check:templ"]
+[tasks."lint:khazina"]
+description = "golangci-lint on khazina and on the Postgres image's tool, with khazina's rules"
 run = [
-  "cd khazina && go vet ./...",
-  "cd diwan && bun install --frozen-lockfile && bun run lint",
+  "cd khazina && golangci-lint run ./...",
+  "cd deploy/postgres && golangci-lint run --config ../../khazina/.golangci.yaml ./...",
 ]
 
+[tasks."lint:checkout"]
+description = "oxlint on the checkout page scripts (no build step, so nothing else checks them)"
+depends = ["install"]
+run = "node_modules/.bin/oxlint --deny-warnings khazina/internal/transport/checkout/pages/assets/*.js"
+
+[tasks."lint:diwan"]
+description = "oxlint (type-aware, on TypeScript 7) and the type check on diwan"
+depends = ["install", "gen:i18n"]
+dir = "diwan"
+run = ["bun run lint", "bunx tsc -b"]
+
+[tasks."lint:scripts"]
+description = "Type-check khazina's dev scripts and e2e tests against the generated API types, so an API change breaks the check instead of mise run dev:seed"
+depends = ["install"]
+dir = "khazina"
+run = "../node_modules/.bin/tsc -p ."
+
+[tasks."lint:proto"]
+description = "buf lint and Google's API linter (AIPs, with Fidraq's deviations in proto/api-linter.yaml) on the protos"
+dir = "proto"
+run = '''
+buf lint
+image=$(mktemp -t fidraq-protos.XXXXXX)
+trap 'rm -f "$image"' EXIT
+buf build -o "$image#format=binpb"
+api-linter --config=api-linter.yaml --descriptor-set-in="$image" --set-exit-status --output-format=summary $(find fidraq -name '*.proto' | sort)
+'''
+
+[tasks."lint:comments"]
+description = "Fail on comments in hand-written code (directives like //go: and //nolint, sqlc -- name: lines and migrations are allowed)"
+run = '''
+files=$(git ls-files --cached --others --exclude-standard 'khazina/*.go' 'khazina/*.js' 'khazina/tests/e2e/*.ts' 'khazina/dev/*.ts' 'diwan/*.js' 'diwan/*.ts' 'diwan/public/*.js' 'diwan/src/*.ts' 'diwan/src/*.tsx' 'docs/site/*.mjs' 'docs/site/src/*.ts' 'docs/site/src/*.astro' 'packages/*.ts' 'deploy/postgres/*.go' \
+  | grep -vE '^packages/proto/gen/|/src/paraglide/|routeTree\.gen\.ts$|/components/ui/' \
+  | while IFS= read -r f; do [ -f "$f" ] && printf '%s\n' "$f"; done \
+  | xargs grep -L 'Code generated .* DO NOT EDIT')
+hits=$(echo "$files" | xargs grep -nE '^[[:space:]]*(//|/\*|\{/\*)|[[:space:]]//[[:space:]]' | grep -vE '//(go:|nolint)' || true)
+hits="$hits$(git ls-files --cached --others --exclude-standard 'khazina/internal/*/store/queries/*.sql' | xargs grep -nE -- '--' | grep -vE ':[0-9]+:-- name: ' || true)"
+[ -z "$hits" ] || { echo "$hits"; echo "comments are not allowed in hand-written code" >&2; exit 1; }
+'''
+
+[tasks."lint:alerts"]
+description = "Fail on alerts written as log fields; raise them with alerts.Raise so they are typed and reach the alert webhook"
+run = '''
+hits=$(git grep -nE '"alert"' -- 'khazina/*.go' ':!khazina/internal/alerts/*' ':!*_templ.go' ':!*_test.go' || true)
+[ -z "$hits" ] || { echo "$hits"; echo "raise alerts with alerts.Raise, not as a log field" >&2; exit 1; }
+'''
+
+[tasks."lint:vulns"]
+description = "Fail on known vulnerabilities: govulncheck on khazina and the Postgres image's tool, and bun audit on every JavaScript package"
+depends = ["install"]
+run = [
+  "cd khazina && govulncheck ./...",
+  "cd deploy/postgres && govulncheck ./...",
+  "bun audit",
+]
+
+[tasks."lint:versions"]
+description = "Fail if the Go versions (go.work, which mise reads, khazina/go.mod and its Dockerfile) or the Postgres versions (the image, the Helm chart, the e2e tests and dev) disagree"
+run = '''
+work=$(awk '$1 == "go" { print $2 }' go.work)
+mod=$(awk '$1 == "go" { print $2 }' khazina/go.mod)
+docker=$(sed -nE 's/^FROM golang:([0-9.]+).*/\1/p' khazina/Dockerfile)
+pgmod=$(awk '$1 == "go" { print $2 }' deploy/postgres/go.mod)
+pgdocker=$(sed -nE 's/^FROM golang:([0-9.]+).*/\1/p' deploy/postgres/Dockerfile)
+[ -n "$work" ] && [ "$work" = "$mod" ] && [ "$work" = "$docker" ] && [ "$work" = "$pgmod" ] && [ "$work" = "$pgdocker" ] || { echo "Go in go.work $work, khazina/go.mod $mod, khazina/Dockerfile $docker, deploy/postgres/go.mod $pgmod, deploy/postgres/Dockerfile $pgdocker: they must match" >&2; exit 1; }
+barman=$(sed -nE 's/.*barman-cli-cloud=([0-9.]+)-.*/\1/p' deploy/postgres/Dockerfile)
+[ "$barman" = 3.20.1 ] || { echo "deploy/postgres/Dockerfile installs Barman $barman, but the Barman Cloud plugin v0.16.0 on Kubernetes runs Barman 3.20.1. Backups from a newer Barman can't be restored by an older one, so moving from Compose to Kubernetes would break. Raise both together" >&2; exit 1; }
+pg=$(sed -nE 's/^FROM postgres:([0-9.]+)$/\1/p' deploy/postgres/Dockerfile)
+chart=$(sed -nE 's|^  image: ghcr.io/cloudnative-pg/postgresql:([0-9.]+)-.*|\1|p' deploy/helm/fidraq/values.yaml)
+e2e=$(sed -nE "s/.*PostgreSqlContainer\('postgres:([0-9.]+)'\).*/\1/p" khazina/tests/e2e/global-setup.ts)
+dev=$(sed -nE 's/^    image: postgres:([0-9.]+)$/\1/p' compose.yaml | sort -u)
+[ -n "$pg" ] && [ "$pg" = "$chart" ] && [ "$pg" = "$e2e" ] && [ "$pg" = "$dev" ] || { echo "Postgres in deploy/postgres/Dockerfile $pg, the Helm chart $chart, the e2e tests $e2e, compose.yaml $dev: they must match" >&2; exit 1; }
+'''
+
+[tasks."lint:helm"]
+description = "Lint the Helm chart and check every resource it renders against the schemas kept in deploy/helm/schemas, with no network"
+dir = "deploy/helm/fidraq"
+shell = "bash -c"
+run = '''
+set -o pipefail
+helm lint --strict . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.destination=s3://fidraq-backups/ --set backups.endpoint=https://example.r2.cloudflarestorage.com --set backups.credentialsSecret=fidraq-backups
+helm lint --strict . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.enabled=false
+helm template fidraq . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.destination=s3://fidraq-backups/ --set backups.endpoint=https://example.r2.cloudflarestorage.com --set backups.credentialsSecret=fidraq-backups --set backups.encryptionKeySecret=fidraq-backups --set postgres.name=fidraq-db-2 --set postgres.restore.from=fidraq-db --set postgres.restore.to=2026-12-22T10:00:00Z --set metrics.alerts=true --set dashboards.enabled=true --set metrics.podMonitor=true --set networkPolicy.metricsFrom[0].podSelector.matchLabels.app=prometheus \
+  | kubeconform -strict -summary \
+      -schema-location '{% raw %}../schemas/kubernetes/{{.ResourceKind}}{{.KindSuffix}}.json{% endraw %}' \
+      -schema-location '{% raw %}../schemas/crds/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json{% endraw %}'
+'''
+
+[tasks."lint:tidy"]
+description = "Fail if khazina's or the Postgres image's go.mod or go.sum needs go mod tidy"
+run = [
+  "cd khazina && go mod tidy -diff",
+  "cd deploy/postgres && go mod tidy -diff",
+]
+
+[tasks."lint:breaking"]
+description = "Fail when the public API would break a client of the v0.1.0 release: buf breaking on the protos, and every REST route of v0.1.0 still served. Until the v0.1.0 tag exists nothing is frozen"
+dir = "proto"
+run = '''
+release=v0.1.0
+if ! git rev-parse -q --verify "refs/tags/$release" >/dev/null; then
+  echo "no $release tag yet, so the API is not frozen: breaking changes are allowed until the release"
+  exit 0
+fi
+old=$(mktemp -d -t fidraq-release.XXXXXX)
+trap 'rm -rf "$old"' EXIT
+git -C .. archive "$release" proto docs/openapi | tar -x -C "$old"
+buf breaking --against "$old/proto"
+routes() { awk '/^  \/v1/{p=$1; gsub(/\{[^}]*\}/, "{}", p)} /^    (get|post|patch|put|delete):/{print $1, p}' "$1" | sort; }
+routes "$old/docs/openapi/payments-v1.yaml" > "$old/before"
+routes ../docs/openapi/payments-v1.yaml > "$old/after"
+[ -s "$old/before" ] || { echo "$release has no REST routes in docs/openapi/payments-v1.yaml to compare with" >&2; exit 1; }
+gone=$(comm -23 "$old/before" "$old/after")
+[ -z "$gone" ] || { printf 'These REST routes of %s are gone, so clients calling them would break:\n%s\n' "$release" "$gone" >&2; exit 1; }
+'''
+
+[tasks.lint]
+description = "Lint everything"
+depends = ["lint:khazina", "lint:checkout", "lint:diwan", "lint:scripts", "lint:docs", "lint:proto", "lint:breaking", "lint:comments", "lint:alerts", "lint:vulns", "lint:versions", "lint:tidy", "lint:helm"]
+
+[tasks."check:gen"]
+description = "Fail if mise run gen changes any file, so committed generated code is never stale"
+run = '''
+snapshot() { git status --porcelain -- khazina diwan proto packages docs/openapi; git diff -- khazina diwan proto packages docs/openapi; }
+before=$(snapshot | shasum)
+mise run gen
+[ "$before" = "$(snapshot | shasum)" ] || { git status --short -- khazina diwan proto packages docs/openapi; echo "generated code was stale: mise run gen updated it, commit the result" >&2; exit 1; }
+'''
+
+[tasks.check]
+description = "Everything CI checks: fresh generated code, then lint and tests in parallel"
+run = ["mise run check:gen", "mise run lint ::: test"]
+
 # ---------------------------------------------------------------------------
-# migrations (khazina also applies them automatically on startup)
+# migrations (khazina applies them when it starts; many servers starting at once take turns on one lock)
 # ---------------------------------------------------------------------------
 
 [tasks."migrate:create"]
-description = "Create a new migration: mise run migrate:create <name>"
-usage = 'arg "<name>"'
-dir = "khazina/internal/store/migrations"
-run = "migrate create -ext sql -dir . -seq ${usage_name}"
+description = "Create a new migration in one area's schema: mise run migrate:create identity|payments <name>"
+usage = '''
+arg "<area>" { choices "identity" "payments" }
+arg "<name>"
+'''
+dir = "khazina/internal"
+run = 'migrate create -ext sql -dir "${usage_area}/store/migrations" -seq "${usage_name}"'
 
 [tasks."migrate:down"]
-description = "Roll back the last migration on the dev db"
-dir = "khazina/internal/store/migrations"
-run = 'migrate -path . -database "$DATABASE_URL" down 1'
+description = "Roll back the last migration of one area on the dev db: mise run migrate:down identity|payments"
+usage = 'arg "<area>" { choices "identity" "payments" }'
+dir = "khazina/internal"
+run = 'migrate -path "${usage_area}/store/migrations" -database "${DATABASE_URL}&search_path=${usage_area}" down 1'

@@ -1,26 +1,30 @@
 package workspacev1
 
 import (
-	"github.com/fidraq/fidraq/khazina/internal/app/membership"
-	"github.com/fidraq/fidraq/khazina/internal/store"
+	"github.com/fidraq/fidraq/khazina/internal/identity"
+	"github.com/fidraq/fidraq/khazina/internal/identity/store"
+	"github.com/fidraq/fidraq/khazina/internal/pkg/publicid"
 	workspacepbv1 "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/workspace/v1"
 )
 
-func mapMembershipOrgWithProjsToProto(orgWithProjs membership.OrganizationWithProjects) *workspacepbv1.Organization {
-	projects := make([]*workspacepbv1.Project, len(orgWithProjs.Projects))
-	for idx, project := range orgWithProjs.Projects {
-		projects[idx] = mapMembershipProjectToProto(project)
+func mapOrganization(organization identity.Organization) *workspacepbv1.Organization {
+	accounts := make([]*workspacepbv1.Account, len(organization.Accounts))
+	for i, account := range organization.Accounts {
+		accounts[i] = &workspacepbv1.Account{
+			Id:          publicid.Encode(publicid.Account, account.ID),
+			DisplayName: account.Name,
+		}
 	}
 
 	return &workspacepbv1.Organization{
-		Id:       orgWithProjs.ID.String(),
-		Name:     orgWithProjs.Name,
-		Role:     mapStoreRoleToProto(orgWithProjs.Role),
-		Projects: projects,
+		Id:          publicid.Encode(publicid.Org, organization.ID),
+		DisplayName: organization.Name,
+		Role:        mapRole(organization.Role),
+		Accounts:    accounts,
 	}
 }
 
-func mapStoreRoleToProto(role store.OrganizationRole) workspacepbv1.Organization_Role {
+func mapRole(role store.OrganizationRole) workspacepbv1.Organization_Role {
 	switch role {
 	case store.OrganizationRoleOwner:
 		return workspacepbv1.Organization_ROLE_OWNER
@@ -30,24 +34,5 @@ func mapStoreRoleToProto(role store.OrganizationRole) workspacepbv1.Organization
 		return workspacepbv1.Organization_ROLE_MEMBER
 	default:
 		return workspacepbv1.Organization_ROLE_UNSPECIFIED
-	}
-}
-
-func mapMembershipProjectToProto(project membership.Project) *workspacepbv1.Project {
-	return &workspacepbv1.Project{
-		Id:          project.ID.String(),
-		Name:        project.Name,
-		Environment: mapProjectEnvironmentToProto(project.Environment),
-	}
-}
-
-func mapProjectEnvironmentToProto(projEnv membership.ProjectEnvironment) workspacepbv1.Project_Environment {
-	switch projEnv {
-	case membership.EnvironmentSandbox:
-		return workspacepbv1.Project_ENVIRONMENT_SANDBOX
-	case membership.EnvironmentProduction:
-		return workspacepbv1.Project_ENVIRONMENT_PRODUCTION
-	default:
-		return workspacepbv1.Project_ENVIRONMENT_UNSPECIFIED
 	}
 }

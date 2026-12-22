@@ -1,0 +1,13 @@
+package pages
+
+templ MessagePage(v Message) {
+	@document(v.Copy, v.Assets, v.Title, nil, nil, messageBody(v.Refused)) {
+		<main class="card">
+			@message(v.Title, v.Body)
+		</main>
+		@footer(v.Copy, "")
+		if v.Refused != "" {
+			<script src={ v.Assets.Refused } defer></script>
+		}
+	}
+}

@@ -4,32 +4,6 @@ import (
 	"context"
 )
 
-type EmailerName string
-
-const (
-	EmailerName_Stdout EmailerName = "stdout"
-	EmailerName_Resend EmailerName = "resend"
-)
-
-type FromEmail string
-
-const (
-	FromEmail_NoReplyEmail FromEmail = "Fidraq <no-reply@fidraq.com>"
-	FromEmail_HelloEmail   FromEmail = "Fidraq <hello@fidraq.com>"
-)
-
-func MapStringToFromEmail(from string) FromEmail {
-	switch from {
-	case string(FromEmail_NoReplyEmail):
-		return FromEmail_NoReplyEmail
-	case string(FromEmail_HelloEmail):
-		return FromEmail_HelloEmail
-	}
-
-	return FromEmail_NoReplyEmail
-}
-
 type Emailer interface {
-	Send(ctx context.Context, from FromEmail, to, subject, body string) error
-	SendFromTemplate(ctx context.Context, from FromEmail, to string, template Template) error
+	Send(ctx context.Context, to string, email Template) error
 }

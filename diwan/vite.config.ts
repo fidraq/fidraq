@@ -3,10 +3,16 @@ import react from '@vitejs/plugin-react'
 import { tanstackRouter } from '@tanstack/router-plugin/vite'
 import tailwindcss from '@tailwindcss/vite'
 import { paraglideVitePlugin } from '@inlang/paraglide-js'
+import { createRequire } from 'node:module'
+import path from 'node:path'
 
-import path from 'path'
+const require = createRequire(import.meta.url)
+const packageDir = (name: string) => path.dirname(require.resolve(`${name}/package.json`))
+const flagIcons = packageDir('flag-icons')
+const brand = packageDir('@fidraq/brand')
+const proto = packageDir('@fidraq/proto')
+const fonts = ['@fontsource-variable/ibm-plex-sans', '@fontsource/ibm-plex-sans-arabic', '@fontsource/ibm-plex-mono'].map((name) => path.dirname(createRequire(`${brand}/package.json`).resolve(`${name}/package.json`)))
 
-// https://vite.dev/config/
 export default defineConfig({
   plugins: [
     paraglideVitePlugin({
@@ -22,9 +28,16 @@ export default defineConfig({
     }),
     react(),
   ],
+  server: {
+    fs: { allow: [import.meta.dirname, flagIcons, brand, proto, ...fonts, `${import.meta.dirname}/../docs/agent-prompt.md`] },
+    proxy: {
+      "/api": { target: process.env.KHAZINA_URL ?? "http://localhost:8080", changeOrigin: false },
+    },
+  },
   resolve: {
     alias: {
-      "@": path.resolve(__dirname, "./src"),
+      "@": `${import.meta.dirname}/src`,
+      "@flag-icons": flagIcons,
     },
   },
 })

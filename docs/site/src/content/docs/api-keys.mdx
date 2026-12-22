@@ -1,0 +1,21 @@
+---
+title: API keys
+description: Secret keys, test and live mode, and how to send them.
+---
+
+A secret key belongs to one account and one mode. `sk_test_` keys work only in test mode and `sk_live_` keys only in live mode; the key decides the account and the mode, so you never send them.
+
+Owners and admins create and revoke keys in the dashboard under Developers, then API keys. The secret is shown once. Fidraq stores only a hash of it, so a lost key cannot be shown again: create a new one, deploy it, then revoke the old one.
+
+Send the key either way:
+
+```sh
+curl https://api.fidraq.com/v1/paymentIntents -H "Authorization: Bearer $FIDRAQ_SECRET_KEY"
+curl https://api.fidraq.com/v1/paymentIntents -u "$FIDRAQ_SECRET_KEY:"
+```
+
+The second form is HTTP basic auth with the key as the username and an empty password, as in Stripe's examples.
+
+- **Keep it on the server.** A secret key can create and cancel payments. Never put it in browser code, a mobile app, a repository or a log. Browsers get a session's `clientSecret`, which opens only that session.
+- **Limits.** By default each key may make 1,500 calls a minute (a self-hosted server can change this). An address that keeps sending unknown keys is slowed down, but a valid key keeps working from it.
+- **Revoking** takes effect on the next call.

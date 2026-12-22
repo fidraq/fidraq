@@ -1,0 +1,55 @@
+---
+import { Code } from '@astrojs/starlight/components';
+import { agentPrompt } from '../lib/prompt';
+import { routeLang, translator } from '../lib/i18n';
+import CopyButton from './CopyButton.astro';
+
+const t = translator(routeLang(Astro.url));
+---
+
+<div class="fd-prompt">
+  <div class="fd-prompt-bar">
+    <span>{t('prompt.label')}</span>
+    <CopyButton text={agentPrompt} label={t('prompt.copy')} done={t('copy.done')} />
+  </div>
+  <Code code={agentPrompt} lang="text" wrap />
+</div>
+
+<style>
+  .fd-prompt {
+    border: 1px solid var(--sl-color-hairline);
+    border-radius: 12px;
+    overflow: hidden;
+    background: var(--sl-color-black);
+  }
+
+  .fd-prompt-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.5rem 0.5rem 0.5rem 1rem;
+    border-bottom: 1px solid var(--sl-color-hairline);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--sl-color-white);
+  }
+
+  .fd-prompt :global(.expressive-code) {
+    margin: 0 !important;
+  }
+
+  .fd-prompt :global(.expressive-code .frame),
+  .fd-prompt :global(.expressive-code pre) {
+    border-radius: 0 !important;
+    border: 0 !important;
+  }
+
+  .fd-prompt :global(.expressive-code pre) {
+    max-height: 18rem;
+    overflow: auto;
+  }
+
+  .fd-prompt :global(.expressive-code .copy) {
+    display: none;
+  }
+</style>

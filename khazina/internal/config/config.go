@@ -3,23 +3,46 @@ package config
 import (
 	"encoding/base64"
 	"errors"
+	"fmt"
+	"net"
+	"net/netip"
+	"net/url"
 	"reflect"
+	"strings"
 
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/viper"
 )
 
-// Config is read from environment variables only.
 type Config struct {
-	DatabaseURL        string `mapstructure:"DATABASE_URL"`
-	Port               int    `mapstructure:"PORT"`
-	EncryptionKey      string `mapstructure:"ENCRYPTION_KEY"`
-	VerifyDomainSecret string `mapstructure:"VERIFY_DOMAIN_SECRET"`
-	Emailer            string `mapstructure:"EMAILER"`
-	ResendAPIKey       string `mapstructure:"RESEND_API_KEY"`
-	DashboardURL       string `mapstructure:"DASHBOARD_URL"`
-	JWTPrivateKey      string `mapstructure:"JWT_PRIVATE_KEY"`
+	DatabaseURL    string `mapstructure:"DATABASE_URL"`
+	Port           int    `mapstructure:"PORT"`
+	AdminAddr      string `mapstructure:"ADMIN_ADDR"`
+	EncryptionKey  string `mapstructure:"ENCRYPTION_KEY"`
+	MailFrom       string `mapstructure:"MAIL_FROM"`
+	SMTPAddr       string `mapstructure:"SMTP_ADDR"`
+	SMTPUsername   string `mapstructure:"SMTP_USERNAME"`
+	SMTPPassword   string `mapstructure:"SMTP_PASSWORD"`
+	DashboardURL   string `mapstructure:"DASHBOARD_URL"`
+	TrustedProxies string `mapstructure:"TRUSTED_PROXIES"`
+	CheckoutURL    string `mapstructure:"CHECKOUT_URL"`
+	APIURL         string `mapstructure:"API_URL"`
+	AlertWebhook   string `mapstructure:"ALERT_WEBHOOK_URL"`
+	CheckoutLimit  int    `mapstructure:"CHECKOUT_CALLS_PER_MINUTE"`
+	LinkOpenLimit  int    `mapstructure:"LINK_OPENS_PER_MINUTE"`
+	SignInLimit    int    `mapstructure:"SIGN_IN_EMAILS_PER_MINUTE"`
+	APIKeyLimit    int    `mapstructure:"API_KEY_CALLS_PER_MINUTE"`
+	APIKeyFailures int    `mapstructure:"API_KEY_FAILURES_PER_MINUTE"`
 }
+
+const (
+	defaultCheckoutLimit = 30
+	defaultLinkOpenLimit = 10
+	defaultSignInLimit   = 10
+	defaultAPIKeyLimit   = 1500
+	defaultKeyFailures   = 20
+	defaultAdminAddr     = "127.0.0.1:9464"
+)
 
 func LoadConfig() (*Config, error) {
 	t := reflect.TypeOf(Config{})
@@ -33,6 +56,12 @@ func LoadConfig() (*Config, error) {
 	}
 
 	viper.AutomaticEnv()
+	viper.SetDefault("CHECKOUT_CALLS_PER_MINUTE", defaultCheckoutLimit)
+	viper.SetDefault("LINK_OPENS_PER_MINUTE", defaultLinkOpenLimit)
+	viper.SetDefault("SIGN_IN_EMAILS_PER_MINUTE", defaultSignInLimit)
+	viper.SetDefault("API_KEY_CALLS_PER_MINUTE", defaultAPIKeyLimit)
+	viper.SetDefault("API_KEY_FAILURES_PER_MINUTE", defaultKeyFailures)
+	viper.SetDefault("ADMIN_ADDR", defaultAdminAddr)
 
 	var cfg Config
 	if err := viper.Unmarshal(&cfg); err != nil {
@@ -47,15 +76,58 @@ func LoadConfig() (*Config, error) {
 }
 
 func (c *Config) Validate() error {
-	if c.DatabaseURL == "" {
-		return errors.New("DATABASE_URL is required")
+	for _, field := range []struct {
+		value   string
+		problem string
+	}{
+		{c.DatabaseURL, "DATABASE_URL is required"},
+		{c.MailFrom, "MAIL_FROM is required: the sender of sign-in codes, like Fidraq <no-reply@example.com>, on a domain your SMTP provider has verified"},
+		{c.SMTPAddr, "SMTP_ADDR is required: the SMTP server that sends sign-in codes, like smtp.resend.com:587"},
+	} {
+		if field.value == "" {
+			return errors.New(field.problem)
+		}
 	}
-	if c.DashboardURL == "" {
-		return errors.New("DASHBOARD_URL is required")
+	for _, u := range []struct{ name, value string }{{"DASHBOARD_URL", c.DashboardURL}, {"CHECKOUT_URL", c.CheckoutURL}, {"API_URL", c.APIURL}} {
+		if _, err := hostOf(u.name, u.value); err != nil {
+			return err
+		}
+	}
+	if c.AlertWebhook != "" {
+		if _, err := hostOf("ALERT_WEBHOOK_URL", c.AlertWebhook); err != nil {
+			return err
+		}
+	}
+	for _, limit := range []struct {
+		name  string
+		value int
+	}{
+		{"CHECKOUT_CALLS_PER_MINUTE", c.CheckoutLimit},
+		{"LINK_OPENS_PER_MINUTE", c.LinkOpenLimit},
+		{"SIGN_IN_EMAILS_PER_MINUTE", c.SignInLimit},
+		{"API_KEY_CALLS_PER_MINUTE", c.APIKeyLimit},
+		{"API_KEY_FAILURES_PER_MINUTE", c.APIKeyFailures},
+	} {
+		if limit.value < 1 {
+			return fmt.Errorf("%s must be at least 1", limit.name)
+		}
 	}
 	if c.Port == 0 {
 		return errors.New("PORT is required")
 	}
+	if _, port, err := net.SplitHostPort(c.AdminAddr); err != nil || port == "" {
+		return fmt.Errorf("ADMIN_ADDR must be an address like :9464 or 127.0.0.1:9464, not %q", c.AdminAddr)
+	}
+	if err := c.validEncryptionKey(); err != nil {
+		return err
+	}
+	if _, err := c.ParseTrustedProxies(); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (c *Config) validEncryptionKey() error {
 	if c.EncryptionKey == "" {
 		return errors.New("ENCRYPTION_KEY is required")
 	}
@@ -66,10 +138,78 @@ func (c *Config) Validate() error {
 	if len(key) != 32 {
 		return errors.New("ENCRYPTION_KEY must be 32 bytes (256-bit)")
 	}
-	if c.VerifyDomainSecret == "" {
-		return errors.New("VERIFY_DOMAIN_SECRET is required")
-	}
 	return nil
+}
+
+type Hosts struct {
+	API             string
+	Checkout        string
+	Dashboard       string
+	DashboardOrigin string
+}
+
+func (c *Config) Hosts() (Hosts, error) {
+	var h Hosts
+	var err error
+	if h.API, err = hostOf("API_URL", c.APIURL); err != nil {
+		return Hosts{}, err
+	}
+	if h.Checkout, err = hostOf("CHECKOUT_URL", c.CheckoutURL); err != nil {
+		return Hosts{}, err
+	}
+	if h.Dashboard, err = hostOf("DASHBOARD_URL", c.DashboardURL); err != nil {
+		return Hosts{}, err
+	}
+	u, _ := url.Parse(c.DashboardURL)
+	h.DashboardOrigin = strings.ToLower(u.Scheme) + "://" + h.Dashboard
+	return h, nil
+}
+
+func hostOf(name, raw string) (string, error) {
+	if raw == "" {
+		return "", fmt.Errorf("%s is required", name)
+	}
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return "", fmt.Errorf("%s must be an http or https URL with a host, like https://api.example.com", name)
+	}
+	host := strings.ToLower(u.Host)
+	defaultPort := map[string]string{"http": ":80", "https": ":443"}[strings.ToLower(u.Scheme)]
+	return strings.TrimSuffix(host, defaultPort), nil
+}
+
+func (c *Config) ParseTrustedProxies() ([]netip.Prefix, error) {
+	var prefixes []netip.Prefix
+	for _, entry := range strings.Split(c.TrustedProxies, ",") {
+		entry = strings.TrimSpace(entry)
+		if entry == "" {
+			continue
+		}
+		if !strings.Contains(entry, "/") {
+			addr, err := netip.ParseAddr(entry)
+			if err != nil {
+				return nil, fmt.Errorf("TRUSTED_PROXIES: %q is not an IP or CIDR", entry)
+			}
+			prefixes = append(prefixes, netip.PrefixFrom(addr, addr.BitLen()))
+			continue
+		}
+		prefix, err := netip.ParsePrefix(entry)
+		if err != nil {
+			return nil, fmt.Errorf("TRUSTED_PROXIES: %q is not an IP or CIDR", entry)
+		}
+		prefixes = append(prefixes, prefix.Masked())
+	}
+	return prefixes, nil
+}
+
+func (c *Config) HTTPSOnly() bool {
+	for _, raw := range []string{c.DashboardURL, c.APIURL, c.CheckoutURL} {
+		u, err := url.Parse(raw)
+		if err != nil || u.Scheme != "https" {
+			return false
+		}
+	}
+	return true
 }
 
 func (c *Config) GetEncryptionKey() ([]byte, error) {

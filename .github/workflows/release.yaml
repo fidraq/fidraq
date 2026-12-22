@@ -1,0 +1,61 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  check:
+    uses: ./.github/workflows/reusable-check.yaml
+
+  khazina:
+    needs: check
+    uses: ./.github/workflows/reusable-build.yaml
+    secrets: inherit
+    with:
+      image_name: khazina
+      context_path: ./khazina
+      build_args: VERSION=${{ github.ref_name }}
+
+  diwan:
+    needs: check
+    uses: ./.github/workflows/reusable-build.yaml
+    secrets: inherit
+    with:
+      image_name: diwan
+      context_path: .
+      dockerfile_name: diwan/Dockerfile
+      target: prod
+
+  postgres:
+    needs: check
+    uses: ./.github/workflows/reusable-build.yaml
+    secrets: inherit
+    with:
+      image_name: postgres
+      context_path: ./deploy/postgres
+
+  chart:
+    needs: [khazina, diwan, postgres]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@90f833d396d0cc3674b631d2d225e306476c303a # v5.2.10
+        with:
+          install_args: helm
+      - name: Publish the Helm chart
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ github.ref_name }}
+        run: |
+          version="${VERSION#v}"
+          echo "$TOKEN" | helm registry login ghcr.io --username "${{ github.repository_owner }}" --password-stdin
+          helm package deploy/helm/fidraq --version "$version" --app-version "$version" --destination dist
+          helm push "dist/fidraq-$version.tgz" "oci://ghcr.io/${{ github.repository_owner }}/charts"

@@ -6,68 +6,46 @@ import (
 	"slices"
 	"strings"
 
-	"connectrpc.com/connect"
-	"github.com/google/uuid"
-	fidraqcontext "github.com/fidraq/fidraq/khazina/internal/pkg/context"
-	"github.com/fidraq/fidraq/khazina/internal/pkg/jwt"
-	"github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/auth/v1/authpbv1connect"
+	"connectrpc.com/connect/v2"
 	"github.com/rs/zerolog/log"
+
+	"github.com/fidraq/fidraq/khazina/internal/identity"
+	"github.com/fidraq/fidraq/khazina/internal/payments"
+	fidraqcontext "github.com/fidraq/fidraq/khazina/internal/pkg/context"
+	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
+	"github.com/fidraq/fidraq/khazina/internal/transport/apierr"
+	"github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/auth/v1/authv1connect"
+	"github.com/fidraq/fidraq/khazina/internal/transport/rpc"
 )
 
-var ErrInternal = errors.New("internal server error")
-
 var authlessProcedures = []string{
-	authpbv1connect.AuthServiceInitiateAuthProcedure,
-	authpbv1connect.AuthServiceCompleteAuthProcedure,
-	authpbv1connect.AuthServiceRefreshTokenProcedure,
+	authv1connect.AuthServiceStartEmailSignInProcedure,
+	authv1connect.AuthServiceVerifyEmailCodeProcedure,
+	authv1connect.AuthServiceSignOutProcedure,
 }
 
-func NewAuthTokenInterceptor(tv *jwt.Verifier) connect.UnaryInterceptorFunc {
-	return func(next connect.UnaryFunc) connect.UnaryFunc {
-		return func(
-			ctx context.Context,
-			req connect.AnyRequest,
-		) (connect.AnyResponse, error) {
-			isAuthlessProcedure := slices.Contains(authlessProcedures, req.Spec().Procedure)
-			if isAuthlessProcedure {
-				log.Ctx(ctx).Info().Msg("endpoint is authless")
-				return next(ctx, req)
+func NewSessionInterceptor(auth identity.AuthService, origin string) connect.ServerInterceptor {
+	return func(next connect.ServerFunc) connect.ServerFunc {
+		return func(ctx context.Context, spec connect.Spec, stream connect.ServerStream) error {
+			if from := rpc.Header(ctx, "Origin"); from != "" && !strings.EqualFold(from, origin) {
+				log.Ctx(ctx).Warn().Str("origin", from).Msg("refused a dashboard call from another website")
+				return apierr.New(ctx, connect.CodePermissionDenied, reason.DashboardOnly)
 			}
-
-			authHeader := req.Header().Get("authorization")
-			token, found := strings.CutPrefix(authHeader, "Bearer ")
-			if !found {
-				log.Ctx(ctx).Error().Msg("'Bearer ' prefix not found in authorization header")
-				return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("ensure token has 'Bearer ' before its value in header"))
+			if slices.Contains(authlessProcedures, spec.Procedure) {
+				return next(ctx, spec, stream)
 			}
-
-			claims, err := tv.Verify(token)
+			login, err := auth.Authenticate(ctx, Cookie(ctx, SessionCookie))
+			if errors.Is(err, identity.ErrNoSession) {
+				return apierr.New(ctx, connect.CodeUnauthenticated, reason.SignInAgain)
+			}
 			if err != nil {
-				log.Ctx(ctx).Error().Err(err).Msg("failed to verify token")
-				return nil, connect.NewError(connect.CodeUnauthenticated, nil)
+				log.Ctx(ctx).Error().Err(err).Msg("failed to read the dashboard session")
+				return apierr.New(ctx, connect.CodeInternal, reason.Internal)
 			}
-
-			if err := claims.MustBeAccess(); err != nil {
-				log.Ctx(ctx).Error().Err(err).Msg("token sent is not access token")
-				return nil, connect.NewError(connect.CodePermissionDenied, nil)
-			}
-
-			userID, err := uuid.Parse(claims.Subject)
-			if err != nil {
-				log.Ctx(ctx).Error().Err(err).Msg("failed to parse subject claim as uuid")
-				return nil, connect.NewError(connect.CodeInternal, ErrInternal)
-			}
-			ctx = fidraqcontext.WithCustomerID(ctx, userID)
-
-			sessionID, err := uuid.Parse(claims.SessionID)
-			if err != nil {
-				log.Ctx(ctx).Error().Err(err).Msg("failed to parse session id claim as uuid")
-				return nil, connect.NewError(connect.CodeInternal, ErrInternal)
-			}
-			ctx = fidraqcontext.WithSessionID(ctx, sessionID)
-
-			log.Ctx(ctx).Info().Msg("endpoint is authful, all is good")
-			return next(ctx, req)
+			ctx = fidraqcontext.WithUserID(ctx, login.UserID)
+			ctx = fidraqcontext.WithSessionID(ctx, login.SessionID)
+			ctx = payments.WithCaller(ctx, payments.User{UserID: login.UserID})
+			return next(ctx, spec, stream)
 		}
 	}
 }

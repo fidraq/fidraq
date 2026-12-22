@@ -16,7 +16,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   const dir = getTextDirection(locale)
 
   const changeLanguage = (newLocale: Locale) => {
-    setLocale(newLocale, { reload: false })
+    void setLocale(newLocale, { reload: false })
     setLocalState(newLocale)
   }
 
