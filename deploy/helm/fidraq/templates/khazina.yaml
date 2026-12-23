@@ -82,6 +82,14 @@ spec:
             - name: ALERT_WEBHOOK_URL
               value: {{ . | quote }}
             {{- end }}
+            {{- with .Values.signIn.allowedEmails }}
+            - name: SIGN_IN_ALLOWED_EMAILS
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.signIn.contact }}
+            - name: SIGN_IN_CONTACT
+              value: {{ . | quote }}
+            {{- end }}
           readinessProbe:
             httpGet:
               path: /readyz

@@ -134,5 +134,6 @@ helm upgrade fidraq oci://ghcr.io/fidraq/charts/fidraq --reuse-values \
 | `backups.retention` و`backups.schedule` | مدة حفظ النسخ (`30d`، وأيضًا `w` للأسابيع و`m` للأشهر) وموعد النسخة الليلية، بصيغة cron من ستة حقول تبدأ بالثواني (`0 0 3 * * *`). |
 | `backups.enabled` | اضبطه على `false` للتشغيل دون نسخ احتياطي. لا تفعل هذا أبدًا مع مدفوعات حقيقية. |
 | `smtp.addr` و`smtp.username` | خادم SMTP الخاص بك، ويجب أن يدعم STARTTLS. |
+| `signIn.allowedEmails` و`signIn.contact` | من يستطيع الدخول إلى لوحة التحكم: عناوين ونطاقات كاملة تفصل بينها فواصل (`salam@fidraq.com, @fidraq.com`). يُخبَر غيرهم أن الدخول بدعوة فقط، مع `signIn.contact` عنوانًا لطلب الدعوة. القيمة الفارغة، وهي الافتراضية، تسمح لأي أحد بالدخول. |
 | `networkPolicy.metricsFrom` | من يمكنه قراءة المقاييس: مقاييس الواجهة البرمجية على المنفذ 9464 ومقاييس Postgres على 9187. لا أحد من خارج المجموعة يستطيع. |
 | `dashboards.enabled` | يضيف لوحات Grafana الخاصة بفِضْرَق في ConfigMap يحمّلها مُلحق Grafana. |

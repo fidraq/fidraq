@@ -45,3 +45,22 @@ func TestBrowsersAreToldToStayOnHTTPSOnlyWhenEveryAddressIsHTTPS(t *testing.T) {
 	require.False(t, (&Config{DashboardURL: "http://localhost:5173", APIURL: "http://localhost:8080", CheckoutURL: "http://localhost:8080"}).HTTPSOnly())
 	require.False(t, (&Config{DashboardURL: "https://dashboard.fidraq.com", APIURL: "http://api.fidraq.com", CheckoutURL: "https://checkout.fidraq.com"}).HTTPSOnly())
 }
+
+func TestTheSignInAllowlistTakesAddressesAndWholeDomains(t *testing.T) {
+	c := Config{SignInAllowed: " Salam@Fidraq.com, @Credimax.com.bh ,,"}
+	got, err := c.SignInAllowlist()
+	require.NoError(t, err)
+	require.Equal(t, []string{"salam@fidraq.com", "@credimax.com.bh"}, got)
+
+	for _, bad := range []string{"fidraq.com", "salam@", "a@b@c.com", "salam@localhost", "sa lam@fidraq.com"} {
+		_, err := Config{SignInAllowed: bad}.SignInAllowlist()
+		require.ErrorContains(t, err, "SIGN_IN_ALLOWED_EMAILS", bad)
+	}
+}
+
+func TestAnInviteOnlyFidraqSaysWhereToAskForAnInvite(t *testing.T) {
+	c := Config{DatabaseURL: "postgres://localhost/fidraq", MailFrom: "Fidraq <no-reply@example.com>", SMTPAddr: "smtp.example.com:587", APIURL: "https://api.fidraq.com", CheckoutURL: "https://checkout.fidraq.com", DashboardURL: "https://dashboard.fidraq.com", CheckoutLimit: 1, LinkOpenLimit: 1, SignInLimit: 1, APIKeyLimit: 1, APIKeyFailures: 1, Port: 8080, AdminAddr: ":9464", EncryptionKey: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", SignInAllowed: "@fidraq.com"}
+	require.ErrorContains(t, c.Validate(), "SIGN_IN_CONTACT")
+	c.SignInContact = "salam@fidraq.com"
+	require.NoError(t, c.Validate())
+}

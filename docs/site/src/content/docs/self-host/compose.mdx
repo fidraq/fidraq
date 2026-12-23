@@ -46,6 +46,10 @@ You need a server with Docker Compose, at least 2 GB of memory, ports 80 and 443
 
 </Steps>
 
+## Who can sign in
+
+Anyone can sign in to your dashboard by default. To make it invite-only, set `SIGN_IN_ALLOWED_EMAILS` in `.env` to the addresses and whole domains that may sign in, separated by commas, like `salam@fidraq.com, @fidraq.com`, and `SIGN_IN_CONTACT` to the address people write to for an invite. Anyone else is told so, with that address. Run `docker compose up -d` after changing them.
+
 ## Updating
 
 Change `FIDRAQ_VERSION` in `.env` to the new release, then run `docker compose pull && docker compose up -d`. Each release notes any database changes; they run by themselves when khazina starts.

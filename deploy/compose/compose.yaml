@@ -52,6 +52,8 @@ services:
       CHECKOUT_URL: https://${CHECKOUT_HOST}
       TRUSTED_PROXIES: 172.31.250.128/25
       ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+      SIGN_IN_ALLOWED_EMAILS: ${SIGN_IN_ALLOWED_EMAILS:-}
+      SIGN_IN_CONTACT: ${SIGN_IN_CONTACT:-}
     networks: [edge, data]
     depends_on:
       db:

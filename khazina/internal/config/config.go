@@ -33,6 +33,8 @@ type Config struct {
 	SignInLimit    int    `mapstructure:"SIGN_IN_EMAILS_PER_MINUTE"`
 	APIKeyLimit    int    `mapstructure:"API_KEY_CALLS_PER_MINUTE"`
 	APIKeyFailures int    `mapstructure:"API_KEY_FAILURES_PER_MINUTE"`
+	SignInAllowed  string `mapstructure:"SIGN_IN_ALLOWED_EMAILS"`
+	SignInContact  string `mapstructure:"SIGN_IN_CONTACT"`
 }
 
 const (
@@ -114,6 +116,9 @@ func (c *Config) Validate() error {
 	}
 	if c.Port == 0 {
 		return errors.New("PORT is required")
+	}
+	if err := c.validSignIn(); err != nil {
+		return err
 	}
 	if _, port, err := net.SplitHostPort(c.AdminAddr); err != nil || port == "" {
 		return fmt.Errorf("ADMIN_ADDR must be an address like :9464 or 127.0.0.1:9464, not %q", c.AdminAddr)
@@ -214,4 +219,35 @@ func (c *Config) HTTPSOnly() bool {
 
 func (c *Config) GetEncryptionKey() ([]byte, error) {
 	return base64.StdEncoding.DecodeString(c.EncryptionKey)
+}
+
+func (c Config) SignInAllowlist() ([]string, error) {
+	var entries []string
+	for _, raw := range strings.Split(c.SignInAllowed, ",") {
+		entry := strings.ToLower(strings.TrimSpace(raw))
+		if entry == "" {
+			continue
+		}
+		local, domain, ok := strings.Cut(entry, "@")
+		if !ok || domain == "" || strings.Contains(domain, "@") || strings.ContainsAny(entry, " \t") || !strings.Contains(domain, ".") {
+			return nil, fmt.Errorf("SIGN_IN_ALLOWED_EMAILS holds %q: give addresses like salam@fidraq.com or whole domains like @fidraq.com, separated by commas", raw)
+		}
+		if local == "" {
+			entry = "@" + domain
+		}
+		entries = append(entries, entry)
+	}
+	return entries, nil
+}
+
+func (c Config) validSignIn() error {
+	allowed, err := c.SignInAllowlist()
+	if err != nil || len(allowed) == 0 {
+		return err
+	}
+	contact := strings.TrimSpace(c.SignInContact)
+	if local, domain, ok := strings.Cut(contact, "@"); !ok || local == "" || !strings.Contains(domain, ".") || strings.ContainsAny(contact, " \t,") {
+		return errors.New("SIGN_IN_ALLOWED_EMAILS is set, so set SIGN_IN_CONTACT too: the address people write to for an invite, like salam@fidraq.com")
+	}
+	return nil
 }
