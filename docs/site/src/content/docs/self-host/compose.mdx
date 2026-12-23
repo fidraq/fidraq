@@ -11,9 +11,11 @@ You need a server with Docker Compose, at least 2 GB of memory, ports 80 and 443
 
 <Steps>
 
-1. **Get the files.** Copy `deploy/compose` from the [Fidraq repository](https://github.com/fidraq/fidraq) to your server, then make your settings file from the example:
+1. **Get the files.** Download the [Fidraq repository](https://github.com/fidraq/fidraq) on your server, go to its `deploy/compose` folder, and make your settings file from the example:
 
    ```sh
+   git clone --depth 1 https://github.com/fidraq/fidraq.git
+   cd fidraq/deploy/compose
    cp .env.example .env
    ```
 

@@ -4,6 +4,7 @@
   "workspaces": [
     "diwan",
     "docs/site",
+    "website",
     "khazina/tests/e2e",
     "packages/*"
   ],

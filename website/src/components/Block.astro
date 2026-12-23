@@ -1,0 +1,24 @@
+---
+import { Code } from 'astro:components';
+import { translator, type Lang } from '../lib/i18n';
+import Copy from './Copy.astro';
+
+interface Props {
+  lang: Lang;
+  title: string;
+  code: string;
+  syntax: 'sh' | 'json' | 'http';
+  copy?: boolean;
+  clip?: boolean;
+}
+const { lang, title, code, syntax, copy = false, clip = false } = Astro.props;
+const t = translator(lang);
+---
+
+<figure class:list={['min-w-0 overflow-hidden rounded-ui border border-code-border bg-code-bg', clip && 'grid max-h-[var(--block-max,none)] grid-rows-[auto_minmax(0,1fr)]']}>
+  <figcaption class="flex min-h-10 items-center justify-between gap-4 border-b border-white/7 bg-code-bar px-[1.125rem] text-13 leading-[1.3] font-medium text-[#a9b1c4]">
+    <span>{title}</span>
+    {copy && <Copy label={t('copy.label')} done={t('copy.done')} failed={t('copy.failed')} text={code} />}
+  </figcaption>
+  <div class:list={['fd-ltr fd-code', clip && 'fd-code-clip']}><Code code={code} lang={syntax} theme="github-dark-default" /></div>
+</figure>

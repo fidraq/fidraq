@@ -1,0 +1,42 @@
+---
+interface Props {
+  label: string;
+  done: string;
+  failed: string;
+  text: string;
+}
+const { label, done, failed, text } = Astro.props;
+---
+
+<fd-copy data-text={text} data-done={done} data-failed={failed}>
+  <button class="-me-2 inline-flex cursor-pointer items-center gap-[0.4rem] rounded-md px-2 py-1 text-13 font-medium text-[#a9b1c4] hover:bg-white/8 hover:text-white focus-visible:outline-white/60" type="button">
+    <svg class="size-3.5" viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"></rect><path d="M11 3.5V3a1 1 0 0 0-1-1H3a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h.5" fill="none" stroke="currentColor" stroke-width="1.4"></path></svg>
+    <span data-label>{label}</span>
+  </button>
+  <span class="sr-only" aria-live="polite"></span>
+</fd-copy>
+
+<script>
+  class FidraqCopy extends HTMLElement {
+    connectedCallback() {
+      const button = this.querySelector('button');
+      const label = this.querySelector('[data-label]');
+      const live = this.querySelector('[aria-live]');
+      if (!button || !label || !live) return;
+      const original = label.textContent ?? '';
+      button.addEventListener('click', async () => {
+        const said = await navigator.clipboard.writeText(this.dataset.text ?? '').then(
+          () => this.dataset.done ?? '',
+          () => this.dataset.failed ?? '',
+        );
+        label.textContent = said;
+        live.textContent = said;
+        setTimeout(() => {
+          label.textContent = original;
+          live.textContent = '';
+        }, 1800);
+      });
+    }
+  }
+  customElements.define('fd-copy', FidraqCopy);
+</script>

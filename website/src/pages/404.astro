@@ -1,0 +1,30 @@
+---
+import Wordmark from '../components/Wordmark.astro';
+import Base from '../layouts/Base.astro';
+import { dirs, langs, localPath, translator } from '../lib/i18n';
+import { docs } from '../lib/links';
+
+const choose = `document.documentElement.dataset.lost=location.pathname.startsWith('/ar/')?'ar':'en'`;
+---
+
+<Base lang="en" path="/404/" title={translator('en')('404.title')} listed={false} bare>
+  <script is:inline set:html={choose} />
+  {
+    langs.map((lang) => {
+      const t = translator(lang);
+      return (
+        <section class="fd-wrap pt-[1.125rem] pb-[clamp(3rem,8vw,6rem)] rtl:leading-[1.9]" lang={lang} dir={dirs[lang]} data-lang={lang}>
+          <a class="block w-fit text-foreground" href={localPath(lang, '/')} aria-label={t('a11y.home')}>
+            <Wordmark lang={lang} />
+          </a>
+          <h1 class="mt-[clamp(4rem,14vw,10rem)] text-[length:clamp(2rem,1.2rem_+_3.5vw,3.5rem)] leading-[1.15] tracking-[-0.02em] rtl:leading-[1.45] rtl:font-bold rtl:tracking-normal">{t('404.title')}</h1>
+          <p class="mt-4">{t('404.text')}</p>
+          <p class="mt-7 flex flex-wrap gap-x-7 gap-y-3">
+            <a class="fd-link" href={localPath(lang, '/')}>{t('404.home')}</a>
+            <a class="fd-link" href={docs(lang)}>{t('404.docs')}</a>
+          </p>
+        </section>
+      );
+    })
+  }
+</Base>
