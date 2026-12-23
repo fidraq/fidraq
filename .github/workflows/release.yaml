@@ -3,6 +3,7 @@ name: Release
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -10,6 +11,7 @@ permissions:
 
 jobs:
   check:
+    if: startsWith(github.ref, 'refs/tags/v')
     uses: ./.github/workflows/reusable-check.yaml
 
   khazina:
