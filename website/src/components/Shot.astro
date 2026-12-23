@@ -1,0 +1,34 @@
+---
+import { Image } from 'astro:assets';
+import { translator, type Lang } from '../lib/i18n';
+import { shot } from '../lib/recording';
+
+interface Props {
+  lang: Lang;
+  name: string;
+  narrow?: string;
+  shown?: Lang | 'any';
+  alt: string;
+  frame?: 'screen' | 'phone' | 'plain';
+  sizes: string;
+  eager?: boolean;
+}
+const { lang, name, narrow, shown = lang, alt, frame = 'screen', sizes, eager = false } = Astro.props;
+const by = shown === 'any' ? undefined : shown;
+const wide = shot(name, by);
+const small = narrow ? shot(narrow, by) : undefined;
+const views = [
+  { found: wide, only: small ? 'wide' : undefined, shape: frame },
+  { found: small, only: 'narrow', shape: 'phone' as const },
+].filter((view) => view.found);
+const widths = (width: number) => [...new Set([Math.min(480, width), Math.min(960, width), width])];
+---
+
+{
+  views.map(({ found, only, shape }) => (
+    <div class:list={['overflow-hidden bg-card', shape === 'phone' ? 'rounded-[clamp(1.125rem,9%,1.75rem)]' : 'rounded-ui', shape === 'plain' ? 'shadow-[0_0_0_1px_var(--fd-border)]' : 'shadow-frame', only === 'narrow' ? 'mx-auto h-[var(--shot-max,auto)] w-auto max-w-full desk:hidden' : 'max-h-[var(--shot-max,none)] w-full', only === 'wide' && 'hidden desk:block']} style={`aspect-ratio: ${found!.light.width} / ${found!.light.height}`}>
+      <Image class:list={['size-full object-cover object-top', found!.dark && 'dark:hidden']} src={found!.light} alt={alt} widths={widths(found!.light.width)} sizes={sizes} loading={eager ? 'eager' : 'lazy'} fetchpriority={eager ? 'high' : undefined} />
+      {found!.dark && <Image class="hidden size-full object-cover object-top dark:block" src={found!.dark} alt={alt} widths={widths(found!.dark.width)} sizes={sizes} loading="lazy" />}
+    </div>
+  ))
+}

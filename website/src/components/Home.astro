@@ -1,0 +1,143 @@
+---
+import Base from '../layouts/Base.astro';
+import { translator, type Lang } from '../lib/i18n';
+import { sample } from '../lib/api';
+import { apiReference, contact, docs, github, openapiFile } from '../lib/links';
+import { commands } from '../lib/selfhost';
+import Block from './Block.astro';
+import Hero from './Hero.astro';
+import Shot from './Shot.astro';
+import Story from './Story.astro';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const t = translator(lang);
+const steps = [
+  { title: t('start.1.title'), text: t('start.1.text') },
+  { title: t('start.2.title'), text: t('start.2.text') },
+  { title: t('start.3.title'), text: t('start.3.text') },
+];
+const developerLinks = [
+  { label: t('dev.quickstart'), href: docs(lang, 'quickstart') },
+  { label: t('dev.reference'), href: apiReference, hreflang: 'en' },
+  { label: t('dev.openapi'), href: openapiFile },
+  { label: t('dev.agents'), href: docs(lang, 'ai-agents') },
+];
+---
+
+<Base lang={lang} path="/">
+  <Hero lang={lang} />
+
+  <Story lang={lang} />
+
+  <section class="pb-(--w-section)" id="product" aria-labelledby="product-title">
+    <div class="fd-wrap grid gap-10 desk:grid-cols-12 desk:items-start desk:gap-x-8">
+      <div class="grid content-start gap-[1.125rem] desk:sticky desk:top-[calc(var(--w-header)+2rem)] [&>p]:max-w-136 desk:col-span-4">
+        <h2 class="fd-title" id="product-title">{t('checkout.title')}</h2>
+        <p>{t('checkout.text')}</p>
+        <p><a class="fd-link" href={docs(lang, 'checkout-modes')}>{t('checkout.link')}</a></p>
+        <div class="mt-5 grid gap-2 border-t border-border pt-6" id="links">
+          <h3 class="text-18 leading-[1.4] rtl:leading-[1.7]">{t('links.title')}</h3>
+          <p>{t('links.text')}</p>
+        </div>
+      </div>
+      <div class="relative min-w-0 pe-[clamp(0rem,2vw,1.5rem)] pb-[clamp(2.5rem,6vw,4rem)] desk:col-[6/-1]">
+        <Shot lang={lang} name="page" alt={t('play.page.shot')} sizes="(min-width: 56rem) 44rem, 92vw" />
+        <div class="absolute end-0 bottom-0 w-[min(20rem,58%)] rounded-ui shadow-float">
+          <Shot lang={lang} name="link" alt={t('links.shot')} frame="plain" sizes="(min-width: 56rem) 20rem, 58vw" />
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="pb-(--w-section)" id="dashboard" aria-labelledby="dashboard-title">
+    <div class="fd-wrap grid gap-10 desk:grid-cols-12 desk:items-start desk:gap-x-8">
+      <div class="grid content-start gap-[1.125rem] desk:sticky desk:top-[calc(var(--w-header)+2rem)] [&>p]:max-w-136 desk:col-[9/-1] desk:row-1">
+        <h2 class="fd-title" id="dashboard-title">{t('dash.title')}</h2>
+        <p>{t('dash.text')}</p>
+        <ul class="mt-2 grid text-15 [&>li]:border-t [&>li]:border-border [&>li]:py-3.5">
+          <li>{t('dash.fact1')}</li>
+          <li>{t('dash.fact2')}</li>
+          <li>{t('dash.fact3')}</li>
+        </ul>
+      </div>
+      <div class="min-w-0 desk:col-[1/span_7] desk:row-1">
+        <Shot lang={lang} name="payments" alt={t('dash.shot')} sizes="(min-width: 56rem) 44rem, 92vw" />
+      </div>
+    </div>
+  </section>
+
+  <section class="pb-(--w-section)" id="developers" aria-labelledby="developers-title">
+    <div class="fd-wrap grid gap-10 desk:grid-cols-12 desk:items-start desk:gap-x-8">
+      <div class="grid content-start gap-[1.125rem] desk:sticky desk:top-[calc(var(--w-header)+2rem)] [&>p]:max-w-136 desk:col-span-4">
+        <h2 class="fd-title" id="developers-title">{t('dev.title')}</h2>
+        <p>{t('dev.text')}</p>
+        <ul class="mt-2 flex flex-wrap gap-x-7 gap-y-2.5">
+          {
+            developerLinks.map((link) => (
+              <li>
+                <a class="fd-link" href={link.href} hreflang={'hreflang' in link ? link.hreflang : undefined}>{link.label}</a>
+              </li>
+            ))
+          }
+        </ul>
+      </div>
+      <div class="grid min-w-0 gap-3 desk:col-[6/-1]">
+        <Block lang={lang} title={t('dev.request')} code={sample.request} syntax="sh" copy />
+        <Block lang={lang} title={t('dev.response')} code={sample.response} syntax="json" />
+      </div>
+    </div>
+  </section>
+
+  <section class="mb-(--w-section) bg-muted py-(--w-section)" id="self-host" aria-labelledby="self-host-title">
+    <div class="fd-wrap grid gap-10 desk:grid-cols-12 desk:items-center desk:gap-x-8">
+      <div class="grid content-start gap-[1.125rem] desk:sticky desk:top-[calc(var(--w-header)+2rem)] [&>p]:max-w-136 desk:col-span-5">
+        <h2 class="fd-title" id="self-host-title">{t('host.title')}</h2>
+        <p>{t('host.text')}</p>
+        <p>{t('host.first')}</p>
+        <p>{t('host.need')}</p>
+        <ul class="mt-2 flex flex-wrap gap-x-7 gap-y-2.5">
+          <li><a class="fd-link" href={docs(lang, 'self-host/compose')}>{t('host.compose')}</a></li>
+          <li><a class="fd-link" href={docs(lang, 'self-host/kubernetes')}>{t('host.kubernetes')}</a></li>
+        </ul>
+      </div>
+      <div class="min-w-0 desk:col-[7/-1]">
+        <Block lang={lang} title={t('host.commands')} code={commands} syntax="sh" copy />
+        <p class="mt-4 max-w-136 text-14 text-muted-foreground">{t('host.fill')}</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="pb-(--w-section)" aria-labelledby="start-title">
+    <div class="fd-wrap">
+      <h2 class="fd-title" id="start-title">{t('start.title')}</h2>
+      <ol class="mt-[clamp(2rem,4vw,3rem)] grid gap-8 desk:grid-cols-3 desk:gap-x-8">
+        {
+          steps.map((step, i) => (
+            <li class="grid content-start gap-2 border-t-2 border-foreground pt-5">
+              <span class="text-14 font-semibold text-muted-foreground tabular-nums">{i + 1}</span>
+              <h3 class="text-18 leading-[1.4] rtl:leading-[1.7]">{step.title}</h3>
+              <p>{step.text}</p>
+            </li>
+          ))
+        }
+      </ol>
+      <p class="mt-8"><a class="fd-link" href={docs(lang, 'going-live')}>{t('start.link')}</a></p>
+    </div>
+  </section>
+
+  <section class="pb-(--w-section)" aria-labelledby="notyet-title">
+    <div class="fd-wrap grid gap-10 desk:grid-cols-12 desk:items-start desk:gap-x-8">
+      <h2 class="fd-title desk:col-span-5" id="notyet-title">{t('notyet.title')}</h2>
+      <ul class="grid desk:col-[7/-1] [&>li]:border-t [&>li]:border-border [&>li]:py-[1.125rem] [&>li]:text-foreground [&>li:last-child]:border-b">
+        <li>{t('notyet.refunds')}</li>
+        <li>{t('notyet.applepay')}</li>
+        <li>{t('notyet.gateways')}</li>
+        <li>{t('notyet.saved')}</li>
+        <li>{t('notyet.hosted')} {t('notyet.access')} <a class="fd-link fd-ltr" href={`mailto:${contact}`}>{contact}</a></li>
+      </ul>
+    </div>
+  </section>
+</Base>

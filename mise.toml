@@ -206,6 +206,27 @@ depends = ["install"]
 dir = "docs/site"
 run = "bun run build"
 
+[tasks."dev:website"]
+description = "Run the website on :4322"
+depends = ["install"]
+dir = "website"
+run = "bun run dev"
+
+[tasks."record:website"]
+description = "Pay one real test payment in English and one in Arabic through the MPGS sandbox and save its screens and exchanges into website/src/recording. It starts the same containers and tunnel as test:e2e, so run only one of the two at a time"
+depends = ["install"]
+dir = "website"
+run = [
+  "bun playwright install --with-deps chromium",
+  "bun run record",
+]
+
+[tasks."lint:website"]
+description = "oxlint (type-aware) on the website, then build it: the build fails on a string missing in Arabic or English, a link to a docs page that does not exist, a sample the OpenAPI file or the Compose guide no longer has, or a recording that shows a secret, an unmasked bank value or a test tunnel name"
+depends = ["install"]
+dir = "website"
+run = ["bun run lint", "bun run build"]
+
 [tasks."gen:i18n"]
 description = "Generate diwan's paraglide messages (Vite also does this in dev and build)"
 depends = ["install"]
@@ -297,7 +318,7 @@ api-linter --config=api-linter.yaml --descriptor-set-in="$image" --set-exit-stat
 [tasks."lint:comments"]
 description = "Fail on comments in hand-written code (directives like //go: and //nolint, sqlc -- name: lines and migrations are allowed)"
 run = '''
-files=$(git ls-files --cached --others --exclude-standard 'khazina/*.go' 'khazina/*.js' 'khazina/tests/e2e/*.ts' 'khazina/dev/*.ts' 'diwan/*.js' 'diwan/*.ts' 'diwan/public/*.js' 'diwan/src/*.ts' 'diwan/src/*.tsx' 'docs/site/*.mjs' 'docs/site/src/*.ts' 'docs/site/src/*.astro' 'packages/*.ts' 'deploy/postgres/*.go' \
+files=$(git ls-files --cached --others --exclude-standard 'khazina/*.go' 'khazina/*.js' 'khazina/tests/e2e/*.ts' 'khazina/dev/*.ts' 'diwan/*.js' 'diwan/*.ts' 'diwan/public/*.js' 'diwan/src/*.ts' 'diwan/src/*.tsx' 'docs/site/*.mjs' 'docs/site/src/*.ts' 'docs/site/src/*.astro' 'website/*.mjs' 'website/scripts/*.ts' 'website/src/*.ts' 'website/src/*.astro' 'packages/*.ts' 'deploy/postgres/*.go' \
   | grep -vE '^packages/proto/gen/|/src/paraglide/|routeTree\.gen\.ts$|/components/ui/' \
   | while IFS= read -r f; do [ -f "$f" ] && printf '%s\n' "$f"; done \
   | xargs grep -L 'Code generated .* DO NOT EDIT')
@@ -384,7 +405,7 @@ gone=$(comm -23 "$old/before" "$old/after")
 
 [tasks.lint]
 description = "Lint everything"
-depends = ["lint:khazina", "lint:checkout", "lint:diwan", "lint:scripts", "lint:docs", "lint:proto", "lint:breaking", "lint:comments", "lint:alerts", "lint:vulns", "lint:versions", "lint:tidy", "lint:helm"]
+depends = ["lint:khazina", "lint:checkout", "lint:diwan", "lint:scripts", "lint:docs", "lint:website", "lint:proto", "lint:breaking", "lint:comments", "lint:alerts", "lint:vulns", "lint:versions", "lint:tidy", "lint:helm"]
 
 [tasks."check:gen"]
 description = "Fail if mise run gen changes any file, so committed generated code is never stale"

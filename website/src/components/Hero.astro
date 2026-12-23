@@ -1,0 +1,179 @@
+---
+import { other, translator, type Lang } from '../lib/i18n';
+import { docs, github } from '../lib/links';
+import { shots } from '../lib/recording';
+import Phone from './Phone.astro';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const t = translator(lang);
+const steps = ['reel-1', 'reel-2', 'reel-4'];
+const front = shots(steps, lang);
+const back = shots(steps, other(lang));
+const lines = 22;
+const pull = 0.92;
+const field = Array.from({ length: lines }, (_line, i) => {
+  const rest = 120 + (930 * i) / (lines - 1);
+  return Array.from({ length: 26 }, (_point, step) => {
+    const x = step * 40;
+    const y = rest + (100 - rest) * pull * Math.exp(-(((x - 500) / 300) ** 2));
+    return `${step === 0 ? 'M' : 'L'}${x} ${Math.round(y)}`;
+  }).join('');
+});
+---
+
+<section class="overflow-clip pt-[clamp(2.5rem,6vw,4.5rem)]">
+  <div class="fd-wrap grid justify-items-center text-center">
+    <h1 class="grid gap-[clamp(0.375rem,0.9vw,0.75rem)] [font-weight:var(--w-weight-display)]">
+      <span class="text-[length:clamp(1.5rem,1.05rem_+_1.9vw,2.5rem)] leading-[1.15] font-medium tracking-[-0.022em] text-muted-foreground rtl:leading-normal rtl:tracking-normal">{t('hero.title.lead')}</span>
+      <span class="text-[length:clamp(3.25rem,7.2vw,6.5rem)] leading-[0.98] tracking-[-0.045em] rtl:text-[length:clamp(3.25rem,7.6vw,6.75rem)] rtl:leading-tight rtl:tracking-normal">{t('hero.title.point')}</span>
+    </h1>
+    <p class="max-w-132 text-[length:clamp(1.0625rem,1rem_+_0.35vw,1.1875rem)] leading-[calc(var(--w-line)-0.05)] mt-[clamp(1.25rem,2.4vw,2rem)] text-foreground">{t('hero.lede')}</p>
+    <div class="mt-[clamp(1.5rem,2.4vw,2rem)] flex flex-wrap items-center justify-center gap-3">
+      <a class="inline-flex min-h-[2.875rem] items-center justify-center rounded-ui px-5 text-16 leading-[1.2] font-medium no-underline transition-[background-color,border-color,scale] duration-[140ms] [transition-timing-function:ease-out] active:scale-[0.98] bg-primary text-primary-foreground shadow-[inset_0_1px_0_rgb(255_255_255/0.16),0_1px_2px_rgb(19_32_58/0.2)] hover:bg-primary-hover" href={docs(lang, 'self-host/compose')}>{t('hero.run')}</a>
+      <a class="inline-flex min-h-[2.875rem] items-center justify-center rounded-ui px-5 text-16 leading-[1.2] font-medium no-underline transition-[background-color,border-color,scale] duration-[140ms] [transition-timing-function:ease-out] active:scale-[0.98] border border-input bg-background text-foreground hover:border-muted-foreground" href={docs(lang)}>{t('hero.docs')}</a>
+      <a class="mt-1.5 basis-full text-15 font-medium text-foreground no-underline underline-offset-[0.3em] hover:underline hover:decoration-current hover:decoration-1 desk:ms-3 desk:mt-0 desk:basis-auto" href={github}>{t('hero.code')}</a>
+    </div>
+  </div>
+  <fd-flow class="relative mt-2 block h-[calc(clamp(19rem,82vw,27rem)_+_clamp(2.5rem,5vw,4rem))] overflow-clip border-b border-border pt-[clamp(2.5rem,5vw,4rem)] text-foreground/10 before:absolute before:inset-0 before:bg-[radial-gradient(60%_90%_at_50%_100%,color-mix(in_srgb,var(--fd-foreground)_7%,transparent),transparent_70%)] desk:h-[calc(clamp(24rem,calc(100svh_-_32rem),36rem)_+_clamp(2.5rem,5vw,4rem))] dark:text-white/10 dark:before:bg-[radial-gradient(70%_100%_at_50%_100%,color-mix(in_srgb,var(--fd-brand)_9%,transparent),transparent_72%)]" data-lines={lines}>
+    <svg class="fd-flow-still absolute inset-0 size-full max-w-none" viewBox="0 0 1000 1000" preserveAspectRatio="none" fill="none" aria-hidden="true">
+      {field.map((d) => <path d={d} stroke="currentColor" stroke-width="1" vector-effect="non-scaling-stroke" />)}
+    </svg>
+    <canvas class="absolute inset-0 size-full" aria-hidden="true"></canvas>
+    <span class="fd-flow-bank absolute top-[10%] left-1/2 z-1 grid size-8 -translate-1/2 place-items-center rounded-full border border-border bg-background text-foreground shadow-frame desk:size-9" aria-hidden="true">
+      <svg class="size-4" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6.25 8 2.5l6 3.75M3.25 6.5h9.5M4.25 8.5v3M8 8.5v3M11.75 8.5v3M2.75 13.5h10.5"></path></svg>
+    </span>
+    <div class="relative flex justify-center gap-[clamp(0.75rem,3.5vw,3rem)] pt-3">
+      <div class="w-[min(21rem,43vw)] flex-none"><Phone frames={front} label={t('hero.reel')} sizes="(min-width: 56rem) 21rem, 44vw" play eager /></div>
+      <div class="w-[min(21rem,43vw)] flex-none" lang={other(lang)}><Phone frames={back} sizes="(min-width: 56rem) 21rem, 44vw" play /></div>
+    </div>
+  </fd-flow>
+  <div class="fd-wrap grid justify-items-center gap-3 pt-3 text-center">
+    <button class="mb-[clamp(0.5rem,2vw,1.5rem)] inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-md px-2 text-14 font-medium text-muted-foreground hover:text-foreground" type="button" hidden data-replay>
+      <svg class="size-3.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 8a5.5 5.5 0 1 0 1.8-4.07M2.5 2.5v3h3"></path></svg>
+      {t('hero.replay')}
+    </button>
+    <p class="max-w-132 text-[length:clamp(1.0625rem,1rem_+_0.35vw,1.1875rem)] leading-[calc(var(--w-line)-0.05)]">{t('hero.more')}</p>
+    <p class="text-14 text-muted-foreground">{t('hero.note')}</p>
+  </div>
+</section>
+
+<script>
+  const clock = () => Number(document.timeline.currentTime ?? 0);
+  const ease = (v: number) => (v <= 0 ? 0 : v >= 1 ? 1 : v * v * (3 - 2 * v));
+
+  class FidraqFlow extends HTMLElement {
+    connectedCallback() {
+      const canvas = this.querySelector('canvas');
+      const pen = canvas?.getContext('2d');
+      if (!canvas || !pen || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      const lines = Number(this.dataset.lines);
+      const steps = 44;
+      const first = this.querySelector('.fd-phone.play .frame:nth-child(2)')?.getAnimations()[0];
+      const again = this.closest('section')?.querySelector<HTMLButtonElement>('[data-replay]');
+      let start = typeof first?.startTime === 'number' ? first.startTime : clock();
+      let width = 0;
+      let height = 0;
+      let ink = '';
+      let spark = '';
+      let seen = true;
+      let asked = 0;
+      let before = 0.16;
+      let last = 0.16;
+
+      const read = () => {
+        const style = getComputedStyle(this);
+        ink = style.color;
+        spark = style.getPropertyValue('--fd-brand').trim();
+      };
+      const fit = () => {
+        const dense = Math.min(devicePixelRatio, 2);
+        width = this.clientWidth;
+        height = this.clientHeight;
+        canvas.width = Math.round(width * dense);
+        canvas.height = Math.round(height * dense);
+        pen.setTransform(dense, 0, 0, dense, 0, 0);
+      };
+      const at = (line: number, x: number, time: number, pull: number) => {
+        const rest = height * (0.12 + (0.93 * line) / (lines - 1));
+        const near = Math.exp(-(((x - width / 2) / (width * 0.3)) ** 2));
+        const sway = Math.sin(x * 0.005 + time * 0.00035 + line * 0.9) * 6 * (1 - pull * near);
+        return rest + (height * 0.1 - rest) * pull * near + sway;
+      };
+      const trace = (line: number, from: number, to: number, time: number, pull: number) => {
+        pen.beginPath();
+        for (let step = 0; step <= steps; step += 1) {
+          const x = from + ((to - from) * step) / steps;
+          if (step === 0) pen.moveTo(x, at(line, x, time, pull));
+          else pen.lineTo(x, at(line, x, time, pull));
+        }
+        pen.stroke();
+      };
+      const draw = () => {
+        asked = 0;
+        if (!seen) return;
+        const time = clock();
+        const filled = start + 750;
+        const paid = start + 1850;
+        const aim = 0.16 + 0.44 * ease((time - filled + 250) / 800) + 0.4 * ease((time - paid + 500) / 500) - 0.08 * ease((time - paid - 300) / 1400);
+        const pull = aim + (before - aim) * (1 - ease((time - start) / 450));
+        last = pull;
+        pen.clearRect(0, 0, width, height);
+        pen.lineWidth = 1;
+        pen.globalAlpha = 1;
+        pen.strokeStyle = ink;
+        for (let line = 0; line < lines; line += 1) trace(line, 0, width, time, pull);
+        const run = (time - paid + 900) / 900;
+        if (run > 0 && run < 1.2) {
+          const head = (1 - ease(run)) * (width / 2);
+          const tail = Math.min(width * 0.1, head + width * 0.02);
+          pen.strokeStyle = spark;
+          pen.lineWidth = 1.5;
+          pen.globalAlpha = Math.sin(Math.PI * Math.min(run / 1.2, 1)) * 0.85;
+          for (let line = 0; line < lines; line += 2) {
+            trace(line, width / 2 - head - tail, width / 2 - head, time, pull);
+            trace(line, width / 2 + head, width / 2 + head + tail, time, pull);
+          }
+        }
+        asked = requestAnimationFrame(draw);
+      };
+      const wake = () => {
+        if (seen && !asked && !document.hidden) asked = requestAnimationFrame(draw);
+      };
+
+      const replay = () => {
+        for (const motion of this.getAnimations({ subtree: true })) {
+          motion.cancel();
+          motion.play();
+        }
+        before = last;
+        start = clock();
+        wake();
+      };
+
+      read();
+      fit();
+      this.dataset.live = '';
+      if (again) {
+        again.hidden = false;
+        again.addEventListener('click', replay);
+      }
+      new ResizeObserver(() => {
+        fit();
+        wake();
+      }).observe(this);
+      new IntersectionObserver(([entry]) => {
+        const back = entry.isIntersecting && !seen;
+        seen = entry.isIntersecting;
+        if (back && clock() - start > 30_000) replay();
+        else wake();
+      }).observe(this);
+      new MutationObserver(read).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+      document.addEventListener('visibilitychange', wake);
+      wake();
+    }
+  }
+  customElements.define('fd-flow', FidraqFlow);
+</script>

@@ -1,0 +1,49 @@
+---
+import { translator, type Lang } from '../lib/i18n';
+
+interface Props {
+  lang: Lang;
+}
+const t = translator(Astro.props.lang);
+---
+
+<fd-theme>
+  <label class="relative inline-flex items-center gap-[0.4rem] text-muted-foreground focus-within:text-foreground hover:text-foreground">
+    <span class="sr-only">{t('theme.label')}</span>
+    <svg class="size-[0.9375rem] shrink-0" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" stroke-width="1.5"></circle><path d="M8 1.75a6.25 6.25 0 0 1 0 12.5Z" fill="currentColor"></path></svg>
+    <select class="cursor-pointer appearance-none bg-transparent py-1 text-14 font-medium [&_option]:bg-popover [&_option]:text-popover-foreground">
+      <option value="system">{t('theme.system')}</option>
+      <option value="light">{t('theme.light')}</option>
+      <option value="dark">{t('theme.dark')}</option>
+    </select>
+  </label>
+</fd-theme>
+
+<script>
+  const system = matchMedia('(prefers-color-scheme: dark)');
+  const stored = () => {
+    const value = localStorage.getItem('fd-theme');
+    return value === 'light' || value === 'dark' ? value : 'system';
+  };
+  const apply = () => {
+    const choice = stored();
+    const theme = choice === 'system' ? (system.matches ? 'dark' : 'light') : choice;
+    document.documentElement.dataset.theme = theme;
+    document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')!.content = theme === 'dark' ? '#121417' : '#ffffff';
+  };
+  system.addEventListener('change', apply);
+
+  class FidraqTheme extends HTMLElement {
+    connectedCallback() {
+      const select = this.querySelector('select');
+      if (!select) return;
+      select.value = stored();
+      select.addEventListener('change', () => {
+        if (select.value === 'system') localStorage.removeItem('fd-theme');
+        else localStorage.setItem('fd-theme', select.value);
+        apply();
+      });
+    }
+  }
+  customElements.define('fd-theme', FidraqTheme);
+</script>

@@ -1,0 +1,30 @@
+{
+  "name": "fidraq-website",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "lint": "oxlint --deny-warnings src scripts",
+    "preview": "astro preview",
+    "record": "playwright test -c scripts/record.config.ts"
+  },
+  "dependencies": {
+    "@astrojs/sitemap": "3.7.8",
+    "@fidraq/brand": "workspace:*",
+    "@fontsource-variable/ibm-plex-sans": "5.3.1",
+    "@fontsource/ibm-plex-sans-arabic": "5.3.1",
+    "@tailwindcss/vite": "4.3.5",
+    "astro": "7.4.14",
+    "sharp": "0.35.6",
+    "tailwindcss": "4.3.5",
+    "yaml": "2.9.1"
+  },
+  "devDependencies": {
+    "@fidraq/devkit": "workspace:*",
+    "@playwright/test": "1.65.1",
+    "oxlint": "1.94.0",
+    "oxlint-tsgolint": "7.0.2008"
+  }
+}

@@ -1,0 +1,105 @@
+.fd-phone {
+  position: relative;
+  aspect-ratio: 1350 / 2760;
+  container-type: inline-size;
+}
+
+.fd-phone .ground {
+  position: absolute;
+  inset: 0.8% 1.85% 0.84% 1.2%;
+  border-radius: 19cqi;
+  box-shadow:
+    0 0.6cqi 1.2cqi rgb(19 32 58 / 0.12),
+    0 7cqi 12cqi -4cqi rgb(19 32 58 / 0.22),
+    0 26cqi 44cqi -18cqi rgb(19 32 58 / 0.32);
+}
+
+[data-theme='dark'] .fd-phone .ground {
+  box-shadow:
+    0 7cqi 12cqi -4cqi rgb(0 0 0 / 0.6),
+    0 26cqi 44cqi -18cqi rgb(0 0 0 / 0.75);
+}
+
+.fd-phone .screen {
+  position: absolute;
+  inset-block-start: calc(100% * 69 / 2760);
+  left: calc(100% * 72 / 1350);
+  inline-size: calc(100% * 1206 / 1350);
+  block-size: calc(100% * 2622 / 2760);
+  border-radius: 12.6cqi;
+  overflow: hidden;
+  background: var(--fd-card);
+}
+
+.fd-phone .frame {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+
+.fd-phone .frame.on {
+  opacity: 1;
+}
+
+.fd-phone.play .frame {
+  opacity: 1;
+  animation: arrive 1ms step-start both;
+  animation-delay: calc(var(--i) * var(--reel-step, 1100ms) - 350ms);
+}
+
+.fd-phone.play .frame:first-child {
+  animation: none;
+}
+
+.fd-phone .frame img,
+.fd-phone .bezel img {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.fd-phone .frame img {
+  object-fit: cover;
+  object-position: top;
+}
+
+.fd-phone .bezel {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.fd-phone picture.dark,
+[data-theme='dark'] .fd-phone picture.light {
+  display: none;
+}
+
+[data-theme='dark'] .fd-phone picture.dark {
+  display: block;
+}
+
+.fd-phone picture {
+  display: block;
+  block-size: 100%;
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fd-phone.play .frame {
+    animation: none;
+    opacity: 0;
+  }
+
+  .fd-phone.play .frame:last-child {
+    opacity: 1;
+  }
+}

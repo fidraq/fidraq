@@ -1,0 +1,46 @@
+---
+import { Picture } from 'astro:assets';
+import black from '../assets/apple-bezels/iphone-18-pro-black-portrait.png';
+import silver from '../assets/apple-bezels/iphone-18-pro-silver-portrait.png';
+import type { Shot } from '../lib/recording';
+
+interface Props {
+  frames: Shot[];
+  label?: string;
+  sizes: string;
+  play?: boolean;
+  eager?: boolean;
+}
+const { frames, label, sizes, play = false, eager = false } = Astro.props;
+const widths = (width: number) => [...new Set([Math.min(402, width), Math.min(804, width), width])];
+const sides = (frame: Shot) => [
+  { image: frame.light, tone: frame.dark ? 'light' : undefined },
+  ...(frame.dark ? [{ image: frame.dark, tone: 'dark' }] : []),
+];
+const bezels = [
+  { image: silver, tone: 'light' },
+  { image: black, tone: 'dark' },
+];
+---
+
+{
+  frames.length > 0 && (
+    <div class:list={['fd-phone', { play }]} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : 'true'}>
+      <div class="ground" />
+      <div class="screen">
+        {frames.map((frame, i) => (
+          <div class:list={['frame', { on: i === 0 }]} style={`--i: ${i}`} data-frame={i}>
+            {sides(frame).map(({ image, tone }) => (
+              <Picture src={image} alt="" formats={['avif', 'webp']} fallbackFormat="png" widths={widths(image.width)} sizes={sizes} loading={eager && i === 0 ? 'eager' : 'lazy'} fetchpriority={eager && i === 0 ? 'high' : undefined} pictureAttributes={{ class: tone }} />
+            ))}
+          </div>
+        ))}
+      </div>
+      <div class="bezel">
+        {bezels.map(({ image, tone }) => (
+          <Picture src={image} alt="" formats={['avif', 'webp']} fallbackFormat="png" widths={[338, 675, 1012, 1350]} sizes={sizes} loading={eager ? 'eager' : 'lazy'} fetchpriority={eager ? 'high' : undefined} pictureAttributes={{ class: tone }} />
+        ))}
+      </div>
+    </div>
+  )
+}

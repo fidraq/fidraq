@@ -1,0 +1,146 @@
+---
+import { translator, type Key, type Lang } from '../lib/i18n';
+import { momentIds, recordingIn, shots, type MomentId } from '../lib/recording';
+import Block from './Block.astro';
+import Phone from './Phone.astro';
+import Shot from './Shot.astro';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const t = translator(lang);
+const recording = recordingIn(lang);
+const key = (id: MomentId, part: string) => `play.${id}.${part}` as Key;
+const exchanges = {
+  request: ['sh', 'json'],
+  gateway: ['json', 'json'],
+  webhook: ['json', 'http'],
+} as const;
+const narrow: Partial<Record<MomentId, string>> = { page: 'phone', bank: 'bank-phone', dashboard: 'dashboard-phone' };
+const screens = shots(['reel-1', 'reel-2', 'reel-3', 'reel-4', 'dashboard-phone'], lang);
+const handset = screens.length === 5;
+---
+
+<section class="fd-story-section" aria-labelledby="story-title">
+  <fd-story>
+    <div class="pin">
+      <div class="fd-wrap inner">
+        <header>
+          <h2 id="story-title">{t('play.title')}</h2>
+          <p class="sub">{t('play.sub')}</p>
+        </header>
+        <div class:list={['stage', { 'with-phone': handset }]}>
+          <div class="rail" aria-hidden="true"><span /></div>
+          <div class="moments" role="group" aria-label={t('play.moments')}>
+            {
+              momentIds.map((id, i) => (
+                <div class:list={['moment', { now: i === 0, 'has-phone': handset && id in narrow }]} data-moment style={`--n: ${i}`}>
+                  <button type="button" id={`moment-${id}`} aria-controls={`moment-${id}-panel`} aria-current={i === 0 ? 'step' : undefined}>
+                    <span class="dot" />
+                    <span class="number">{i + 1}</span>
+                    <span class="label">{t(key(id, 'title'))}</span>
+                  </button>
+                  <div class="panel" id={`moment-${id}-panel`}>
+                    <div class="say">
+                      <div>
+                        <h3>
+                          <span class="count">{i + 1}</span>
+                          {t(key(id, 'title'))}
+                        </h3>
+                        <p>{t(key(id, 'text'))}</p>
+                      </div>
+                    </div>
+                    <div class="show">
+                      {id in exchanges ? (
+                        <div class="pair">
+                          {(['sent', 'received'] as const).map((side, i) => {
+                            const code = recording[id as keyof typeof exchanges][side];
+                            return code && <Block lang={lang} title={t(key(id, side))} code={code} syntax={exchanges[id as keyof typeof exchanges][i]} clip />;
+                          })}
+                        </div>
+                      ) : (
+                        <Shot lang={lang} name={id} narrow={narrow[id]} alt={t(key(id, 'shot'))} sizes="(min-width: 56rem) 34rem, 60vw" />
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ))
+            }
+          </div>
+          {handset && <div class="handset"><div class="fit"><Phone frames={screens} sizes="(min-width: 56rem) 17rem, 50vw" /></div></div>}
+        </div>
+        <p class="measured">{t('play.measured', { ms: String(recording.toldMs) })}</p>
+      </div>
+    </div>
+  </fd-story>
+</section>
+
+<script>
+  class FidraqStory extends HTMLElement {
+    connectedCallback() {
+      if (document.documentElement.dataset.story !== 'scroll') return;
+      const pin = this.querySelector<HTMLElement>('.pin')!;
+      const fill = this.querySelector<HTMLElement>('.rail span')!;
+      const frames = [...this.querySelectorAll<HTMLElement>('.handset [data-frame]')];
+      const screens = [0, 1, 2, 3, 3, 4];
+      const moments = [...this.querySelectorAll<HTMLElement>('[data-moment]')];
+      const tabs = moments.map((moment) => moment.querySelector<HTMLButtonElement>('button')!);
+      const last = moments.length - 1;
+      let current = 0;
+      let waiting = false;
+
+      const show = (next: number) => {
+        if (next === current) return;
+        moments.forEach((moment, i) => {
+          moment.classList.toggle('past', i < next);
+          moment.classList.toggle('now', i === next);
+          if (i === next) tabs[i].setAttribute('aria-current', 'step');
+          else tabs[i].removeAttribute('aria-current');
+        });
+        frames.forEach((frame, i) => frame.classList.toggle('on', i <= screens[next]));
+        this.toggleAttribute('data-phone', moments[next].classList.contains('has-phone'));
+        current = next;
+      };
+
+      const room = () => this.offsetHeight - pin.offsetHeight;
+      const top = () => this.getBoundingClientRect().top - parseFloat(getComputedStyle(pin).top);
+
+      const follow = () => {
+        waiting = false;
+        const raw = Math.min(Math.max(-top() / room(), 0), 1);
+        const at = Math.min(Math.max(raw * moments.length - 0.5, 0), last);
+        fill.style.setProperty('--p', String(at / last));
+        show(Math.round(at));
+      };
+
+      const go = (next: number) => {
+        const target = window.scrollY + top() + ((next + 0.5) / moments.length) * room();
+        window.scrollTo({ top: target, behavior: 'smooth' });
+      };
+
+      const onScroll = () => {
+        if (waiting) return;
+        waiting = true;
+        requestAnimationFrame(follow);
+      };
+      addEventListener('scroll', onScroll, { passive: true });
+      addEventListener('resize', onScroll, { passive: true });
+      follow();
+
+      tabs.forEach((tab, i) => {
+        tab.addEventListener('click', () => go(i));
+        tab.addEventListener('keydown', (event) => {
+          const forward = getComputedStyle(this).direction === 'rtl' ? 'ArrowLeft' : 'ArrowRight';
+          const back = forward === 'ArrowLeft' ? 'ArrowRight' : 'ArrowLeft';
+          const next = { [forward]: Math.min(i + 1, last), [back]: Math.max(i - 1, 0), Home: 0, End: last }[event.key];
+          if (next === undefined) return;
+          event.preventDefault();
+          go(next);
+          tabs[next].focus({ preventScroll: true });
+        });
+      });
+    }
+  }
+  customElements.define('fd-story', FidraqStory);
+</script>

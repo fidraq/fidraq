@@ -1,0 +1,62 @@
+---
+import '../styles/site.css';
+import latin from '@fontsource-variable/ibm-plex-sans/files/ibm-plex-sans-latin-wght-normal.woff2?url';
+import arabicBold from '@fontsource/ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-arabic-700-normal.woff2?url';
+import arabic from '@fontsource/ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-arabic-400-normal.woff2?url';
+import mark from '@fidraq/brand/mark.svg?url';
+import Footer from '../components/Footer.astro';
+import Header from '../components/Header.astro';
+import { dirs, langs, localPath, translator, type Lang } from '../lib/i18n';
+
+interface Props {
+  lang: Lang;
+  path: string;
+  title?: string;
+  listed?: boolean;
+  bare?: boolean;
+}
+const { lang, path, title, listed = true, bare = false } = Astro.props;
+const t = translator(lang);
+const site = Astro.site!;
+const address = (to: Lang) => new URL(localPath(to, path), site).href;
+const fonts = lang === 'ar' ? [arabic, arabicBold, latin] : [latin];
+const heading = title ? `${title} | ${t('brand.name')}` : t('meta.title');
+const picture = new URL(`/og/${lang}.png`, site).href;
+const start = `(()=>{const d=document.documentElement,s=localStorage.getItem('fd-theme');d.dataset.theme=s==='light'||s==='dark'?s:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.querySelector('meta[name=theme-color]').content=d.dataset.theme==='dark'?'#121417':'#ffffff';if(!matchMedia('(prefers-reduced-motion: reduce)').matches&&innerHeight>=600)d.dataset.story='scroll'})()`;
+---
+
+<!doctype html>
+<html lang={lang} dir={dirs[lang]}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{heading}</title>
+    <meta name="description" content={t('meta.description')} />
+    {!listed && <meta name="robots" content="noindex" />}
+    {listed && <link rel="canonical" href={address(lang)} />}
+    {listed && langs.map((to) => <link rel="alternate" hreflang={to} href={address(to)} />)}
+    {listed && <link rel="alternate" hreflang="x-default" href={address('en')} />}
+    <link rel="icon" type="image/svg+xml" href={mark} />
+    {fonts.map((font) => <link rel="preload" as="font" type="font/woff2" href={font} crossorigin />)}
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={t('brand.name')} />
+    <meta property="og:title" content={heading} />
+    <meta property="og:description" content={t('meta.description')} />
+    <meta property="og:url" content={address(lang)} />
+    <meta property="og:locale" content={lang === 'ar' ? 'ar_SA' : 'en_US'} />
+    <meta property="og:image" content={picture} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#ffffff" />
+    <script is:inline set:html={start} />
+  </head>
+  <body>
+    <a class="absolute start-2 top-2 z-20 -translate-y-[200%] rounded-lg bg-foreground px-3.5 py-2 text-15 font-medium text-background no-underline focus:translate-y-0" href="#content">{t('a11y.skip')}</a>
+    {!bare && <Header lang={lang} />}
+    <main id="content">
+      <slot />
+    </main>
+    {!bare && <Footer lang={lang} />}
+  </body>
+</html>

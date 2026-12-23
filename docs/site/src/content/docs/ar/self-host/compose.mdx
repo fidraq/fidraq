@@ -11,9 +11,11 @@ import { Steps } from '@astrojs/starlight/components';
 
 <Steps>
 
-1. **احصل على الملفات.** انسخ المجلد `deploy/compose` من [مستودع فِضْرَق](https://github.com/fidraq/fidraq) إلى خادمك، ثم أنشئ ملف الإعدادات من المثال:
+1. **احصل على الملفات.** نزّل [مستودع فِضْرَق](https://github.com/fidraq/fidraq) على خادمك، وادخل مجلده `deploy/compose`، ثم أنشئ ملف الإعدادات من المثال:
 
    ```sh
+   git clone --depth 1 https://github.com/fidraq/fidraq.git
+   cd fidraq/deploy/compose
    cp .env.example .env
    ```
 

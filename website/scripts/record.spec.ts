@@ -1,0 +1,342 @@
+import sharp from 'sharp';
+import { execFileSync } from 'child_process';
+import fs from 'fs';
+import http from 'http';
+import https from 'https';
+import path from 'path';
+import { sessionCookie } from '@fidraq/devkit';
+import { WorkspaceService } from '@fidraq/proto/fidraq/dashboard/workspace/v1/workspace_pb';
+import { Environment } from '@fidraq/proto/fidraq/dashboard/developer/v1/api_keys_pb';
+import { WebhookEndpointService } from '@fidraq/proto/fidraq/dashboard/developer/v1/webhooks_pb';
+import { PaymentIntentService } from '@fidraq/proto/fidraq/payments/v1/payment_intents_pb';
+import { devices, test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { dashboard as dashboardUrl } from '../../khazina/tests/e2e/fixtures/dashboard';
+import { tunnelHeaders } from '../../khazina/tests/e2e/fixtures/edge';
+import { cardFormReady, challengeCard, challengeWindow, dashboard as dashboardApi, expectPaid, fillCard, fillDetails, passChallenge, paymentElement, sandboxMerchant, type Merchant } from '../../khazina/tests/e2e/fixtures/fidraq';
+
+type Lang = 'en' | 'ar';
+type Theme = 'light' | 'dark';
+type Exchange = { sent: string; received?: string };
+type Run = { recordTime: string; amount: string; currencyCode: string; toldMs: number; request: Exchange; gateway: Exchange; webhook: Exchange };
+
+const recordingDir = path.resolve(__dirname, '../src/recording');
+const shotsDir = path.join(recordingDir, 'shots');
+const safariDir = path.resolve(__dirname, '../.record/safari');
+const themes: Theme[] = ['light', 'dark'];
+const desktop = { width: 1440, height: 900 };
+const iPhone = devices['iPhone 15 Pro'];
+const screen = { width: 402, height: 874 };
+const island = 62;
+const phone = { width: screen.width, height: screen.height - island };
+const amount = '15.000';
+const currencyCode = 'BHD';
+const orders: Record<Lang, { amount: string; currencyCode: string; description: string }> = {
+  en: { amount, currencyCode, description: 'Order 1001' },
+  ar: { amount, currencyCode, description: 'طلب 1001' },
+};
+const shop: Record<Lang, string> = { en: 'Dar Al-Bunn Coffee', ar: 'دار البن' };
+const payer = { contact: 'abdullah@example.com', name: 'Abdullah Al-Qahtani' };
+
+function env(name: string): string {
+  const value = process.env[name];
+  if (!value) throw new Error(`${name} is not set: the e2e global setup sets it before the recording starts`);
+  return value;
+}
+
+const secrets = [/sk_(test|live)_[A-Za-z0-9]{8,}/, /whsec_[A-Za-z0-9+/=]{8,}/, /\bauthorization"?\s*[:=]/i, /\b(bearer|basic)\s+[A-Za-z0-9+/_=.-]{8,}/i, /password/i];
+
+function safe(text: string, what: string): string {
+  const leaked = secrets.find((pattern) => pattern.test(text));
+  if (leaked) throw new Error(`${what} holds something that looks like a secret (${leaked.source}), so the recording stops here and writes nothing`);
+  return text;
+}
+
+function pretty(text: string): string {
+  try {
+    return JSON.stringify(JSON.parse(text), null, 2);
+  } catch {
+    return text;
+  }
+}
+
+async function reach(url: string, init: RequestInit): Promise<Response> {
+  for (let tries = 1; ; tries += 1) {
+    try {
+      return await fetch(url, init);
+    } catch (error) {
+      if (tries === 4) throw error;
+      await new Promise((resolve) => setTimeout(resolve, tries * 1500));
+    }
+  }
+}
+
+async function call(m: Merchant, method: 'GET' | 'POST', route: string, body?: unknown): Promise<{ text: string; json: any }> {
+  const res = await reach(`${env('KHAZINA_TEST_API_URL')}${route}`, {
+    method,
+    headers: { ...tunnelHeaders(), Authorization: `Bearer ${m.secret}`, ...(body ? { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`${method} ${route} answered ${res.status}: ${text}`);
+  return { text, json: JSON.parse(text) };
+}
+
+async function open(browser: Browser, lang: Lang, onPhone: boolean): Promise<BrowserContext> {
+  const shape = onPhone ? { ...iPhone, viewport: phone } : { viewport: desktop, deviceScaleFactor: 2 };
+  const context = await browser.newContext({ ...shape, locale: lang, timezoneId: 'Asia/Riyadh', colorScheme: 'light' });
+  const ours = [new URL(env('KHAZINA_TEST_BASE_URL')).origin, new URL(dashboardUrl()).origin];
+  await context.route((url) => ours.includes(url.origin), (route) => route.continue({ headers: { ...route.request().headers(), ...tunnelHeaders() } }));
+  return context;
+}
+
+async function capture(page: Page, file: string) {
+  const taken = await page.screenshot();
+  if (page.viewportSize()?.width !== phone.width) return fs.writeFileSync(file, taken);
+  const top = island * iPhone.deviceScaleFactor;
+  const { data } = await sharp(taken).extract({ left: 0, top: 0, width: 1, height: 1 }).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const full = await sharp(taken).extend({ top, background: { r: data[0], g: data[1], b: data[2] } }).png().toBuffer();
+  const { width, height } = await sharp(full).metadata();
+  expect([width, height], 'a phone picture fills the iPhone 18 Pro screen exactly').toEqual([screen.width * iPhone.deviceScaleFactor, screen.height * iPhone.deviceScaleFactor]);
+  fs.writeFileSync(file, full);
+}
+
+async function shoot(page: Page, name: string, lang: Lang) {
+  for (const theme of themes) {
+    await page.emulateMedia({ colorScheme: theme });
+    await page.waitForTimeout(250);
+    await capture(page, path.join(shotsDir, `${name}-${lang}-${theme}.png`));
+  }
+  await page.emulateMedia({ colorScheme: 'light' });
+}
+
+async function shootDashboard(page: Page, name: string, lang: Lang) {
+  for (const theme of themes) {
+    await page.evaluate((chosen) => localStorage.setItem('fidraq-theme', chosen), theme);
+    await page.reload({ waitUntil: 'networkidle' });
+    await expect(page.locator('html'), `the dashboard is in ${theme} mode`).toHaveClass(theme === 'dark' ? /dark/ : /^(?!.*dark)/);
+    await expect(page.locator('html'), `the dashboard is in ${lang}`).toHaveAttribute('dir', lang === 'ar' ? 'rtl' : 'ltr');
+    await capture(page, path.join(shotsDir, `${name}-${lang}-${theme}.png`));
+  }
+}
+
+async function signIn(context: BrowserContext, merchant: Merchant, lang: Lang): Promise<Page> {
+  const home = new URL(dashboardUrl());
+  await context.addCookies([{ name: sessionCookie, value: merchant.token, domain: home.hostname, path: '/', secure: true, httpOnly: true, sameSite: 'Lax' }]);
+  await context.addCookies([{ name: 'PARAGLIDE_LOCALE', value: lang, domain: home.hostname, path: '/' }]);
+  return context.newPage();
+}
+
+const simulatorName = 'iPhone 18 Pro';
+
+function simctl(...args: string[]): string {
+  return execFileSync('xcrun', ['simctl', ...args], { encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] });
+}
+
+function findSimulator(): string | undefined {
+  if (process.env.FIDRAQ_SAFARI !== '1') return undefined;
+  try {
+    const listed: { devices: Record<string, { name: string; udid: string }[]> } = JSON.parse(simctl('list', 'devices', 'available', '-j'));
+    return Object.values(listed.devices).flat().find((device) => device.name === simulatorName)?.udid;
+  } catch {
+    return undefined;
+  }
+}
+
+type Door = { origin: string; close: () => Promise<void> };
+
+async function openDoor(): Promise<Door> {
+  const target = new URL(env('KHAZINA_TEST_BASE_URL'));
+  const server = http.createServer((req, res) => {
+    const upstream = https.request({ host: target.hostname, port: 443, method: req.method, path: req.url, headers: { ...req.headers, host: target.host, ...tunnelHeaders() } }, (answer) => {
+      res.writeHead(answer.statusCode ?? 502, answer.headers);
+      answer.pipe(res);
+    });
+    upstream.on('error', () => res.destroy());
+    req.pipe(upstream);
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('the local helper for Safari did not get a port');
+  return { origin: `http://localhost:${address.port}`, close: () => new Promise((resolve) => server.close(() => resolve())) };
+}
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const ms = (at: { seconds: bigint; nanos: number }) => Number(at.seconds) * 1000 + at.nanos / 1e6;
+
+async function shootInSafari(simulator: string, door: Door, sessionUrl: string, name: string, lang: Lang) {
+  const url = new URL(sessionUrl);
+  simctl('ui', simulator, 'appearance', 'light');
+  simctl('openurl', simulator, `${door.origin}${url.pathname}?lang=${lang}`);
+  await wait(9000);
+  for (const theme of themes) {
+    simctl('ui', simulator, 'appearance', theme);
+    await wait(2500);
+    simctl('io', simulator, 'screenshot', '--type=png', path.join(safariDir, `${name}-${lang}-${theme}.png`));
+  }
+}
+
+type Paid = { created: { text: string; json: any } };
+
+async function pay(context: BrowserContext, merchant: Merchant, lang: Lang, names: { open: string[]; filled?: string; bank: string[]; paid?: string }, safari?: (sessionUrl: string, name: string) => Promise<void>): Promise<Paid> {
+  const created = await call(merchant, 'POST', '/v1/checkoutSessions', orders[lang]);
+  const page = await context.newPage();
+  await page.goto(`${created.json.url}?lang=${lang}`);
+  await expect(page.locator('[data-screen="pay"]')).toBeVisible();
+  await expect(page.getByText(shop[lang]).first(), 'the payment page shows the shop name').toBeVisible();
+  await cardFormReady(page);
+  for (const name of names.open) await shoot(page, name, lang);
+
+  await fillDetails(page, payer.contact, payer.name);
+  await fillCard(paymentElement(page), challengeCard);
+  await page.locator('[data-pay]').focus();
+  if (names.filled) await shoot(page, names.filled, lang);
+
+  await page.locator('[data-pay]').click();
+  await expect(page.getByRole('dialog')).toBeVisible({ timeout: 60000 });
+  await expect(challengeWindow(page).locator('#acssubmit')).toBeVisible({ timeout: 60000 });
+  await page.waitForTimeout(1000);
+  for (const name of names.bank) await shoot(page, name, lang);
+
+  await passChallenge(page);
+  await expect(page.getByRole('dialog')).toBeHidden({ timeout: 60000 });
+  await expectPaid(page);
+  await page.waitForTimeout(1200);
+  if (names.paid) await shoot(page, names.paid, lang);
+  await safari?.(created.json.url, 'paid');
+  await page.close();
+  return { created };
+}
+
+const proofKeys = /^(authenticationToken|acsTransactionId|dsTransactionId|threeDSServerTransactionId|accountAuthenticationValue|cavv|ucaf|xid)$/i;
+
+function proofs(value: unknown, parent = ''): string[] {
+  if (!value || typeof value !== 'object') return [];
+  return Object.entries(value).flatMap(([key, held]) => {
+    const proof = proofKeys.test(key) || (parent === '3ds' && key === 'transactionId');
+    return proof && typeof held === 'string' ? [held] : proofs(held, key);
+  });
+}
+
+function masked(text: string, gatewayAnswer: string): string {
+  const answer = JSON.parse(gatewayAnswer);
+  const ids = [answer.merchant, answer.transaction?.acquirer?.merchantId, answer.transaction?.terminal, ...proofs(answer)].filter((id): id is string => typeof id === 'string' && id.length > 3);
+  const hidden = [...new Set(ids)].toSorted((x, y) => y.length - x.length).reduce((all, id) => all.split(id).join('x'.repeat(id.length)), text);
+  const hosts: [string, string][] = [
+    [new URL(env('KHAZINA_TEST_BASE_URL')).host, 'checkout.fidraq.com'],
+    [new URL(env('KHAZINA_TEST_API_URL')).host, 'api.fidraq.com'],
+    [new URL(dashboardUrl()).host, 'dashboard.fidraq.com'],
+  ];
+  const hosted = hosts.reduce((all, [tunnel, home]) => all.split(tunnel).join(home), hidden);
+  const left = hosted.match(/e2e-[a-z0-9-]+\.fidraq\.com/);
+  if (left) throw new Error(`the recording still names the test tunnel (${left[0]}), so it stops here and writes nothing`);
+  return hosted;
+}
+
+async function record(browser: Browser, merchant: Merchant, hooks: string, lang: Lang, safari?: (sessionUrl: string, name: string, lang: Lang) => Promise<void>): Promise<Run> {
+  await dashboardApi(WorkspaceService, merchant.token).updateAccount({ accountId: merchant.accountId, account: { displayName: shop[lang] }, updateMask: { paths: ['display_name'] } });
+  const link = (await call(merchant, 'POST', '/v1/paymentLinks', orders[lang])).json;
+  const preview = await reach(`${env('KHAZINA_TEST_BASE_URL')}/l/${link.id}/image.png?lang=${lang}`, { headers: { ...tunnelHeaders(), 'Accept-Language': lang } });
+  if (!preview.ok || !preview.headers.get('content-type')?.startsWith('image/png')) throw new Error(`the preview picture of link ${link.id} answered ${preview.status} ${preview.headers.get('content-type')}`);
+  fs.writeFileSync(path.join(shotsDir, `link-${lang}.png`), Buffer.from(await preview.arrayBuffer()));
+
+  const wide = await open(browser, lang, false);
+  const hand = await open(browser, lang, true);
+
+  await pay(wide, merchant, lang, { open: ['page'], bank: ['bank'] });
+  const { created } = await pay(hand, merchant, lang, { open: ['phone', 'reel-1'], filled: 'reel-2', bank: ['reel-3', 'bank-phone'], paid: 'reel-4' }, safari && ((url, name) => safari(url, name, lang)));
+  const session = created.json;
+  const request: Exchange = {
+    sent: ['curl -X POST https://api.fidraq.com/v1/checkoutSessions \\', '  -u "$FIDRAQ_SECRET_KEY:" \\', '  -H "Idempotency-Key: $(uuidgen)" \\', '  -H "Content-Type: application/json" \\', `  -d '${JSON.stringify(orders[lang], null, 2).replace(/\n/g, '\n  ')}'`].join('\n'),
+    received: pretty(created.text),
+  };
+
+  const paid = (await call(merchant, 'GET', `/v1/checkoutSessions/${session.id}`)).json;
+  const paymentIntentId: string = paid.paymentIntent.id;
+  expect(paid.paymentIntent.state, 'the recorded payment succeeded').toBe('STATE_SUCCEEDED');
+
+  let event: any;
+  await expect
+    .poll(async () => {
+      const { events } = (await call(merchant, 'GET', '/v1/events?pageSize=50')).json;
+      event = (events ?? []).find((e: any) => e.type === 'payment_intent.succeeded' && e.paymentIntent?.id === paymentIntentId);
+      return Boolean(event);
+    }, { message: 'the payment_intent.succeeded event of the recorded payment', timeout: 30000 })
+    .toBe(true);
+
+  const { gatewayRequests } = await dashboardApi(PaymentIntentService, merchant.token).listGatewayRequests({ paymentIntentId, pageSize: 50 });
+  const sentToBank = (gatewayRequests ?? []).toReversed().find((r) => /"apiOperation"\s*:\s*"PAY"/.test(r.requestBody ?? ''));
+  if (!sentToBank?.finishTime) throw new Error(`payment ${paymentIntentId} has no answered PAY request to the gateway among its ${gatewayRequests?.length ?? 0} bank requests`);
+
+  let firstTry: number | undefined;
+  await expect
+    .poll(async () => {
+      const { webhookDeliveries } = await dashboardApi(WebhookEndpointService, merchant.token).listWebhookDeliveries({ webhookEndpointId: hooks });
+      const delivery = (webhookDeliveries ?? []).find((d) => d.eventId === event.id && d.attemptCount === 1);
+      firstTry = delivery?.lastAttemptTime && ms(delivery.lastAttemptTime);
+      return Boolean(firstTry);
+    }, { message: 'the first try at sending the webhook of the recorded payment', timeout: 30000 })
+    .toBe(true);
+  const toldMs = Math.round(firstTry! - ms(sentToBank.finishTime));
+  expect(toldMs, "Fidraq tried to send the webhook after the bank's answer to PAY, both on Fidraq's own clock").toBeGreaterThan(0);
+
+  const home = new URL(dashboardUrl()).origin;
+  const board = await signIn(wide, merchant, lang);
+  await board.goto(`${home}/${merchant.accountId}/test/payments/${paymentIntentId}`, { waitUntil: 'networkidle' });
+  await expect(board.getByText(paymentIntentId).first(), 'the dashboard shows the recorded payment').toBeVisible();
+  await shootDashboard(board, 'dashboard', lang);
+  await board.goto(`${home}/${merchant.accountId}/test/payments`, { waitUntil: 'networkidle' });
+  await shootDashboard(board, 'payments', lang);
+  const pocket = await signIn(hand, merchant, lang);
+  await pocket.goto(`${home}/${merchant.accountId}/test/payments/${paymentIntentId}`, { waitUntil: 'networkidle' });
+  await expect(pocket.getByText(paymentIntentId).first(), 'the dashboard on the phone shows the recorded payment').toBeVisible();
+  await shootDashboard(pocket, 'dashboard-phone', lang);
+
+  await wide.close();
+  await hand.close();
+  const run: Run = {
+    recordTime: new Date().toISOString(),
+    amount,
+    currencyCode,
+    toldMs,
+    request,
+    gateway: { sent: pretty(sentToBank.requestBody), received: pretty(sentToBank.responseBody) },
+    webhook: { sent: JSON.stringify(event, null, 2) },
+  };
+  return JSON.parse(masked(JSON.stringify(run), sentToBank.responseBody));
+}
+
+test('record one real test payment in each language for the website', async ({ browser }) => {
+  fs.mkdirSync(shotsDir, { recursive: true });
+  const simulator = findSimulator();
+  const door = simulator ? await openDoor() : undefined;
+  let runs: Record<Lang, Run>;
+  try {
+    if (simulator) {
+      try {
+        simctl('boot', simulator);
+      } catch (error) {
+        if (!(error instanceof Error && 'stderr' in error && /current state: Booted/.test(String(error.stderr)))) throw error;
+      }
+      simctl('bootstatus', simulator, '-b');
+      fs.mkdirSync(safariDir, { recursive: true });
+      simctl('status_bar', simulator, 'override', '--time', '9:41', '--batteryState', 'charged', '--batteryLevel', '100', '--wifiBars', '3', '--cellularBars', '4');
+    }
+    const merchant = await sandboxMerchant();
+    const { id: hooks } = await dashboardApi(WebhookEndpointService, merchant.token).createWebhookEndpoint({
+      accountId: merchant.accountId,
+      environment: Environment.TEST,
+      webhookEndpoint: { url: 'https://webhooks.invalid/dar-al-bunn', eventTypes: ['payment_intent.succeeded'] },
+    });
+    const safari = simulator && door ? (url: string, name: string, lang: Lang) => shootInSafari(simulator, door, url, name, lang) : undefined;
+    runs = { en: await record(browser, merchant, hooks, 'en', safari), ar: await record(browser, merchant, hooks, 'ar', safari) };
+  } finally {
+    await door?.close();
+    if (simulator) {
+      try {
+        simctl('shutdown', simulator);
+      } catch {}
+    }
+  }
+
+  fs.writeFileSync(path.join(recordingDir, 'recording.json'), `${safe(JSON.stringify(runs, null, 2), 'the recording')}\n`);
+});
