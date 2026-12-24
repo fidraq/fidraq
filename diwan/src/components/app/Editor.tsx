@@ -17,9 +17,9 @@ export function EditorLayout({ title, action, onClose, form, preview }: { title:
         <h1 className="flex-1 truncate text-sm font-medium">{title}</h1>
         {action}
       </header>
-      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        <div className="shrink-0 overflow-y-auto px-6 py-6 lg:w-150 lg:px-12">{form}</div>
-        <div className="min-w-0 flex-1 overflow-y-auto bg-muted px-6 py-6 lg:px-12">{preview}</div>
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
+        <div className="shrink-0 px-6 py-6 lg:w-150 lg:overflow-y-auto lg:px-12">{form}</div>
+        <div className="min-w-0 shrink-0 bg-muted px-6 py-6 lg:flex-1 lg:shrink lg:overflow-y-auto lg:px-12">{preview}</div>
       </div>
     </div>
   )
