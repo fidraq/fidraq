@@ -2,7 +2,6 @@ import type { DescService } from '@bufbuild/protobuf';
 import type { Client } from '@connectrpc/connect';
 import { client, reason, signIn } from '@fidraq/devkit';
 import { ApiKeyService, Environment as KeyEnvironment } from '@fidraq/proto/fidraq/dashboard/developer/v1/api_keys_pb';
-import { Environment as GatewayEnvironment, GatewayService, Notifications_State } from '@fidraq/proto/fidraq/dashboard/gateway/v1/gateway_pb';
 import { WorkspaceService } from '@fidraq/proto/fidraq/dashboard/workspace/v1/workspace_pb';
 import { CheckoutSessionService } from '@fidraq/proto/fidraq/payments/v1/checkout_sessions_pb';
 import { PaymentIntentService } from '@fidraq/proto/fidraq/payments/v1/payment_intents_pb';
@@ -101,11 +100,6 @@ export async function paymentMethodDomain(m: Merchant, domainName: string) {
 
 export async function paymentLink(m: Merchant, amount: string, description: string): Promise<PaymentLink> {
   return dashboard(PaymentLinkService, m.token).createPaymentLink({ accountId: m.accountId, environment: Environment.TEST, amount, currencyCode: 'BHD', description });
-}
-
-export async function gatewayUpdates(m: Merchant): Promise<Notifications_State> {
-  const { gateways } = await dashboard(GatewayService, m.token).listGateways({ accountId: m.accountId, environment: GatewayEnvironment.TEST });
-  return gateways[0]?.notifications?.state ?? Notifications_State.UNSPECIFIED;
 }
 
 export async function checkoutStatus(m: Merchant, checkoutSessionId: string): Promise<CheckoutSession> {
