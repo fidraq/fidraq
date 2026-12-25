@@ -103,7 +103,29 @@ import { Steps } from '@astrojs/starlight/components';
 
 للتحقق: يعرض `kubectl get cluster` حالة `Continuous Archiving` بقيمة `True`، ويعرض `kubectl get backups` النسخ الليلية. ومع مشغّل Prometheus، يطلق `metrics.podMonitor=true` و`metrics.alerts=true` تنبيهًا عند فشل نسخ التغييرات أو تأخرها، أو عند فشل نسخة ليلية أو غيابها.
 
-النسخة الاحتياطية التي لم تستعدها قط أمنية، لا نسخة احتياطية. استعدها في مجموعة تجريبية مرة كل شهر، بالطريقة أدناه.
+النسخة الاحتياطية التي لم تستعدها قط أمنية، لا نسخة احتياطية. مرة كل شهر، [تحقق من الاستعادة في قاعدة جانبية](#تحقق-من-الاستعادة-دون-المساس-بشيء). لا يغيّر ذلك شيئًا في القاعدة الحية.
+
+## خذ نسخة احتياطية الآن
+
+النسخة الليلية تعمل وحدها. ولأخذ نسخة كاملة الآن، قبل ترقية مثلًا:
+
+```sh
+kubectl apply -f - <<'EOF'
+apiVersion: postgresql.cnpg.io/v1
+kind: Backup
+metadata:
+  name: fidraq-before-upgrade
+spec:
+  cluster:
+    name: fidraq-db
+  method: plugin
+  pluginConfiguration:
+    name: barman-cloud.cloudnative-pg.io
+EOF
+kubectl get backup fidraq-before-upgrade -w
+```
+
+انتظر حتى تصير الحالة `completed`، ثم أوقف المتابعة بـ Ctrl+C. و`fidraq-db` هو اسم قاعدة بياناتك، أي الاسم الذي يعرضه `kubectl get cluster`. أعطِ كل نسخة تأخذها اسمًا جديدًا.
 
 ## نسخ احتياطية لا يستطيع أحد حذفها
 
@@ -111,7 +133,67 @@ import { Steps } from '@astrojs/starlight/components';
 
 يكتب Barman ملفًا صغيرًا من كل نسخة كاملة مرتين، فلا ينفع القفل إلا حيث تُبقي الكتابة فوق الملف نسخته القديمة. لا يدعم Cloudflare R2 الإصدارات، فيرفض القفل الكتابة الثانية وتفشل كل نسخة كاملة.
 
-## الاستعادة
+## تحقق من الاستعادة دون المساس بشيء
+
+تنشئ هذه الطريقة قاعدة بيانات ثانية صغيرة من النسخ الاحتياطية، بجانب القاعدة الحية. لا تراها الواجهة البرمجية أبدًا. وليس لها إعدادات نسخ احتياطي خاصة بها، فلا تكتب أبدًا في النسخ الحقيقية. اختر الوقت الذي تستعيد إليه وابدأ:
+
+```sh
+kubectl apply -f - <<'EOF'
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: fidraq-restore-test
+spec:
+  imageName: ghcr.io/cloudnative-pg/postgresql:19.0-minimal-trixie
+  instances: 1
+  bootstrap:
+    recovery:
+      source: fidraq-db
+      recoveryTarget:
+        targetTime: "2026-12-22 10:41:07+00"
+  externalClusters:
+    - name: fidraq-db
+      plugin:
+        name: barman-cloud.cloudnative-pg.io
+        parameters:
+          barmanObjectName: fidraq-backups
+          serverName: fidraq-db
+  storage:
+    size: 5Gi
+EOF
+kubectl get cluster fidraq-restore-test -w
+```
+
+الوقت بتوقيت UTC، وهذا ما تعنيه `+00` في آخره. تحتاج الاستعادة نسخة كاملة أُخذت قبل ذلك الوقت، ومعها التغييرات التي تلتها، فاختر وقتًا بعد أقدم نسخة يعرضها `kubectl get backups`.
+
+`serverName` هو القاعدة التي تقرأ نسخها الاحتياطية: الاسم الذي يعرضه `kubectl get cluster`، وهو `fidraq-db` قبل أي استعادة و`fidraq-db-2` بعدها. و`imageName` هو إصدار Postgres الذي تعمل به قاعدتك، ويطبعه `kubectl get cluster fidraq-db -o jsonpath='{.spec.imageName}'`. وأعطها تخزينًا أكبر من `5Gi` إن كانت قاعدتك أكبر من ذلك.
+
+انتظر حتى تصير الحالة `Cluster in healthy state`، ويستغرق ذلك دقائق، ثم أوقف المتابعة بـ Ctrl+C وانظر في داخلها:
+
+```sh
+kubectl exec fidraq-restore-test-1 -c postgres -- psql -d fidraq -c "select max(created_at) from payments.payment_intents"
+```
+
+يطبع هذا وقت آخر عملية دفع في القاعدة المستعادة، ويُفترض أن يكون قبل الوقت الذي اخترته بقليل. ثم احذف القاعدة التجريبية وقرصها:
+
+```sh
+kubectl delete cluster fidraq-restore-test
+```
+
+## التراجع عن خطأ
+
+إن حُذف شيء أو تغيّر بالخطأ، فلا تُرجع القاعدة الحية إلى الوراء أبدًا: سيمحو ذلك أيضًا كل عملية دفع تمت بعد الخطأ. أعِد ما ضاع فقط:
+
+1. استعد في قاعدة جانبية إلى ما قبل الخطأ مباشرة، [كما في الأعلى](#تحقق-من-الاستعادة-دون-المساس-بشيء)، واجعل الوقت قبل وقوعه بدقيقة.
+2. اقرأ ما ضاع من القاعدة الجانبية، بـ `psql` كما في الأعلى.
+3. أعِد ذلك وحده إلى القاعدة الحية.
+4. احذف القاعدة الجانبية.
+
+تبقى القاعدة الحية تعمل طوال الوقت، ويستمر العملاء في الدفع.
+
+## الاستعادة بعد فقدان القاعدة الحية
+
+استخدم هذه الطريقة فقط إن ضاعت القاعدة الحية أو لم تعد موثوقة: **فهي تنشئ قاعدة بيانات جديدة وتنقل الواجهة البرمجية إليها.** وللتحقق من نسخك الاحتياطية أو للتراجع عن خطأ، استخدم القسمين السابقين.
 
 تنشئ الاستعادة قاعدة بيانات جديدة من النسخ الاحتياطية، ولا تُغيّر القديمة أبدًا. أعطِ الجديدة اسمًا خاصًا بها، وحدّد القاعدة التي تستعيد منها:
 
@@ -121,7 +203,7 @@ helm upgrade fidraq oci://ghcr.io/fidraq/charts/fidraq --reuse-values \
   --set postgres.restore.from=fidraq-db
 ```
 
-هذا يستعيد حتى آخر تغيير في حاوية التخزين. وللعودة إلى لحظة معيّنة، مثل ما قبل خطأ مباشرة، أضف الوقت بتوقيت UTC: `--set postgres.restore.to=2026-12-22T10:41:07Z`.
+هذا يستعيد حتى آخر تغيير في حاوية التخزين. وللتوقف عند لحظة أسبق، أضف الوقت بتوقيت UTC: `--set postgres.restore.to=2026-12-22T10:41:07Z`. وكل ما جاء بعد تلك اللحظة لا يدخل القاعدة الجديدة.
 
 تبدأ القاعدة الجديدة نسخ نفسها احتياطيًا باسمها هي، فلا تكتب أبدًا فوق النسخ التي جاءت منها. وتنتقل الواجهة البرمجية إليها وحدها. تبقى القاعدة القديمة حتى تحذفها بـ `kubectl delete cluster fidraq-db` بعد أن تطمئن إلى الجديدة. وفي الاستعادة التالية، استعد من `fidraq-db-2` إلى `fidraq-db-3`.
 
