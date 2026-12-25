@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.1.0-rc.2](https://github.com/fidraq/fidraq/compare/v0.1.0-rc.1...v0.1.0-rc.2) (2026-12-25)
+
+
+### Features
+
+* **deploy:** self-host on Kubernetes only, with k3s for one server ([29e0d59](https://github.com/fidraq/fidraq/commit/29e0d59b8d71e36c7ef7e5668d8863a409347287))
+* **website:** show the k3s and Helm install on the home page ([ee55f78](https://github.com/fidraq/fidraq/commit/ee55f78a93e7bfb88eaa170695c5e90e3b3a85fd))
+
+
+### Fixes
+
+* **deploy:** backups on S3 with Object Lock, and self-host on Kubernetes only ([0c4d326](https://github.com/fidraq/fidraq/commit/0c4d3268308f6ff9b16b4f9a087140673616b5d1))
+* **deploy:** let the backup bucket decide on upload checksums ([b3bc063](https://github.com/fidraq/fidraq/commit/b3bc063c669204e9d386264726ad56f1cf6b7fbf))
+* **diwan:** let the payment link editor scroll on a phone ([4d5194c](https://github.com/fidraq/fidraq/commit/4d5194c34017f0f7f0e28646e75fd59355fcab1d))
+* **diwan:** let the payment link editor scroll on a phone ([9887837](https://github.com/fidraq/fidraq/commit/98878374c560b2feb1738eb7cbe8eeca42c183e9))
+
+
+### Docs
+
+* **self-host:** one guide for one server or a cluster, backups on S3 with Object Lock ([5728dae](https://github.com/fidraq/fidraq/commit/5728dae056d5b84121202dde42df20163e7bf846))
+
 ## 0.1.0-rc.1 (2026-12-24)
 
 
