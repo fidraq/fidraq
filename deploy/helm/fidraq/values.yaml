@@ -64,6 +64,7 @@ backups:
   retention: 30d
   schedule: "0 0 3 * * *"
   walEvery: 60s
+  checksums: when_supported
 
 ingress:
   enabled: true

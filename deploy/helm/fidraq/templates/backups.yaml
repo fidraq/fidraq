@@ -1,11 +1,14 @@
 {{- if .Values.backups.enabled }}
 {{- $b := .Values.backups }}
-{{- $need := "backups need somewhere to go: set backups.destination (like s3://fidraq-backups/), backups.endpoint (your S3 address, like https://<account>.r2.cloudflarestorage.com) and backups.credentialsSecret (a secret with ACCESS_KEY_ID and ACCESS_SECRET_KEY). To run without backups, which is never safe for real payments, set backups.enabled=false" }}
+{{- $need := "backups need somewhere to go: set backups.destination (like s3://fidraq-backups/), backups.endpoint (your S3 address, like https://s3.eu-central-1.amazonaws.com) and backups.credentialsSecret (a secret with ACCESS_KEY_ID and ACCESS_SECRET_KEY). To run without backups, which is never safe for real payments, set backups.enabled=false" }}
 {{- if or (not $b.destination) (not $b.endpoint) (not $b.credentialsSecret) }}
 {{- fail $need }}
 {{- end }}
 {{- if not (hasPrefix "s3://" $b.destination) }}
 {{- fail "backups.destination must be a bucket path like s3://fidraq-backups/" }}
+{{- end }}
+{{- if not (has $b.checksums (list "when_supported" "when_required")) }}
+{{- fail "backups.checksums must be when_supported, which sends a checksum with every upload and is what a bucket with Object Lock needs, or when_required, for a store that rejects checksums" }}
 {{- end }}
 apiVersion: barmancloud.cnpg.io/v1
 kind: ObjectStore
@@ -38,9 +41,9 @@ spec:
   instanceSidecarConfiguration:
     env:
       - name: AWS_REQUEST_CHECKSUM_CALCULATION
-        value: when_required
+        value: {{ $b.checksums }}
       - name: AWS_RESPONSE_CHECKSUM_VALIDATION
-        value: when_required
+        value: {{ $b.checksums }}
 {{- if not .Values.postgres.existingCluster }}
 ---
 apiVersion: postgresql.cnpg.io/v1
