@@ -18,12 +18,16 @@ import (
 )
 
 const (
-	Width  = 1200
-	Height = 630
+	layoutWidth  = 1200
+	layoutHeight = 630
+	pixelScale   = 2
+
+	Width  = layoutWidth * pixelScale
+	Height = layoutHeight * pixelScale
 
 	side      = 96
 	footLine  = 574
-	maxAmount = Width - 2*side
+	maxAmount = layoutWidth - 2*side
 )
 
 type Card struct {
@@ -73,12 +77,14 @@ func NewRenderer() (*Renderer, error) {
 }
 
 type canvas struct {
-	img *image.RGBA
-	z   *vector.Rasterizer
-	rtl bool
+	img  *image.RGBA
+	z    *vector.Rasterizer
+	rtl  bool
+	inks []color.RGBA
 }
 
-func (c *canvas) fill(col color.Color, path func(z *shape)) {
+func (c *canvas) fill(col color.RGBA, path func(z *shape)) {
+	c.inks = append(c.inks, col)
 	var s shape
 	path(&s)
 	s.paint(c.img, c.z, col)
@@ -86,12 +92,12 @@ func (c *canvas) fill(col color.Color, path func(z *shape)) {
 
 func (c *canvas) mirror(x, w float32) float32 {
 	if c.rtl {
-		return Width - x - w
+		return layoutWidth - x - w
 	}
 	return x
 }
 
-func (c *canvas) text(b block, x, baseline float32, col color.Color) {
+func (c *canvas) text(b block, x, baseline float32, col color.RGBA) {
 	c.fill(col, func(z *shape) {
 		for i, line := range b.lines {
 			drawLine(z, line, x, baseline+float32(i)*b.size*1.35)
@@ -99,24 +105,24 @@ func (c *canvas) text(b block, x, baseline float32, col color.Color) {
 	})
 }
 
-func (c *canvas) centered(b block, baseline float32, col color.Color) {
+func (c *canvas) centered(b block, baseline float32, col color.RGBA) {
 	c.fill(col, func(z *shape) {
 		for i, line := range b.lines {
-			drawLine(z, line, (Width-lineWidth(line))/2, baseline+float32(i)*b.size*1.35)
+			drawLine(z, line, (layoutWidth-lineWidth(line))/2, baseline+float32(i)*b.size*1.35)
 		}
 	})
 }
 
 func (r *Renderer) Render(card Card) ([]byte, error) {
-	img := r.draw(card)
+	c := r.draw(card)
 	var out bytes.Buffer
-	if err := png.Encode(&out, img); err != nil {
+	if err := (&png.Encoder{CompressionLevel: png.BestCompression}).Encode(&out, indexed(c.img, c.inks)); err != nil {
 		return nil, fmt.Errorf("encode the link image: %w", err)
 	}
 	return out.Bytes(), nil
 }
 
-func (r *Renderer) draw(card Card) *image.RGBA {
+func (r *Renderer) draw(card Card) *canvas {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.setter.dir = di.DirectionLTR
@@ -124,12 +130,12 @@ func (r *Renderer) draw(card Card) *image.RGBA {
 		r.setter.dir = di.DirectionRTL
 	}
 	r.setter.lang = language.NewLanguage(card.Language)
-	c := &canvas{img: image.NewRGBA(image.Rect(0, 0, Width, Height)), z: r.z, rtl: card.RTL}
+	c := &canvas{img: image.NewRGBA(image.Rect(0, 0, Width, Height)), z: r.z, rtl: card.RTL, inks: []color.RGBA{navy}}
 	draw.Draw(c.img, c.img.Bounds(), image.NewUniform(navy), image.Point{}, draw.Src)
 
 	r.body(c, card)
 	r.footer(c, card)
-	return c.img
+	return c
 }
 
 func (r *Renderer) body(c *canvas, card Card) {
@@ -144,8 +150,8 @@ func (r *Renderer) body(c *canvas, card Card) {
 	} else {
 		size := float32(132)
 		for {
-			amount = r.setter.set(card.Number, r.bold, size, 4*Width, 1)
-			currency = r.setter.set(card.Currency, r.regular, size*0.46, 4*Width, 1)
+			amount = r.setter.set(card.Number, r.bold, size, 4*layoutWidth, 1)
+			currency = r.setter.set(card.Currency, r.regular, size*0.46, 4*layoutWidth, 1)
 			gap = size * 0.14
 			if amount.width()+gap+currency.width() <= maxAmount || size <= 40 {
 				break
@@ -176,14 +182,14 @@ func (r *Renderer) body(c *canvas, card Card) {
 	if card.Badge != "" {
 		label := r.setter.set(card.Badge, r.bold, 22, 400, 1)
 		w := label.width() + 40
-		x := (Width - w) / 2
+		x := (layoutWidth - w) / 2
 		c.fill(amber, func(z *shape) { pill(z, x, top, w, 44) })
 		c.centered(label, top+30, ink)
 		top += badgeH
 	}
 
 	rowW := float32(circle) + 18 + name.width()
-	rowX := (Width - rowW) / 2
+	rowX := (layoutWidth - rowW) / 2
 	cx := c.mirror(rowX, circle)
 	c.fill(over(0.14), func(z *shape) { disc(z, cx+circle/2, top+circle/2, circle/2) })
 	c.fill(over(0.10), func(z *shape) { disc(z, cx+circle/2, top+circle/2, circle/2-2) })
@@ -198,7 +204,7 @@ func (r *Renderer) body(c *canvas, card Card) {
 
 	baseline := top + 36 + amount.size*0.76
 	total := amount.width() + gap + currency.width()
-	start := (Width - total) / 2
+	start := (layoutWidth - total) / 2
 	c.text(amount, c.mirror(start, amount.width()), baseline, white)
 	c.text(currency, c.mirror(start+amount.width()+gap, currency.width()), baseline, over(0.72))
 	if len(desc.lines) > 0 {
@@ -215,7 +221,7 @@ func (r *Renderer) footer(c *canvas, card Card) {
 		c.text(pay, c.mirror(side+30, pay.width()), footLine+8, muted)
 	}
 	brand := r.setter.set(card.Footer, r.regular, 24, 460, 1)
-	brandX := Width - side - brand.width()
+	brandX := layoutWidth - side - brand.width()
 	c.text(brand, c.mirror(brandX, brand.width()), footLine+8, muted)
 	markX := c.mirror(brandX-42, 30)
 	r.mark(c, markX, footLine-17, 30)

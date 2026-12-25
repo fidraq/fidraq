@@ -80,6 +80,8 @@ export type Resource = {
   operations: Operation[];
 };
 
+export const referenceDescription = 'A REST API with JSON bodies. Every call takes your secret key and answers in JSON; field names are lowerCamelCase.';
+
 export const apiBase = 'https://api.fidraq.com';
 export const sampleTime = '2026-12-21T09:30:00Z';
 const laterTime = '2026-12-22T09:30:00Z';

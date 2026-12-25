@@ -7,6 +7,8 @@ import mark from '@fidraq/brand/mark.svg?url';
 import Footer from '../components/Footer.astro';
 import Header from '../components/Header.astro';
 import { dirs, langs, localPath, translator, type Lang } from '../lib/i18n';
+import { cardHeight, cardWidth } from '@fidraq/brand/card';
+import { shareCard } from '../lib/share';
 
 interface Props {
   lang: Lang;
@@ -21,7 +23,7 @@ const site = Astro.site!;
 const address = (to: Lang) => new URL(localPath(to, path), site).href;
 const fonts = lang === 'ar' ? [arabic, arabicBold, latin] : [latin];
 const heading = title ? `${title} | ${t('brand.name')}` : t('meta.title');
-const picture = new URL(`/og/${lang}.png`, site).href;
+const share = shareCard(lang, site);
 const start = `(()=>{const d=document.documentElement,s=localStorage.getItem('fd-theme');d.dataset.theme=s==='light'||s==='dark'?s:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.querySelector('meta[name=theme-color]').content=d.dataset.theme==='dark'?'#121417':'#ffffff';if(!matchMedia('(prefers-reduced-motion: reduce)').matches&&innerHeight>=600)d.dataset.story='scroll'})()`;
 ---
 
@@ -44,10 +46,14 @@ const start = `(()=>{const d=document.documentElement,s=localStorage.getItem('fd
     <meta property="og:description" content={t('meta.description')} />
     <meta property="og:url" content={address(lang)} />
     <meta property="og:locale" content={lang === 'ar' ? 'ar_SA' : 'en_US'} />
-    <meta property="og:image" content={picture} />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />
+    <meta property="og:image" content={share.image} />
+    <meta property="og:image:width" content={cardWidth} />
+    <meta property="og:image:height" content={cardHeight} />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:alt" content={share.title} />
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content={share.image} />
+    <meta name="twitter:image:alt" content={share.title} />
     <meta name="theme-color" content="#ffffff" />
     <script is:inline set:html={start} />
   </head>

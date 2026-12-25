@@ -30,6 +30,9 @@ func (s *shape) see(xs ...float32) {
 }
 
 func (s *shape) add(kind byte, xs ...float32) {
+	for i := range xs {
+		xs[i] *= pixelScale
+	}
 	o := op{kind: kind}
 	copy(o.pts[:], xs)
 	s.ops = append(s.ops, o)

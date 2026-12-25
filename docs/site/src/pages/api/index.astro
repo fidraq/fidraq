@@ -1,7 +1,9 @@
 ---
 import { Code } from '@astrojs/starlight/components';
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
-import { apiBase, resources } from '../../lib/openapi';
+import { translator } from '../../lib/i18n';
+import { apiBase, referenceDescription, resources } from '../../lib/openapi';
+import { referenceKey } from '../../lib/sidebar';
 
 const auth = `curl ${apiBase}/v1/paymentIntents \\\n  -u "$FIDRAQ_SECRET_KEY:"`;
 const error = JSON.stringify(
@@ -20,8 +22,8 @@ const error = JSON.stringify(
 
 <StarlightPage
   frontmatter={{
-    title: 'API reference',
-    description: 'A REST API with JSON bodies. Every call takes your secret key and answers in JSON; field names are lowerCamelCase.',
+    title: translator('en')(referenceKey),
+    description: referenceDescription,
     tableOfContents: false,
   }}
 >

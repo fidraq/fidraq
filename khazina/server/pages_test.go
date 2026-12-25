@@ -724,7 +724,9 @@ func TestASharedPaymentLinkShowsAPictureOfWhatItAsksFor(t *testing.T) {
 	picture, err := png.Decode(strings.NewReader(got.body))
 	require.NoError(t, err)
 	require.NotEmpty(t, image.Query().Get("v"), "the address changes when the picture does")
-	require.Equal(t, 1200, picture.Bounds().Dx())
+	require.Equal(t, [2]int{2400, 1260}, [2]int{picture.Bounds().Dx(), picture.Bounds().Dy()}, "twice 1200 by 630, sharp on dense screens")
+	require.Contains(t, shown.body, `<meta property="og:image:width" content="2400">`, "the page says the size the picture really is")
+	require.Contains(t, shown.body, `<meta property="og:image:height" content="1260">`)
 	require.Less(t, len(got.body), 300*1024)
 
 	again := a.visit(http.MethodGet, image.RequestURI(), map[string]string{"If-None-Match": got.header.Get("ETag")}, nil)

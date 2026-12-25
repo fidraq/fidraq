@@ -1,9 +1,8 @@
 import starlight from '@astrojs/starlight';
 import { defineConfig } from 'astro/config';
 import starlightLlmsTxt from 'starlight-llms-txt';
-import { sidebarLabel } from './src/lib/i18n.ts';
 import { linkCheck } from './src/lib/linkcheck.ts';
-import { referenceSidebar } from './src/lib/sidebar.ts';
+import { sidebar } from './src/lib/sidebar.ts';
 
 export default defineConfig({
   site: 'https://docs.fidraq.com',
@@ -67,25 +66,7 @@ export default defineConfig({
           exclude: ['ar/**'],
         }),
       ],
-      sidebar: [
-        {
-          ...sidebarLabel('sidebar.start'),
-          items: ['quickstart', 'ai-agents', 'api-keys'],
-        },
-        {
-          ...sidebarLabel('sidebar.accept'),
-          items: ['checkout-modes', 'idempotency'],
-        },
-        {
-          ...sidebarLabel('sidebar.after'),
-          items: ['webhooks', 'errors', 'going-live'],
-        },
-        {
-          ...sidebarLabel('sidebar.selfhost'),
-          items: ['self-host/kubernetes'],
-        },
-        referenceSidebar(),
-      ],
+      sidebar: sidebar(),
       routeMiddleware: './src/routeData.ts',
     }),
     linkCheck(),
