@@ -2,7 +2,6 @@ package alerts
 
 import (
 	"context"
-	"time"
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -10,8 +9,6 @@ import (
 
 	"github.com/rs/zerolog/log"
 )
-
-const sendTimeout = 5 * time.Second
 
 type Kind string
 
@@ -28,6 +25,19 @@ const (
 	UntranslatableError Kind = "untranslatable_error"
 )
 
+var kinds = []Kind{
+	PaidBeforeCapture,
+	CaptureAfterEnd,
+	CaptureUnresolved,
+	GatewayMismatch,
+	GatewayRejected,
+	GatewayUnexpected,
+	GatewayCheckFailed,
+	GatewayCurrencyLost,
+	InternalError,
+	UntranslatableError,
+}
+
 type Alert struct {
 	Kind    Kind
 	Message string
@@ -35,14 +45,7 @@ type Alert struct {
 	Err     error
 }
 
-type Sender interface {
-	Send(ctx context.Context, a Alert, at time.Time) error
-}
-
-type (
-	senderKey struct{}
-	fieldsKey struct{}
-)
+type fieldsKey struct{}
 
 func WithFields(ctx context.Context, fields map[string]string) context.Context {
 	merged := map[string]string{}
@@ -57,13 +60,9 @@ func WithFields(ctx context.Context, fields map[string]string) context.Context {
 	return context.WithValue(ctx, fieldsKey{}, merged)
 }
 
-func WithSender(ctx context.Context, s Sender) context.Context {
-	return context.WithValue(ctx, senderKey{}, s)
-}
-
 var raised = func() metric.Int64Counter {
 	c, err := otel.Meter("github.com/fidraq/fidraq/khazina/internal/alerts").Int64Counter("fidraq.alerts",
-		metric.WithDescription("Alerts raised, by kind, before deduplication"), metric.WithUnit("{alert}"))
+		metric.WithDescription("Alerts raised, by kind"), metric.WithUnit("{alert}"))
 	if err != nil {
 		otel.Handle(err)
 	}
@@ -81,15 +80,11 @@ func Raise(ctx context.Context, a Alert) {
 		ev = ev.Err(a.Err)
 	}
 	ev.Msg(a.Message)
+}
 
-	s, ok := ctx.Value(senderKey{}).(Sender)
-	if !ok {
-		return
-	}
-	sendCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), sendTimeout)
-	defer cancel()
-	if err := s.Send(sendCtx, a, time.Now()); err != nil {
-		log.Ctx(ctx).Error().Err(err).Str("undelivered_alert", string(a.Kind)).Msg("the alert could not be queued for delivery; it is only in this log")
+func CountFromZero(ctx context.Context) {
+	for _, kind := range kinds {
+		raised.Add(ctx, 0, metric.WithAttributes(attribute.String("kind", string(kind))))
 	}
 }
 

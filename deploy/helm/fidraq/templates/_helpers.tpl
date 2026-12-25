@@ -56,3 +56,54 @@ topologySpreadConstraints:
       matchLabels:
         {{- include "fidraq.selector" . | nindent 8 }}
 {{- end -}}
+
+{{- define "fidraq.opentelemetry" -}}
+{{- $o := .Values.opentelemetry -}}
+{{- if $o.endpoint -}}
+{{- if not (has $o.protocol (list "grpc" "http/protobuf")) -}}
+{{- fail (printf "opentelemetry.protocol is %q; use grpc or http/protobuf" $o.protocol) -}}
+{{- end -}}
+{{- $attributes := list "k8s.namespace.name=$(OTEL_K8S_NAMESPACE)" "k8s.pod.name=$(OTEL_K8S_POD_NAME)" "k8s.node.name=$(OTEL_K8S_NODE_NAME)" "k8s.container.name=khazina" -}}
+{{- range $key, $value := $o.resourceAttributes -}}
+{{- if regexMatch "[,=%]" (printf "%s%s" $key (toString $value)) -}}
+{{- fail (printf "opentelemetry.resourceAttributes %s: names and values cannot contain a comma, an equals sign or a percent sign" $key) -}}
+{{- end -}}
+{{- $attributes = append $attributes (printf "%s=%s" $key (toString $value)) -}}
+{{- end -}}
+- name: OTEL_K8S_NAMESPACE
+  valueFrom:
+    fieldRef:
+      fieldPath: metadata.namespace
+- name: OTEL_K8S_POD_NAME
+  valueFrom:
+    fieldRef:
+      fieldPath: metadata.name
+- name: OTEL_K8S_NODE_NAME
+  valueFrom:
+    fieldRef:
+      fieldPath: spec.nodeName
+- name: OTEL_RESOURCE_ATTRIBUTES
+  value: {{ join "," $attributes | quote }}
+- name: OTEL_EXPORTER_OTLP_ENDPOINT
+  value: {{ $o.endpoint | quote }}
+- name: OTEL_EXPORTER_OTLP_PROTOCOL
+  value: {{ $o.protocol | quote }}
+{{- with $o.headersSecret }}
+- name: OTEL_EXPORTER_OTLP_HEADERS
+  valueFrom:
+    secretKeyRef:
+      name: {{ . }}
+      key: OTEL_EXPORTER_OTLP_HEADERS
+{{- end }}
+- name: OTEL_TRACES_EXPORTER
+  value: {{ ternary "otlp" "none" $o.traces | quote }}
+- name: OTEL_METRICS_EXPORTER
+  value: {{ ternary "otlp" "none" $o.metrics | quote }}
+- name: OTEL_LOGS_EXPORTER
+  value: {{ ternary "otlp" "none" $o.logs | quote }}
+- name: OTEL_TRACES_SAMPLER
+  value: {{ $o.sampler | quote }}
+- name: OTEL_TRACES_SAMPLER_ARG
+  value: {{ $o.samplerRatio | quote }}
+{{- end -}}
+{{- end -}}

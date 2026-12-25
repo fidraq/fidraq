@@ -1026,11 +1026,12 @@ Two errors carry a detail, so a client acts without another call. When `CreateAt
 
 **Alerts.** An alert is something a person must look at. Code raises one with `alerts.Raise`; a lint rule refuses alerts written as plain log fields. An alert is:
 
-- an error-level log line with a fixed `alert` field and the ids involved, so any log tool can notify on it;
-- a count on the `fidraq.alerts` metric;
-- when `ALERT_WEBHOOK_URL` is set, a JSON POST there (`{"alert": "capture_unresolved", "message": "...", "attempt_id": "att_...", "at": "..."}`), which Slack, Discord or any small script can receive.
+- an error-level log line with a fixed `alert` field and the ids involved, which says what happened and what to do;
+- one more on the counter `fidraq_alerts_total{kind="..."}` (the OpenTelemetry metric `fidraq.alerts`).
 
-Raising an alert only queues a River job, so an alert never slows a payment down. The job POSTs with a 10-second limit and is retried up to 10 times, so a webhook that is down for a while still gets the alert. The same alert about the same attempt or gateway is delivered at most once an hour: a bank outage that fails every reconcile try wakes a person once, not hundreds of times, and every occurrence is still in the log. An alert raised inside the unit of work is raised only after it commits. If even the queueing fails, a separate log line says so (`undelivered_alert`).
+The chart's `FidraqAlert` rule (with `metrics.alerts=true`) fires whenever the counter of any kind goes up, so any Prometheus-compatible system that loads PrometheusRules pages a person through its own alert routing: Alertmanager, Grafana, PagerDuty, Slack, email. Grouping, repeats and silences are that system's job, so a bank outage that fails every reconcile try is one page, not hundreds, and every occurrence is still in the log. Khazina counts every kind from zero when it starts. A counter that appears already at 1 is invisible to `increase()`, so without that the first alert of a kind after a restart would never page; a test keeps the list of kinds complete. Raising an alert never slows a payment: it is a log line and a counter, nothing is sent. An alert raised inside the unit of work is raised only after it commits.
+
+An earlier version also POSTed each alert to an `ALERT_WEBHOOK_URL`. It was removed: its own JSON shape did not match what Slack or Discord accept, and it duplicated, worse, what alert routing already does.
 
 | Alert | Means |
 |---|---|
@@ -1111,7 +1112,6 @@ Background work runs on [River](https://riverqueue.com), a job queue in Postgres
 | `webhooks.endpoint_turned_off` | an endpoint is turned off after three days | emails the account's owners and admins |
 | `webhooks.events_cleanup` | hourly | deletes events older than 30 days |
 | `identity.cleanup` | hourly | deletes ended sessions, expired sign-ins and old sign-in counters |
-| `alerts.deliver` | an alert is raised | POSTs it to `ALERT_WEBHOOK_URL`; registered only when that is set |
 
 How they stay safe:
 
@@ -1124,7 +1124,7 @@ How they stay safe:
 
 On shutdown the server stops taking requests and stops the job runner together, within 25 seconds. Running jobs get 15 seconds to finish; then River cancels them and they are retried. A job left marked running by a killed pod is rescued after 5 minutes. The database pool defaults to 30 connections, enough for the workers and requests together, unless `pool_max_conns` is set in `DATABASE_URL`. A middleware gives every job a logger carrying its kind, id and try, and the alert sender, so a job logs and alerts like a request does.
 
-The code: `payments/jobs.go`, `webhooks/jobs.go`, `identity/jobs.go`, `alerts/deliver.go`, `server/jobs.go`.
+The code: `payments/jobs.go`, `webhooks/jobs.go`, `identity/jobs.go`, `server/jobs.go`.
 
 ### 6.12 Observability
 

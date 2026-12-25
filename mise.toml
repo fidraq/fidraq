@@ -331,7 +331,7 @@ hits="$hits$(git ls-files --cached --others --exclude-standard 'khazina/internal
 '''
 
 [tasks."lint:alerts"]
-description = "Fail on alerts written as log fields; raise them with alerts.Raise so they are typed and reach the alert webhook"
+description = "Fail on alerts written as log fields; raise them with alerts.Raise so every alert is typed, counted in fidraq_alerts_total and logged the same way"
 run = '''
 hits=$(git grep -nE '"alert"' -- 'khazina/*.go' ':!khazina/internal/alerts/*' ':!*_templ.go' ':!*_test.go' || true)
 [ -z "$hits" ] || { echo "$hits"; echo "raise alerts with alerts.Raise, not as a log field" >&2; exit 1; }
@@ -371,10 +371,14 @@ run = '''
 set -o pipefail
 helm lint --strict . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.destination=s3://fidraq-backups/ --set backups.endpoint=https://s3.eu-central-1.amazonaws.com --set backups.credentialsSecret=fidraq-backups
 helm lint --strict . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.enabled=false
-helm template fidraq . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.destination=s3://fidraq-backups/ --set backups.endpoint=https://s3.eu-central-1.amazonaws.com --set backups.credentialsSecret=fidraq-backups --set backups.encryptionKeySecret=fidraq-backups --set postgres.name=fidraq-db-2 --set postgres.restore.from=fidraq-db --set postgres.restore.to=2026-12-22T10:00:00Z --set metrics.alerts=true --set dashboards.enabled=true --set metrics.podMonitor=true --set networkPolicy.metricsFrom[0].podSelector.matchLabels.app=prometheus \
+helm template fidraq . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.destination=s3://fidraq-backups/ --set backups.endpoint=https://s3.eu-central-1.amazonaws.com --set backups.credentialsSecret=fidraq-backups --set backups.encryptionKeySecret=fidraq-backups --set postgres.name=fidraq-db-2 --set postgres.restore.from=fidraq-db --set postgres.restore.to=2026-12-22T10:00:00Z --set metrics.alerts=true --set dashboards.enabled=true --set metrics.podMonitor=true --set networkPolicy.metricsFrom[0].podSelector.matchLabels.app=prometheus --set opentelemetry.endpoint=http://collector.monitoring:4318 --set opentelemetry.headersSecret=otel --set opentelemetry.resourceAttributes.deployment\\.environment\\.name=production \
   | kubeconform -strict -summary \
       -schema-location '{% raw %}../schemas/kubernetes/{{.ResourceKind}}{{.KindSuffix}}.json{% endraw %}' \
       -schema-location '{% raw %}../schemas/crds/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json{% endraw %}'
+if helm template fidraq . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.enabled=false --set opentelemetry.endpoint=http://collector:4318 --set opentelemetry.protocol=http/json >/dev/null 2>&1; then
+  echo "the chart accepted an OpenTelemetry protocol Khazina does not speak" >&2
+  exit 1
+fi
 '''
 
 [tasks."lint:tidy"]

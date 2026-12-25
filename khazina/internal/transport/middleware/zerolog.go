@@ -11,6 +11,8 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
+const redacted = "REDACTED"
+
 func ZeroLogger(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
@@ -21,13 +23,13 @@ func ZeroLogger(next http.Handler) http.Handler {
 
 		fields := log.With()
 		span := trace.SpanFromContext(r.Context())
+		span.SetAttributes(semconv.URLPath(redacted))
 		if sc := span.SpanContext(); sc.IsValid() {
 			fields = fields.Str("trace_id", sc.TraceID().String()).Str("span_id", sc.SpanID().String())
 		}
 		logger := fields.
 			Str("req_id", reqID).
 			Str("method", r.Method).
-			Str("path", r.URL.Path).
 			Str("remote", r.RemoteAddr).
 			Str("user_agent", r.UserAgent()).
 			Logger()
@@ -36,11 +38,13 @@ func ZeroLogger(next http.Handler) http.Handler {
 
 		next.ServeHTTP(ww, r.WithContext(ctx))
 
+		route := ""
 		if rc := chi.RouteContext(r.Context()); rc != nil {
-			if route := rc.RoutePattern(); route != "" {
-				span.SetName(r.Method + " " + route)
-				span.SetAttributes(semconv.HTTPRoute(route))
-			}
+			route = rc.RoutePattern()
+		}
+		if route != "" {
+			span.SetName(r.Method + " " + route)
+			span.SetAttributes(semconv.HTTPRoute(route))
 		}
 
 		status := ww.Status()
@@ -53,6 +57,7 @@ func ZeroLogger(next http.Handler) http.Handler {
 		}
 
 		event.
+			Str("route", route).
 			Int("status", status).
 			Int("bytes", ww.BytesWritten()).
 			Dur("duration", time.Since(start)).

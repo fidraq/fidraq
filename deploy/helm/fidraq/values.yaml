@@ -18,8 +18,6 @@ smtp:
 
 trustedProxies: 10.42.0.0/16
 
-alertWebhookURL: ""
-
 signIn:
   allowedEmails: ""
   contact: ""
@@ -89,6 +87,17 @@ networkPolicy:
 metrics:
   podMonitor: false
   alerts: false
+
+opentelemetry:
+  endpoint: ""
+  protocol: http/protobuf
+  headersSecret: ""
+  traces: true
+  metrics: false
+  logs: false
+  sampler: parentbased_traceidratio
+  samplerRatio: "1.0"
+  resourceAttributes: {}
 
 dashboards:
   enabled: false

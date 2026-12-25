@@ -12,6 +12,7 @@ import (
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 
+	"github.com/fidraq/fidraq/khazina/internal/alerts"
 	"github.com/fidraq/fidraq/khazina/internal/config"
 	"github.com/fidraq/fidraq/khazina/internal/database"
 	"github.com/fidraq/fidraq/khazina/internal/telemetry"
@@ -63,6 +64,7 @@ func serve() {
 		log.Fatal().Err(err).Msg("failed to set up telemetry")
 	}
 	log.Logger = log.Logger.Output(tel.LogOutput(os.Stderr))
+	alerts.CountFromZero(ctx)
 	deps, err := server.InitDependencies(ctx, cfg)
 	if err != nil {
 		log.Fatal().Err(err).Msg("failed to initialize dependencies")

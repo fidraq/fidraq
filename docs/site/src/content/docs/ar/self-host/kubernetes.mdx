@@ -7,7 +7,12 @@ import { Steps } from '@astrojs/starlight/components';
 
 يعمل فِضْرَق على Kubernetes بمخطط Helm الخاص به، بالطريقة نفسها على خادم واحد أو على عدة خوادم. ويكفيك للبداية خادم Linux واحد عليه [k3s](https://k3s.io). يبدأ المخطط نسختين من الواجهة البرمجية ونسختين من لوحة التحكم، ويوزّعها على الخوادم إن كان لديك أكثر من خادم، ويُبقي نسخة من كل منهما تعمل أثناء إفراغ خادم. تُطبَّق التحديثات على حاوية واحدة في كل مرة، وتنتظر كل حاوية ثواني قبل أن تتوقف حتى لا يضيع أي طلب.
 
-تحتاج خادم Linux بذاكرة 4 GB على الأقل والمنفذان 80 و443 مفتوحان، أو مجموعة Kubernetes بإصدار 1.32 أو أحدث؛ وثلاثة أسماء DNS تشير إلى خادمك أو مجموعتك، واحد للوحة التحكم وواحد للواجهة البرمجية وواحد لصفحات الدفع؛ وحاوية تخزين S3 في مكان آخر للنسخ الاحتياطية؛ ومزوّد بريد يستطيع الإرسال من نطاقك، لأن الدخول يتم برمز يصل إلى البريد.
+## ما تحتاجه
+
+- خادم Linux بذاكرة 4 GB على الأقل والمنفذان 80 و443 مفتوحان، أو مجموعة Kubernetes بإصدار 1.32 أو أحدث.
+- ثلاثة أسماء DNS تشير إليه: واحد للوحة التحكم، وواحد للواجهة البرمجية، وواحد لصفحات الدفع.
+- حاوية تخزين S3 لدى مزوّد آخر، للنسخ الاحتياطية.
+- مزوّد بريد يستطيع الإرسال من نطاقك، لأن الدخول يتم برمز يصل إلى البريد.
 
 وإن كانت لديك مجموعة جاهزة فتحتاج أيضًا وحدة تحكم ingress (يأتي k3s مع Traefik). يأتي HTTPS من الـ ingress: عبر cert-manager، أو بشهادة تضعها بنفسك في Secret. يقدّم المخطط كل العناوين عبر HTTPS، ويحوّل زوار `http://` إليه، ويطلب فِضْرَق من المتصفحات البقاء على HTTPS. يعتمد التحويل على Middleware من Traefik؛ ومع وحدة تحكم ingress أخرى اضبط `ingress.redirectToHTTPS=false` وفعّل التحويل الخاص بها.
 
@@ -207,6 +212,60 @@ helm upgrade fidraq oci://ghcr.io/fidraq/charts/fidraq --reuse-values \
 
 تبدأ القاعدة الجديدة نسخ نفسها احتياطيًا باسمها هي، فلا تكتب أبدًا فوق النسخ التي جاءت منها. وتنتقل الواجهة البرمجية إليها وحدها. تبقى القاعدة القديمة حتى تحذفها بـ `kubectl delete cluster fidraq-db` بعد أن تطمئن إلى الجديدة. وفي الاستعادة التالية، استعد من `fidraq-db-2` إلى `fidraq-db-3`.
 
+## المراقبة والتنبيهات
+
+يأتي فِضْرَق بما يستحق المراقبة ومتى يجب إيقاظ أحد: المقاييس وقواعد التنبيه ولوحات العرض. وعليك أنت النظام الذي يجمعها، مثل Prometheus مع Alertmanager، أو [Grafana Alloy](https://grafana.com/docs/alloy/latest/) يرسل إلى Grafana Cloud أو إلى Grafana خاص بك.
+
+**المقاييس.** تقدّمها الواجهة البرمجية على منفذ الإدارة 9464 في المسار `/metrics`، ويقدّمها Postgres على المنفذ 9187. وإن كانت [تعريفات Prometheus Operator](https://github.com/prometheus-community/helm-charts/tree/main/charts/prometheus-operator-crds) مثبّتة في مجموعتك، يضيف `metrics.podMonitor=true` كائن PodMonitor لكل منهما يقرؤه Prometheus وAlloy. اسمح لجامع البيانات بالدخول عبر `networkPolicy.metricsFrom`، وسمِّ حاوياته بأضيق ما تستطيع، لأن المنفذ 9464 يقدّم أيضًا ملفات أداء الواجهة البرمجية:
+
+```yaml
+metrics:
+  podMonitor: true
+  alerts: true
+networkPolicy:
+  metricsFrom:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: monitoring
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/name: alloy
+```
+
+**التنبيهات.** يضيف `metrics.alerts=true` قواعد PrometheusRule يقيّمها نظامك ويوصلها إلى المناوب، بالهاتف أو Slack أو البريد أو PagerDuty. تنطلق `FidraqAlert` حين ترفع الواجهة البرمجية تنبيهًا، صفحة واحدة لكل نوع؛ وسطر السجل الذي يحمل الحقل `alert` نفسه يسمّي الدفعة أو المحاولة أو البوابة ويقول ما العمل:
+
+| `alert` | معناه |
+| --- | --- |
+| `capture_after_end` | نجحت دفعة لمحاولة كان فِضْرَق قد أنهاها. أعِد المبلغ. |
+| `capture_unresolved` | محاولة تنتظر منذ أكثر من ساعة أن تؤكد البوابة تحصيلها. |
+| `paid_before_capture` | أبلغت بوابة عن دفعة قبل أن يحصّلها فِضْرَق. |
+| `gateway_mismatch` | ردّ البوابة لا يطابق الطلب الذي يردّ عليه. |
+| `gateway_rejected` | رفضت البوابة تحصيلًا دون أن تعالجه. |
+| `gateway_unexpected` | أرسلت البوابة خطأ أو ردًّا لا يعرفه فِضْرَق. |
+| `gateway_check_failed` | فشل فحص بوابة تُوجَّه إليها المدفوعات. |
+| `gateway_currency_lost` | توقفت بوابة نشطة عن قبول عملة، فتوقفت مدفوعاتها. |
+| `internal_error` | فشل طلب بخطأ غير متوقع. |
+| `untranslatable_error` | تعذّر ملء رسالة خطأ، فوصلت للطالب رسالة عامة. |
+
+وحين يكون النسخ الاحتياطي مفعّلًا، تنطلق أربع قواعد أخرى إن عجز Postgres عن نسخ تغييراته إلى الحاوية أو تأخر، أو فشلت النسخة الليلية أو غابت. ويقرأ Grafana Cloud قواعد PrometheusRule أيضًا حين ينسخها Alloy إليه عبر [`mimir.rules.kubernetes`](https://grafana.com/docs/alloy/latest/reference/components/mimir/mimir.rules.kubernetes/).
+
+**لا تعطِ جامع البيانات إلا ما يقرؤه.** يحتاج الجامع أن يسرد الحاويات والخدمات ونقاط الوصول، ويقرأ سجلات الحاويات، ويجمع المقاييس، ولا يحتاج أبدًا أن يقرأ الأسرار (Secrets): مفتاح التشفير الخاص بك موجود في أحدها. راجع ما يمنحه أي مخطط قبل تثبيته، مثلًا بالأمر `kubectl auth can-i --list --as=system:serviceaccount:monitoring:alloy`.
+
+**السجلات.** تكتب كل حاوية سجلها كائن JSON في كل سطر على المخرج القياسي، فيلتقطها أي جامع سجلات. وتُسجَّل الطلبات بمسارها العام، مثل `/c/{session}`، لا بالعنوان الفعلي بمعرّفاته، ومعها التتبع الذي تنتمي إليه حين يكون التتبع مفعّلًا.
+
+**التتبع.** ترسل الواجهة البرمجية بيانات التتبع عبر OpenTelemetry ‏(OTLP) إلى العنوان الذي تحدده، بالطريقة نفسها مع أي جامع:
+
+```yaml
+opentelemetry:
+  endpoint: http://alloy.monitoring:4318
+```
+
+كل إعداد هنا هو إعداد OpenTelemetry القياسي الذي يحمل الاسم نفسه: `protocol` ‏(`http/protobuf` أو `grpc`)، و`traces` و`metrics` و`logs` (أي الإشارات تُرسَل؛ وتبقى المقاييس على `/metrics` في كل الأحوال)، و`sampler` و`samplerRatio` (القيمة `0.1` تحتفظ بتتبع واحد من كل عشرة)، و`resourceAttributes`. وإن احتاج الجامع مفتاحًا، فضع قيمة `OTEL_EXPORTER_OTLP_HEADERS` كاملة (`Authorization=Basic ...`) في Secret تحت هذا الاسم، واجعل `headersSecret` اسم ذلك الـ Secret. ويضيف المخطط مساحة الأسماء والحاوية والعقدة إلى كل ما يُرسَل، فتتطابق بيانات التتبع والمقاييس والسجلات للحاوية الواحدة.
+
+**ملفات الأداء.** تقدّم الواجهة البرمجية ملفات أداء Go على المنفذ 9464 في المسار `/debug/pprof/`. وجّه إليه جامع ملفات أداء، مثل [`pyroscope.scrape`](https://grafana.com/docs/alloy/latest/reference/components/pyroscope/pyroscope.scrape/) في Alloy، لترى أين يذهب وقتها وذاكرتها.
+
+**لوحات العرض.** يضيف `dashboards.enabled=true` لوحتَي المدفوعات والنظام في ConfigMap يحمل الوسم `grafana_dashboard`، فيحمّلهما مُلحق Grafana. ولـ Grafana في مكان آخر، استورد ملفات JSON نفسها من مجلد `dashboards` في المخطط.
+
 ## التوسع إلى عقد أكثر
 
 أضف عقدًا إلى المجموعة، وستتوزع الحاويات عليها عند جدولتها التالية، أي عند التحديث القادم أو بتشغيل `kubectl rollout restart`. ولكي يستمر Postgres في العمل إن تعطلت عقدة، ارفع `postgres.instances` إلى 3: يضيف CloudNativePG نسختين احتياطيتين على عقد أخرى وينتقل إليهما وحده عند الحاجة.
@@ -225,4 +284,6 @@ helm upgrade fidraq oci://ghcr.io/fidraq/charts/fidraq --reuse-values \
 | `smtp.addr` و`smtp.username` | خادم SMTP الخاص بك، ويجب أن يدعم STARTTLS. |
 | `signIn.allowedEmails` و`signIn.contact` | من يستطيع الدخول إلى لوحة التحكم: عناوين ونطاقات كاملة تفصل بينها فواصل (`salam@fidraq.com, @fidraq.com`). يُخبَر غيرهم أن الدخول بدعوة فقط، مع `signIn.contact` عنوانًا لطلب الدعوة. القيمة الفارغة، وهي الافتراضية، تسمح لأي أحد بالدخول. |
 | `networkPolicy.metricsFrom` | من يمكنه قراءة المقاييس: مقاييس الواجهة البرمجية على المنفذ 9464 ومقاييس Postgres على 9187. لا أحد من خارج المجموعة يستطيع. |
+| `metrics.podMonitor` و`metrics.alerts` | تضيف كائنات PodMonitor وقواعد التنبيه الموصوفة في [المراقبة والتنبيهات](#المراقبة-والتنبيهات). |
+| `opentelemetry.endpoint` | العنوان الذي ترسل إليه الواجهة البرمجية بيانات التتبع عبر OpenTelemetry. القيمة الفارغة، وهي الافتراضية، لا ترسل شيئًا. |
 | `dashboards.enabled` | يضيف لوحات Grafana الخاصة بفِضْرَق في ConfigMap يحمّلها مُلحق Grafana. |
