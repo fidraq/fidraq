@@ -1205,9 +1205,11 @@ The code: `khazina/internal/telemetry`, `server/admin.go`, `payments/metrics.go`
 
 **golang-migrate for migrations.** It marks a version dirty in one step and clean in another, so a pod killed part way leaves a mark for a person to clear. Chosen instead: our own small runner, which applies a file and records its version in one transaction (section 9).
 
-**Shell scripts and a nightly dump for backups.** A nightly `pg_dump` alone can lose a day of payments, and the first backups were shell scripts with no tests. Chosen instead: Barman Cloud on both setups, the CloudNativePG Barman Cloud plugin on Kubernetes and one tested Go program in Fidraq's own Postgres image on Compose (`deploy/postgres`). Both write the same bucket layout with the same Barman version, so moving from Compose to Kubernetes is a restore. Compose keeps a nightly dump as a second, local copy.
+**Shell scripts and a nightly dump for backups.** A nightly `pg_dump` alone can lose a day of payments, and the first backups were shell scripts with no tests. Chosen instead: Barman Cloud through the CloudNativePG Barman Cloud plugin, which ships every change within a minute and a full backup every night.
 
-**A serverless host with a hosted Postgres.** Fine for a demo. But the rate limiters live in memory and River's workers want long-running processes. Chosen instead: containers, on Compose or Kubernetes.
+**A serverless host with a hosted Postgres.** Fine for a demo. But the rate limiters live in memory and River's workers want long-running processes. Chosen instead: containers on Kubernetes.
+
+**Docker Compose for one server, beside Kubernetes.** A second way to run Fidraq meant a second backup program (our own Postgres image with Barman and a Go tool), a second set of settings and twice the paths to keep right: an upload-checksum override had to be found and removed in both. Chosen instead: only the Helm chart, with one server running k3s as the small start.
 
 **FSL instead of AGPL.** The Functional Source License stops competing hosted services for two years, but it is not an open-source license: people and companies treat it as source-available, and many will not touch it. AGPL-3.0 only (`LICENSE`) is a license everyone already knows, and it still means anyone who runs a changed Fidraq as a service must publish their changes.
 
@@ -1223,7 +1225,7 @@ Every outside fact this design relies on comes from the provider's official docu
 
 **To prove with the release candidate, before v0.1.0:**
 
-- The Helm chart, the Postgres image and the backups have not yet carried a real payment on a real server. That is what the release candidate is for (section 9).
+- The Helm chart and the backups have not yet carried a real payment on a real server. That is what the release candidate is for (section 9).
 
 **To ask the acquiring bank before going live with it:**
 
@@ -1287,17 +1289,13 @@ One git tag builds everything, all with the same version (`.github/workflows/rel
 |---|---|
 | the server | `ghcr.io/fidraq/fidraq/khazina` |
 | the dashboard | `ghcr.io/fidraq/fidraq/diwan` |
-| Postgres with backups | `ghcr.io/fidraq/fidraq/postgres` |
 | the Helm chart | `oci://ghcr.io/fidraq/charts/fidraq` |
 
 The images are built for amd64 and arm64, and khazina and diwan run as a non-root user. Nothing is built by hand.
 
-Two ways to run it ship in this repository, both safe by default:
+One way to run it ships in this repository, safe by default: **a Helm chart** (`deploy/helm/fidraq`), on one server with k3s or on any Kubernetes cluster. Two replicas of khazina and diwan that roll with no downtime, network policies, and Postgres run by [CloudNativePG](https://cloudnative-pg.io). One Postgres instance to start; three for failover is one setting.
 
-- **Docker Compose** (`deploy/compose`), for one server: Caddy with automatic https, khazina, diwan, Fidraq's Postgres image, and a backup container. Only ports 80 and 443 are open; Postgres publishes no port, and khazina reaches it on an internal network.
-- **A Helm chart** (`deploy/helm/fidraq`), for Kubernetes: two replicas of khazina and diwan that roll with no downtime, network policies, and Postgres run by [CloudNativePG](https://cloudnative-pg.io). One Postgres instance to start; three for failover is one setting.
-
-**Backups are on by default on both**, and neither starts without a bucket unless backups are turned off on purpose. Postgres sends every change to an S3 bucket within a minute and a full backup every night, kept 30 days. A restore always makes a new database under its own name, to the latest change or to a chosen moment, and never touches the old one. Backups raise their own alerts: a log that cannot be copied or is late, and a nightly backup that failed or is missing. On Kubernetes they are Prometheus rules in the chart; on Compose the backup container logs them and POSTs them to `ALERT_WEBHOOK_URL`.
+**Backups are on by default**, and the chart does not install without a bucket unless backups are turned off on purpose. Postgres sends every change to an S3 bucket within a minute and a full backup every night, kept 30 days. A restore always makes a new database under its own name, to the latest change or to a chosen moment, and never touches the old one. Backups raise their own alerts: a log that cannot be copied or is late, and a nightly backup that failed or is missing. They are Prometheus rules in the chart.
 
 ### The path to v0.1.0
 
@@ -1305,8 +1303,8 @@ The tag `v0.1.0` is the very last step, because a tag publishes images and a cha
 
 1. Merge `schema-redesign` into `main`.
 2. release-please opens the release pull request.
-3. Tag `v0.1.0-rc.1`. CI runs the full check, then builds the three images and the chart.
-4. Deploy the release candidate to Hetzner with the public chart: k3s on one node, CloudNativePG, backups to Cloudflare R2. The hosted setup lives in a separate private repository.
+3. Tag `v0.1.0-rc.1`. CI runs the full check, then builds the two images and the chart.
+4. Deploy the release candidate to Hetzner with the public chart: k3s on one node, CloudNativePG, backups to Amazon S3 with Object Lock. The hosted setup lives in a separate private repository.
 5. Prove it for real: a real payment, a backup, and a restore from that backup. If something needs fixing, fix it and tag `rc.2`.
 6. Tag `v0.1.0` on the proven commit, and make the repository public.
 

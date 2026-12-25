@@ -2,7 +2,7 @@
 
 Open-source card payments through your own bank's gateway. Your bank gives you a Mastercard Gateway (MPGS) account; Fidraq turns it into a hosted checkout with 3-D Secure, payment links, a merchant dashboard and an API. The money goes from your customer straight to your bank account and never passes through Fidraq. Card numbers go from the customer's browser straight into the gateway's own fields, so they never touch Fidraq either.
 
-Run it on your own server with Docker Compose or Kubernetes, in Arabic and English.
+Run it on your own server, one Linux server with k3s or a whole Kubernetes cluster, in Arabic and English.
 
 > **Status: v0.1.** Card payments with 3-D Secure work end to end against MPGS. Refunds and voids are made in your bank's portal for now. Apple Pay comes next.
 
@@ -19,10 +19,9 @@ Docs, guides and the API reference: [docs.fidraq.com](https://docs.fidraq.com).
 
 ## Self-hosting
 
-- [Docker Compose](docs/site/src/content/docs/self-host/compose.mdx): one server.
-- [Kubernetes](docs/site/src/content/docs/self-host/kubernetes.mdx): a Helm chart with CloudNativePG.
+[Run on your own server](docs/site/src/content/docs/self-host/kubernetes.mdx): the Helm chart with CloudNativePG, on one server with k3s or on any Kubernetes cluster.
 
-Each release publishes the images `ghcr.io/fidraq/fidraq/khazina`, `ghcr.io/fidraq/fidraq/diwan` and `ghcr.io/fidraq/fidraq/postgres`, and the chart at `oci://ghcr.io/fidraq/charts/fidraq`, all with the same version.
+Each release publishes the images `ghcr.io/fidraq/fidraq/khazina` and `ghcr.io/fidraq/fidraq/diwan`, and the chart at `oci://ghcr.io/fidraq/charts/fidraq`, all with the same version.
 
 ## Repository
 
@@ -33,7 +32,7 @@ Each release publishes the images `ghcr.io/fidraq/fidraq/khazina`, `ghcr.io/fidr
 | `proto` | the API definitions, the source of the server, the clients and the docs |
 | `docs` | the design doc, the OpenAPI file and the docs site (Astro Starlight) |
 | `website` | fidraq.com |
-| `deploy` | Docker Compose, the Helm chart and the Postgres image |
+| `deploy` | The Helm chart |
 | `packages/brand` | colours, fonts and wordmarks shared by every surface |
 
 ## Development
