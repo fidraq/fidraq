@@ -146,10 +146,37 @@ func (s *setter) paragraph(text string, fam family, size, width float32, maxLine
 			run.Glyphs = slices.Clone(run.Glyphs)
 			runs[i] = run
 		}
+		trimTrailingSpace(runs, runes)
 		slices.SortFunc(runs, func(a, b shaping.Output) int { return int(a.VisualIndex - b.VisualIndex) })
 		kept = append(kept, runs)
 	}
 	return kept
+}
+
+func trimTrailingSpace(line shaping.Line, runes []rune) {
+	end := 0
+	for _, run := range line {
+		end = max(end, run.Runes.Offset+run.Runes.Count)
+	}
+	start := end
+	for start > 0 && unicode.IsSpace(runes[start-1]) {
+		start--
+	}
+	if start == end {
+		return
+	}
+	for i := range line {
+		run := &line[i]
+		kept := run.Glyphs[:0]
+		for _, g := range run.Glyphs {
+			if g.TextIndex() >= start && g.TextIndex() < end {
+				run.Advance -= g.Advance
+				continue
+			}
+			kept = append(kept, g)
+		}
+		run.Glyphs = kept
+	}
 }
 
 func lineWidth(line shaping.Line) float32 {

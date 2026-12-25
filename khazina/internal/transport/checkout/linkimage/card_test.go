@@ -7,9 +7,12 @@ import (
 	"image/png"
 	"os"
 	"testing"
+	"unicode"
 
 	"github.com/go-text/typesetting/di"
 	"github.com/go-text/typesetting/font"
+	"github.com/go-text/typesetting/language"
+	"golang.org/x/image/math/fixed"
 
 	"github.com/stretchr/testify/require"
 )
@@ -108,4 +111,39 @@ func TestTheSmallerPaletteKeepsEveryColourTheCardPaintsWith(t *testing.T) {
 	for _, want := range []color.RGBA{navy, white, red, over(0.55)} {
 		require.Contains(t, paletted.Palette, color.Color(want))
 	}
+}
+
+func TestWrappedLinesDropTheSpaceAtTheBreak(t *testing.T) {
+	fam, err := loadFamily("400")
+	require.NoError(t, err)
+	s := &setter{dir: di.DirectionRTL, lang: language.NewLanguage("ar")}
+	text := "يدعم فِضْرَق بوابة MPGS وبطاقات Visa و Mastercard ومدى، ويعمل على Kubernetes 1.31 أو أحدث مع PostgreSQL 17 و Helm 3. رسوم العملية 1.250 د.ب. أو SAR 12.50 لكل 100 عملية، و API keys تبدأ بـ sk_live."
+	runes := []rune(text)
+	b := s.set(text, fam, 30, 1040, 0)
+	require.Greater(t, len(b.lines), 1)
+	latinEnd := false
+	for i, line := range b.lines {
+		last, end := -1, 0
+		var width fixed.Int26_6
+		for _, run := range line {
+			end = max(end, run.Runes.Offset+run.Runes.Count)
+			width += run.Advance
+			for _, g := range run.Glyphs {
+				last = max(last, g.TextIndex())
+			}
+		}
+		require.GreaterOrEqual(t, last, 0)
+		require.False(t, unicode.IsSpace(runes[last]), "line %d draws the space it breaks at", i+1)
+		var drawn fixed.Int26_6
+		for _, run := range line {
+			for _, g := range run.Glyphs {
+				drawn += g.Advance
+			}
+		}
+		require.Equal(t, drawn, width, "line %d is measured wider than it draws", i+1)
+		if i < len(b.lines)-1 && unicode.IsSpace(runes[end-1]) && unicode.Is(unicode.Latin, runes[last]) {
+			latinEnd = true
+		}
+	}
+	require.True(t, latinEnd, "the text must break inside a Latin phrase for this test to mean anything")
 }
