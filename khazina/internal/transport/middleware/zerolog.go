@@ -11,8 +11,6 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-const redacted = "REDACTED"
-
 func ZeroLogger(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
@@ -23,7 +21,6 @@ func ZeroLogger(next http.Handler) http.Handler {
 
 		fields := log.With()
 		span := trace.SpanFromContext(r.Context())
-		span.SetAttributes(semconv.URLPath(redacted))
 		if sc := span.SpanContext(); sc.IsValid() {
 			fields = fields.Str("trace_id", sc.TraceID().String()).Str("span_id", sc.SpanID().String())
 		}

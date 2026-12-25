@@ -232,7 +232,7 @@ networkPolicy:
           app.kubernetes.io/name: alloy
 ```
 
-**التنبيهات.** يضيف `metrics.alerts=true` قواعد PrometheusRule يقيّمها نظامك ويوصلها إلى المناوب، بالهاتف أو Slack أو البريد أو PagerDuty. تنطلق `FidraqAlert` حين ترفع الواجهة البرمجية تنبيهًا، صفحة واحدة لكل نوع؛ وسطر السجل الذي يحمل الحقل `alert` نفسه يسمّي الدفعة أو المحاولة أو البوابة ويقول ما العمل:
+**التنبيهات.** يضيف `metrics.alerts=true` قواعد PrometheusRule يقيّمها نظامك ويوصلها إلى المناوب، بالهاتف أو Slack أو البريد أو PagerDuty. تقرأ القواعد السلاسل التي تجمعها كائنات PodMonitor، ففعّل `metrics.podMonitor` أيضًا، أو اجمع مقاييس الواجهة البرمجية بنفسك مع الإبقاء على الوسم `namespace`. تنطلق `FidraqAlert` حين ترفع الواجهة البرمجية تنبيهًا، تنبيه واحد لكل نوع؛ وسطر السجل الذي يحمل الحقل `alert` نفسه يسمّي الدفعة أو المحاولة أو البوابة ويقول ما العمل:
 
 | `alert` | معناه |
 | --- | --- |
@@ -243,24 +243,39 @@ networkPolicy:
 | `gateway_rejected` | رفضت البوابة تحصيلًا دون أن تعالجه. |
 | `gateway_unexpected` | أرسلت البوابة خطأ أو ردًّا لا يعرفه فِضْرَق. |
 | `gateway_check_failed` | فشل فحص بوابة تُوجَّه إليها المدفوعات. |
-| `gateway_currency_lost` | توقفت بوابة نشطة عن قبول عملة، فتوقفت مدفوعاتها. |
+| `gateway_currency_lost` | توقفت بوابة نشطة عن قبول عملة. تتوقف المدفوعات بهذه العملة ما لم تقبلها بوابة نشطة أخرى. |
 | `internal_error` | فشل طلب بخطأ غير متوقع. |
 | `untranslatable_error` | تعذّر ملء رسالة خطأ، فوصلت للطالب رسالة عامة. |
 
-وحين يكون النسخ الاحتياطي مفعّلًا، تنطلق أربع قواعد أخرى إن عجز Postgres عن نسخ تغييراته إلى الحاوية أو تأخر، أو فشلت النسخة الليلية أو غابت. ويقرأ Grafana Cloud قواعد PrometheusRule أيضًا حين ينسخها Alloy إليه عبر [`mimir.rules.kubernetes`](https://grafana.com/docs/alloy/latest/reference/components/mimir/mimir.rules.kubernetes/).
+وحين يكون النسخ الاحتياطي مفعّلًا، تنطلق أربع قواعد أخرى إن عجز Postgres عن نسخ تغييراته إلى حاوية التخزين أو تأخر، أو فشلت النسخة الليلية أو غابت. ويقرأ Grafana Cloud قواعد PrometheusRule أيضًا حين ينسخها Alloy إليه عبر [`mimir.rules.kubernetes`](https://grafana.com/docs/alloy/latest/reference/components/mimir/mimir.rules.kubernetes/).
 
 **لا تعطِ جامع البيانات إلا ما يقرؤه.** يحتاج الجامع أن يسرد الحاويات والخدمات ونقاط الوصول، ويقرأ سجلات الحاويات، ويجمع المقاييس، ولا يحتاج أبدًا أن يقرأ الأسرار (Secrets): مفتاح التشفير الخاص بك موجود في أحدها. راجع ما يمنحه أي مخطط قبل تثبيته، مثلًا بالأمر `kubectl auth can-i --list --as=system:serviceaccount:monitoring:alloy`.
 
 **السجلات.** تكتب كل حاوية سجلها كائن JSON في كل سطر على المخرج القياسي، فيلتقطها أي جامع سجلات. وتُسجَّل الطلبات بمسارها العام، مثل `/c/{session}`، لا بالعنوان الفعلي بمعرّفاته، ومعها التتبع الذي تنتمي إليه حين يكون التتبع مفعّلًا.
 
-**التتبع.** ترسل الواجهة البرمجية بيانات التتبع عبر OpenTelemetry ‏(OTLP) إلى العنوان الذي تحدده، بالطريقة نفسها مع أي جامع:
+**التتبع.** تتحدث الواجهة البرمجية OpenTelemetry ‏(OTLP) وتقرأ متغيرات `OTEL_*` القياسية كأي برنامج يستخدم OpenTelemetry، فتعمل مع أي جامع. اضبطها في `khazina.env`، وهي قائمة متغيرات بيئة بصيغة Kubernetes المعتادة:
 
 ```yaml
-opentelemetry:
-  endpoint: http://alloy.monitoring:4318
+khazina:
+  env:
+    - name: OTEL_EXPORTER_OTLP_ENDPOINT
+      value: http://alloy.monitoring:4318
+    - name: OTEL_EXPORTER_OTLP_HEADERS
+      valueFrom:
+        secretKeyRef:
+          name: otel
+          key: headers
+    - name: OTEL_METRICS_EXPORTER
+      value: none
+    - name: OTEL_TRACES_SAMPLER
+      value: parentbased_traceidratio
+    - name: OTEL_TRACES_SAMPLER_ARG
+      value: "0.1"
+    - name: OTEL_RESOURCE_ATTRIBUTES
+      value: deployment.environment.name=production
 ```
 
-كل إعداد هنا هو إعداد OpenTelemetry القياسي الذي يحمل الاسم نفسه: `protocol` ‏(`http/protobuf` أو `grpc`)، و`traces` و`metrics` و`logs` (أي الإشارات تُرسَل؛ وتبقى المقاييس على `/metrics` في كل الأحوال)، و`sampler` و`samplerRatio` (القيمة `0.1` تحتفظ بتتبع واحد من كل عشرة)، و`resourceAttributes`. وإن احتاج الجامع مفتاحًا، فضع قيمة `OTEL_EXPORTER_OTLP_HEADERS` كاملة (`Authorization=Basic ...`) في Secret تحت هذا الاسم، واجعل `headersSecret` اسم ذلك الـ Secret. ويضيف المخطط مساحة الأسماء والحاوية والعقدة إلى كل ما يُرسَل، فتتطابق بيانات التتبع والمقاييس والسجلات للحاوية الواحدة.
+يرسل هذا المثال بيانات التتبع إلى Alloy، ويحتفظ بتتبع واحد من كل عشرة، ويأخذ مفتاح الجامع من Secret اسمه `otel`. وقيمة `OTEL_METRICS_EXPORTER` هي `none` لأن جامعك يقرأ `/metrics` أصلًا؛ احذفها إن أردت دفع المقاييس أيضًا. وكل [متغيرات OpenTelemetry](https://opentelemetry.io/docs/specs/otel/configuration/sdk-environment-variables/) تعمل بالطريقة نفسها. ويضيف المخطط مساحة الأسماء والحاوية والعقدة إلى `OTEL_RESOURCE_ATTRIBUTES` مع ما تضعه أنت، فتتطابق بيانات التتبع والمقاييس والسجلات للحاوية الواحدة. وترفض الواجهة البرمجية أن تبدأ إن كان البروتوكول أو طريقة أخذ العينات أو النسبة مما كانت ستتجاهله، وتذكر أيها.
 
 **ملفات الأداء.** تقدّم الواجهة البرمجية ملفات أداء Go على المنفذ 9464 في المسار `/debug/pprof/`. وجّه إليه جامع ملفات أداء، مثل [`pyroscope.scrape`](https://grafana.com/docs/alloy/latest/reference/components/pyroscope/pyroscope.scrape/) في Alloy، لترى أين يذهب وقتها وذاكرتها.
 
@@ -285,5 +300,5 @@ opentelemetry:
 | `signIn.allowedEmails` و`signIn.contact` | من يستطيع الدخول إلى لوحة التحكم: عناوين ونطاقات كاملة تفصل بينها فواصل (`salam@fidraq.com, @fidraq.com`). يُخبَر غيرهم أن الدخول بدعوة فقط، مع `signIn.contact` عنوانًا لطلب الدعوة. القيمة الفارغة، وهي الافتراضية، تسمح لأي أحد بالدخول. |
 | `networkPolicy.metricsFrom` | من يمكنه قراءة المقاييس: مقاييس الواجهة البرمجية على المنفذ 9464 ومقاييس Postgres على 9187. لا أحد من خارج المجموعة يستطيع. |
 | `metrics.podMonitor` و`metrics.alerts` | تضيف كائنات PodMonitor وقواعد التنبيه الموصوفة في [المراقبة والتنبيهات](#المراقبة-والتنبيهات). |
-| `opentelemetry.endpoint` | العنوان الذي ترسل إليه الواجهة البرمجية بيانات التتبع عبر OpenTelemetry. القيمة الفارغة، وهي الافتراضية، لا ترسل شيئًا. |
+| `khazina.env` | متغيرات بيئة إضافية للواجهة البرمجية، مثل متغيرات `OTEL_*` في [المراقبة والتنبيهات](#المراقبة-والتنبيهات). القيمة الفارغة، وهي الافتراضية، لا ترسل أي تتبع. |
 | `dashboards.enabled` | يضيف لوحات Grafana الخاصة بفِضْرَق في ConfigMap يحمّلها مُلحق Grafana. |

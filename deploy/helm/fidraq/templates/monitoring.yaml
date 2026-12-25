@@ -42,7 +42,11 @@ spec:
       rules:
         - alert: FidraqAlert
           expr: |
-            sum by (namespace, kind) (increase(fidraq_alerts_total{namespace="{{ .Release.Namespace }}"}[10m])) > 0
+            sum by (namespace, kind) (
+              (fidraq_alerts_total{namespace="{{ .Release.Namespace }}"} unless fidraq_alerts_total{namespace="{{ .Release.Namespace }}"} offset 10m)
+              or
+              increase(fidraq_alerts_total{namespace="{{ .Release.Namespace }}"}[10m])
+            ) > 0
           labels:
             severity: critical
           annotations:

@@ -232,7 +232,7 @@ networkPolicy:
           app.kubernetes.io/name: alloy
 ```
 
-**Alerts.** `metrics.alerts=true` adds PrometheusRules that your system evaluates and routes to whoever is on call, by phone, Slack, email or PagerDuty. `FidraqAlert` fires when the API raises an alert, one page per kind; the API's log line with the same `alert` field names the payment, attempt or gateway and says what to do:
+**Alerts.** `metrics.alerts=true` adds PrometheusRules that your system evaluates and routes to whoever is on call, by phone, Slack, email or PagerDuty. The rules read the series the PodMonitors scrape, so turn on `metrics.podMonitor` too, or scrape the API yourself and keep its `namespace` label. `FidraqAlert` fires when the API raises an alert, one page per kind; the API's log line with the same `alert` field names the payment, attempt or gateway and says what to do:
 
 | `alert` | Means |
 | --- | --- |
@@ -243,7 +243,7 @@ networkPolicy:
 | `gateway_rejected` | The gateway refused a capture without processing it. |
 | `gateway_unexpected` | A gateway sent an error or an answer Fidraq does not know. |
 | `gateway_check_failed` | A gateway that payments are routed to failed its check. |
-| `gateway_currency_lost` | An active gateway stopped taking a currency, so its payments stopped. |
+| `gateway_currency_lost` | An active gateway stopped taking a currency. Payments in it stop unless another active gateway takes it. |
 | `internal_error` | A request failed with an unexpected error. |
 | `untranslatable_error` | An error's message could not be filled in, so the caller got a generic one. |
 
@@ -253,14 +253,29 @@ With backups on, four more rules fire when Postgres cannot copy its changes to t
 
 **Logs.** Each pod logs one JSON object per line to standard output, so any log collector picks them up. Requests are logged with their route, like `/c/{session}`, never the address with its ids, and, with tracing on, with the trace they belong to.
 
-**Traces.** The API sends traces over OpenTelemetry (OTLP) to the address you give, the same way to any collector:
+**Traces.** The API speaks OpenTelemetry (OTLP) and reads the standard `OTEL_*` variables, like any OpenTelemetry program, so it works with any collector. Set them in `khazina.env`, a list of environment variables in the usual Kubernetes form:
 
 ```yaml
-opentelemetry:
-  endpoint: http://alloy.monitoring:4318
+khazina:
+  env:
+    - name: OTEL_EXPORTER_OTLP_ENDPOINT
+      value: http://alloy.monitoring:4318
+    - name: OTEL_EXPORTER_OTLP_HEADERS
+      valueFrom:
+        secretKeyRef:
+          name: otel
+          key: headers
+    - name: OTEL_METRICS_EXPORTER
+      value: none
+    - name: OTEL_TRACES_SAMPLER
+      value: parentbased_traceidratio
+    - name: OTEL_TRACES_SAMPLER_ARG
+      value: "0.1"
+    - name: OTEL_RESOURCE_ATTRIBUTES
+      value: deployment.environment.name=production
 ```
 
-Each setting is the standard OpenTelemetry one of the same name: `protocol` (`http/protobuf` or `grpc`), `traces`, `metrics` and `logs` (which signals to send; metrics stay on `/metrics` either way), `sampler` and `samplerRatio` (`0.1` keeps one trace in ten), and `resourceAttributes`. If your collector needs a key, put the whole `OTEL_EXPORTER_OTLP_HEADERS` value (`Authorization=Basic ...`) in a Secret under that name and set `headersSecret` to the Secret. The chart adds the namespace, pod and node to everything sent, so traces, metrics and logs of one pod line up.
+This sends traces to Alloy, keeps one in ten, and takes the collector's key from a Secret named `otel`. `OTEL_METRICS_EXPORTER` is `none` because your collector already reads `/metrics`; leave it out to push metrics too. Every [OpenTelemetry variable](https://opentelemetry.io/docs/specs/otel/configuration/sdk-environment-variables/) works the same way. The chart adds the namespace, pod and node to `OTEL_RESOURCE_ATTRIBUTES`, joined with yours, so traces, metrics and logs of one pod line up. The API refuses to start on a protocol, sampler or ratio it would otherwise ignore, and says which.
 
 **Profiles.** The API serves Go's profiles on port 9464 at `/debug/pprof/`. Point a profiling collector at it, such as Alloy's [`pyroscope.scrape`](https://grafana.com/docs/alloy/latest/reference/components/pyroscope/pyroscope.scrape/), to see where its time and memory go.
 
@@ -285,5 +300,5 @@ Add nodes to the cluster, and pods spread across them as they are next scheduled
 | `signIn.allowedEmails`, `signIn.contact` | Who may sign in to the dashboard: addresses and whole domains, separated by commas (`salam@fidraq.com, @fidraq.com`). Anyone else is told it is invite-only, with `signIn.contact` as the address to ask. Empty, the default, lets anyone sign in. |
 | `networkPolicy.metricsFrom` | Who may read metrics: the API's on port 9464 and Postgres's on 9187. Nobody outside the cluster can. |
 | `metrics.podMonitor`, `metrics.alerts` | Add the PodMonitors and the alert rules described in [Monitoring and alerts](#monitoring-and-alerts). |
-| `opentelemetry.endpoint` | Where the API sends traces over OpenTelemetry. Empty, the default, sends nothing. |
+| `khazina.env` | Extra environment variables for the API, such as the `OTEL_*` ones in [Monitoring and alerts](#monitoring-and-alerts). Empty, the default, sends no traces. |
 | `dashboards.enabled` | Adds Fidraq's Grafana dashboards as a ConfigMap for Grafana's sidecar to load. |

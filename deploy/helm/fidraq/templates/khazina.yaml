@@ -78,7 +78,6 @@ spec:
               value: https://{{ .Values.hosts.checkout }}
             - name: TRUSTED_PROXIES
               value: {{ .Values.trustedProxies | quote }}
-            {{- include "fidraq.opentelemetry" . | nindent 12 }}
             {{- with .Values.signIn.allowedEmails }}
             - name: SIGN_IN_ALLOWED_EMAILS
               value: {{ . | quote }}
@@ -87,6 +86,7 @@ spec:
             - name: SIGN_IN_CONTACT
               value: {{ . | quote }}
             {{- end }}
+            {{- include "fidraq.khazinaEnv" . | nindent 12 }}
           readinessProbe:
             httpGet:
               path: /readyz

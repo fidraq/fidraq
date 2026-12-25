@@ -38,6 +38,9 @@ type Telemetry struct {
 }
 
 func Setup(ctx context.Context) (*Telemetry, error) {
+	if err := checkEnv(); err != nil {
+		return nil, err
+	}
 	res, err := resource.New(ctx,
 		resource.WithService(),
 		resource.WithAttributes(semconv.ServiceName(serviceName), semconv.ServiceVersion(version())),

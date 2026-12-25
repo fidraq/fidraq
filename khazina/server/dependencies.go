@@ -34,6 +34,7 @@ import (
 	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard/workspacev1"
 	"github.com/fidraq/fidraq/khazina/internal/transport/gatewayapi"
 	"github.com/fidraq/fidraq/khazina/internal/transport/paymentsapi"
+	"github.com/fidraq/fidraq/khazina/internal/transport/rpc"
 )
 
 type dependencies struct {
@@ -121,10 +122,11 @@ func InitDependencies(ctx context.Context, cfg *config.Config) (*dependencies, e
 		return nil, fmt.Errorf("set up the checkout pages: %w", err)
 	}
 
-	rpcTracing, err := otelconnect.NewServerInterceptor()
+	tracing, err := otelconnect.NewServerInterceptor()
 	if err != nil {
 		return nil, fmt.Errorf("set up RPC tracing: %w", err)
 	}
+	rpcTracing := rpc.Observed(tracing)
 	runner, err := newRunner(dbPool, pay, id, runnerConfig{dashboardOrigin: hosts.DashboardOrigin, webhookSecrets: adapters.WebhookSecrets()})
 	if err != nil {
 		return nil, err

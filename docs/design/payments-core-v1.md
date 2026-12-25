@@ -1029,7 +1029,7 @@ Two errors carry a detail, so a client acts without another call. When `CreateAt
 - an error-level log line with a fixed `alert` field and the ids involved, which says what happened and what to do;
 - one more on the counter `fidraq_alerts_total{kind="..."}` (the OpenTelemetry metric `fidraq.alerts`).
 
-The chart's `FidraqAlert` rule (with `metrics.alerts=true`) fires whenever the counter of any kind goes up, so any Prometheus-compatible system that loads PrometheusRules pages a person through its own alert routing: Alertmanager, Grafana, PagerDuty, Slack, email. Grouping, repeats and silences are that system's job, so a bank outage that fails every reconcile try is one page, not hundreds, and every occurrence is still in the log. Khazina counts every kind from zero when it starts. A counter that appears already at 1 is invisible to `increase()`, so without that the first alert of a kind after a restart would never page; a test keeps the list of kinds complete. Raising an alert never slows a payment: it is a log line and a counter, nothing is sent. An alert raised inside the unit of work is raised only after it commits.
+The chart's `FidraqAlert` rule (with `metrics.alerts=true`) fires whenever the counter of any kind goes up, so any Prometheus-compatible system that loads PrometheusRules pages a person through its own alert routing: Alertmanager, Grafana, PagerDuty, Slack, email. Grouping, repeats and silences are that system's job, so a bank outage that fails every reconcile try is one page, not hundreds, and every occurrence is still in the log. A counter that appears already at 1 is invisible to `increase()`, so the rule also fires for a counter above zero that was not there 10 minutes ago, which is how a new pod looks when it raises an alert in its first seconds, before Prometheus first reads it. Khazina also counts every kind from zero when it starts, so the usual case is a plain increase, and a test keeps that list of kinds complete. `promtool` tests the rule in `mise run lint:helm`: an alert in a running pod, one in a pod just started, a kind that stays quiet, and another namespace. Raising an alert never slows a payment: it is a log line and a counter, nothing is sent. An alert raised inside the unit of work is raised only after it commits.
 
 An earlier version also POSTed each alert to an `ALERT_WEBHOOK_URL`. It was removed: its own JSON shape did not match what Slack or Discord accept, and it duplicated, worse, what alert routing already does.
 
@@ -1122,7 +1122,7 @@ How they stay safe:
 - **Periodic jobs run on the elected leader only**, so several pods never sweep twice. The daily refresh has a fixed hour so deploys neither repeat nor delay it.
 - **A job that fails is retried with backoff.** A row gone before its job ran ends the job quietly.
 
-On shutdown the server stops taking requests and stops the job runner together, within 25 seconds. Running jobs get 15 seconds to finish; then River cancels them and they are retried. A job left marked running by a killed pod is rescued after 5 minutes. The database pool defaults to 30 connections, enough for the workers and requests together, unless `pool_max_conns` is set in `DATABASE_URL`. A middleware gives every job a logger carrying its kind, id and try, and the alert sender, so a job logs and alerts like a request does.
+On shutdown the server stops taking requests and stops the job runner together, within 25 seconds. Running jobs get 15 seconds to finish; then River cancels them and they are retried. A job left marked running by a killed pod is rescued after 5 minutes. The database pool defaults to 30 connections, enough for the workers and requests together, unless `pool_max_conns` is set in `DATABASE_URL`. A middleware gives every job a logger carrying its kind, id and try, so a job logs and alerts like a request does.
 
 The code: `payments/jobs.go`, `webhooks/jobs.go`, `identity/jobs.go`, `server/jobs.go`.
 
@@ -1145,6 +1145,7 @@ Logs stay on the process's own output even when they are pushed, because that is
 
 - Every change to a payment tags its span with the `pi_` id and the mode, and bank calls add the `att_` and `gw_` ids, so a payment's whole story can be found by its id.
 - Bank call spans record only the bank's origin, never the path, which holds the merchant id.
+- Request spans record the route (`http.route`, like `/c/{session}`) and set `url.path` to `REDACTED` when the span starts, and access lines log the route, never the path: a checkout session id in a URL works like a password, and logs and traces leave the cluster. Every line logged inside an RPC carries its `procedure`, so an alert names the call it came from.
 - A `traceparent` header from the internet never becomes our trace. Public requests start their own trace and only link to the caller's.
 - Our trace headers are never sent to the bank.
 
