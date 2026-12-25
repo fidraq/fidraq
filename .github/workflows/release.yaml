@@ -33,16 +33,8 @@ jobs:
       dockerfile_name: diwan/Dockerfile
       target: prod
 
-  postgres:
-    needs: check
-    uses: ./.github/workflows/reusable-build.yaml
-    secrets: inherit
-    with:
-      image_name: postgres
-      context_path: ./deploy/postgres
-
   chart:
-    needs: [khazina, diwan, postgres]
+    needs: [khazina, diwan]
     runs-on: ubuntu-24.04
     permissions:
       contents: read

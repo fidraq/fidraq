@@ -153,12 +153,9 @@ description = "Start the throwaway test Postgres on :5433"
 run = "docker compose up -d --wait testdb"
 
 [tasks.test]
-description = "Run khazina's unit and integration tests, and the Postgres image's tool"
+description = "Run khazina's unit and integration tests"
 depends = ["test:db"]
-run = [
-  "cd khazina && go test ./... -count=1 -race",
-  "cd deploy/postgres && go test ./... -count=1 -race",
-]
+run = "cd khazina && go test ./... -count=1 -race"
 
 [tasks."test:mpgs"]
 description = "Run the MPGS contract tests against the Credimax sandbox (needs KHAZINA_TEST_MPGS_* in mise.local.toml); never part of check"
@@ -222,7 +219,7 @@ run = [
 ]
 
 [tasks."lint:website"]
-description = "oxlint (type-aware) on the website, then build it: the build fails on a string missing in Arabic or English, a link to a docs page that does not exist, a sample the OpenAPI file or the Compose guide no longer has, or a recording that shows a secret, an unmasked bank value or a test tunnel name"
+description = "oxlint (type-aware) on the website, then build it: the build fails on a string missing in Arabic or English, a link to a docs page that does not exist, a sample the OpenAPI file or the self-host guide no longer has, or a recording that shows a secret, an unmasked bank value or a test tunnel name"
 depends = ["install"]
 dir = "website"
 run = ["bun run lint", "bun run build"]
@@ -281,11 +278,8 @@ depends = ["gen:sql", "gen:templ", "gen:proto", "gen:i18n", "gen:currencies"]
 # ---------------------------------------------------------------------------
 
 [tasks."lint:khazina"]
-description = "golangci-lint on khazina and on the Postgres image's tool, with khazina's rules"
-run = [
-  "cd khazina && golangci-lint run ./...",
-  "cd deploy/postgres && golangci-lint run --config ../../khazina/.golangci.yaml ./...",
-]
+description = "golangci-lint on khazina"
+run = "cd khazina && golangci-lint run ./..."
 
 [tasks."lint:checkout"]
 description = "oxlint on the checkout page scripts (no build step, so nothing else checks them)"
@@ -318,7 +312,7 @@ api-linter --config=api-linter.yaml --descriptor-set-in="$image" --set-exit-stat
 [tasks."lint:comments"]
 description = "Fail on comments in hand-written code (directives like //go: and //nolint, sqlc -- name: lines and migrations are allowed)"
 run = '''
-files=$(git ls-files --cached --others --exclude-standard 'khazina/*.go' 'khazina/*.js' 'khazina/tests/e2e/*.ts' 'khazina/dev/*.ts' 'diwan/*.js' 'diwan/*.ts' 'diwan/public/*.js' 'diwan/src/*.ts' 'diwan/src/*.tsx' 'docs/site/*.mjs' 'docs/site/src/*.ts' 'docs/site/src/*.astro' 'website/*.mjs' 'website/scripts/*.ts' 'website/src/*.ts' 'website/src/*.astro' 'packages/*.ts' 'deploy/postgres/*.go' \
+files=$(git ls-files --cached --others --exclude-standard 'khazina/*.go' 'khazina/*.js' 'khazina/tests/e2e/*.ts' 'khazina/dev/*.ts' 'diwan/*.js' 'diwan/*.ts' 'diwan/public/*.js' 'diwan/src/*.ts' 'diwan/src/*.tsx' 'docs/site/*.mjs' 'docs/site/src/*.ts' 'docs/site/src/*.astro' 'website/*.mjs' 'website/scripts/*.ts' 'website/src/*.ts' 'website/src/*.astro' 'packages/*.ts' \
   | grep -vE '^packages/proto/gen/|/src/paraglide/|routeTree\.gen\.ts$|/components/ui/' \
   | while IFS= read -r f; do [ -f "$f" ] && printf '%s\n' "$f"; done \
   | xargs grep -L 'Code generated .* DO NOT EDIT')
@@ -335,30 +329,24 @@ hits=$(git grep -nE '"alert"' -- 'khazina/*.go' ':!khazina/internal/alerts/*' ':
 '''
 
 [tasks."lint:vulns"]
-description = "Fail on known vulnerabilities: govulncheck on khazina and the Postgres image's tool, and bun audit on every JavaScript package"
+description = "Fail on known vulnerabilities: govulncheck on khazina and bun audit on every JavaScript package"
 depends = ["install"]
 run = [
   "cd khazina && govulncheck ./...",
-  "cd deploy/postgres && govulncheck ./...",
   "bun audit",
 ]
 
 [tasks."lint:versions"]
-description = "Fail if the Go versions (go.work, which mise reads, khazina/go.mod and its Dockerfile) or the Postgres versions (the image, the Helm chart, the e2e tests and dev) disagree"
+description = "Fail if the Go versions (go.work, which mise reads, khazina/go.mod and its Dockerfile) or the Postgres versions (the Helm chart, the e2e tests and dev) disagree"
 run = '''
 work=$(awk '$1 == "go" { print $2 }' go.work)
 mod=$(awk '$1 == "go" { print $2 }' khazina/go.mod)
 docker=$(sed -nE 's/^FROM golang:([0-9.]+).*/\1/p' khazina/Dockerfile)
-pgmod=$(awk '$1 == "go" { print $2 }' deploy/postgres/go.mod)
-pgdocker=$(sed -nE 's/^FROM golang:([0-9.]+).*/\1/p' deploy/postgres/Dockerfile)
-[ -n "$work" ] && [ "$work" = "$mod" ] && [ "$work" = "$docker" ] && [ "$work" = "$pgmod" ] && [ "$work" = "$pgdocker" ] || { echo "Go in go.work $work, khazina/go.mod $mod, khazina/Dockerfile $docker, deploy/postgres/go.mod $pgmod, deploy/postgres/Dockerfile $pgdocker: they must match" >&2; exit 1; }
-barman=$(sed -nE 's/.*barman-cli-cloud=([0-9.]+)-.*/\1/p' deploy/postgres/Dockerfile)
-[ "$barman" = 3.20.1 ] || { echo "deploy/postgres/Dockerfile installs Barman $barman, but the Barman Cloud plugin v0.16.0 on Kubernetes runs Barman 3.20.1. Backups from a newer Barman can't be restored by an older one, so moving from Compose to Kubernetes would break. Raise both together" >&2; exit 1; }
-pg=$(sed -nE 's/^FROM postgres:([0-9.]+)$/\1/p' deploy/postgres/Dockerfile)
+[ -n "$work" ] && [ "$work" = "$mod" ] && [ "$work" = "$docker" ] || { echo "Go in go.work $work, khazina/go.mod $mod, khazina/Dockerfile $docker: they must match" >&2; exit 1; }
 chart=$(sed -nE 's|^  image: ghcr.io/cloudnative-pg/postgresql:([0-9.]+)-.*|\1|p' deploy/helm/fidraq/values.yaml)
 e2e=$(sed -nE "s/.*PostgreSqlContainer\('postgres:([0-9.]+)'\).*/\1/p" khazina/tests/e2e/global-setup.ts)
 dev=$(sed -nE 's/^    image: postgres:([0-9.]+)$/\1/p' compose.yaml | sort -u)
-[ -n "$pg" ] && [ "$pg" = "$chart" ] && [ "$pg" = "$e2e" ] && [ "$pg" = "$dev" ] || { echo "Postgres in deploy/postgres/Dockerfile $pg, the Helm chart $chart, the e2e tests $e2e, compose.yaml $dev: they must match" >&2; exit 1; }
+[ -n "$chart" ] && [ "$chart" = "$e2e" ] && [ "$chart" = "$dev" ] || { echo "Postgres in the Helm chart $chart, the e2e tests $e2e and compose.yaml $dev must match" >&2; exit 1; }
 '''
 
 [tasks."lint:helm"]
@@ -367,20 +355,17 @@ dir = "deploy/helm/fidraq"
 shell = "bash -c"
 run = '''
 set -o pipefail
-helm lint --strict . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.destination=s3://fidraq-backups/ --set backups.endpoint=https://example.r2.cloudflarestorage.com --set backups.credentialsSecret=fidraq-backups
+helm lint --strict . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.destination=s3://fidraq-backups/ --set backups.endpoint=https://s3.eu-central-1.amazonaws.com --set backups.credentialsSecret=fidraq-backups
 helm lint --strict . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.enabled=false
-helm template fidraq . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.destination=s3://fidraq-backups/ --set backups.endpoint=https://example.r2.cloudflarestorage.com --set backups.credentialsSecret=fidraq-backups --set backups.encryptionKeySecret=fidraq-backups --set postgres.name=fidraq-db-2 --set postgres.restore.from=fidraq-db --set postgres.restore.to=2026-12-22T10:00:00Z --set metrics.alerts=true --set dashboards.enabled=true --set metrics.podMonitor=true --set networkPolicy.metricsFrom[0].podSelector.matchLabels.app=prometheus \
+helm template fidraq . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.destination=s3://fidraq-backups/ --set backups.endpoint=https://s3.eu-central-1.amazonaws.com --set backups.credentialsSecret=fidraq-backups --set backups.encryptionKeySecret=fidraq-backups --set postgres.name=fidraq-db-2 --set postgres.restore.from=fidraq-db --set postgres.restore.to=2026-12-22T10:00:00Z --set metrics.alerts=true --set dashboards.enabled=true --set metrics.podMonitor=true --set networkPolicy.metricsFrom[0].podSelector.matchLabels.app=prometheus \
   | kubeconform -strict -summary \
       -schema-location '{% raw %}../schemas/kubernetes/{{.ResourceKind}}{{.KindSuffix}}.json{% endraw %}' \
       -schema-location '{% raw %}../schemas/crds/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json{% endraw %}'
 '''
 
 [tasks."lint:tidy"]
-description = "Fail if khazina's or the Postgres image's go.mod or go.sum needs go mod tidy"
-run = [
-  "cd khazina && go mod tidy -diff",
-  "cd deploy/postgres && go mod tidy -diff",
-]
+description = "Fail if khazina's go.mod or go.sum needs go mod tidy"
+run = "cd khazina && go mod tidy -diff"
 
 [tasks."lint:breaking"]
 description = "Fail when the public API would break a client of the v0.1.0 release: buf breaking on the protos, and every REST route of v0.1.0 still served. Until the v0.1.0 tag exists nothing is frozen"

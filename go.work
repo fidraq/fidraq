@@ -1,6 +1,5 @@
 go 1.27.5
 
 use (
-	./deploy/postgres
 	./khazina
 )

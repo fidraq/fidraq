@@ -1,17 +1,30 @@
 ---
-title: التشغيل على Kubernetes
-description: شغّل فِضْرَق على Kubernetes بمخطط Helm الخاص به، على عقدة واحدة أو أكثر، مع CloudNativePG لقاعدة البيانات.
+title: التشغيل على خادمك
+description: شغّل فِضْرَق على خادم Linux واحد أو على مجموعة Kubernetes كاملة بمخطط Helm الخاص به، مع CloudNativePG لقاعدة البيانات ونسخ احتياطية إلى حاوية تخزين تملكها.
 ---
 
 import { Steps } from '@astrojs/starlight/components';
 
-يشغّل مخطط Helm فِضْرَق بالطريقة نفسها على عقدة واحدة أو على عدة عقد. يبدأ نسختين من الواجهة البرمجية ونسختين من لوحة التحكم، ويوزّعها على العقد إن وُجد أكثر من عقدة، ويُبقي نسخة من كل منهما تعمل أثناء إفراغ عقدة. تُطبَّق التحديثات على حاوية واحدة في كل مرة، وتنتظر كل حاوية ثواني قبل أن تتوقف حتى لا يضيع أي طلب.
+يعمل فِضْرَق على Kubernetes بمخطط Helm الخاص به، بالطريقة نفسها على خادم واحد أو على عدة خوادم. ويكفيك للبداية خادم Linux واحد عليه [k3s](https://k3s.io). يبدأ المخطط نسختين من الواجهة البرمجية ونسختين من لوحة التحكم، ويوزّعها على الخوادم إن كان لديك أكثر من خادم، ويُبقي نسخة من كل منهما تعمل أثناء إفراغ خادم. تُطبَّق التحديثات على حاوية واحدة في كل مرة، وتنتظر كل حاوية ثواني قبل أن تتوقف حتى لا يضيع أي طلب.
 
-تحتاج Kubernetes بإصدار 1.32 أو أحدث، ووحدة تحكم ingress (يأتي k3s مع Traefik)، ومشغّل [CloudNativePG](https://cloudnative-pg.io) بإصدار 1.30 أو أحدث الذي يدير Postgres عنك، وإضافته [Barman Cloud](https://cloudnative-pg.io/plugin-barman-cloud/) التي تنسخه احتياطيًا، و[cert-manager](https://cert-manager.io) الذي تحتاجه الإضافة. وتحتاج أيضًا حاوية تخزين S3 للنسخ الاحتياطية، مثل Cloudflare R2 أو Hetzner Object Storage. يأتي HTTPS من الـ ingress: عبر cert-manager، أو بشهادة تضعها بنفسك في Secret. يقدّم المخطط كل العناوين عبر HTTPS، ويحوّل زوار `http://` إليه، ويطلب فِضْرَق من المتصفحات البقاء على HTTPS. يعتمد التحويل على Middleware من Traefik؛ ومع وحدة تحكم ingress أخرى اضبط `ingress.redirectToHTTPS=false` وفعّل التحويل الخاص بها.
+تحتاج خادم Linux بذاكرة 4 GB على الأقل والمنفذان 80 و443 مفتوحان، أو مجموعة Kubernetes بإصدار 1.32 أو أحدث؛ وثلاثة أسماء DNS تشير إلى خادمك أو مجموعتك، واحد للوحة التحكم وواحد للواجهة البرمجية وواحد لصفحات الدفع؛ وحاوية تخزين S3 في مكان آخر للنسخ الاحتياطية؛ ومزوّد بريد يستطيع الإرسال من نطاقك، لأن الدخول يتم برمز يصل إلى البريد.
+
+وإن كانت لديك مجموعة جاهزة فتحتاج أيضًا وحدة تحكم ingress (يأتي k3s مع Traefik). يأتي HTTPS من الـ ingress: عبر cert-manager، أو بشهادة تضعها بنفسك في Secret. يقدّم المخطط كل العناوين عبر HTTPS، ويحوّل زوار `http://` إليه، ويطلب فِضْرَق من المتصفحات البقاء على HTTPS. يعتمد التحويل على Middleware من Traefik؛ ومع وحدة تحكم ingress أخرى اضبط `ingress.redirectToHTTPS=false` وفعّل التحويل الخاص بها.
 
 <Steps>
 
-1. **ثبّت cert-manager وCloudNativePG وإضافة Barman Cloud** مرة واحدة لكل مجموعة. تُثبَّت الإضافة في مساحة أسماء المشغّل نفسها:
+1. **شغّل k3s وHelm** على خادمك، إن لم تكن لديك مجموعة بعد. نفّذ هذه الأوامر بصلاحية root:
+
+   ```sh
+   curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION='v1.37.4+k3s1' sh -s - server
+   curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-4 | bash -s -- --version v4.3.3
+   echo 'export KUBECONFIG=/etc/rancher/k3s/k3s.yaml' >> ~/.profile
+   . ~/.profile
+   ```
+
+   يكتب k3s إعدادات المجموعة في `/etc/rancher/k3s/k3s.yaml`، ويقرؤها Helm وkubectl عبر `KUBECONFIG`، الذي يضبطه `~/.profile` الآن في كل طرفية جديدة. اقرأ أي سكربت قبل أن تمرّره إلى الطرفية، كما تفعل مع أي شيء من الإنترنت.
+
+2. **ثبّت cert-manager وCloudNativePG وإضافة Barman Cloud** مرة واحدة لكل مجموعة. يدير [CloudNativePG](https://cloudnative-pg.io) قاعدة Postgres عنك، وتنسخها إضافته [Barman Cloud](https://cloudnative-pg.io/plugin-barman-cloud/) احتياطيًا، و[cert-manager](https://cert-manager.io) هو ما تحتاجه الإضافة. تُثبَّت الإضافة في مساحة أسماء المشغّل نفسها:
 
    ```sh
    helm repo add jetstack https://charts.jetstack.io
@@ -21,9 +34,9 @@ import { Steps } from '@astrojs/starlight/components';
    helm install plugin-barman-cloud cnpg/plugin-barman-cloud --version 0.9.0 --namespace cnpg-system --wait
    ```
 
-   هذه الإصدارات التي يُختبر عليها فِضْرَق، فتبقى الترقية بقرارك. أبقِ إضافة Barman Cloud على الإصدار 0.9.0 أو أحدث: فالأقدم منها لا يقرأ النسخ الاحتياطية التي يصنعها [خادم Compose](/ar/self-host/compose/)، وهذا ما تحتاجه إن نقلت خادمًا منه إلى هنا.
+   هذه الإصدارات التي يُختبر عليها فِضْرَق، فتبقى الترقية بقرارك.
 
-2. **أنشئ الأسرار.** لا ينشئ المخطط أسرارًا من تلقاء نفسه. ضع مفتاح التشفير وكلمة مرور SMTP في Secret واحد، في مساحة الأسماء التي تثبّت فيها:
+3. **أنشئ الأسرار.** لا ينشئ المخطط أسرارًا من تلقاء نفسه. ضع مفتاح التشفير وكلمة مرور SMTP في Secret واحد، في مساحة الأسماء التي تثبّت فيها:
 
    ```sh
    kubectl create secret generic fidraq \
@@ -33,7 +46,7 @@ import { Steps } from '@astrojs/starlight/components';
 
    احفظ نسخة من مفتاح التشفير في مكان آمن: لا يمكن قراءة بيانات البوابات في قاعدة البيانات دونه.
 
-3. **أنشئ حاوية تخزين للنسخ الاحتياطية** لدى مزوّد التخزين، بمفتاح لا يقرأ ولا يكتب إلا فيها، وضع المفتاح في Secret ثانٍ:
+4. **أنشئ حاوية تخزين للنسخ الاحتياطية** لدى مزوّد غير مزوّد خادمك، بمفتاح لا يقرأ ولا يكتب إلا فيها، وضع المفتاح في Secret ثانٍ. وأكثر الخيارات أمانًا Amazon S3 مع Object Lock؛ انظر [نسخ احتياطية لا يستطيع أحد حذفها](#نسخ-احتياطية-لا-يستطيع-أحد-حذفها). وفي حاوية S3 أُنشئت منذ أبريل 2026 اسمح أيضًا بالمفاتيح التي يقدّمها العميل، وهي ما يستخدمه `ENCRYPTION_KEY` أدناه: اضبط التشفير الافتراضي للحاوية بحيث لا يحظر أي نوع تشفير (`BlockedEncryptionTypes` بقيمة `NONE`)، وإلا رُفضت كل نسخة احتياطية.
 
    ```sh
    kubectl create secret generic fidraq-backups \
@@ -42,26 +55,41 @@ import { Steps } from '@astrojs/starlight/components';
      --from-literal=ENCRYPTION_KEY="$(openssl rand 32 | base64)"
    ```
 
-   `ENCRYPTION_KEY` هنا اختياري، وهو غير مفتاح فِضْرَق نفسه. به يحفظ المزوّد النسخ الاحتياطية مشفّرة بمفتاح لا يملكه غيرك، فلا تكفي مفاتيح حاوية التخزين وحدها لقراءتها؛ ويحتاجه Hetzner Object Storage للتشفير أصلًا. احفظه في مدير كلمات المرور: **من دونه لا يمكن استعادة النسخ الاحتياطية.**
+   `ENCRYPTION_KEY` هنا اختياري، وهو غير مفتاح فِضْرَق نفسه. به يحفظ المزوّد النسخ الاحتياطية مشفّرة بمفتاح لا يملكه غيرك، فلا تكفي مفاتيح حاوية التخزين وحدها لقراءتها. احفظه في مدير كلمات المرور: **من دونه لا يمكن استعادة النسخ الاحتياطية.**
 
-4. **ثبّت المخطط** بأسماء نطاقاتك وحاوية التخزين:
+5. **ثبّت المخطط.** ضع إعداداتك في ملف اسمه `fidraq.yaml`:
 
-   ```sh
-   helm install fidraq oci://ghcr.io/fidraq/charts/fidraq \
-     --set secrets.existingSecret=fidraq \
-     --set hosts.dashboard=dashboard.example.com \
-     --set hosts.api=api.example.com \
-     --set hosts.checkout=checkout.example.com \
-     --set smtp.from='Fidraq <no-reply@example.com>' \
-     --set backups.destination=s3://fidraq-backups/ \
-     --set backups.endpoint=https://<account id>.r2.cloudflarestorage.com \
-     --set backups.credentialsSecret=fidraq-backups \
-     --set backups.encryptionKeySecret=fidraq-backups
+   ```yaml
+   secrets:
+     existingSecret: fidraq
+   hosts:
+     dashboard: dashboard.example.com
+     api: api.example.com
+     checkout: checkout.example.com
+   smtp:
+     from: Fidraq <no-reply@example.com>
+   backups:
+     destination: s3://fidraq-backups/
+     endpoint: https://s3.eu-central-1.amazonaws.com
+     credentialsSecret: fidraq-backups
+     encryptionKeySecret: fidraq-backups
    ```
 
-   في Hetzner Object Storage يكون العنوان خاصًا بموقعك، مثل `https://fsn1.your-objectstorage.com`.
+   ثم ثبّت به:
 
-   يجب أن يكون المُرسِل على نطاق تحققت منه لدى مزوّد SMTP. وللحصول على الشهادات من cert-manager أضف `--set ingress.annotations.cert-manager\.io/cluster-issuer=letsencrypt` باسم الـ issuer لديك.
+   ```sh
+   helm install fidraq oci://ghcr.io/fidraq/charts/fidraq --values fidraq.yaml
+   ```
+
+   العنوان هو عنوان منطقة حاويتك، أو عنوان خادمك إن كنت تشغّل التخزين بنفسك، مثل [RustFS](https://github.com/rustfs/rustfs). اختُبرت النسخ الاحتياطية على Amazon S3 وRustFS.
+
+   يجب أن يكون المُرسِل على نطاق تحققت منه لدى مزوّد SMTP. وللحصول على الشهادات من cert-manager أضف اسم الـ issuer لديك إلى `fidraq.yaml`:
+
+   ```yaml
+   ingress:
+     annotations:
+       cert-manager.io/cluster-issuer: letsencrypt
+   ```
 
    تنشئ أول حاوية جداول قاعدة البيانات، والحاويات التي تبدأ معها في الوقت نفسه تنتظر دورها.
 
@@ -77,6 +105,12 @@ import { Steps } from '@astrojs/starlight/components';
 
 النسخة الاحتياطية التي لم تستعدها قط أمنية، لا نسخة احتياطية. استعدها في مجموعة تجريبية مرة كل شهر، بالطريقة أدناه.
 
+## نسخ احتياطية لا يستطيع أحد حذفها
+
+من يخترق الخادم يملك مفتاح حاوية التخزين أيضًا، ويستطيع حذف النسخ الاحتياطية مع كل شيء آخر. ولمنع ذلك استخدم تخزينًا يدعم الإصدارات (versioning) وObject Lock، مثل Amazon S3 أو RustFS، وفعّلهما في الحاوية بوضع compliance لمدة تزيد أيامًا على مدة الاحتفاظ بالنسخ، مثل 35 يومًا. عندها لا يمكن تغيير أي ملف ولا حذفه قبل أن ينتهي قفله: لا بمفتاح الخادم، ولا منك أنت، ولا حتى من مستخدم root في الحساب. وتبقى النسخ القديمة تُحذف في موعدها: فالحذف يُخفي أحدث إصدار من الملف فقط، فأضف قاعدة lifecycle تزيل الإصدار بعد 40 يومًا من توقفه عن أن يكون الأحدث، أي بعد انتهاء قفله، وتزيل علامات الحذف التي تبقى بعده. ولا يمكن إيقاف Object Lock بعد تفعيله.
+
+يكتب Barman ملفًا صغيرًا من كل نسخة كاملة مرتين، فلا ينفع القفل إلا حيث تُبقي الكتابة فوق الملف نسخته القديمة. لا يدعم Cloudflare R2 الإصدارات، فيرفض القفل الكتابة الثانية وتفشل كل نسخة كاملة.
+
 ## الاستعادة
 
 تنشئ الاستعادة قاعدة بيانات جديدة من النسخ الاحتياطية، ولا تُغيّر القديمة أبدًا. أعطِ الجديدة اسمًا خاصًا بها، وحدّد القاعدة التي تستعيد منها:
@@ -91,34 +125,6 @@ helm upgrade fidraq oci://ghcr.io/fidraq/charts/fidraq --reuse-values \
 
 تبدأ القاعدة الجديدة نسخ نفسها احتياطيًا باسمها هي، فلا تكتب أبدًا فوق النسخ التي جاءت منها. وتنتقل الواجهة البرمجية إليها وحدها. تبقى القاعدة القديمة حتى تحذفها بـ `kubectl delete cluster fidraq-db` بعد أن تطمئن إلى الجديدة. وفي الاستعادة التالية، استعد من `fidraq-db-2` إلى `fidraq-db-3`.
 
-## الانتقال من Compose
-
-يحفظ Compose نسخه الاحتياطية بالطريقة نفسها، وبترتيب حاوية التخزين نفسه، فالانتقال من [خادم Compose](/ar/self-host/compose/) إلى Kubernetes استعادة لا أكثر:
-
-<Steps>
-
-1. **أوقف استقبال المدفوعات على الخادم القديم**، ثم أرسل آخر تغييرات Postgres إلى حاوية التخزين وانتظر حتى تصل:
-
-   ```sh
-   docker compose stop khazina
-   docker compose exec backup fidraq-postgres flush
-   ```
-
-2. **أنشئ الأسرار** كما في خطوات التثبيت، بالقيم من `.env` على الخادم القديم: ضع `ENCRYPTION_KEY` الخاص به في Secret ‏`fidraq`، فبيانات البوابات في قاعدة البيانات لا تُقرأ دونه، وضع مفتاح حاوية التخزين و`BACKUP_ENCRYPTION_KEY` في `fidraq-backups`.
-
-3. **ثبّت المخطط** بحاوية التخزين نفسها، مستعيدًا من `DB_NAME` على الخادم القديم (`fidraq-db` ما لم تغيّره) إلى اسم جديد:
-
-   ```sh
-   helm install fidraq oci://ghcr.io/fidraq/charts/fidraq \
-     ...الإعدادات من خطوات التثبيت... \
-     --set postgres.name=fidraq-db-2 \
-     --set postgres.restore.from=fidraq-db
-   ```
-
-4. **وجّه أسماء DNS الثلاثة إلى المجموعة**، وتأكد أنك تستطيع الدخول ورؤية مدفوعاتك، ثم أطفئ الخادم القديم بـ `docker compose down`.
-
-</Steps>
-
 ## التوسع إلى عقد أكثر
 
 أضف عقدًا إلى المجموعة، وستتوزع الحاويات عليها عند جدولتها التالية، أي عند التحديث القادم أو بتشغيل `kubectl rollout restart`. ولكي يستمر Postgres في العمل إن تعطلت عقدة، ارفع `postgres.instances` إلى 3: يضيف CloudNativePG نسختين احتياطيتين على عقد أخرى وينتقل إليهما وحده عند الحاجة.
@@ -131,6 +137,7 @@ helm upgrade fidraq oci://ghcr.io/fidraq/charts/fidraq --reuse-values \
 | `postgres.instances` | عدد خوادم Postgres التي يشغّلها CloudNativePG. واحد للبداية، وثلاثة للانتقال التلقائي عند العطل. |
 | `trustedProxies` | العناوين التي يقبل فِضْرَق منها عنوان العميل المُمرَّر. القيمة الافتراضية هي شبكة الحاويات في k3s. تسمح سياسات الشبكة بالوصول إلى الواجهة البرمجية للحاويات المذكورة في `networkPolicy.ingressFrom` وللوحة التحكم فقط، فلا تستطيع الحاويات الأخرى انتحال صفة عميل، ما دامت إضافة الشبكة في مجموعتك تطبّق سياسات الشبكة (وإضافة k3s تطبّقها). يحتفظ Kubernetes بعنوان العميل نفسه فقط في الخدمة التي فيها `externalTrafficPolicy: Local`، فاضبط ذلك على خدمة وحدة تحكم الـ ingress، أو استخدم بروتوكول PROXY خلف موازن أحمال سحابي. |
 | `networkPolicy.ingressFrom` | مكان تشغيل وحدة تحكم الـ ingress. لا يصل إلى الواجهة البرمجية ولوحة التحكم إلا الحاويات الموجودة هناك. القيمة الافتراضية مساحة الأسماء `kube-system` حيث يشغّل k3s برنامج Traefik؛ ومع ingress-nginx وجّهها إلى مساحة أسمائه بدلًا من ذلك. |
+| `backups.checksums` | القيمة الافتراضية `when_supported` ترسل رمز تحقق (checksum) مع كل رفع، وهو ما تشترطه الحاوية المقفلة بـ Object Lock. أما `when_required` فلا ترسله إلا حين يطلبه التخزين، وهي لتخزين يرفض رموز التحقق. |
 | `backups.retention` و`backups.schedule` | مدة حفظ النسخ (`30d`، وأيضًا `w` للأسابيع و`m` للأشهر) وموعد النسخة الليلية، بصيغة cron من ستة حقول تبدأ بالثواني (`0 0 3 * * *`). |
 | `backups.enabled` | اضبطه على `false` للتشغيل دون نسخ احتياطي. لا تفعل هذا أبدًا مع مدفوعات حقيقية. |
 | `smtp.addr` و`smtp.username` | خادم SMTP الخاص بك، ويجب أن يدعم STARTTLS. |
