@@ -1,9 +1,18 @@
-import { sidebarLabel } from './i18n';
+import { sidebarLabel, type Key } from './i18n';
 import { resources } from './openapi';
 
-export function referenceSidebar() {
+export const guides: { key: Key; slugs: string[] }[] = [
+  { key: 'sidebar.start', slugs: ['quickstart', 'ai-agents', 'api-keys'] },
+  { key: 'sidebar.accept', slugs: ['checkout-modes', 'idempotency'] },
+  { key: 'sidebar.after', slugs: ['webhooks', 'errors', 'going-live'] },
+  { key: 'sidebar.selfhost', slugs: ['self-host/kubernetes'] },
+];
+
+export const referenceKey: Key = 'header.reference';
+
+function referenceSidebar() {
   return {
-    ...sidebarLabel('header.reference'),
+    ...sidebarLabel(referenceKey),
     items: [
       { ...sidebarLabel('sidebar.overview'), link: '/api/' },
       ...resources.map((r) => ({
@@ -20,4 +29,8 @@ export function referenceSidebar() {
       })),
     ],
   };
+}
+
+export function sidebar() {
+  return [...guides.map((g) => ({ ...sidebarLabel(g.key), items: g.slugs })), referenceSidebar()];
 }
