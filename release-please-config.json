@@ -3,6 +3,7 @@
   "release-type": "simple",
   "include-component-in-tag": false,
   "prerelease": true,
+  "bump-minor-pre-major": true,
   "versioning": "prerelease",
   "prerelease-type": "rc",
   "changelog-sections": [
@@ -16,8 +17,6 @@
     { "type": "chore", "section": "Chores", "hidden": true }
   ],
   "packages": {
-    ".": {
-      "release-as": "0.1.0-rc.1"
-    }
+    ".": {}
   }
 }
