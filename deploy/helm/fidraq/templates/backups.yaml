@@ -39,11 +39,7 @@ spec:
     data:
       compression: zstd
   instanceSidecarConfiguration:
-    env:
-      - name: AWS_REQUEST_CHECKSUM_CALCULATION
-        value: {{ $b.checksums }}
-      - name: AWS_RESPONSE_CHECKSUM_VALIDATION
-        value: {{ $b.checksums }}
+    {{- include "fidraq.backupSidecar" . | nindent 4 }}
 {{- if not .Values.postgres.existingCluster }}
 ---
 apiVersion: postgresql.cnpg.io/v1
