@@ -48,7 +48,12 @@ func New(traced connect.ServerInterceptor, s Services, callers connect.ServerInt
 
 func (a *API) Mount(r chi.Router) {
 	r.Group(func(r chi.Router) {
-		r.Use(cors.AllowAll().Handler)
+		r.Use(cors.New(cors.Options{
+			AllowedOrigins: []string{"*"},
+			AllowedMethods: []string{http.MethodHead, http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete},
+			AllowedHeaders: []string{"*"},
+			ExposedHeaders: []string{"Request-Id"},
+		}).Handler)
 		rpc.MountStrict(r, a.server)
 		r.Mount(RESTPrefix, a.rest)
 	})

@@ -286,7 +286,7 @@ func toMethodDetails(d *gateway.PaymentMethodDetails) *paymentspbv1.PaymentMetho
 
 func toGatewayRequest(r payments.GatewayRequest) *paymentspbv1.GatewayRequest {
 	out := &paymentspbv1.GatewayRequest{
-		Id:              publicid.Encode(publicid.Request, r.ID),
+		Id:              publicid.Encode(publicid.GatewayRequest, r.ID),
 		HttpMethod:      r.Method,
 		Url:             r.URL,
 		RequestHeaders:  r.RequestHeaders,

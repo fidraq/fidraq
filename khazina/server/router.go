@@ -6,7 +6,6 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/go-chi/chi/v5"
-	"github.com/go-chi/chi/v5/middleware"
 
 	"github.com/fidraq/fidraq/khazina/internal/payments"
 	"github.com/fidraq/fidraq/khazina/internal/transport/checkout"
@@ -21,13 +20,13 @@ const dashboardAPIPath = "/api"
 func BuildRouter(deps *dependencies) *chi.Mux {
 	r := chi.NewRouter()
 
-	r.Use(middleware.RequestID)
+	r.Use(fidraqmiddleware.RequestID)
 	if deps.httpsOnly {
 		r.Use(strictTransport)
 	}
 	r.Use(fidraqmiddleware.ClientIP(deps.trustedProxies))
-	r.Use(middleware.Recoverer)
 	r.Use(fidraqmiddleware.ZeroLogger)
+	r.Use(fidraqmiddleware.Recover)
 	r.Use(fidraqmiddleware.Language)
 
 	r.Get("/health", func(w http.ResponseWriter, r *http.Request) {

@@ -10,7 +10,7 @@ import (
 
 func TestRoundTrip(t *testing.T) {
 	for _, id := range []uuid.UUID{uuid.Nil, uuid.Max, uuid.MustParse("6f1b8f8e-3c1f-4f5e-9b0c-5d6c7e8f9a0b"), uuid.New(), uuid.New()} {
-		for _, p := range []Prefix{Intent, Session, Link, Attempt, Gateway} {
+		for _, p := range []Prefix{Intent, Session, Link, Attempt, Gateway, GatewayRequest, Request} {
 			s := Encode(p, id)
 			require.Len(t, s, len(p)+encoded)
 			back, err := Decode(p, s)

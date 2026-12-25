@@ -7,6 +7,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/rs/zerolog/log"
+	"go.opentelemetry.io/otel/attribute"
 	semconv "go.opentelemetry.io/otel/semconv/v1.43.0"
 	"go.opentelemetry.io/otel/trace"
 )
@@ -17,10 +18,15 @@ func ZeroLogger(next http.Handler) http.Handler {
 
 		ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
 
-		reqID := middleware.GetReqID(r.Context())
-
 		fields := log.With()
 		span := trace.SpanFromContext(r.Context())
+		reqID := RequestIDFrom(r.Context())
+		if reqID != "" {
+			span.SetAttributes(attribute.String("fidraq.request_id", reqID))
+		}
+		if client := clientRequestID(r); client != "" {
+			fields = fields.Str("client_request_id", client)
+		}
 		if sc := span.SpanContext(); sc.IsValid() {
 			fields = fields.Str("trace_id", sc.TraceID().String()).Str("span_id", sc.SpanID().String())
 		}

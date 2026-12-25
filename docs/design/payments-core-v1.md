@@ -1146,6 +1146,7 @@ Logs stay on the process's own output even when they are pushed, because that is
 - Every change to a payment tags its span with the `pi_` id and the mode, and bank calls add the `att_` and `gw_` ids, so a payment's whole story can be found by its id.
 - Bank call spans record only the bank's origin, never the path, which holds the merchant id.
 - Request spans record the route (`http.route`, like `/c/{session}`) and set `url.path` to `REDACTED` when the span starts, and access lines log the route, never the path: a checkout session id in a URL works like a password, and logs and traces leave the cluster. Every line logged inside an RPC carries its `procedure`, so an alert names the call it came from.
+- Every request gets its own `req_` id from Khazina, never from the caller. It is on every log line of the request as `req_id`, on its span as `fidraq.request_id`, and in the `Request-Id` response header, so a merchant can quote it. A caller's own `X-Request-Id` is logged as `client_request_id` only when it is one header of at most 64 letters, digits, `.`, `_` or `-`; anything else is dropped, so a caller can neither choose our id nor flood the logs.
 - A `traceparent` header from the internet never becomes our trace. Public requests start their own trace and only link to the caller's.
 - Our trace headers are never sent to the bank.
 
