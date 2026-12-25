@@ -153,9 +153,12 @@ description = "Start the throwaway test Postgres on :5433"
 run = "docker compose up -d --wait testdb"
 
 [tasks.test]
-description = "Run khazina's unit and integration tests"
-depends = ["test:db"]
-run = "cd khazina && go test ./... -count=1 -race"
+description = "Run khazina's unit and integration tests, and the share card renderer's"
+depends = ["test:db", "install"]
+run = [
+  "cd khazina && go test ./... -count=1 -race",
+  "cd packages/brand && bun test",
+]
 
 [tasks."test:mpgs"]
 description = "Run the MPGS contract tests against the Credimax sandbox (needs KHAZINA_TEST_MPGS_* in mise.local.toml); never part of check"
@@ -292,6 +295,12 @@ depends = ["install", "gen:i18n"]
 dir = "diwan"
 run = ["bun run lint", "bunx tsc -b"]
 
+[tasks."lint:brand"]
+description = "Type-check the shared brand package, which draws the share cards"
+depends = ["install"]
+dir = "packages/brand"
+run = "../../node_modules/.bin/tsc -p ."
+
 [tasks."lint:scripts"]
 description = "Type-check khazina's dev scripts and e2e tests against the generated API types, so an API change breaks the check instead of mise run dev:seed"
 depends = ["install"]
@@ -390,7 +399,7 @@ gone=$(comm -23 "$old/before" "$old/after")
 
 [tasks.lint]
 description = "Lint everything"
-depends = ["lint:khazina", "lint:checkout", "lint:diwan", "lint:scripts", "lint:docs", "lint:website", "lint:proto", "lint:breaking", "lint:comments", "lint:alerts", "lint:vulns", "lint:versions", "lint:tidy", "lint:helm"]
+depends = ["lint:khazina", "lint:checkout", "lint:diwan", "lint:brand", "lint:scripts", "lint:docs", "lint:website", "lint:proto", "lint:breaking", "lint:comments", "lint:alerts", "lint:vulns", "lint:versions", "lint:tidy", "lint:helm"]
 
 [tasks."check:gen"]
 description = "Fail if mise run gen changes any file, so committed generated code is never stale"
