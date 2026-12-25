@@ -98,10 +98,7 @@ const developerLinks = [
         <p>{t('host.text')}</p>
         <p>{t('host.first')}</p>
         <p>{t('host.need')}</p>
-        <ul class="mt-2 flex flex-wrap gap-x-7 gap-y-2.5">
-          <li><a class="fd-link" href={docs(lang, 'self-host/compose')}>{t('host.compose')}</a></li>
-          <li><a class="fd-link" href={docs(lang, 'self-host/kubernetes')}>{t('host.kubernetes')}</a></li>
-        </ul>
+        <p class="mt-2"><a class="fd-link" href={docs(lang, 'self-host/kubernetes')}>{t('host.guide')}</a></p>
       </div>
       <div class="min-w-0 desk:col-[7/-1]">
         <Block lang={lang} title={t('host.commands')} code={commands} syntax="sh" copy />
