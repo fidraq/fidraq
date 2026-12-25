@@ -103,7 +103,29 @@ What you can lose: changes from the last minute, and only if the server's disk i
 
 To check: `kubectl get cluster` shows `Continuous Archiving` as `True` and `kubectl get backups` lists the nightly ones. With the Prometheus operator, `metrics.podMonitor=true` and `metrics.alerts=true` raise an alert when copying the changes fails or falls behind, or a nightly backup fails or is missing.
 
-A backup you have never restored is a hope, not a backup. Restore into a test cluster once a month, the same way as below.
+A backup you have never restored is a hope, not a backup. Once a month, [check a restore on the side](#check-a-restore-without-touching-anything). It changes nothing that is live.
+
+## Take a backup now
+
+The nightly backup runs by itself. To take a full one right now, before an upgrade for example:
+
+```sh
+kubectl apply -f - <<'EOF'
+apiVersion: postgresql.cnpg.io/v1
+kind: Backup
+metadata:
+  name: fidraq-before-upgrade
+spec:
+  cluster:
+    name: fidraq-db
+  method: plugin
+  pluginConfiguration:
+    name: barman-cloud.cloudnative-pg.io
+EOF
+kubectl get backup fidraq-before-upgrade -w
+```
+
+Wait until the phase says `completed`, then stop watching with Ctrl+C. `fidraq-db` is your database's name, the one `kubectl get cluster` shows. Give every backup you take a new name.
 
 ## Backups nobody can delete
 
@@ -111,7 +133,67 @@ Someone who breaks into the server also has the bucket's key, and could delete t
 
 Barman writes one small file of every full backup twice, so a lock only works where an overwrite keeps the old version. Cloudflare R2 has no versioning, so a lock there refuses the second write and every full backup fails.
 
-## Restoring
+## Check a restore without touching anything
+
+This makes a second, small database from the backups, next to the live one. The API never sees it. It has no backup settings of its own, so it never writes to the real backups. Pick a time to restore to and start it:
+
+```sh
+kubectl apply -f - <<'EOF'
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: fidraq-restore-test
+spec:
+  imageName: ghcr.io/cloudnative-pg/postgresql:19.0-minimal-trixie
+  instances: 1
+  bootstrap:
+    recovery:
+      source: fidraq-db
+      recoveryTarget:
+        targetTime: "2026-12-22 10:41:07+00"
+  externalClusters:
+    - name: fidraq-db
+      plugin:
+        name: barman-cloud.cloudnative-pg.io
+        parameters:
+          barmanObjectName: fidraq-backups
+          serverName: fidraq-db
+  storage:
+    size: 5Gi
+EOF
+kubectl get cluster fidraq-restore-test -w
+```
+
+The time is in UTC: the `+00` at the end says so. A restore needs a full backup from before that time, plus the changes after it, so pick a time after the oldest backup `kubectl get backups` lists.
+
+`serverName` is the database whose backups you read: the name `kubectl get cluster` shows, which is `fidraq-db` until you restore and `fidraq-db-2` after. `imageName` is the Postgres your database runs; `kubectl get cluster fidraq-db -o jsonpath='{.spec.imageName}'` prints it. Give it more storage than `5Gi` if your database is bigger.
+
+Wait until the status says `Cluster in healthy state`, which takes a few minutes, then stop watching with Ctrl+C and look inside:
+
+```sh
+kubectl exec fidraq-restore-test-1 -c postgres -- psql -d fidraq -c "select max(created_at) from payments.payment_intents"
+```
+
+That prints the time of the last payment in the restore, which should be just before the time you picked. Then delete the test database and its disk:
+
+```sh
+kubectl delete cluster fidraq-restore-test
+```
+
+## Undo a mistake
+
+When something was deleted or changed by mistake, never roll the live database back: that would also erase every payment made after the mistake. Bring back only what was lost:
+
+1. Restore on the side to just before the mistake, [as above](#check-a-restore-without-touching-anything), with the time set a minute before it happened.
+2. Read what was lost from the side database, with `psql` as above.
+3. Put only that back into the live database.
+4. Delete the side database.
+
+The live database keeps running the whole time, and customers keep paying.
+
+## Restore after losing the live database
+
+Use this only when the live database is lost or can no longer be trusted: **it makes a new database and switches the API to it.** To check your backups or to undo a mistake, use the two sections above.
 
 A restore makes a new database from the backups; the old one is never changed. Give the new one its own name, and say which one to restore from:
 
@@ -121,7 +203,7 @@ helm upgrade fidraq oci://ghcr.io/fidraq/charts/fidraq --reuse-values \
   --set postgres.restore.from=fidraq-db
 ```
 
-That restores to the latest change the bucket holds. To go back to a moment, like just before a mistake, add the time in UTC: `--set postgres.restore.to=2026-12-22T10:41:07Z`.
+That restores to the latest change the bucket holds. To stop at an earlier moment instead, add the time in UTC: `--set postgres.restore.to=2026-12-22T10:41:07Z`. Everything after that moment is left out of the new database.
 
 The new database starts backing itself up under its own name, so it never writes over the backups it came from. The API switches to it by itself. The old database is kept until you delete it with `kubectl delete cluster fidraq-db`, once you are happy with the new one. For the next restore, restore from `fidraq-db-2` into `fidraq-db-3`.
 
