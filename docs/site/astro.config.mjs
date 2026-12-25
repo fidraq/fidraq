@@ -82,7 +82,7 @@ export default defineConfig({
         },
         {
           ...sidebarLabel('sidebar.selfhost'),
-          items: ['self-host/compose', 'self-host/kubernetes'],
+          items: ['self-host/kubernetes'],
         },
         referenceSidebar(),
       ],
