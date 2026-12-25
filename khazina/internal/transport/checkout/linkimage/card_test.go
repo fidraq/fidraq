@@ -2,6 +2,8 @@ package linkimage
 
 import (
 	"bytes"
+	"image"
+	"image/color"
 	"image/png"
 	"os"
 	"testing"
@@ -24,8 +26,7 @@ func TestALinkImageIsASharpPNGSmallEnoughForEveryChatApp(t *testing.T) {
 		require.NoError(t, err)
 		img, err := png.Decode(bytes.NewReader(out))
 		require.NoError(t, err)
-		require.Equal(t, Width, img.Bounds().Dx())
-		require.Equal(t, Height, img.Bounds().Dy())
+		require.Equal(t, [2]int{2400, 1260}, [2]int{img.Bounds().Dx(), img.Bounds().Dy()}, "drawn at twice 1200 by 630 so it stays sharp on dense screens")
 		require.Less(t, len(out), 300*1024, "WhatsApp drops previews above about 300 KB")
 		if dir := os.Getenv("LINKIMAGE_OUT"); dir != "" {
 			require.NoError(t, os.WriteFile(dir+"/"+name+".png", out, 0o600))
@@ -65,8 +66,8 @@ func TestAHugeAmountShrinksToStayInsideTheCard(t *testing.T) {
 	require.NoError(t, err)
 	img, err := png.Decode(bytes.NewReader(out))
 	require.NoError(t, err)
-	for y := 200; y < 400; y++ {
-		for _, x := range []int{0, 40, Width - 41, Width - 1} {
+	for y := 200 * pixelScale; y < 400*pixelScale; y++ {
+		for _, x := range []int{0, 40 * pixelScale, Width - 41*pixelScale, Width - 1} {
 			cr, cg, cb, _ := img.At(x, y).RGBA()
 			require.Equal(t, [3]uint32{0x1313, 0x2020, 0x3a3a}, [3]uint32{cr, cg, cb}, "nothing is drawn in the margin at %d,%d", x, y)
 		}
@@ -93,4 +94,18 @@ func TestLettersOurFontsCannotDrawAreLeftOutNotDrawnAsBoxes(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "Qahwa  ", r.regular.drawable("Qahwa 中文 😀"))
 	require.Equal(t, "بيت القهوة 12.500", r.regular.drawable("بيت القهوة 12.500"))
+}
+
+func TestTheSmallerPaletteKeepsEveryColourTheCardPaintsWith(t *testing.T) {
+	r, err := NewRenderer()
+	require.NoError(t, err)
+	out, err := r.Render(english)
+	require.NoError(t, err)
+	img, err := png.Decode(bytes.NewReader(out))
+	require.NoError(t, err)
+	paletted, ok := img.(*image.Paletted)
+	require.True(t, ok, "the PNG is indexed to stay small at twice the size")
+	for _, want := range []color.RGBA{navy, white, red, over(0.55)} {
+		require.Contains(t, paletted.Palette, color.Color(want))
+	}
 }

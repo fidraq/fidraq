@@ -1,6 +1,17 @@
 package pages
 
-import "github.com/a-h/templ"
+import (
+	"strconv"
+
+	"github.com/a-h/templ"
+
+	"github.com/fidraq/fidraq/khazina/internal/transport/checkout/linkimage"
+)
+
+var (
+	shareWidth  = strconv.Itoa(linkimage.Width)
+	shareHeight = strconv.Itoa(linkimage.Height)
+)
 
 type Screen string
 
