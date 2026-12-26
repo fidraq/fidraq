@@ -46,7 +46,7 @@ drainSeconds: 10
 postgres:
   image: ghcr.io/cloudnative-pg/postgresql:19.0-minimal-trixie
   name: ""
-  instances: 1
+  instances: 2
   storage: 10Gi
   storageClass: ""
   existingCluster: ""
