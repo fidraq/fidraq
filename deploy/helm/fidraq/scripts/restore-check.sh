@@ -22,6 +22,7 @@ run() {
 finish() {
   status=$?
   trap - EXIT
+  trap '' TERM INT
   if [ "$created" = true ]; then
     if "$kubectl" delete "$clusters" "$RESTORE" --ignore-not-found --timeout=5m; then
       say "Removed the throwaway database $RESTORE."
@@ -46,6 +47,9 @@ cp /opt/kubectl/bin/kubectl "$kubectl"
 say "Restoring the newest backup of $SOURCE, with every change after it, into the throwaway database $RESTORE."
 owner="{\"metadata\":{\"ownerReferences\":[{\"apiVersion\":\"batch/v1\",\"kind\":\"Job\",\"name\":\"$JOB_NAME\",\"uid\":\"$JOB_UID\"}]}}"
 "$kubectl" patch --local -f /config/cluster.yaml --type merge -p "$owner" -o yaml > /work/cluster.yaml
+if "$kubectl" get "$clusters" "$RESTORE" > /dev/null 2>&1; then
+  fail "The throwaway database $RESTORE is already there: another restore check is running, or one was stopped before it could clean up. Wait for it, or remove it with kubectl -n $NAMESPACE delete $clusters $RESTORE"
+fi
 "$kubectl" create -f /work/cluster.yaml
 created=true
 
@@ -86,7 +90,9 @@ for schema in identity payments; do
   say "The $schema schema is at migration $version."
 done
 
-say "The restored database has $(q 'select count(*) from identity.users') users and $(q 'select count(*) from payments.payment_intents') payments."
+users=$(q 'select count(*) from identity.users')
+payments=$(q 'select count(*) from payments.payment_intents')
+say "The restored database has $users users and $payments payments."
 
 newest=$(q "select coalesce(max(created_at)::text, 'never') from river.river_job")
 fresh=$(q "select coalesce(max(created_at) >= to_timestamp($started) - interval '$MAX_DATA_AGE', false) from river.river_job")

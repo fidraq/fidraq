@@ -13,13 +13,13 @@
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata:
-  name: {{ $db }}
+  name: {{ $db | quote }}
   labels:
     {{- include "fidraq.labels" . | nindent 4 }}
   annotations:
     helm.sh/resource-policy: keep
 spec:
-  imageName: {{ .Values.postgres.imageName }}
+  imageName: {{ .Values.postgres.imageName | quote }}
   instances: {{ .Values.postgres.instances }}
   primaryUpdateStrategy: unsupervised
   {{- if gt (int .Values.postgres.instances) 1 }}
@@ -29,7 +29,7 @@ spec:
   bootstrap:
     {{- if $restore.from }}
     recovery:
-      source: {{ $restore.from }}
+      source: {{ $restore.from | quote }}
       database: fidraq
       owner: fidraq
       {{- with $restore.to }}
@@ -48,12 +48,12 @@ spec:
     {{- end }}
   {{- if $restore.from }}
   externalClusters:
-    - name: {{ $restore.from }}
+    - name: {{ $restore.from | quote }}
       plugin:
         name: barman-cloud.cloudnative-pg.io
         parameters:
           barmanObjectName: {{ include "fidraq.name" . }}-backups
-          serverName: {{ $restore.from }}
+          serverName: {{ $restore.from | quote }}
   {{- end }}
   {{- if .Values.backups.enabled }}
   env:
@@ -64,15 +64,15 @@ spec:
       isWALArchiver: true
       parameters:
         barmanObjectName: {{ include "fidraq.name" . }}-backups
-        serverName: {{ $db }}
+        serverName: {{ $db | quote }}
   postgresql:
     parameters:
       archive_timeout: {{ .Values.backups.archiveTimeout | quote }}
   {{- end }}
   storage:
-    size: {{ .Values.postgres.storage }}
+    size: {{ .Values.postgres.storage | quote }}
     {{- with .Values.postgres.storageClass }}
-    storageClass: {{ . }}
+    storageClass: {{ . | quote }}
     {{- end }}
   affinity:
     podAntiAffinityType: preferred

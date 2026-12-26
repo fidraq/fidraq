@@ -23,7 +23,7 @@ metadata:
 spec:
   selector:
     matchLabels:
-      cnpg.io/cluster: {{ include "fidraq.database" . }}
+      cnpg.io/cluster: {{ include "fidraq.database" . | quote }}
   podMetricsEndpoints:
     - port: metrics
 {{- end }}
@@ -67,8 +67,8 @@ spec:
       rules:
         - alert: FidraqDatabaseLogNotBackedUp
           expr: |
-            (cnpg_pg_stat_archiver_last_failed_time > cnpg_pg_stat_archiver_last_archived_time)
-            and on (namespace, pod) cnpg_pg_replication_in_recovery == 0
+            (cnpg_pg_stat_archiver_last_failed_time{namespace="{{ .Release.Namespace }}"} > cnpg_pg_stat_archiver_last_archived_time{namespace="{{ .Release.Namespace }}"})
+            and on (namespace, pod) cnpg_pg_replication_in_recovery{namespace="{{ .Release.Namespace }}"} == 0
           for: 5m
           labels:
             severity: critical
@@ -77,8 +77,8 @@ spec:
             description: "{{ "{{ $labels.pod }}" }} has failed to upload its log for 5 minutes, so the newest payments are only on its disk. Check the plugin-barman-cloud container's log and the bucket's keys."
         - alert: FidraqDatabaseLogBackupLate
           expr: |
-            cnpg_pg_stat_archiver_seconds_since_last_archival > 900
-            and on (namespace, pod) cnpg_pg_replication_in_recovery == 0
+            cnpg_pg_stat_archiver_seconds_since_last_archival{namespace="{{ .Release.Namespace }}"} > 900
+            and on (namespace, pod) cnpg_pg_replication_in_recovery{namespace="{{ .Release.Namespace }}"} == 0
           for: 5m
           labels:
             severity: warning
@@ -87,7 +87,7 @@ spec:
             description: "Khazina writes all the time, so a quiet log on {{ "{{ $labels.pod }}" }} means archiving is stuck or the database is not being written to."
         - alert: FidraqNightlyBackupFailed
           expr: |
-            barman_cloud_cloudnative_pg_io_last_failed_backup_timestamp > barman_cloud_cloudnative_pg_io_last_available_backup_timestamp
+            barman_cloud_cloudnative_pg_io_last_failed_backup_timestamp{namespace="{{ .Release.Namespace }}"} > barman_cloud_cloudnative_pg_io_last_available_backup_timestamp{namespace="{{ .Release.Namespace }}"}
           for: 10m
           labels:
             severity: critical
@@ -96,8 +96,8 @@ spec:
             description: "Run kubectl get backups -n {{ .Release.Namespace }} to see why. Restores still work from the previous full backup and the log, but only as far back as that backup."
         - alert: FidraqNightlyBackupMissing
           expr: |
-            time() - barman_cloud_cloudnative_pg_io_last_available_backup_timestamp > 26 * 3600
-            and on (namespace, pod) cnpg_pg_replication_in_recovery == 0
+            time() - barman_cloud_cloudnative_pg_io_last_available_backup_timestamp{namespace="{{ .Release.Namespace }}"} > 26 * 3600
+            and on (namespace, pod) cnpg_pg_replication_in_recovery{namespace="{{ .Release.Namespace }}"} == 0
           for: 10m
           labels:
             severity: critical

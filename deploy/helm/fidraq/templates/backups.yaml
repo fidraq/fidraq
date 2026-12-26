@@ -13,18 +13,18 @@ metadata:
 spec:
   retentionPolicy: {{ $b.retention | quote }}
   configuration:
-    destinationPath: {{ $b.destination }}
-    endpointURL: {{ $b.endpoint }}
+    destinationPath: {{ $b.destination | quote }}
+    endpointURL: {{ $b.endpoint | quote }}
     s3Credentials:
       accessKeyId:
-        name: {{ $b.credentialsSecret }}
+        name: {{ $b.credentialsSecret | quote }}
         key: ACCESS_KEY_ID
       secretAccessKey:
-        name: {{ $b.credentialsSecret }}
+        name: {{ $b.credentialsSecret | quote }}
         key: ACCESS_SECRET_KEY
       {{- with $b.encryptionKeySecret }}
       sseCustomerKey:
-        name: {{ . }}
+        name: {{ . | quote }}
         key: ENCRYPTION_KEY
       {{- end }}
     wal:
@@ -47,7 +47,7 @@ spec:
   immediate: true
   backupOwnerReference: self
   cluster:
-    name: {{ include "fidraq.database" . }}
+    name: {{ include "fidraq.database" . | quote }}
   method: plugin
   pluginConfiguration:
     name: barman-cloud.cloudnative-pg.io

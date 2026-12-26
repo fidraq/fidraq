@@ -1,6 +1,8 @@
 {{- $name := printf "%s-khazina" (include "fidraq.name" .) -}}
 {{- $ctx := dict "root" . "name" "khazina" -}}
 {{- include "fidraq.legal" . -}}
+{{- include "fidraq.hosts" . -}}
+{{- include "fidraq.smtp" . -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -53,12 +55,12 @@ spec:
             - name: DATABASE_URL
               valueFrom:
                 secretKeyRef:
-                  name: {{ include "fidraq.database" . }}-app
+                  name: {{ printf "%s-app" (include "fidraq.database" .) | quote }}
                   key: uri
             - name: ENCRYPTION_KEY
               valueFrom:
                 secretKeyRef:
-                  name: {{ include "fidraq.secret" . }}
+                  name: {{ include "fidraq.secret" . | quote }}
                   key: ENCRYPTION_KEY
             - name: MAIL_FROM
               value: {{ required "smtp.from is the sender of sign-in codes, like Fidraq <no-reply@example.com>, on a domain your SMTP provider has verified" .Values.smtp.from | quote }}
@@ -69,7 +71,7 @@ spec:
             - name: SMTP_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: {{ include "fidraq.secret" . }}
+                  name: {{ include "fidraq.secret" . | quote }}
                   key: SMTP_PASSWORD
             - name: DASHBOARD_URL
               value: https://{{ .Values.hosts.dashboard }}
@@ -114,10 +116,9 @@ spec:
               port: admin
             periodSeconds: 2
             failureThreshold: 75
-          lifecycle:
-            preStop:
-              sleep:
-                seconds: {{ .Values.drainSeconds }}
+          {{- with include "fidraq.drain" . }}
+          {{- . | nindent 10 }}
+          {{- end }}
           volumeMounts:
             - name: database-ca
               mountPath: /etc/fidraq/database
@@ -127,7 +128,7 @@ spec:
       volumes:
         - name: database-ca
           secret:
-            secretName: {{ include "fidraq.database" . }}-ca
+            secretName: {{ printf "%s-ca" (include "fidraq.database" .) | quote }}
             items:
               - key: ca.crt
                 path: ca.crt
@@ -156,6 +157,7 @@ metadata:
     {{- include "fidraq.labels" . | nindent 4 }}
 spec:
   minAvailable: 1
+  unhealthyPodEvictionPolicy: AlwaysAllow
   selector:
     matchLabels:
       {{- include "fidraq.selector" $ctx | nindent 6 }}

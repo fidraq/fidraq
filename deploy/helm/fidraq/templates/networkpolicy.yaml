@@ -55,20 +55,26 @@ metadata:
 spec:
   podSelector:
     matchLabels:
-      cnpg.io/cluster: {{ include "fidraq.database" . }}
+      cnpg.io/cluster: {{ include "fidraq.database" . | quote }}
   policyTypes: [Ingress]
   ingress:
     - from:
         - podSelector:
             matchLabels:
               {{- include "fidraq.selector" (dict "root" . "name" "khazina") | nindent 14 }}
+      ports:
+        - port: 5432
+    - from:
         - podSelector:
             matchLabels:
-              cnpg.io/cluster: {{ include "fidraq.database" . }}
+              cnpg.io/cluster: {{ include "fidraq.database" . | quote }}
+      ports:
+        - port: 5432
+        - port: 8000
     - from:
         - namespaceSelector:
             matchLabels:
-              kubernetes.io/metadata.name: {{ .Values.networkPolicy.operatorNamespace | default "cnpg-system" }}
+              kubernetes.io/metadata.name: {{ .Values.networkPolicy.operatorNamespace | default "cnpg-system" | quote }}
       ports:
         - port: 8000
         - port: 5432
@@ -136,7 +142,7 @@ spec:
     - from:
         - namespaceSelector:
             matchLabels:
-              kubernetes.io/metadata.name: {{ .Values.networkPolicy.operatorNamespace | default "cnpg-system" }}
+              kubernetes.io/metadata.name: {{ .Values.networkPolicy.operatorNamespace | default "cnpg-system" | quote }}
       ports:
         - port: 8000
         - port: 5432

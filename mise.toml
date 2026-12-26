@@ -391,7 +391,7 @@ shown=$(sed -nE 's|^  imageName: (.+)$|\1|p' "$guide" | sort -u)
 '''
 
 [tasks."lint:helm"]
-description = "Lint the Helm chart, check every values example in the self-host guide, check every resource it renders against the schemas kept in deploy/helm/schemas, check it never makes a ClusterRole or ClusterRoleBinding and that its Roles use no wildcard and name every Secret they touch, check extra monitoring labels never replace its own, check it merges OTEL_RESOURCE_ATTRIBUTES, check that new backup sidecar settings restart the database, check the restore check refuses clusters too old to run it and that its throwaway database fits the CloudNativePG schema, test the FidraqAlert and restore check rules with promtool, check that values.schema.json accepts every yaml values example in the self-host guide and refuses wrong values with a clear message, with no network"
+description = "Lint the Helm chart, check every values example in the self-host guide, check every resource it renders against the schemas kept in deploy/helm/schemas, check it never makes a ClusterRole or ClusterRoleBinding and that its Roles use no wildcard and name every Secret they touch, check extra monitoring labels never replace its own, check it merges OTEL_RESOURCE_ATTRIBUTES, check that new backup sidecar settings restart the database, check that no network policy rule is open on every port and that the API reaches Postgres on 5432 only, check that every path the values turn on or off renders and that names YAML could read as numbers stay text, check that khazina.extraEnv cannot repeat a variable the chart sets, check the restore check refuses clusters too old to run it and that its throwaway database fits the CloudNativePG schema, test the FidraqAlert, backup and restore check rules with promtool, check that values.schema.json accepts every yaml values example in the self-host guide and refuses wrong values with a clear message, with no network"
 dir = "deploy/helm/fidraq"
 shell = "bash -c"
 run = '''
@@ -465,6 +465,57 @@ refused "set the terms and the privacy links together, or neither" --set legal.t
 refused "at '/legal': missing property 'terms'" --set legal.terms=null
 refused "at '/legal/privacy/en': 'http://example.com/legal/privacy/' does not match pattern" --set legal.terms.en=https://example.com/legal/terms/ --set legal.privacy.en=http://example.com/legal/privacy/
 refused "at '/legal/terms/ar': 'https://example.com/a" --set legal.terms.en=https://example.com/legal/terms/ --set 'legal.terms.ar=https://example.com/a"b' --set legal.privacy.en=https://example.com/legal/privacy/
+backed=(--set backups.enabled=true --set backups.destination=s3://fidraq-backups/ --set backups.endpoint=https://s3.eu-central-1.amazonaws.com --set backups.credentialsSecret=fidraq-backups)
+checked=(--kube-version 1.36.0 "${backed[@]}" --set backups.restoreCheck.enabled=true)
+refused "networkPolicy.kubernetesApi is empty" "${checked[@]}" --set-json 'networkPolicy.kubernetesApi=[]'
+refused "networkPolicy.kubernetesApi is empty" "${checked[@]}" --set-json 'networkPolicy.kubernetesApi=null'
+refused "at '/networkPolicy/kubernetesApi/0': minProperties: got 0, want 1" "${checked[@]}" --set-json 'networkPolicy.kubernetesApi=[{}]'
+refused "CloudNativePG takes names of up to 50 characters" "${checked[@]}" --set postgres.name=a-database-name-that-is-37-characters
+if out=$(helm template a-release-name-that-is-39-characters-xx . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' "${checked[@]}" --set postgres.name=fidraq-db 2>&1); then
+  echo "the chart installed the restore check under a release name of 39 characters, which makes a CronJob name Kubernetes refuses" >&2; exit 1
+fi
+grep -qF 'Kubernetes takes CronJob names of up to 52 characters' <<<"$out" || { echo "the chart refused the restore check under a long release name for another reason: $out" >&2; exit 1; }
+refused "hosts.dashboard and hosts.api are both dashboard.example.com" --set hosts.api=dashboard.example.com
+refused "hosts.dashboard and hosts.checkout are both dashboard.example.com" --set hosts.checkout=dashboard.example.com
+refused "port 465 starts TLS before SMTP" --set smtp.addr=smtp.example.com:465
+refused "khazina.extraEnv sets LOG_LEVEL twice" --set 'khazina.extraEnv[0].name=LOG_LEVEL' --set 'khazina.extraEnv[0].value=debug' --set 'khazina.extraEnv[1].name=LOG_LEVEL' --set 'khazina.extraEnv[1].value=info'
+own=$(helm template fidraq . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.enabled=false --set signIn.allowedEmails=@example.com --set signIn.contact=salam@example.com --set legal.terms.en=https://example.com/legal/terms/ --set legal.terms.ar=https://example.com/ar/legal/terms/ --set legal.privacy.en=https://example.com/legal/privacy/ --set legal.privacy.ar=https://example.com/ar/legal/privacy/ --show-only templates/khazina.yaml | sed -nE 's/^            - name: ([A-Z_0-9]+)$/\1/p' | grep -vx OTEL_RESOURCE_ATTRIBUTES)
+[ "$(wc -l <<<"$own")" -ge 20 ] || { echo "found only $(wc -l <<<"$own") environment variables on the API's container; the check that khazina.extraEnv cannot repeat one reads them from templates/khazina.yaml" >&2; exit 1; }
+for name in $own; do
+  refused "khazina.extraEnv sets $name, which the chart sets itself" --set "khazina.extraEnv[0].name=$name" --set 'khazina.extraEnv[0].value=x'
+done
+conform() {
+  local want=$1; shift
+  local out
+  out=$(helm template fidraq . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' "$@") || { echo "the chart refused $*" >&2; exit 1; }
+  kubeconform -strict -summary \
+      -schema-location '{% raw %}../schemas/kubernetes/{{.ResourceKind}}{{.KindSuffix}}.json{% endraw %}' \
+      -schema-location '{% raw %}../schemas/crds/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json{% endraw %}' <<<"$out" | tee "$rules/conform" || { echo "the chart rendered a resource that fails its schema with $*" >&2; exit 1; }
+  grep -q "^Summary: $want resources found" "$rules/conform" || { echo "the chart should render $want resources with $*" >&2; exit 1; }
+  conformed=$out
+}
+conform 12 "${backed[@]}" --set postgres.existingCluster=shared-db
+! grep -qE '^kind: (Cluster|ScheduledBackup)$' <<<"$conformed" && grep -q 'name: "shared-db-app"' <<<"$conformed" && grep -q 'secretName: "shared-db-ca"' <<<"$conformed" || { echo "with postgres.existingCluster the chart must make no database or scheduled backup, and the API must read that cluster's app and ca Secrets" >&2; exit 1; }
+conform 11 --set backups.enabled=false --set postgres.existingCluster=shared-db
+conform 5 --set backups.enabled=false --set ingress.enabled=false --set networkPolicy.enabled=false --set khazina.replicaCount=1 --set diwan.replicaCount=1 --set postgres.instances=1
+! grep -qE '^kind: (Ingress|Middleware|NetworkPolicy|PodDisruptionBudget)$' <<<"$conformed" && grep -q '^  enablePDB: false$' <<<"$conformed" && ! grep -q 'primaryUpdateMethod' <<<"$conformed" || { echo "with the Ingress and network policies off and one copy of everything, the chart must make no Ingress, Middleware, NetworkPolicy or PodDisruptionBudget, and no switchover for one Postgres pod" >&2; exit 1; }
+conform 11 --set backups.enabled=false --set ingress.tls.enabled=false --set ingress.redirectToHTTPS=false
+! grep -qE '^kind: Middleware$|^  tls:$' <<<"$conformed" || { echo "with ingress.tls.enabled=false and ingress.redirectToHTTPS=false the chart must make no Middleware and no tls block" >&2; exit 1; }
+conform 13 --set backups.enabled=false
+[ "$(grep -c '^          lifecycle:$' <<<"$conformed")" = 2 ] && [ "$(grep -c '^  unhealthyPodEvictionPolicy: AlwaysAllow$' <<<"$conformed")" = 2 ] || { echo "the API and the dashboard must each keep serving for drainSeconds before they stop, and each have a PodDisruptionBudget that lets a drain evict a pod that is not ready" >&2; exit 1; }
+conform 13 --set backups.enabled=false --set drainSeconds=0
+! grep -q 'lifecycle:' <<<"$conformed" || { echo "with drainSeconds=0 the chart must leave the preStop sleep out, because Kubernetes 1.32 refuses a sleep of 0 seconds" >&2; exit 1; }
+conform 13 --set backups.enabled=false --set hosts.checkout=api.example.com
+[ "$(grep -c '^    - host: "api.example.com"$' <<<"$conformed")" = 2 ] || { echo "with hosts.api and hosts.checkout the same, each Ingress must list that host once" >&2; exit 1; }
+conform 15 "${backed[@]}" --set-string hosts.api=123 --set-string postgres.storageClass=true --set-string ingress.className=1 --set-string secrets.existingSecret=1 --set-string postgres.name=yes --set-string postgres.storage=10 --set 'backups.destination=s3://fidraq-backups/:#' --set-string backups.credentialsSecret=2 --set-string backups.encryptionKeySecret=3 --set-string ingress.tls.secretName=4
+conform 24 "${checked[@]}" --set metrics.podMonitor.enabled=false --set 'postgres.storageClass=fast: yes' --set-string postgres.name=on
+numbered=$(helm template fidraq . --namespace 456 --kube-version 1.36.0 --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' "${backed[@]}" --set backups.restoreCheck.enabled=true --set-string networkPolicy.operatorNamespace=789) || { echo "the chart refused a namespace and an operator namespace named with digits only" >&2; exit 1; }
+kubeconform -strict -summary -schema-location '{% raw %}../schemas/kubernetes/{{.ResourceKind}}{{.KindSuffix}}.json{% endraw %}' -schema-location '{% raw %}../schemas/crds/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json{% endraw %}' <<<"$numbered" || { echo "a namespace or an operator namespace named with digits only must stay text in every resource" >&2; exit 1; }
+policies=$(helm template fidraq . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' "${checked[@]}" --set networkPolicy.metricsFrom[0].podSelector.matchLabels.app=prometheus --show-only templates/networkpolicy.yaml)
+[ "$(grep -cE '^    - (from|to|ports):$' <<<"$policies")" -ge 11 ] && [ "$(grep -cE '^    - (from|to|ports):$' <<<"$policies")" = "$(grep -cE '^    (- |  )ports:$' <<<"$policies")" ] || { echo "every rule of every NetworkPolicy must name its ports, so a peer that may reach Postgres on 5432 cannot reach the other ports of its pods" >&2; exit 1; }
+database=$(awk 'BEGIN { RS = "---\n" } /\n  name: fidraq-db\n/' <<<"$policies")
+[ "$(grep -A3 'app.kubernetes.io/name: khazina' <<<"$database" | tr -d ' \n')" = "app.kubernetes.io/name:khazinaports:-port:5432-from:" ] || { echo "the API may reach Postgres on port 5432 only, not the status port 8000 or the metrics port 9187" >&2; exit 1; }
+[ "$(grep -A4 'cnpg.io/cluster: "fidraq-db"$' <<<"$database" | tail -4 | tr -d ' \n')" = "ports:-port:5432-port:8000-from:" ] || { echo "Postgres pods must reach each other on 5432 to replicate and on 8000, where CloudNativePG's writer checks that it is not cut off, and on nothing else" >&2; exit 1; }
 legal=$(helm template fidraq . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.enabled=false --set legal.terms.en=https://example.com/legal/terms/ --set legal.terms.ar=https://example.com/ar/legal/terms/ --set legal.privacy.en=https://example.com/legal/privacy/ --set legal.privacy.ar=https://example.com/ar/legal/privacy/)
 for pair in LEGAL_TERMS_URL_EN=/legal/terms/ LEGAL_TERMS_URL_AR=/ar/legal/terms/ LEGAL_PRIVACY_URL_EN=/legal/privacy/ LEGAL_PRIVACY_URL_AR=/ar/legal/privacy/ TERMS_URL_EN=/legal/terms/ TERMS_URL_AR=/ar/legal/terms/ PRIVACY_URL_EN=/legal/privacy/ PRIVACY_URL_AR=/ar/legal/privacy/; do
   grep -A1 -x "            - name: ${pair%%=*}" <<<"$legal" | grep -qx "              value: \"https://example.com${pair#*=}\"" || { echo "legal.terms and legal.privacy must reach khazina as LEGAL_TERMS_URL_EN/AR and LEGAL_PRIVACY_URL_EN/AR and the dashboard as TERMS_URL_EN/AR and PRIVACY_URL_EN/AR, each with its own language's address, and ${pair%%=*} does not" >&2; exit 1; }
@@ -478,7 +529,8 @@ grep -q '^    grafana_dashboard: "1"$' <<<"$labelled" && ! grep -q 'part-of: oth
 helm template fidraq . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.destination=s3://fidraq-backups/ --set backups.endpoint=https://s3.eu-central-1.amazonaws.com --set backups.credentialsSecret=fidraq-backups --set backups.restoreCheck.enabled=true --set metrics.prometheusRule.enabled=true --show-only templates/monitoring.yaml \
   | awk 'BEGIN { RS = "---\n" } /name: fidraq-backups/' | awk 'found { sub(/^  /, ""); print } /^spec:/ { found = 1 }' > "$rules/fidraq-backups.yaml"
 cp ../tests/fidraq-restore-check.test.yaml "$rules/"
-promtool test rules "$rules/fidraq-restore-check.test.yaml"
+cp ../tests/fidraq-backups.test.yaml "$rules/"
+promtool test rules "$rules/fidraq-restore-check.test.yaml" "$rules/fidraq-backups.test.yaml"
 throwaway=$(helm template fidraq . --kube-version 1.36.0 --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.destination=s3://fidraq-backups/ --set backups.endpoint=https://s3.eu-central-1.amazonaws.com --set backups.credentialsSecret=fidraq-backups --set backups.restoreCheck.enabled=true --set postgres.storageClass=fast --show-only templates/restore-check.yaml \
   | awk '/^  cluster.yaml: [|]$/ { inside = 1; next } inside && !/^    / { inside = 0 } inside { print substr($0, 5) }')
 grep -q '^kind: Cluster$' <<<"$throwaway" || { echo "found no Cluster under cluster.yaml in the restore check's ConfigMap" >&2; exit 1; }

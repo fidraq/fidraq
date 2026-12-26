@@ -371,6 +371,7 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
+            "minProperties": 1,
             "properties": {
               "to": {"type": "array", "items": {"type": "object"}},
               "ports": {"type": "array", "items": {"type": "object", "additionalProperties": false, "properties": {"port": {"type": ["integer", "string"]}, "endPort": {"type": "integer"}, "protocol": {"enum": ["TCP", "UDP", "SCTP"]}}}}

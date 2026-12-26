@@ -4,7 +4,7 @@
 
 {{- define "fidraq.labels" -}}
 app.kubernetes.io/part-of: fidraq
-app.kubernetes.io/instance: {{ .Release.Name }}
+app.kubernetes.io/instance: {{ .Release.Name | quote }}
 app.kubernetes.io/version: {{ include "fidraq.tag" . | quote }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
 helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
@@ -15,7 +15,7 @@ helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
 {{- end -}}
 
 {{- define "fidraq.selector" -}}
-app.kubernetes.io/instance: {{ .root.Release.Name }}
+app.kubernetes.io/instance: {{ .root.Release.Name | quote }}
 app.kubernetes.io/name: {{ .name }}
 {{- end -}}
 
@@ -76,7 +76,16 @@ topologySpreadConstraints:
 {{- define "fidraq.khazinaEnv" -}}
 {{- $attributes := list "k8s.namespace.name=$(OTEL_K8S_NAMESPACE)" "k8s.pod.name=$(OTEL_K8S_POD_NAME)" "k8s.node.name=$(OTEL_K8S_NODE_NAME)" "k8s.container.name=khazina" -}}
 {{- $rest := list -}}
+{{- $own := dict "PORT" "the chart sets it to the port its Service and probes use" "ADMIN_ADDR" "the chart sets it to the port its probes and PodMonitor use" "DATABASE_URL" "the chart reads it from the database's own Secret; point at another database with postgres.existingCluster" "PGSSLMODE" "the chart always checks the database's certificate" "PGSSLROOTCERT" "the chart always checks the database's certificate" "ENCRYPTION_KEY" "put it in the Secret that secrets.existingSecret names" "SMTP_PASSWORD" "put it in the Secret that secrets.existingSecret names" "MAIL_FROM" "set smtp.from instead" "SMTP_ADDR" "set smtp.addr instead" "SMTP_USERNAME" "set smtp.username instead" "DASHBOARD_URL" "set hosts.dashboard instead" "API_URL" "set hosts.api instead" "CHECKOUT_URL" "set hosts.checkout instead" "TRUSTED_PROXIES" "set trustedProxies instead" "SIGN_IN_ALLOWED_EMAILS" "set signIn.allowedEmails instead" "SIGN_IN_CONTACT" "set signIn.contact instead" "LEGAL_TERMS_URL" "set legal.termsUrl instead" "LEGAL_PRIVACY_URL" "set legal.privacyUrl instead" "OTEL_K8S_NAMESPACE" "the chart fills it from the pod" "OTEL_K8S_POD_NAME" "the chart fills it from the pod" "OTEL_K8S_NODE_NAME" "the chart fills it from the pod" -}}
+{{- $seen := dict -}}
 {{- range .Values.khazina.extraEnv -}}
+{{- if hasKey $own .name -}}
+{{- fail (printf "khazina.extraEnv sets %s, which the chart sets itself: %s" .name (get $own .name)) -}}
+{{- end -}}
+{{- if hasKey $seen .name -}}
+{{- fail (printf "khazina.extraEnv sets %s twice; keep one" .name) -}}
+{{- end -}}
+{{- $_ := set $seen .name true -}}
 {{- if eq .name "OTEL_RESOURCE_ATTRIBUTES" -}}
 {{- if or .valueFrom (not .value) -}}
 {{- fail "khazina.extraEnv sets OTEL_RESOURCE_ATTRIBUTES without a plain value; give it one, like deployment.environment.name=production, so the chart can add the pod's namespace, name and node to it" -}}
@@ -115,4 +124,31 @@ topologySpreadConstraints:
 {{- if ne (empty .Values.legal.terms.en) (empty .Values.legal.privacy.en) -}}
 {{- fail "set the terms and the privacy links together, or neither: legal.terms.en and legal.privacy.en" -}}
 {{- end -}}
+{{- end -}}
+
+{{- define "fidraq.hosts" -}}
+{{- range $other := list "api" "checkout" -}}
+{{- if eq $.Values.hosts.dashboard (index $.Values.hosts $other) -}}
+{{- fail (printf "hosts.dashboard and hosts.%s are both %s; the dashboard needs a host name of its own, because another program serves it" $other $.Values.hosts.dashboard) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "fidraq.smtp" -}}
+{{- if hasSuffix ":465" .Values.smtp.addr -}}
+{{- fail (printf "smtp.addr is %s, and port 465 starts TLS before SMTP, which Fidraq does not speak; use your provider's STARTTLS port instead, usually 587" .Values.smtp.addr) -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "fidraq.drain" -}}
+{{- if gt (int .Values.drainSeconds) 0 -}}
+lifecycle:
+  preStop:
+    sleep:
+      seconds: {{ .Values.drainSeconds }}
+{{- end -}}
+{{- end -}}
+
+{{- define "fidraq.cel" -}}
+{{- . | replace "\\" "\\\\" | replace "'" "\\'" -}}
 {{- end -}}
