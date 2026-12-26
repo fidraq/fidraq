@@ -205,7 +205,7 @@
           "pattern": "^([a-z]([-a-z0-9]*[a-z0-9])?)?$"
         },
         "instances": {
-          "description": "How many Postgres servers run: the primary and its replicas on other nodes.",
+          "description": "How many Postgres servers run: the primary and its replicas on other nodes. With two or more, a change is on a replica too before it counts as saved, as long as a replica is healthy.",
           "type": "integer",
           "minimum": 1
         },
@@ -218,9 +218,9 @@
           "description": "The storage class of those disks. Empty uses the cluster's default.",
           "type": "string"
         },
-        "existingCluster": {
-          "description": "A CloudNativePG cluster you run yourself, in the release's namespace. The chart then makes no database and only connects to it.",
-          "$ref": "#/$defs/optionalLabel"
+        "resources": {
+          "description": "Requests and limits for each Postgres server. The memory request equals the limit by default, so the node keeps that memory for Postgres. Changing them restarts Postgres, one server at a time.",
+          "$ref": "#/$defs/resources"
         },
         "restore": {
           "description": "Make the database from backups instead of empty.",

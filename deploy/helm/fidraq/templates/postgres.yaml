@@ -1,4 +1,3 @@
-{{- if not .Values.postgres.existingCluster }}
 {{- $db := include "fidraq.database" . }}
 {{- $restore := .Values.postgres.restore }}
 {{- if and $restore.from (not .Values.backups.enabled) }}
@@ -65,9 +64,23 @@ spec:
       parameters:
         barmanObjectName: {{ include "fidraq.name" . }}-backups
         serverName: {{ $db | quote }}
+  {{- end }}
+  {{- if or .Values.backups.enabled (gt (int .Values.postgres.instances) 1) }}
   postgresql:
+    {{- if .Values.backups.enabled }}
     parameters:
       archive_timeout: {{ .Values.backups.archiveTimeout | quote }}
+    {{- end }}
+    {{- if gt (int .Values.postgres.instances) 1 }}
+    synchronous:
+      method: any
+      number: 1
+      dataDurability: preferred
+    {{- end }}
+  {{- end }}
+  {{- with .Values.postgres.resources }}
+  resources:
+    {{- toYaml . | nindent 4 }}
   {{- end }}
   storage:
     size: {{ .Values.postgres.storage | quote }}
@@ -76,4 +89,3 @@ spec:
     {{- end }}
   affinity:
     podAntiAffinityType: preferred
-{{- end }}

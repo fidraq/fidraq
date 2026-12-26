@@ -28,7 +28,7 @@ app.kubernetes.io/name: {{ .name }}
 {{- end -}}
 
 {{- define "fidraq.database" -}}
-{{- .Values.postgres.existingCluster | default .Values.postgres.name | default (printf "%s-db" (include "fidraq.name" .)) -}}
+{{- .Values.postgres.name | default (printf "%s-db" (include "fidraq.name" .)) -}}
 {{- end -}}
 
 {{- define "fidraq.restoreCheck" -}}
@@ -76,7 +76,7 @@ topologySpreadConstraints:
 {{- define "fidraq.khazinaEnv" -}}
 {{- $attributes := list "k8s.namespace.name=$(OTEL_K8S_NAMESPACE)" "k8s.pod.name=$(OTEL_K8S_POD_NAME)" "k8s.node.name=$(OTEL_K8S_NODE_NAME)" "k8s.container.name=khazina" -}}
 {{- $rest := list -}}
-{{- $own := dict "PORT" "the chart sets it to the port its Service and probes use" "ADMIN_ADDR" "the chart sets it to the port its probes and PodMonitor use" "DATABASE_URL" "the chart reads it from the database's own Secret; point at another database with postgres.existingCluster" "PGSSLMODE" "the chart always checks the database's certificate" "PGSSLROOTCERT" "the chart always checks the database's certificate" "ENCRYPTION_KEY" "put it in the Secret that secrets.existingSecret names" "SMTP_PASSWORD" "put it in the Secret that secrets.existingSecret names" "MAIL_FROM" "set smtp.from instead" "SMTP_ADDR" "set smtp.addr instead" "SMTP_USERNAME" "set smtp.username instead" "DASHBOARD_URL" "set hosts.dashboard instead" "API_URL" "set hosts.api instead" "CHECKOUT_URL" "set hosts.checkout instead" "TRUSTED_PROXIES" "set trustedProxies instead" "SIGN_IN_ALLOWED_EMAILS" "set signIn.allowedEmails instead" "SIGN_IN_CONTACT" "set signIn.contact instead" "LEGAL_TERMS_URL_EN" "set legal.terms.en instead" "LEGAL_TERMS_URL_AR" "set legal.terms.ar instead" "LEGAL_PRIVACY_URL_EN" "set legal.privacy.en instead" "LEGAL_PRIVACY_URL_AR" "set legal.privacy.ar instead" "OTEL_K8S_NAMESPACE" "the chart fills it from the pod" "OTEL_K8S_POD_NAME" "the chart fills it from the pod" "OTEL_K8S_NODE_NAME" "the chart fills it from the pod" -}}
+{{- $own := dict "PORT" "the chart sets it to the port its Service and probes use" "ADMIN_ADDR" "the chart sets it to the port its probes and PodMonitor use" "DATABASE_URL" "the chart reads it from the Secret of the database it runs" "PGSSLMODE" "the chart always checks the database's certificate" "PGSSLROOTCERT" "the chart always checks the database's certificate" "ENCRYPTION_KEY" "put it in the Secret that secrets.existingSecret names" "SMTP_PASSWORD" "put it in the Secret that secrets.existingSecret names" "MAIL_FROM" "set smtp.from instead" "SMTP_ADDR" "set smtp.addr instead" "SMTP_USERNAME" "set smtp.username instead" "DASHBOARD_URL" "set hosts.dashboard instead" "API_URL" "set hosts.api instead" "CHECKOUT_URL" "set hosts.checkout instead" "TRUSTED_PROXIES" "set trustedProxies instead" "SIGN_IN_ALLOWED_EMAILS" "set signIn.allowedEmails instead" "SIGN_IN_CONTACT" "set signIn.contact instead" "LEGAL_TERMS_URL_EN" "set legal.terms.en instead" "LEGAL_TERMS_URL_AR" "set legal.terms.ar instead" "LEGAL_PRIVACY_URL_EN" "set legal.privacy.en instead" "LEGAL_PRIVACY_URL_AR" "set legal.privacy.ar instead" "OTEL_K8S_NAMESPACE" "the chart fills it from the pod" "OTEL_K8S_POD_NAME" "the chart fills it from the pod" "OTEL_K8S_NODE_NAME" "the chart fills it from the pod" -}}
 {{- $seen := dict -}}
 {{- range .Values.khazina.extraEnv -}}
 {{- if hasKey $own .name -}}

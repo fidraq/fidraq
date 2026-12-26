@@ -34,7 +34,6 @@ spec:
       compression: zstd
   instanceSidecarConfiguration:
     {{- include "fidraq.backupSidecar" . | nindent 4 }}
-{{- if not .Values.postgres.existingCluster }}
 ---
 apiVersion: postgresql.cnpg.io/v1
 kind: ScheduledBackup
@@ -51,5 +50,4 @@ spec:
   method: plugin
   pluginConfiguration:
     name: barman-cloud.cloudnative-pg.io
-{{- end }}
 {{- end }}

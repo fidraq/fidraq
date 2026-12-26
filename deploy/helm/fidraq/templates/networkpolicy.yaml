@@ -44,7 +44,6 @@ spec:
         {{- toYaml .Values.networkPolicy.ingressFrom | nindent 8 }}
       ports:
         - port: 8080
-{{- if not .Values.postgres.existingCluster }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -84,8 +83,7 @@ spec:
       ports:
         - port: 9187
     {{- end }}
-{{- end }}
-{{- if and .Values.backups.enabled .Values.backups.restoreCheck.enabled (not .Values.postgres.existingCluster) }}
+{{- if and .Values.backups.enabled .Values.backups.restoreCheck.enabled }}
 {{- $restore := include "fidraq.restoreCheck" . }}
 ---
 apiVersion: networking.k8s.io/v1

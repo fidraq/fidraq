@@ -475,6 +475,7 @@ if out=$(helm template a-release-name-that-is-39-characters-xx . --set secrets.e
   echo "the chart installed the restore check under a release name of 39 characters, which makes a CronJob name Kubernetes refuses" >&2; exit 1
 fi
 grep -qF 'Kubernetes takes CronJob names of up to 52 characters' <<<"$out" || { echo "the chart refused the restore check under a long release name for another reason: $out" >&2; exit 1; }
+refused "at '/postgres': additional properties 'existingCluster' not allowed" --set postgres.existingCluster=shared-db
 refused "hosts.dashboard and hosts.api are both dashboard.example.com" --set hosts.api=dashboard.example.com
 refused "hosts.dashboard and hosts.checkout are both dashboard.example.com" --set hosts.checkout=dashboard.example.com
 refused "port 465 starts TLS before SMTP" --set smtp.addr=smtp.example.com:465
@@ -494,14 +495,13 @@ conform() {
   grep -q "^Summary: $want resources found" "$rules/conform" || { echo "the chart should render $want resources with $*" >&2; exit 1; }
   conformed=$out
 }
-conform 12 "${backed[@]}" --set postgres.existingCluster=shared-db
-! grep -qE '^kind: (Cluster|ScheduledBackup)$' <<<"$conformed" && grep -q 'name: "shared-db-app"' <<<"$conformed" && grep -q 'secretName: "shared-db-ca"' <<<"$conformed" || { echo "with postgres.existingCluster the chart must make no database or scheduled backup, and the API must read that cluster's app and ca Secrets" >&2; exit 1; }
-conform 11 --set backups.enabled=false --set postgres.existingCluster=shared-db
 conform 5 --set backups.enabled=false --set ingress.enabled=false --set networkPolicy.enabled=false --set khazina.replicaCount=1 --set diwan.replicaCount=1 --set postgres.instances=1
-! grep -qE '^kind: (Ingress|Middleware|NetworkPolicy|PodDisruptionBudget)$' <<<"$conformed" && grep -q '^  enablePDB: false$' <<<"$conformed" && ! grep -q 'primaryUpdateMethod' <<<"$conformed" || { echo "with the Ingress and network policies off and one copy of everything, the chart must make no Ingress, Middleware, NetworkPolicy or PodDisruptionBudget, and no switchover for one Postgres pod" >&2; exit 1; }
+! grep -qE '^kind: (Ingress|Middleware|NetworkPolicy|PodDisruptionBudget)$' <<<"$conformed" && grep -q '^  enablePDB: false$' <<<"$conformed" && ! grep -qE 'primaryUpdateMethod|synchronous:' <<<"$conformed" || { echo "with the Ingress and network policies off and one copy of everything, the chart must make no Ingress, Middleware, NetworkPolicy or PodDisruptionBudget, and no switchover or waiting for a replica with one Postgres pod" >&2; exit 1; }
 conform 11 --set backups.enabled=false --set ingress.tls.enabled=false --set ingress.redirectToHTTPS=false
 ! grep -qE '^kind: Middleware$|^  tls:$' <<<"$conformed" || { echo "with ingress.tls.enabled=false and ingress.redirectToHTTPS=false the chart must make no Middleware and no tls block" >&2; exit 1; }
 conform 13 --set backups.enabled=false
+grep -A3 '^    synchronous:$' <<<"$conformed" | tr -d ' \n' | grep -qx 'synchronous:method:anynumber:1dataDurability:preferred' || { echo "with two Postgres pods a change must be on a replica before it counts as saved, and the writer must carry on alone when no replica is healthy: postgresql.synchronous with method any, number 1 and dataDurability preferred" >&2; exit 1; }
+grep -A5 '^  resources:$' <<<"$conformed" | tr -d ' \n' | grep -qx 'resources:limits:memory:512Mirequests:cpu:100mmemory:512Mi' || { echo "the Postgres pods must get postgres.resources, by default a memory request equal to its limit so the node keeps that memory for them" >&2; exit 1; }
 [ "$(grep -c '^          lifecycle:$' <<<"$conformed")" = 2 ] && [ "$(grep -c '^  unhealthyPodEvictionPolicy: AlwaysAllow$' <<<"$conformed")" = 2 ] || { echo "the API and the dashboard must each keep serving for drainSeconds before they stop, and each have a PodDisruptionBudget that lets a drain evict a pod that is not ready" >&2; exit 1; }
 conform 13 --set backups.enabled=false --set drainSeconds=0
 ! grep -q 'lifecycle:' <<<"$conformed" || { echo "with drainSeconds=0 the chart must leave the preStop sleep out, because Kubernetes 1.32 refuses a sleep of 0 seconds" >&2; exit 1; }

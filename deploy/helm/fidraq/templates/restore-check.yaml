@@ -3,9 +3,6 @@
 {{- if not .Values.backups.enabled }}
 {{- fail "backups.restoreCheck restores the backups, so it needs backups.enabled=true; turn it off with backups.restoreCheck.enabled=false" }}
 {{- end }}
-{{- if .Values.postgres.existingCluster }}
-{{- fail "backups.restoreCheck restores the database the chart runs, and with postgres.existingCluster set the chart runs none; turn it off with backups.restoreCheck.enabled=false" }}
-{{- end }}
 {{- if semverCompare "<1.36.0-0" .Capabilities.KubeVersion.Version }}
 {{- fail (printf "backups.restoreCheck mounts the kubectl image as a volume, which needs Kubernetes 1.36 or newer, where image volumes are stable, and this cluster runs %s; upgrade it or set backups.restoreCheck.enabled=false" .Capabilities.KubeVersion.Version) }}
 {{- end }}

@@ -35,3 +35,104 @@ tests:
       - eval_time: 16m
         alertname: FidraqAlert
         exp_alerts: []
+
+  - name: an old alert does not page again when collecting stops and comes back
+    interval: 1m
+    input_series:
+      - series: 'fidraq_alerts_total{namespace="default",pod="khazina-a",kind="internal_error"}'
+        values: '3x60 _x20 3x30'
+    alert_rule_test:
+      - eval_time: 82m
+        alertname: FidraqAlert
+        exp_alerts: []
+      - eval_time: 95m
+        alertname: FidraqAlert
+        exp_alerts: []
+
+  - name: an alert raised while nothing was collecting pages when collecting comes back
+    interval: 1m
+    input_series:
+      - series: 'fidraq_alerts_total{namespace="default",pod="khazina-a",kind="internal_error"}'
+        values: '3x60 _x20 4x30'
+    alert_rule_test:
+      - eval_time: 80m
+        alertname: FidraqAlert
+        exp_alerts: []
+      - eval_time: 82m
+        alertname: FidraqAlert
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: default
+              kind: internal_error
+            exp_annotations:
+              summary: Fidraq raised internal_error
+              description: Khazina in default raised the alert internal_error. Its log line with alert=internal_error names the payment, attempt or gateway and says what to do.
+      - eval_time: 95m
+        alertname: FidraqAlert
+        exp_alerts: []
+
+  - name: an alert a restarted container raises pages though its count starts again
+    interval: 1m
+    input_series:
+      - series: 'fidraq_alerts_total{namespace="default",pod="khazina-a",kind="internal_error"}'
+        values: '3x30 0 0 1x30'
+    alert_rule_test:
+      - eval_time: 31m
+        alertname: FidraqAlert
+        exp_alerts: []
+      - eval_time: 33m
+        alertname: FidraqAlert
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: default
+              kind: internal_error
+            exp_annotations:
+              summary: Fidraq raised internal_error
+              description: Khazina in default raised the alert internal_error. Its log line with alert=internal_error names the payment, attempt or gateway and says what to do.
+
+  - name: no metrics from the API or the database pages after 15 minutes, metrics from another namespace do not count
+    interval: 1m
+    input_series:
+      - series: 'fidraq_alerts_total{namespace="elsewhere",pod="khazina-c",kind="internal_error"}'
+        values: '0x40'
+      - series: 'cnpg_collector_up{namespace="elsewhere",pod="other-db-1"}'
+        values: '1x40'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: FidraqApiMetricsMissing
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: FidraqApiMetricsMissing
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: default
+            exp_annotations:
+              summary: No metrics from the Fidraq API
+              description: Nothing has collected the API's metrics in default for 15 minutes, so none of its alerts can page. Check that the API's pods run, that metrics.podMonitor.enabled is true, that networkPolicy.metricsFrom lets your collector in, and the collector itself.
+      - eval_time: 16m
+        alertname: FidraqDatabaseMetricsMissing
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: default
+            exp_annotations:
+              summary: No metrics from Fidraq's database
+              description: Nothing has collected Postgres's metrics in default for 15 minutes, so none of the database's alerts can page. Check that the Postgres pods run, that metrics.podMonitor.enabled is true, that networkPolicy.metricsFrom lets your collector in, and the collector itself.
+
+  - name: metrics that arrive keep both quiet
+    interval: 1m
+    input_series:
+      - series: 'fidraq_alerts_total{namespace="default",pod="khazina-a",kind="internal_error"}'
+        values: '0x40'
+      - series: 'cnpg_collector_up{namespace="default",pod="fidraq-db-1"}'
+        values: '1x40'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: FidraqApiMetricsMissing
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: FidraqDatabaseMetricsMissing
+        exp_alerts: []
