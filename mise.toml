@@ -260,6 +260,12 @@ run = [
   "mise run gen:currencies",
 ]
 
+[tasks."gen:stray"]
+description = "Draw the still stray dot pictures the checkout's not found page shows, from the shared brand package"
+depends = ["install"]
+dir = "packages/brand"
+run = "bun stray-files.ts ../../khazina/internal/transport/checkout/pages/stray"
+
 [tasks."gen:proto"]
 description = "Generate Go into khazina, TypeScript into packages/proto, and the public API's OpenAPI file in docs/openapi (buf, with the plugins pinned here and in packages/proto)"
 depends = ["install"]
@@ -281,7 +287,7 @@ run = [
 
 [tasks.gen]
 description = "Run all code generation"
-depends = ["gen:sql", "gen:templ", "gen:proto", "gen:i18n", "gen:currencies", "gen:brand"]
+depends = ["gen:sql", "gen:templ", "gen:proto", "gen:i18n", "gen:currencies", "gen:brand", "gen:stray"]
 
 # ---------------------------------------------------------------------------
 # lint

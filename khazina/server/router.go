@@ -49,6 +49,9 @@ func BuildRouter(deps *dependencies) *chi.Mux {
 	mountAPI(on(deps.hosts.API), deps)
 	mountCheckout(on(deps.hosts.Checkout), deps)
 	mountDashboard(on(deps.hosts.Dashboard), deps)
+	if deps.hosts.Checkout != deps.hosts.API && deps.hosts.Checkout != deps.hosts.Dashboard {
+		on(deps.hosts.Checkout).NotFound(deps.checkoutPages.NotFound)
+	}
 
 	if len(routers) == 1 {
 		r.Mount("/", routers[deps.hosts.API])

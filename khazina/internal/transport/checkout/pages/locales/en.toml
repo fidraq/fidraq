@@ -79,8 +79,9 @@ link_unavailable_title = "This payment link isn't available"
 link_unavailable_body = "It may have expired or been turned off. Ask {merchant} for a new one."
 too_many_requests = "Too many tries from your network. Wait a minute, then try again."
 
-not_found_title = "This payment page doesn't exist"
-not_found_body = "Check the link you were sent, or ask the sender for a new one."
+not_found_title = "This payment page isn't available"
+not_found_body = "The link may be old or cut short. Go back to the shop to start again, or ask them for a new link."
+not_found_framed_body = "Refresh the page to start again. If it keeps happening, contact the shop."
 
 returning = "Returning to the payment page…"
 

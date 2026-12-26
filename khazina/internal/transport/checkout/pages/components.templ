@@ -20,6 +20,7 @@ templ status(c Copy, titleKey, bodyKey string, spinner bool) {
 
 templ message(title, body string) {
 	<div class="status">
+		{ children... }
 		<h1 class="status-title">{ title }</h1>
 		if body != "" {
 			<p class="status-body">{ body }</p>

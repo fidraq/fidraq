@@ -168,11 +168,12 @@ type Return struct {
 }
 
 type Message struct {
-	Copy    Copy
-	Assets  Assets
-	Title   string
-	Body    string
-	Refused string
+	Copy     Copy
+	Assets   Assets
+	Title    string
+	Body     string
+	Refused  string
+	NotFound bool
 }
 
 func direction(kind string) string {

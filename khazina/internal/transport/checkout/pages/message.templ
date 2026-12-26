@@ -3,7 +3,11 @@ package pages
 templ MessagePage(v Message) {
 	@document(v.Copy, v.Assets, v.Title, nil, nil, messageBody(v.Refused)) {
 		<main class="card">
-			@message(v.Title, v.Body)
+			@message(v.Title, v.Body) {
+				if v.NotFound {
+					@strayPicture(v.Copy)
+				}
+			}
 		</main>
 		@footer(v.Copy, "")
 		if v.Refused != "" {
