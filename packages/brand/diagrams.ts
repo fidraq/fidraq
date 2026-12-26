@@ -1,164 +1,186 @@
-import { Sheet, mix, type } from './diagram.ts';
-import type { Lettering, Run, Theme, Tone } from './diagram.ts';
+import { Sheet, type } from './diagram.ts';
+import type { Lettering, Theme, Tone } from './diagram.ts';
 
 type Diagram = { slug: string; width: number; height: number; title: string; desc: string; draw: (sheet: Sheet) => void };
 
 type Piece = string | { code: string };
 
-function pieces(sheet: Sheet, parts: Piece[]): Run[] {
+const width = 838;
+
+function lines(sheet: Sheet, x: number, y: number, room: number, list: Piece[], on: string) {
   const c = sheet.colours;
-  return parts.map((part) => (typeof part === 'string' ? { value: part, type: type.body, fill: c.text } : { value: part.code, type: type.code, fill: c.title, whole: true }));
+  list.forEach((piece, i) => {
+    if (typeof piece === 'string') sheet.text(x, y + i * 16, piece, type.note, c.text, on, { within: room });
+    else sheet.text(x, y + i * 16, piece.code, type.code, c.title, on, { within: room });
+  });
 }
 
-function steps(sheet: Sheet, x: number, y: number, width: number, row: number, list: { tone?: Tone; text: Piece[] }[], first = 1) {
-  list.forEach((step, i) => {
-    const top = y + i * row;
-    sheet.badge(x + 9, top, first + i, step.tone ?? 'ink', sheet.colours.canvas);
-    sheet.paragraph(x + 28, top + 4.4, width - 28, pieces(sheet, step.text), sheet.colours.canvas);
-  });
+function heading(sheet: Sheet, y: number, tone: Tone, lead: string, rest: string) {
+  const c = sheet.colours;
+  sheet.phrase(16, y, [{ value: lead, type: type.lead, fill: c.tones[tone].text }, { value: ` ${rest}`, type: type.note, fill: c.muted }], c.canvas);
 }
 
 const fits: Diagram = {
   slug: 'how-fidraq-fits',
-  width: 760,
-  height: 520,
-  title: 'How Fidraq fits between your site and your bank',
+  width,
+  height: 580,
+  title: 'How Fidraq fits between your site and your bank, and what is inside it',
   desc:
-    'Three columns. On the left: the customer’s browser, your server, and you. In the middle, Fidraq: the checkout, the API and the dashboard. On the right: Mastercard Gateway (MPGS) from your bank, and your bank. ' +
-    'Step 1: your server creates a checkout session with POST /v1/checkoutSessions. Step 2: the customer opens the payment page. Step 3: the card number goes from the browser straight into the gateway’s own fields, around Fidraq. ' +
-    'Step 4: Fidraq asks the gateway to check 3-D Secure, then to take the payment. Step 5: the gateway asks the banks to approve, and your bank pays the money into your own account. Step 6: Fidraq tells your server with a signed webhook, payment_intent.succeeded. You see every payment in the dashboard.',
+    'Across the top: the customer’s browser, your server, and you. Each reaches one part of Fidraq: the browser opens the checkout, your server creates a session through the API and gets signed webhooks back, and you sign in to the dashboard. ' +
+    'The card number goes from the browser straight to Mastercard Gateway (MPGS), around Fidraq. ' +
+    'Inside Fidraq there are three layers. What you touch: the checkout (hosted, embedded or Elements, in Arabic and English), the API (REST, test and live keys, an Idempotency-Key for retries) and the dashboard. ' +
+    'What Fidraq guarantees: a checkout session leads to a payment intent, which is paid by one active attempt at a time; idempotency keys make retries safe; only one capture can exist per payment; a sweep every minute settles captures that got no answer; the gateway’s own payment updates are checked the same way; every event commits in the same transaction as its change; and jobs sign and send webhooks, 8 tries over 3 days. ' +
+    'Where the data lives, as the Helm chart sets it up: Postgres run by CloudNativePG with 2 instances and switchover, the River job queue inside Postgres, Barman Cloud backups to S3 kept 30 days, secrets encrypted with AES-256-GCM, test and live kept apart by the database, and a log of the calls to the bank. ' +
+    'On the right: Fidraq asks the gateway for 3-D Secure and the payment and gets payment updates back; the gateway asks the customer’s bank to approve; the money goes to your bank, which pays into your account.',
   draw(sheet) {
     const c = sheet.colours;
-    const left = 24;
-    const side = 188;
-    const zoneX = 286;
-    const zoneW = 206;
-    const right = 566;
-    const far = 170;
-    const rows = [108, 184, 260] as const;
-    const h = 64;
+    const cols = [24, 206, 388] as const;
+    const wide = 170;
+    const room = wide - 24;
+    const centre = (i: 0 | 1 | 2) => cols[i] + wide / 2;
+    const box = { x: 12, y: 150, w: 558, h: 414 };
+    const far = { x: 670, w: 156 };
+    const gate = far.x + far.w / 2;
 
-    sheet.zone(zoneX, 66, zoneW, 270);
-    sheet.wordmark(zoneX + 14, 80, 15, c.zone);
+    sheet.zone(box.x, box.y, box.w, box.h);
+    sheet.wordmark(cols[0], box.y + 14, 13, c.zone);
 
-    sheet.node({ x: left, y: rows[0], w: side, h, title: 'Customer’s browser', sub: 'your site or a payment link', browser: true });
-    sheet.node({ x: left, y: rows[1], w: side, h, title: 'Your server', sub: 'holds your secret key' });
-    sheet.node({ x: left, y: rows[2], w: side, h, title: 'You', sub: 'sign in with an email code' });
+    const actor = { y: 48, h: 54, w: wide };
+    sheet.node({ ...actor, x: cols[0], title: 'Customer’s browser', subs: ['your site or a payment link'] });
+    sheet.node({ ...actor, x: cols[1], title: 'Your server', subs: ['holds your secret key'] });
+    sheet.node({ ...actor, x: cols[2], title: 'You', subs: ['sign in with an email code'] });
+    const from = actor.y + actor.h;
+    sheet.arrow([[centre(0), from], [centre(0), box.y]], { label: 'opens the page', side: 'left' });
+    sheet.arrow([[centre(1) - 12, from], [centre(1) - 12, box.y]], { label: 'creates a session', side: 'left' });
+    sheet.arrow([[centre(1) + 12, box.y], [centre(1) + 12, from]], { label: 'signed webhooks', side: 'right' });
+    sheet.arrow([[centre(2), from], [centre(2), box.y]], { label: 'signs in', side: 'right' });
 
-    const inner = { x: zoneX + 12, w: zoneW - 24, h, surface: 'inner' as const };
-    sheet.node({ ...inner, y: rows[0], title: 'Checkout', sub: 'the payment page' });
-    sheet.node({ ...inner, y: rows[1], title: 'API', sub: 'REST and webhooks' });
-    sheet.node({ ...inner, y: rows[2], title: 'Dashboard', sub: 'every payment, each try' });
+    const touch = { y: box.y + 36, h: 62, w: wide, surface: 'inner' as const };
+    sheet.node({ ...touch, x: cols[0], title: 'Checkout', subs: ['hosted, embedded, Elements', 'Arabic and English'] });
+    sheet.node({ ...touch, x: cols[1], title: 'API', subs: ['REST, test and live keys', 'Idempotency-Key for retries'] });
+    sheet.node({ ...touch, x: cols[2], title: 'Dashboard', subs: ['every payment, each try', 'gateways, keys, webhooks'] });
 
-    const gateY = (rows[0] + rows[1]) / 2;
-    sheet.node({ x: right, y: gateY, w: far, h, title: 'Mastercard Gateway', sub: 'MPGS, from your bank' });
-    sheet.node({ x: right, y: rows[2], w: far, h, title: 'Your bank', sub: 'pays into your account' });
-
-    const a = left + side;
-    const b = inner.x;
-    const gate = right + far / 2;
-    const middle = h / 2;
-    sheet.arrow([[a, rows[0] + middle], [b, rows[0] + middle]], { badge: 2 });
-    sheet.arrow([[a, rows[1] + 20], [b, rows[1] + 20]], { badge: 1 });
-    sheet.arrow([[b, rows[1] + 44], [a, rows[1] + 44]], { badge: 6 });
-    sheet.arrow([[a, rows[2] + middle], [b, rows[2] + middle]]);
-    sheet.arrow([[left + side / 2, rows[0]], [left + side / 2, 40], [gate, 40], [gate, gateY]], { tone: 'card', badge: 3, label: 'the card number' });
-    sheet.arrow([[zoneX + zoneW, gateY + middle], [right, gateY + middle]], { badge: 4 });
-    sheet.arrow([[gate, gateY + h], [gate, rows[2]]], { badge: 5 });
-
-    sheet.line([24, 364], [736, 364], c.border);
-    const column = 344;
-    steps(sheet, 24, 390, column, 44, [
-      { text: ['Your server creates a checkout session:', { code: 'POST /v1/checkoutSessions' }] },
-      { text: ['The customer opens the payment page, from your site or from a payment link you sent.'] },
-      { tone: 'card', text: ['The card number goes straight into the gateway’s own fields. It never reaches Fidraq.'] },
+    const span = cols[2] + wide - cols[0];
+    const core = { y: touch.y + touch.h + 12, h: 176 };
+    sheet.panel(cols[0], core.y, span, core.h, 'What Fidraq guarantees');
+    const chain = core.y + 44;
+    const records = [
+      { title: 'Checkout session', path: 'open › complete', more: '4 states' },
+      { title: 'Payment intent', path: 'processing › succeeded', more: '5 states' },
+      { title: 'Attempts', path: 'capturing › succeeded', more: '8 states, one active try' },
+    ] as const;
+    ([0, 1, 2] as const).forEach((i) => {
+      const record = records[i];
+      const x = cols[i] + 12;
+      sheet.text(x, chain, record.title, type.title, c.title, c.panel, { within: room });
+      sheet.text(x, chain + 15, record.path, type.code, c.title, c.panel, { within: room });
+      sheet.text(x, chain + 30, record.more, type.sub, c.muted, c.panel, { within: room });
+      if (i < 2) sheet.arrow([[x + sheet.measure(record.title, 'title') + 10, chain - 4], [cols[i] + wide + 12 + 4, chain - 4]]);
+    });
+    sheet.rule(cols[0] + 12, core.y + 88, span - 24);
+    const grid = (top: number, on: string, cells: [string, string][]) => {
+      cells.forEach(([title, sub], i) => sheet.item(cols[(i % 3) as 0 | 1 | 2] + 12, top + Math.floor(i / 3) * 38, room, title, sub, on));
+    };
+    grid(core.y + 110, c.panel, [
+      ['Idempotency keys', 'safe retries for 24 hours'],
+      ['One capture', 'per payment, by Postgres'],
+      ['Minute sweep', 'settles lost bank answers'],
+      ['Gateway updates', 'hints, checked with MPGS'],
+      ['Events outbox', 'commits with the payment'],
+      ['Webhook jobs', 'signed, 8 tries over 3 days'],
     ]);
-    steps(
-      sheet,
-      392,
-      390,
-      column,
-      44,
-      [
-        { text: ['Fidraq asks the gateway to check 3-D Secure with the customer’s bank, then to take the payment.'] },
-        { text: ['The gateway asks the banks to approve. Your bank pays the money into your own account.'] },
-        { text: ['Fidraq tells your server with a signed webhook:', { code: 'payment_intent.succeeded' }] },
-      ],
-      4,
-    );
+
+    const data = { y: core.y + core.h + 8, h: 108 };
+    sheet.panel(cols[0], data.y, span, data.h, 'Where the data lives, as the Helm chart sets it up');
+    grid(data.y + 42, c.panel, [
+      ['Postgres, 2 instances', 'CloudNativePG, switchover'],
+      ['Job queue', 'River, inside Postgres'],
+      ['Backups', 'Barman to S3, 30 days'],
+      ['Secrets', 'encrypted, AES-256-GCM'],
+      ['Test and live', 'kept apart by the database'],
+      ['Gateway log', 'calls to the bank, as sent'],
+    ]);
+
+    const mpgs = { x: far.x, y: core.y, w: far.w, h: 60 };
+    sheet.node({ ...mpgs, title: 'Mastercard Gateway', subs: ['MPGS, from your bank'] });
+    sheet.arrow([[cols[0] + 32, actor.y], [cols[0] + 32, 24], [gate, 24], [gate, mpgs.y]], { tone: 'card', label: 'the card number, straight to the gateway’s own fields', side: 'on' });
+    const edge = box.x + box.w;
+    sheet.arrow([[edge, mpgs.y + 18], [far.x, mpgs.y + 18]], { label: '3-D Secure, pay' });
+    sheet.arrow([[far.x, mpgs.y + 42], [edge, mpgs.y + 42]], { label: 'payment updates', side: 'below' });
+    const bank = { x: far.x, y: box.y + box.h - 60, w: far.w, h: 60 };
+    const issuer = { x: far.x, y: (mpgs.y + bank.y) / 2, w: far.w, h: 60 };
+    sheet.node({ ...issuer, title: 'Customer’s bank', subs: ['through the card network'] });
+    sheet.arrow([[gate, mpgs.y + mpgs.h], [gate, issuer.y]], { label: 'asks to approve', side: 'left' });
+    sheet.node({ ...bank, title: 'Your bank', subs: ['pays into your account'] });
+    sheet.arrow([[gate, issuer.y + issuer.h], [gate, bank.y]], { tone: 'money', label: 'the money', side: 'left' });
   },
 };
 
 const cardAndMoney: Diagram = {
   slug: 'card-data-and-money',
-  width: 760,
-  height: 492,
+  width,
+  height: 484,
   title: 'Where the card number and the money go',
   desc:
-    'Two lanes with Fidraq between them, touching neither. Top lane, the card number: the customer types it in the browser, inside fields that belong to the gateway, and it goes to Mastercard Gateway (MPGS) and then to the banks. ' +
-    'Middle: Fidraq gets a session id from the gateway, the card’s brand and expiry, and a masked number that shows only the first 6 and last 4 digits, and asks the gateway to check 3-D Secure and to pay. It never has the card number, the security code, the money or any balance. ' +
-    'Bottom lane, the money: it goes from the customer’s bank to your bank and into your bank account.',
+    'Two lanes with Fidraq between them, touching neither. Top lane, the card number: the customer types the number, the expiry and the security code in the browser, inside fields that belong to the gateway. They go to Mastercard Gateway (MPGS), which holds the card in a session and asks the customer’s bank, through the card network, to approve. ' +
+    'Middle, Fidraq: it serves the payment page around the fields, and only its own script and the gateway’s may run there. It asks the gateway with Create Session, INITIATE_AUTHENTICATION, AUTHENTICATE_PAYER and PAY, and reads the results. It gets back a session id, the brand, the expiry, a masked number that shows only the first 6 and last 4 digits, and approved or declined. It never has the card number, the security code, the money or a balance. ' +
+    'Bottom lane, the money: from the customer’s bank through the card network to your bank, and into your bank account.',
   draw(sheet) {
     const c = sheet.colours;
     const card = c.tones.card;
-    const cols = [24, 324, 558] as const;
-    const widths = [244, 178, 178] as const;
+    const cols = [16, 226, 436, 646] as const;
+    const wide = 176;
 
-    const heading = (y: number, tone: Tone, lead: string, rest: string) => {
-      sheet.phrase(24, y, [{ value: lead, type: type.title, fill: c.tones[tone].text }, { value: `\u2002${rest}`, type: type.body, fill: c.muted }], c.canvas);
+    heading(sheet, 36, 'card', 'The card number', 'goes to the gateway and the banks, around Fidraq');
+    const browser = { x: 16, y: 52, w: 280, h: 132 };
+    sheet.rect(browser.x, browser.y, browser.w, browser.h, 8, c.node, c.border);
+    sheet.chrome(browser.x, browser.y, browser.w, c.node);
+    sheet.text(browser.x + 12, browser.y + 33, 'Customer’s browser', type.title, c.title, c.node);
+    sheet.text(browser.x + 12, browser.y + 48, 'on Fidraq’s payment page', type.sub, c.muted, c.node);
+    const frame = { x: browser.x + 12, y: browser.y + 60, w: browser.w - 24, h: 60 };
+    const soft = sheet.theme === 'light' ? c.zone : c.canvas;
+    sheet.rect(frame.x, frame.y, frame.w, frame.h, 6, soft, card.line, '3 3');
+    sheet.text(frame.x + 10, frame.y + 17, 'The gateway’s own fields', type.label, card.text, soft);
+    const fields = [
+      { x: frame.x + 10, w: 132, value: '5123 4500 0000 0008' },
+      { x: frame.x + 148, w: 46, value: '01/39' },
+      { x: frame.x + 200, w: 36, value: '•••' },
+    ];
+    for (const field of fields) {
+      sheet.rect(field.x, frame.y + 26, field.w, 24, 4, c.node, c.border);
+      sheet.text(field.x + 8, frame.y + 42, field.value, type.code, c.title, c.node, { within: field.w - 12 });
+    }
+
+    const lane = frame.y + 38;
+    const mpgs = { x: 383, y: lane - 34, w: wide, h: 68 };
+    sheet.node({ ...mpgs, title: 'Mastercard Gateway', subs: ['holds the card in a session'] });
+    const issuer = { x: cols[3], y: lane - 34, w: wide, h: 68 };
+    sheet.node({ ...issuer, title: 'Customer’s bank', subs: ['through the card network,', 'checks and approves'] });
+    sheet.arrow([[frame.x + frame.w, lane], [browser.x + browser.w, lane], [mpgs.x, lane]], { tone: 'card', label: 'card details' });
+    sheet.arrow([[mpgs.x + mpgs.w, lane], [issuer.x, lane]], { tone: 'card', label: 'for approval' });
+
+    const band = { y: 236, h: 126 };
+    sheet.zone(16, band.y, 806, band.h);
+    sheet.arrow([[mpgs.x + 12, band.y], [mpgs.x + 12, mpgs.y + mpgs.h]], { label: 'asks', side: 'left' });
+    sheet.arrow([[mpgs.x + 120, mpgs.y + mpgs.h], [mpgs.x + 120, band.y]], { label: 'answers', side: 'right' });
+    const room = wide - 12;
+    const column = (i: 1 | 2 | 3, lead: string, list: Piece[]) => {
+      sheet.text(cols[i] + 12, band.y + 26, lead, type.title, c.title, c.zone, { within: room });
+      lines(sheet, cols[i] + 12, band.y + 45, room, list, c.zone);
     };
+    sheet.wordmark(cols[0] + 12, band.y + 14, 15, c.zone);
+    lines(sheet, cols[0] + 12, band.y + 45, room, ['Serves the payment page.', 'Only its own script and the', 'gateway’s may run on it.'], c.zone);
+    column(1, 'Asks the gateway', [{ code: 'Create Session' }, { code: 'INITIATE_AUTHENTICATION' }, { code: 'AUTHENTICATE_PAYER' }, { code: 'PAY' }, 'and reads the results']);
+    column(2, 'Gets back', ['a session id', 'the brand and expiry', { code: '512345xxxxxx0008' }, 'approved or declined']);
+    column(3, 'Never has', ['the card number', 'the security code', 'the money, or a balance']);
 
-    heading(44, 'card', 'The card number', 'goes to the gateway and the banks, around Fidraq');
-    const top = 62;
-    const tall = 110;
-    sheet.rect(cols[0], top, widths[0], tall, 10, c.node, c.border);
-    sheet.chrome(cols[0], top, widths[0], c.node);
-    sheet.text(cols[0] + 14, top + 37, 'Customer’s browser', type.title, c.title, c.node);
-    const frame = { x: cols[0] + 12, y: top + 50, w: widths[0] - 24, h: 48 };
-    const soft = mix(card.line, c.node, 0.08);
-    sheet.rect(frame.x, frame.y, frame.w, frame.h, 7, soft, card.line, '3 3');
-    sheet.text(frame.x + 12, frame.y + 19, 'The gateway’s own fields', type.label, card.text, soft);
-    sheet.text(frame.x + 12, frame.y + 37, '5123 4500 0000 0008', type.code, c.title, soft);
-
-    const lane = frame.y + frame.h / 2;
-    const nodeTop = lane - 36;
-    const nodeEnd = lane + 36;
-    sheet.node({ x: cols[1], y: nodeTop, w: widths[1], h: 72, title: 'Mastercard Gateway', sub: 'MPGS, from your bank' });
-    sheet.node({ x: cols[2], y: nodeTop, w: widths[2], h: 72, title: 'The banks', sub: 'yours asks the customer’s' });
-    sheet.arrow([[frame.x + frame.w, lane], [cols[1], lane]], { tone: 'card' });
-    sheet.arrow([[cols[1] + widths[1], lane], [cols[2], lane]], { tone: 'card' });
-
-    const band = { y: 228, h: 126 };
-    sheet.zone(24, band.y, 712, band.h);
-    sheet.wordmark(38, band.y + 20, 18, c.zone);
-    sheet.paragraph(38, band.y + 67, widths[0] - 28, pieces(sheet, ['Runs the payment between the two lanes and touches neither.']), c.zone);
-    const down = cols[1] + 62;
-    const up = cols[1] + 118;
-    sheet.arrow([[down, nodeEnd], [down, band.y]]);
-    sheet.arrow([[up, band.y], [up, nodeEnd]]);
-    const between = (nodeEnd + band.y) / 2 + 4;
-    sheet.text(down - 12, between, 'a session id', type.label, c.title, c.canvas, { anchor: 'end' });
-    sheet.text(up + 12, between, '3-D Secure, then pay', type.label, c.title, c.canvas);
-
-    const tell = (column: 1 | 2, lead: string, lines: Piece[]) => {
-      const x = cols[column] + 14;
-      const room = widths[column] - 28;
-      sheet.text(x, band.y + 31, lead, type.strong, c.title, c.zone, { within: room });
-      lines.forEach((line, i) => {
-        const [run] = pieces(sheet, [line]);
-        if (run) sheet.text(x, band.y + 52 + i * 18, run.value, run.type, run.fill, c.zone, { within: room });
-      });
-    };
-    tell(1, 'What Fidraq gets', ['A session id', 'The brand and expiry', 'A masked number:', { code: '512345xxxxxx0008' }]);
-    tell(2, 'What Fidraq never has', ['The card number', 'The security code', 'The money or a balance']);
-
-    heading(394, 'money', 'The money', 'goes from bank to bank, into your account');
-    const low = 412;
-    sheet.node({ x: cols[0], y: low, w: widths[0], h: 56, title: 'Customer’s bank', sub: 'approves the payment' });
-    sheet.node({ x: cols[1], y: low, w: widths[1], h: 56, title: 'Your bank', sub: 'gave you the gateway' });
-    sheet.node({ x: cols[2], y: low, w: widths[2], h: 56, title: 'Your bank account', sub: 'never Fidraq’s' });
-    sheet.arrow([[cols[0] + widths[0], low + 28], [cols[1], low + 28]], { tone: 'money' });
-    sheet.arrow([[cols[1] + widths[1], low + 28], [cols[2], low + 28]], { tone: 'money' });
+    heading(sheet, 396, 'money', 'The money', 'goes from bank to bank, into your account');
+    const low = { y: 412, h: 56, w: wide };
+    sheet.node({ ...low, x: cols[0], title: 'Customer’s bank', subs: ['takes it from the card'] });
+    sheet.node({ ...low, x: cols[1], title: 'Card network', subs: ['mada, Visa, Mastercard'] });
+    sheet.node({ ...low, x: cols[2], title: 'Your bank', subs: ['gave you the gateway'] });
+    sheet.node({ ...low, x: cols[3], title: 'Your bank account', subs: ['never Fidraq’s'] });
+    for (const i of [0, 1, 2] as const) sheet.arrow([[cols[i] + wide, low.y + low.h / 2], [cols[i] + wide + 34, low.y + low.h / 2]], { tone: 'money' });
   },
 };
 

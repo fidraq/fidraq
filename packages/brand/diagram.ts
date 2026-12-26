@@ -8,11 +8,12 @@ import { wordmarks } from './wordmark.ts';
 export type Theme = 'light' | 'dark';
 export type Lettering = 'text' | 'outline';
 export type Tone = 'ink' | 'card' | 'money';
+type Side = 'above' | 'below' | 'left' | 'right' | 'on';
 type Face = 'sans' | 'mono';
 type Weight = 400 | 500 | 600;
 type Type = { size: number; weight: Weight; face: Face };
 type Point = readonly [number, number];
-export type Run = { value: string; type: Type; fill: string; whole?: boolean };
+type Run = { value: string; type: Type; fill: string };
 
 const require = createRequire(import.meta.url);
 const here = dirname(require.resolve('./package.json'));
@@ -58,7 +59,7 @@ const widthOf = (value: string, type: Type) => lay(value, type).width;
 
 const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
 
-export function mix(over: string, under: string, share: number): string {
+function mix(over: string, under: string, share: number): string {
   const a = channels(over);
   const b = channels(under);
   return `#${a.map((v, i) => Math.round(v * share + (b[i] ?? 0) * (1 - share)).toString(16).padStart(2, '0')).join('')}`;
@@ -93,11 +94,12 @@ type Palette = {
   zone: string;
   node: string;
   inner: string;
+  panel: string;
   border: string;
   title: string;
   text: string;
   muted: string;
-  tones: Record<Tone, { line: string; text: string; badge: string; onBadge: string }>;
+  tones: Record<Tone, { line: string; text: string }>;
 };
 
 function palette(theme: Theme): Palette {
@@ -106,50 +108,54 @@ function palette(theme: Theme): Palette {
   const title = token(theme, 'foreground');
   const brand = token(theme, 'brand');
   const money = token(theme, 'success');
-  const onBadge = light ? token(theme, 'primary-foreground') : canvas;
   return {
     canvas,
     zone: token(theme, 'secondary'),
     node: token(theme, 'card'),
     inner: light ? token(theme, 'card') : token(theme, 'accent'),
+    panel: token(theme, 'card'),
     border: mix(title, canvas, 0.15),
     title,
     text: token(theme, 'text'),
     muted: token(theme, 'muted-foreground'),
     tones: {
-      ink: { line: token(theme, 'text'), text: title, badge: title, onBadge: canvas },
-      card: { line: brand, text: light ? token(theme, 'primary') : brand, badge: light ? token(theme, 'primary') : brand, onBadge },
-      money: { line: money, text: money, badge: money, onBadge },
+      ink: { line: token(theme, 'text'), text: title },
+      card: { line: brand, text: light ? token(theme, 'primary') : brand },
+      money: { line: money, text: money },
     },
   };
 }
 
 export const type = {
-  title: { size: 14, weight: 600, face: 'sans' },
-  sub: { size: 12, weight: 400, face: 'sans' },
-  body: { size: 12.5, weight: 400, face: 'sans' },
-  strong: { size: 12.5, weight: 600, face: 'sans' },
-  label: { size: 12, weight: 500, face: 'sans' },
-  code: { size: 11.5, weight: 500, face: 'mono' },
-  badge: { size: 11, weight: 600, face: 'sans' },
+  title: { size: 13, weight: 600, face: 'sans' },
+  sub: { size: 10.5, weight: 400, face: 'sans' },
+  lead: { size: 13.5, weight: 600, face: 'sans' },
+  note: { size: 11.5, weight: 400, face: 'sans' },
+  label: { size: 11, weight: 500, face: 'sans' },
+  code: { size: 10, weight: 500, face: 'mono' },
 } as const satisfies Record<string, Type>;
 
 const fit = 0.95;
+const margin = 12;
+const bar = 13;
+const clear = 2;
 
 const n = (value: number) => String(Math.round(value * 100) / 100);
 const escape = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-type NodeOptions = { x: number; y: number; w: number; h: number; title: string; sub?: string; surface?: 'node' | 'inner'; browser?: boolean };
-type ArrowOptions = { tone?: Tone; badge?: number; label?: string };
-
-const margin = 16;
-const leading = 18;
-const bar = 15;
+type Box = { left: number; top: number; right: number; bottom: number };
+type Anchor = 'start' | 'middle' | 'end';
+type NodeOptions = { x: number; y: number; w: number; h: number; title: string; subs?: string[]; surface?: 'node' | 'inner'; browser?: boolean };
+type ArrowOptions = { tone?: Tone; label?: string; side?: Side };
 
 export class Sheet {
   readonly colours: Palette;
   private readonly parts: string[] = [];
   private readonly defs = new Map<string, string>();
+  private readonly words: (Box & { value: string; on: string; order: number; arrow?: number })[] = [];
+  private readonly surfaces: (Box & { fill: string; stroked: boolean; order: number })[] = [];
+  private readonly strokes: (Box & { arrow?: number })[] = [];
+  private arrows = 0;
 
   constructor(
     readonly slug: string,
@@ -172,9 +178,15 @@ export class Sheet {
     if (ratio < least) throw new Error(`${this.slug} (${this.theme}): ${what} in ${fill} on ${on} has a contrast of ${ratio.toFixed(2)}, below ${least}: pick a stronger colour`);
   }
 
+  private claim(start: number, y: number, width: number, size: number, anchor: Anchor, value: string, on: string, arrow?: number) {
+    const grows = width / fit - width;
+    const before = anchor === 'end' ? grows : anchor === 'middle' ? grows / 2 : 0;
+    this.words.push({ left: start - before, right: start + width + grows - before, top: y - size * 0.78, bottom: y + size * 0.24, value, on, order: this.parts.length, arrow });
+  }
+
   private glyphs(x: number, y: number, value: string, kind: Type, fill: string): string {
     const face = font(kind);
-    const scale = kind.size / face.unitsPerEm;
+    const scale = (kind.size / face.unitsPerEm).toFixed(5);
     const uses = lay(value, kind)
       .glyphs.filter((glyph) => glyph.d !== '')
       .map((glyph) => {
@@ -182,8 +194,7 @@ export class Sheet {
         this.defs.set(key, glyph.d);
         return `<use href="#${key}" x="${n(glyph.x)}"/>`;
       });
-    const k = scale.toFixed(5);
-    return `<g transform="translate(${n(x)} ${n(y)}) scale(${k} -${k})" fill="${fill}">${uses.join('')}</g>`;
+    return `<g transform="translate(${n(x)} ${n(y)}) scale(${scale} -${scale})" fill="${fill}">${uses.join('')}</g>`;
   }
 
   private attrs(kind: Type, fill: string) {
@@ -191,24 +202,27 @@ export class Sheet {
   }
 
   rect(x: number, y: number, w: number, h: number, radius: number, fill: string, stroke?: string, dash?: string) {
-    this.parts.push(`<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" rx="${n(radius)}" fill="${fill}"${stroke ? ` stroke="${stroke}"` : ''}${dash ? ` stroke-dasharray="${dash}"` : ''}/>`);
+    this.surfaces.push({ left: x, top: y, right: x + w, bottom: y + h, fill, stroked: stroke !== undefined, order: this.parts.length });
+    if (stroke) this.parts.push(`<rect x="${n(x + 0.5)}" y="${n(y + 0.5)}" width="${n(w - 1)}" height="${n(h - 1)}" rx="${n(radius)}" fill="${fill}" stroke="${stroke}"${dash ? ` stroke-dasharray="${dash}"` : ''}/>`);
+    else this.parts.push(`<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" rx="${n(radius)}" fill="${fill}"/>`);
   }
 
-  circle(x: number, y: number, r: number, fill: string) {
-    this.parts.push(`<circle cx="${n(x)}" cy="${n(y)}" r="${n(r)}" fill="${fill}"/>`);
+  rule(x: number, y: number, length: number) {
+    this.strokes.push({ left: x, right: x + length, top: y, bottom: y + 1 });
+    this.parts.push(`<path d="M${n(x)} ${n(y + 0.5)}h${n(length)}" fill="none" stroke="${this.colours.border}"/>`);
   }
 
-  line(from: Point, to: Point, stroke: string) {
-    this.parts.push(`<path d="M${n(from[0])} ${n(from[1])}L${n(to[0])} ${n(to[1])}" fill="none" stroke="${stroke}"/>`);
+  measure(value: string, kind: keyof typeof type): number {
+    return widthOf(value, type[kind]);
   }
 
-  text(x: number, y: number, value: string, kind: Type, fill: string, on: string, options: { anchor?: 'start' | 'middle' | 'end'; within?: number } = {}) {
+  text(x: number, y: number, value: string, kind: Type, fill: string, on: string, options: { anchor?: Anchor; within?: number; arrow?: number } = {}) {
     const anchor = options.anchor ?? 'start';
     const width = widthOf(value, kind);
     if (options.within !== undefined && width > options.within * fit) throw new Error(`${this.slug}: "${value}" is ${Math.ceil(width)} wide but has ${Math.floor(options.within * fit)} to fit in, counting the room a wider fallback font needs: shorten it or give it more room`);
     this.readable(fill, on, `the text "${value}"`, 4.5);
     const start = anchor === 'middle' ? x - width / 2 : anchor === 'end' ? x - width : x;
-    this.inside(start, width, value, anchor);
+    this.claim(start, y, width, kind.size, anchor, value, on, options.arrow);
     if (this.lettering === 'outline') {
       this.parts.push(this.glyphs(start, y, value, kind, fill));
     } else {
@@ -216,16 +230,11 @@ export class Sheet {
     }
   }
 
-  private inside(start: number, width: number, value: string, anchor: 'start' | 'middle' | 'end') {
-    const grows = width / fit - width;
-    const before = anchor === 'end' ? grows : anchor === 'middle' ? grows / 2 : 0;
-    if (start - before < margin || start + width + grows - before > this.width - margin) throw new Error(`${this.slug}: "${value}" runs past the edge of the picture, counting the room a wider fallback font needs: shorten it or move it`);
-  }
-
   phrase(x: number, y: number, runs: Run[], on: string) {
     for (const run of runs) this.readable(run.fill, on, `the text "${run.value}"`, 4.5);
     const whole = runs.map((run) => run.value).join('');
-    this.inside(x, runs.reduce((sum, run) => sum + widthOf(run.value, run.type), 0), whole, 'start');
+    const size = Math.max(...runs.map((run) => run.type.size));
+    this.claim(x, y, runs.reduce((sum, run) => sum + widthOf(run.value, run.type), 0), size, 'start', whole, on);
     if (this.lettering === 'outline') {
       let pen = x;
       for (const run of runs) {
@@ -238,42 +247,6 @@ export class Sheet {
     this.parts.push(`<text x="${n(x)}" y="${n(y)}">${spans}</text>`);
   }
 
-  paragraph(x: number, y: number, width: number, runs: Run[], on: string) {
-    type Word = { value: string; type: Type; fill: string };
-    const words: Word[] = runs.flatMap((run) => (run.whole ? [run.value] : run.value.split(' ').filter((word) => word !== '')).map((value) => ({ value, type: run.type, fill: run.fill })));
-    const room = width * fit;
-    const space = (kind: Type) => widthOf('n n', kind) - widthOf('nn', kind);
-    const lines: Word[][] = [[]];
-    let used = 0;
-    for (const word of words) {
-      const wide = widthOf(word.value, word.type);
-      if (wide > room) throw new Error(`${this.slug}: "${word.value}" is wider than its ${width} wide paragraph`);
-      const line = lines[lines.length - 1] ?? [];
-      const before = line[line.length - 1];
-      const gap = before ? space(before.type) : 0;
-      if (used + gap + wide > room) {
-        lines.push([word]);
-        used = wide;
-      } else {
-        line.push(word);
-        used += gap + wide;
-      }
-    }
-    lines.forEach((line, i) => {
-      const merged: Run[] = [];
-      line.forEach((word, j) => {
-        const last = merged[merged.length - 1];
-        const lead = j ? ' ' : '';
-        if (last && last.type === word.type && last.fill === word.fill) last.value += lead + word.value;
-        else {
-          if (last && lead) last.value += lead;
-          merged.push({ ...word });
-        }
-      });
-      this.phrase(x, y + i * leading, merged, on);
-    });
-  }
-
   wordmark(x: number, y: number, height: number, on: string) {
     const mark = wordmarks.en;
     const [left = 0, top = 0, , tall = 1] = mark.viewBox.split(' ').map(Number);
@@ -283,56 +256,73 @@ export class Sheet {
   }
 
   zone(x: number, y: number, w: number, h: number) {
-    this.rect(x, y, w, h, 14, this.colours.zone, this.colours.border);
+    this.rect(x, y, w, h, 12, this.colours.zone, this.colours.border);
   }
 
-  node({ x, y, w, h, title, sub, surface = 'node', browser = false }: NodeOptions) {
+  panel(x: number, y: number, w: number, h: number, caption: string) {
+    const c = this.colours;
+    this.rect(x, y, w, h, 8, c.panel, c.border);
+    this.text(x + 12, y + 19, caption, type.label, c.muted, c.panel, { within: w - 24 });
+  }
+
+  item(x: number, y: number, w: number, title: string, sub: string, on: string) {
+    const c = this.colours;
+    this.text(x, y, title, type.title, c.title, on, { within: w });
+    this.text(x, y + 15, sub, type.sub, c.text, on, { within: w });
+  }
+
+  node({ x, y, w, h, title, subs = [], surface = 'node', browser = false }: NodeOptions) {
     const c = this.colours;
     const fill = c[surface];
-    this.rect(x, y, w, h, 10, fill, c.border);
+    this.rect(x, y, w, h, 8, fill, c.border);
     if (browser) this.chrome(x, y, w, fill);
     const top = browser ? bar : 0;
-    const middle = y + top + (h - top) / 2;
-    const room = w - 28;
-    if (sub === undefined) {
-      this.text(x + 14, middle + 5, title, type.title, c.title, fill, { within: room });
-      return;
-    }
-    this.text(x + 14, middle - 3, title, type.title, c.title, fill, { within: room });
-    this.text(x + 14, middle + 14, sub, type.sub, c.muted, fill, { within: room });
+    const tall = 10 + subs.length * 15;
+    const first = y + top + (h - top - tall) / 2 + 10;
+    const room = w - 24;
+    this.text(x + 12, first, title, type.title, c.title, fill, { within: room });
+    subs.forEach((sub, i) => this.text(x + 12, first + 16 + i * 15, sub, type.sub, c.text, fill, { within: room }));
   }
 
   chrome(x: number, y: number, w: number, on: string) {
-    this.line([x, y + bar], [x + w, y + bar], this.colours.border);
-    for (const i of [0, 1, 2]) this.circle(x + 12 + i * 8, y + bar / 2, 2, mix(this.colours.muted, on, 0.55));
+    this.rule(x + 1, y + bar, w - 2);
+    const dot = mix(this.colours.muted, on, 0.55);
+    for (const i of [0, 1, 2]) this.parts.push(`<circle cx="${n(x + 11 + i * 7)}" cy="${n(y + bar / 2 + 0.5)}" r="1.75" fill="${dot}"/>`);
   }
 
-  badge(x: number, y: number, value: number, tone: Tone, on: string) {
-    const t = this.colours.tones[tone];
-    this.circle(x, y, 12, on);
-    this.circle(x, y, 9, t.badge);
-    this.text(x, y + 3.9, String(value), type.badge, t.onBadge, t.badge, { anchor: 'middle' });
-  }
-
-  arrow(points: Point[], { tone = 'ink', badge, label }: ArrowOptions = {}) {
+  arrow(points: Point[], { tone = 'ink', label, side = 'above' }: ArrowOptions = {}) {
+    const own = this.arrows++;
     const c = this.colours;
     const t = c.tones[tone];
     this.readable(t.line, c.canvas, 'an arrow', 3);
-    const last = points[points.length - 1];
-    const before = points[points.length - 2];
+    const route = points.map((point) => [point[0], point[1]] as [number, number]);
+    points.forEach((point, i) => {
+      const next = points[i + 1];
+      const [from, to] = [route[i], route[i + 1]];
+      if (!next || !from || !to) return;
+      if (point[1] === next[1]) from[1] = to[1] = Math.floor(point[1]) + 0.5;
+      else if (point[0] === next[0]) from[0] = to[0] = Math.floor(point[0]) + 0.5;
+      else throw new Error(`${this.slug}: arrows run straight across or straight down, but one goes from ${point.join(',')} to ${next.join(',')}`);
+    });
+    route.forEach((point, i) => {
+      const next = route[i + 1];
+      if (next) this.strokes.push({ left: Math.min(point[0], next[0]) - 0.5, right: Math.max(point[0], next[0]) + 0.5, top: Math.min(point[1], next[1]) - 0.5, bottom: Math.max(point[1], next[1]) + 0.5, arrow: own });
+    });
+    const last = route[route.length - 1];
+    const before = route[route.length - 2];
     if (!last || !before) throw new Error(`${this.slug}: an arrow needs at least two points`);
     const length = Math.hypot(last[0] - before[0], last[1] - before[1]);
     const ux = (last[0] - before[0]) / length;
     const uy = (last[1] - before[1]) / length;
-    const head = 7;
-    const half = 3.6;
+    const head = 6;
+    const half = 3;
     const base: Point = [last[0] - ux * head, last[1] - uy * head];
-    const route = [...points.slice(0, -1), [last[0] - ux * (head - 1), last[1] - uy * (head - 1)] as Point];
-    const radius = 8;
+    const path = [...route.slice(0, -1), [last[0] - ux * (head - 1), last[1] - uy * (head - 1)] as Point];
+    const radius = 6;
     let d = '';
-    route.forEach((point, i) => {
-      const prev = route[i - 1];
-      const next = route[i + 1];
+    path.forEach((point, i) => {
+      const prev = path[i - 1];
+      const next = path[i + 1];
       if (!prev) {
         d += `M${n(point[0])} ${n(point[1])}`;
         return;
@@ -348,29 +338,57 @@ export class Sheet {
       const b: Point = [point[0] + ((next[0] - point[0]) / out) * r, point[1] + ((next[1] - point[1]) / out) * r];
       d += `L${n(a[0])} ${n(a[1])}Q${n(point[0])} ${n(point[1])} ${n(b[0])} ${n(b[1])}`;
     });
-    this.parts.push(`<path d="${d}" fill="none" stroke="${t.line}" stroke-width="1.5" stroke-linecap="round"/>`);
+    this.parts.push(`<path d="${d}" fill="none" stroke="${t.line}"/>`);
     this.parts.push(`<path d="M${n(last[0])} ${n(last[1])}L${n(base[0] - uy * half)} ${n(base[1] + ux * half)}L${n(base[0] + uy * half)} ${n(base[1] - ux * half)}Z" fill="${t.line}"/>`);
-    if (badge === undefined && label === undefined) return;
-    const runs = points.slice(0, -1).map((point, i) => {
-      const next = points[i + 1] ?? point;
+    if (label === undefined) return;
+    const runs = route.slice(0, -1).map((point, i) => {
+      const next = route[i + 1] ?? point;
       return { length: Math.hypot(next[0] - point[0], next[1] - point[1]), middle: [(point[0] + next[0]) / 2, (point[1] + next[1]) / 2] as Point };
     });
     const at = runs.reduce((best, run) => (run.length > best.length ? run : best)).middle;
-    if (label === undefined) {
-      if (badge !== undefined) this.badge(at[0], at[1], badge, tone, c.canvas);
+    const kind = type.label;
+    const fill = tone === 'ink' ? c.title : t.text;
+    if (side === 'on') {
+      const wide = widthOf(label, kind);
+      const pad = 7 + (wide * (1 - fit)) / 2;
+      this.rect(at[0] - wide / 2 - pad, at[1] - 9, wide + pad * 2, 18, 9, c.canvas);
+      this.text(at[0], at[1] + 3.8, label, kind, fill, c.canvas, { anchor: 'middle', arrow: own });
       return;
     }
-    const wide = widthOf(label, type.label);
-    const lead = badge === undefined ? 0 : 24;
-    const total = lead + wide;
-    const left = at[0] - total / 2;
-    const pad = 8 + (wide * (1 - fit)) / 2;
-    this.rect(left - pad, at[1] - 11, total + pad * 2, 22, 11, c.canvas);
-    if (badge !== undefined) this.badge(left + 9, at[1], badge, tone, c.canvas);
-    this.text(left + lead, at[1] + 4.2, label, type.label, t.text, c.canvas);
+    if (side === 'above') this.text(at[0], at[1] - 6, label, kind, fill, c.canvas, { anchor: 'middle', arrow: own });
+    if (side === 'below') this.text(at[0], at[1] + 14, label, kind, fill, c.canvas, { anchor: 'middle', arrow: own });
+    if (side === 'left') this.text(at[0] - 7, at[1] + 3.8, label, kind, fill, c.canvas, { anchor: 'end', arrow: own });
+    if (side === 'right') this.text(at[0] + 7, at[1] + 3.8, label, kind, fill, c.canvas, { arrow: own });
+  }
+
+  private settle() {
+    const touch = (a: Box, b: Box) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    const holds = (outer: Box, inner: Box) => outer.left <= inner.left && inner.right <= outer.right && outer.top <= inner.top && inner.bottom <= outer.bottom;
+    const edge: Box = { left: margin, top: margin, right: this.width - margin, bottom: this.height - margin };
+    this.words.forEach((word, i) => {
+      const room: Box = { left: word.left - clear, top: word.top - clear, right: word.right + clear, bottom: word.bottom + clear };
+      if (!holds(edge, word)) throw new Error(`${this.slug}: "${word.value}" runs past the edge of the picture, counting the room a wider fallback font needs: shorten it or move it`);
+      let under = this.colours.canvas;
+      for (const surface of this.surfaces) {
+        const inside = holds(surface, room);
+        if (surface.stroked && touch(surface, room) && !inside) throw new Error(`${this.slug}: "${word.value}" crosses or touches the border of a box, counting the room a wider fallback font needs: shorten it or move it`);
+        if (surface.order > word.order && touch(surface, word)) throw new Error(`${this.slug}: "${word.value}" is drawn before a box that covers it: draw the box first`);
+        if (inside) under = surface.fill;
+        else if (!surface.stroked && touch(surface, word)) throw new Error(`${this.slug}: "${word.value}" sits half on a filled shape: move it on or off`);
+      }
+      if (under !== word.on) throw new Error(`${this.slug}: "${word.value}" was checked for contrast against ${word.on} but sits on ${under}: pass the colour it sits on`);
+      for (const stroke of this.strokes) {
+        if (stroke.arrow !== undefined && stroke.arrow === word.arrow) continue;
+        if (touch(stroke, room)) throw new Error(`${this.slug}: "${word.value}" touches a line or an arrow: move one of them`);
+      }
+      for (const other of this.words.slice(i + 1)) {
+        if (touch(room, other)) throw new Error(`${this.slug}: "${word.value}" overlaps or touches "${other.value}", counting the room a wider fallback font needs: move one of them`);
+      }
+    });
   }
 
   svg(): string {
+    this.settle();
     const c = this.colours;
     const title = this.id('title');
     const desc = this.id('desc');
@@ -378,7 +396,7 @@ export class Sheet {
     return (
       `<svg xmlns="http://www.w3.org/2000/svg" width="${this.width}" height="${this.height}" viewBox="0 0 ${this.width} ${this.height}" role="img" aria-labelledby="${title}" aria-describedby="${desc}"${this.lettering === 'text' ? ` font-family="${escape(families.sans.stack)}"` : ''}>` +
       `<title id="${title}">${escape(this.title)}</title><desc id="${desc}">${escape(this.desc)}</desc>${defs}` +
-      `<rect x="0.5" y="0.5" width="${this.width - 1}" height="${this.height - 1}" rx="12" fill="${c.canvas}" stroke="${c.border}"/>` +
+      `<rect x="0.5" y="0.5" width="${this.width - 1}" height="${this.height - 1}" rx="10" fill="${c.canvas}" stroke="${c.border}"/>` +
       this.parts.join('') +
       `</svg>\n`
     );
