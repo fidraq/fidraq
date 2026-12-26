@@ -18,6 +18,9 @@ jobs:
 
   khazina-image:
     uses: ./.github/workflows/reusable-build.yaml
+    permissions:
+      contents: read
+      packages: write
     with:
       image_name: khazina
       context_path: ./khazina
@@ -26,6 +29,9 @@ jobs:
 
   diwan-image:
     uses: ./.github/workflows/reusable-build.yaml
+    permissions:
+      contents: read
+      packages: write
     with:
       image_name: diwan
       context_path: .
