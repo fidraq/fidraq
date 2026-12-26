@@ -1,0 +1,409 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Fidraq Helm chart values",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["image", "hosts", "secrets", "smtp", "trustedProxies", "signIn", "khazina", "diwan", "drainSeconds", "postgres", "backups", "ingress", "networkPolicy", "metrics"],
+  "properties": {
+    "global": {
+      "description": "Values a parent chart shares with every chart it includes. Fidraq reads none of them.",
+      "type": "object"
+    },
+    "image": {
+      "description": "The release of Fidraq to run. The API and the dashboard always run the same one.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tag", "pullPolicy"],
+      "properties": {
+        "tag": {
+          "description": "The image tag of both the API and the dashboard, like 0.1.0. Empty runs the chart's own release.",
+          "type": "string",
+          "pattern": "^([A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?$"
+        },
+        "pullPolicy": {
+          "description": "When Kubernetes pulls the images again.",
+          "enum": ["IfNotPresent", "Always", "Never"]
+        }
+      }
+    },
+    "hosts": {
+      "description": "The three DNS names Fidraq answers on. Each is a bare host name, like api.example.com, with no https:// and no path.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["dashboard", "api", "checkout"],
+      "properties": {
+        "dashboard": {
+          "description": "Where people sign in to the dashboard, like dashboard.example.com.",
+          "$ref": "#/$defs/host"
+        },
+        "api": {
+          "description": "Where your servers call the API, like api.example.com.",
+          "$ref": "#/$defs/host"
+        },
+        "checkout": {
+          "description": "Where customers pay, like checkout.example.com.",
+          "$ref": "#/$defs/host"
+        }
+      }
+    },
+    "secrets": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["existingSecret"],
+      "properties": {
+        "existingSecret": {
+          "description": "The Secret, in the release's namespace, that holds ENCRYPTION_KEY and SMTP_PASSWORD. The chart never makes secrets for you, and refuses to install without it.",
+          "$ref": "#/$defs/optionalResourceName"
+        }
+      }
+    },
+    "smtp": {
+      "description": "The SMTP server that sends sign-in codes. Its password is SMTP_PASSWORD in secrets.existingSecret.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "addr", "username"],
+      "properties": {
+        "from": {
+          "description": "The sender of sign-in codes, like Fidraq <no-reply@example.com>, on a domain your SMTP provider has verified. Required.",
+          "type": "string"
+        },
+        "addr": {
+          "description": "The SMTP server as host:port, like smtp.resend.com:587. It must support STARTTLS.",
+          "type": "string",
+          "pattern": "^(\\S+:[0-9]{1,5})?$"
+        },
+        "username": {
+          "description": "The user name to sign in to the SMTP server with.",
+          "type": "string"
+        }
+      }
+    },
+    "trustedProxies": {
+      "description": "The addresses Fidraq accepts a forwarded customer address from: IP addresses and CIDR ranges, separated by commas, like 10.42.0.0/16. The default is k3s's pod network.",
+      "type": "string",
+      "pattern": "^[0-9A-Fa-f.:/, ]*$"
+    },
+    "signIn": {
+      "description": "Who may sign in to the dashboard.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["allowedEmails", "contact"],
+      "properties": {
+        "allowedEmails": {
+          "description": "Addresses and whole domains, separated by commas, like salam@fidraq.com, @fidraq.com. Empty lets anyone sign in.",
+          "type": "string"
+        },
+        "contact": {
+          "description": "The address people who may not sign in are told to ask.",
+          "type": "string"
+        }
+      }
+    },
+    "khazina": {
+      "description": "The API, which also serves the checkout pages.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["image", "replicaCount", "extraEnv", "resources"],
+      "properties": {
+        "image": {"$ref": "#/$defs/image"},
+        "replicaCount": {"$ref": "#/$defs/replicaCount"},
+        "extraEnv": {
+          "description": "Environment variables added to the API's own, in the usual Kubernetes form, such as the OTEL_* ones that send traces. A value of OTEL_RESOURCE_ATTRIBUTES is joined with the pod's namespace, name and node.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name"],
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[^=]+$"
+              },
+              "value": {
+                "description": "The value, always a string: quote numbers, like \"0.1\".",
+                "type": "string"
+              },
+              "valueFrom": {
+                "description": "Where to read the value from instead, like a secretKeyRef.",
+                "type": "object"
+              }
+            }
+          }
+        },
+        "resources": {"$ref": "#/$defs/resources"}
+      }
+    },
+    "diwan": {
+      "description": "The dashboard.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["image", "replicaCount", "resources"],
+      "properties": {
+        "image": {"$ref": "#/$defs/image"},
+        "replicaCount": {"$ref": "#/$defs/replicaCount"},
+        "resources": {"$ref": "#/$defs/resources"}
+      }
+    },
+    "drainSeconds": {
+      "description": "How long a pod keeps serving after it is told to stop, so the ingress stops sending it requests first.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 300
+    },
+    "postgres": {
+      "description": "The Postgres database, run by CloudNativePG.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["imageName", "name", "instances", "storage", "storageClass", "existingCluster", "restore"],
+      "properties": {
+        "imageName": {
+          "description": "The Postgres image, with its tag, like ghcr.io/cloudnative-pg/postgresql:19.0-minimal-trixie.",
+          "type": "string",
+          "pattern": "^\\S+:\\S+$"
+        },
+        "name": {
+          "description": "The database's name, which its backups are filed under. Empty means the release name followed by -db. Give a restored database a new one, like fidraq-db-2.",
+          "$ref": "#/$defs/optionalLabel"
+        },
+        "instances": {
+          "description": "How many Postgres servers run: the primary and its replicas on other nodes.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "storage": {
+          "description": "The disk each Postgres server gets, like 10Gi.",
+          "type": "string",
+          "pattern": "^[0-9]+(\\.[0-9]+)?(Ki|Mi|Gi|Ti|Pi|Ei|k|M|G|T|P|E)?$"
+        },
+        "storageClass": {
+          "description": "The storage class of those disks. Empty uses the cluster's default.",
+          "type": "string"
+        },
+        "existingCluster": {
+          "description": "A CloudNativePG cluster you run yourself, in the release's namespace. The chart then makes no database and only connects to it.",
+          "$ref": "#/$defs/optionalLabel"
+        },
+        "restore": {
+          "description": "Make the database from backups instead of empty.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["from", "to"],
+          "properties": {
+            "from": {
+              "description": "The database whose backups to restore, like fidraq-db. Empty starts an empty database.",
+              "$ref": "#/$defs/optionalLabel"
+            },
+            "to": {
+              "description": "The moment to restore to, like 2026-12-22T10:41:07Z. A time with no zone is read as UTC. Empty restores everything the backups hold.",
+              "type": "string",
+              "pattern": "^([0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}(:?[0-9]{2})?)?)?$"
+            }
+          }
+        }
+      }
+    },
+    "backups": {
+      "description": "Backups of the database to an S3 bucket. The chart refuses to install until it knows where they go.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "destination", "endpoint", "credentialsSecret", "encryptionKeySecret", "retention", "schedule", "archiveTimeout", "checksums"],
+      "properties": {
+        "enabled": {
+          "description": "Set to false to run without backups. Never do this with real payments.",
+          "type": "boolean"
+        },
+        "destination": {
+          "description": "The bucket and folder, like s3://fidraq-backups/.",
+          "type": "string",
+          "pattern": "^(s3://\\S+)?$"
+        },
+        "endpoint": {
+          "description": "The address of the bucket's region or of your own store, like https://s3.eu-central-1.amazonaws.com.",
+          "type": "string",
+          "pattern": "^(https?://\\S+)?$"
+        },
+        "credentialsSecret": {
+          "description": "The Secret with ACCESS_KEY_ID and ACCESS_SECRET_KEY for the bucket.",
+          "$ref": "#/$defs/optionalResourceName"
+        },
+        "encryptionKeySecret": {
+          "description": "The Secret with ENCRYPTION_KEY, a key only you hold that the store encrypts backups with. Empty leaves encryption to the bucket.",
+          "$ref": "#/$defs/optionalResourceName"
+        },
+        "retention": {
+          "description": "How long backups are kept: a number followed by d for days, w for weeks or m for months, like 30d.",
+          "type": "string",
+          "pattern": "^[1-9][0-9]*[dwm]$"
+        },
+        "schedule": {
+          "description": "When the full backup runs, in UTC.",
+          "$ref": "#/$defs/schedule"
+        },
+        "archiveTimeout": {
+          "description": "The longest Postgres waits before it sends a log file that has changes in it to the bucket, like 60s or 5min. This bounds what a lost disk can lose.",
+          "type": "string",
+          "pattern": "^[1-9][0-9]*(ms|s|min|h|d)?$"
+        },
+        "checksums": {
+          "description": "when_supported sends a checksum with every upload, which a bucket with Object Lock needs. when_required sends one only where the store asks, for a store that refuses them.",
+          "enum": ["when_supported", "when_required"]
+        }
+      }
+    },
+    "ingress": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "className", "annotations", "tls", "redirectToHTTPS"],
+      "properties": {
+        "enabled": {
+          "description": "Make the Ingress that sends the three hosts to Fidraq.",
+          "type": "boolean"
+        },
+        "className": {
+          "description": "The ingress class to use. Empty uses the cluster's default.",
+          "type": "string"
+        },
+        "annotations": {
+          "description": "Annotations on the Ingress, like cert-manager.io/cluster-issuer: letsencrypt. Every value is a string: quote true and numbers.",
+          "type": "object",
+          "additionalProperties": {"type": "string"}
+        },
+        "tls": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["enabled", "secretName"],
+          "properties": {
+            "enabled": {
+              "description": "Serve the three hosts over HTTPS with the certificate in secretName.",
+              "type": "boolean"
+            },
+            "secretName": {
+              "description": "The Secret with the certificate for all three hosts, made by cert-manager or by you.",
+              "$ref": "#/$defs/optionalResourceName"
+            }
+          }
+        },
+        "redirectToHTTPS": {
+          "description": "Send http:// visitors to https:// with a Traefik Middleware. Set to false with another ingress controller and turn on its own redirect.",
+          "type": "boolean"
+        }
+      }
+    },
+    "networkPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "ingressFrom", "operatorNamespace", "metricsFrom"],
+      "properties": {
+        "enabled": {
+          "description": "Let only the ingress controller reach the API and the dashboard, and only the API reach the database.",
+          "type": "boolean"
+        },
+        "ingressFrom": {
+          "description": "Where your ingress controller runs, as NetworkPolicy peers, like a namespaceSelector for kube-system.",
+          "type": "array",
+          "items": {"$ref": "#/$defs/networkPolicyPeer"}
+        },
+        "operatorNamespace": {
+          "description": "The namespace the CloudNativePG operator runs in, which must reach the database. Empty means cnpg-system.",
+          "$ref": "#/$defs/optionalLabel"
+        },
+        "metricsFrom": {
+          "description": "Who may read metrics, as NetworkPolicy peers: the API's on port 9464 and Postgres's on 9187.",
+          "type": "array",
+          "items": {"$ref": "#/$defs/networkPolicyPeer"}
+        }
+      }
+    },
+    "metrics": {
+      "description": "What the chart gives your monitoring system. Each needs the Prometheus Operator CRDs, or a Grafana sidecar for the dashboards.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["podMonitor", "prometheusRule", "grafanaDashboards"],
+      "properties": {
+        "podMonitor": {
+          "description": "Add PodMonitors for the API and Postgres.",
+          "$ref": "#/$defs/toggle"
+        },
+        "prometheusRule": {
+          "description": "Add the alert rules. They read what the PodMonitors scrape.",
+          "$ref": "#/$defs/toggle"
+        },
+        "grafanaDashboards": {
+          "description": "Add Fidraq's Grafana dashboards as a ConfigMap labelled grafana_dashboard.",
+          "$ref": "#/$defs/toggle"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "host": {
+      "type": "string",
+      "maxLength": 253,
+      "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$"
+    },
+    "optionalResourceName": {
+      "type": "string",
+      "maxLength": 253,
+      "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)?$"
+    },
+    "optionalLabel": {
+      "type": "string",
+      "maxLength": 63,
+      "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?)?$"
+    },
+    "schedule": {
+      "description": "Six-field cron with seconds first, like 0 0 3 * * * for 03:00 every day.",
+      "type": "string",
+      "pattern": "^(@\\S+( \\S+)?|\\S+( \\S+){5})$"
+    },
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repository"],
+      "properties": {
+        "repository": {
+          "description": "The image without its tag, like ghcr.io/fidraq/fidraq/khazina. Point it at your own mirror if you keep one; image.tag sets the tag.",
+          "type": "string",
+          "pattern": "^[a-z0-9.-]+(:[0-9]+)?(/[a-z0-9._-]+)*$"
+        }
+      }
+    },
+    "replicaCount": {
+      "description": "How many copies run. Two or more keeps it up through an update or a node drain.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "resources": {
+      "description": "CPU and memory requests and limits, in the usual Kubernetes form.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "requests": {"$ref": "#/$defs/resourceList"},
+        "limits": {"$ref": "#/$defs/resourceList"},
+        "claims": {"type": "array", "items": {"type": "object"}}
+      }
+    },
+    "resourceList": {
+      "type": "object",
+      "additionalProperties": {"type": ["string", "number"]}
+    },
+    "networkPolicyPeer": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "namespaceSelector": {"type": "object"},
+        "podSelector": {"type": "object"},
+        "ipBlock": {"type": "object"}
+      }
+    },
+    "toggle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled"],
+      "properties": {
+        "enabled": {"type": "boolean"}
+      }
+    }
+  }
+}

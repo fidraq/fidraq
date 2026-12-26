@@ -365,7 +365,7 @@ done
 '''
 
 [tasks."lint:helm"]
-description = "Lint the Helm chart, check every resource it renders against the schemas kept in deploy/helm/schemas, check it merges OTEL_RESOURCE_ATTRIBUTES, check that new backup sidecar settings restart the database, and test the FidraqAlert rule with promtool, with no network"
+description = "Lint the Helm chart, check every resource it renders against the schemas kept in deploy/helm/schemas, check it merges OTEL_RESOURCE_ATTRIBUTES, check that new backup sidecar settings restart the database, test the FidraqAlert rule with promtool, check that values.schema.json accepts every values example in the self-host guide and refuses wrong values with a clear message, with no network"
 dir = "deploy/helm/fidraq"
 shell = "bash -c"
 run = '''
@@ -392,6 +392,29 @@ helm template fidraq . --set secrets.existingSecret=fidraq --set smtp.from='Fidr
   | awk 'BEGIN { RS = "---\n" } /name: fidraq-alerts/' | awk 'found { sub(/^  /, ""); print } /^spec:/ { found = 1 }' > "$rules/fidraq-alerts.yaml"
 cp ../tests/fidraq-alert.test.yaml "$rules/"
 promtool test rules "$rules/fidraq-alert.test.yaml"
+for guide in ../../../docs/site/src/content/docs/self-host/kubernetes.mdx ../../../docs/site/src/content/docs/ar/self-host/kubernetes.mdx; do
+  examples=$(mktemp -d "$rules/examples.XXXXXX")
+  awk -v dir="$examples" '/^ *```yaml$/ { match($0, /^ */); indent = RLENGTH; out = sprintf("%s/%02d.yaml", dir, ++n); next } out && /^ *```$/ { close(out); out = ""; next } out { print substr($0, indent + 1) > out }' "$guide"
+  values=()
+  for example in "$examples"/*.yaml; do values+=(--values "$example"); done
+  [ "$(ls "$examples" | wc -l)" -ge 4 ] || { echo "found no values examples in $guide; the check that the chart accepts them reads the yaml code blocks" >&2; exit 1; }
+  out=$(helm lint --strict . "${values[@]}" 2>&1) || { echo "the chart refuses the values examples in $guide: $out" >&2; exit 1; }
+done
+refused() {
+  local want=$1; shift
+  if out=$(helm template fidraq . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.enabled=false "$@" 2>&1); then
+    echo "the chart accepted $*, which values.schema.json must refuse" >&2; exit 1
+  fi
+  grep -qF -- "$want" <<<"$out" || { echo "the chart refused $* without saying $want: $out" >&2; exit 1; }
+}
+refused "at '/khazina/replicaCount': got string, want integer" --set khazina.replicaCount=two
+refused "at '/metrics/podMonitor': got boolean, want object" --set metrics.podMonitor=true
+refused "at '/ingress/annotations/cert-manager.io~1renew-before': got number, want string" --set ingress.annotations.cert-manager\\.io/renew-before=720
+refused "at '/khazina': additional properties 'replicas' not allowed" --set khazina.replicas=3
+refused "at '/hosts/api': 'https://api.example.com' does not match pattern" --set hosts.api=https://api.example.com
+refused "at '/backups/checksums': value must be one of 'when_supported', 'when_required'" --set backups.checksums=always
+refused "at '/backups/destination': 'gs://fidraq-backups/' does not match pattern" --set backups.destination=gs://fidraq-backups/
+refused "at '/postgres/restore/to': '22/12/2026 10:00' does not match pattern" --set 'postgres.restore.to=22/12/2026 10:00'
 '''
 
 [tasks."lint:tidy"]
