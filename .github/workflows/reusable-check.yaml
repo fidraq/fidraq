@@ -11,9 +11,8 @@ jobs:
         with:
           fetch-depth: 0
 
-      - uses: jdx/mise-action@90f833d396d0cc3674b631d2d225e306476c303a # v5.2.10
-
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: go-cache
         with:
           path: |
             ~/.cache/go-build
@@ -25,9 +24,21 @@ jobs:
             check-${{ runner.os }}-${{ hashFiles('**/go.sum', 'bun.lock') }}-
             check-${{ runner.os }}-
 
+      - uses: ./.github/actions/mise
+
       - name: Check
         run: mise run check
 
       - name: Stop test Postgres
         if: always()
         run: docker compose down testdb
+
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+            ~/.cache/golangci-lint
+            ~/.bun/install/cache
+          key: ${{ steps.go-cache.outputs.cache-primary-key }}
