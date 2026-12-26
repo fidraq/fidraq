@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.1.0-rc.4](https://github.com/fidraq/fidraq/compare/v0.1.0-rc.3...v0.1.0-rc.4) (2026-12-26)
+
+
+### ⚠ BREAKING CHANGES
+
+* terms and privacy links per language, and on dashboard sign-in ([#36](https://github.com/fidraq/fidraq/issues/36))
+
+### Features
+
+* a playful not found page with the stray dot on every surface ([#28](https://github.com/fidraq/fidraq/issues/28)) ([91d276d](https://github.com/fidraq/fidraq/commit/91d276d3edaa4a1e1b8fc53f5c883231643e509c))
+* **chart:** an opt-in monthly restore check for the backups ([#31](https://github.com/fidraq/fidraq/issues/31)) ([6f77e29](https://github.com/fidraq/fidraq/commit/6f77e29a488b00fe02b1783e9fead54210473a89))
+* **chart:** two Postgres pods by default, switching over in seconds on releases ([#24](https://github.com/fidraq/fidraq/issues/24)) ([ce7e19a](https://github.com/fidraq/fidraq/commit/ce7e19a7e666b28ea293c1183c57d9311dc440a0))
+* **checkout:** card fields first, one-tap autofill, E.164 phones with errors on the box, 4 KB lighter ([#27](https://github.com/fidraq/fidraq/issues/27)) ([357113c](https://github.com/fidraq/fidraq/commit/357113c974f1e6c79862331afad07832131ffc58))
+* one Go renderer for checkout, docs and website cards ([#26](https://github.com/fidraq/fidraq/issues/26)) ([d3c1065](https://github.com/fidraq/fidraq/commit/d3c1065582a5d31efa24676d400ee9506429aaf1))
+* terms and privacy links per language, and on dashboard sign-in ([#36](https://github.com/fidraq/fidraq/issues/36)) ([e44c4d4](https://github.com/fidraq/fidraq/commit/e44c4d4a4a5a34b24de3fc8b10860aab27ebc09d))
+* **website:** security.txt at /.well-known ([#33](https://github.com/fidraq/fidraq/issues/33)) ([5e1c9f5](https://github.com/fidraq/fidraq/commit/5e1c9f5832b4d364c3d1f59dfed2873ee0f56bfe))
+* **website:** terms of use and a privacy notice ([#34](https://github.com/fidraq/fidraq/issues/34)) ([1a02a9f](https://github.com/fidraq/fidraq/commit/1a02a9f69d7bf34ea766dc729e1f472ecc95de68))
+
+
+### Fixes
+
+* **diwan:** live payment updates wait calmly for the next payment ([#35](https://github.com/fidraq/fidraq/issues/35)) ([c85765f](https://github.com/fidraq/fidraq/commit/c85765ffeaad0cf072eb5cf0f3a1e3be449097d9))
+* **khazina:** count payments from zero so the first one after a start shows ([#23](https://github.com/fidraq/fidraq/issues/23)) ([e8f1b10](https://github.com/fidraq/fidraq/commit/e8f1b10f5da0089d87ec986ce108a2d5fca9aa39))
+
+
+### Docs
+
+* English-only docs, a real Docs tab, and a self-host guide rewritten from production ([#29](https://github.com/fidraq/fidraq/issues/29)) ([a5aa61e](https://github.com/fidraq/fidraq/commit/a5aa61e0ec15e33e28acf6121a16dbc7be4a6e42))
+
 ## [0.1.0-rc.3](https://github.com/fidraq/fidraq/compare/v0.1.0-rc.2...v0.1.0-rc.3) (2026-12-26)
 
 
