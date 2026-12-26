@@ -49,7 +49,7 @@ func BuildRouter(deps *dependencies) *chi.Mux {
 	mountCheckout(on(deps.hosts.Checkout), deps)
 	mountDashboard(on(deps.hosts.Dashboard), deps)
 	if deps.hosts.Checkout != deps.hosts.API && deps.hosts.Checkout != deps.hosts.Dashboard {
-		on(deps.hosts.Checkout).NotFound(deps.checkoutPages.NotFound)
+		on(deps.hosts.Checkout).NotFound(fidraqmiddleware.Language(http.HandlerFunc(deps.checkoutPages.NotFound)).ServeHTTP)
 	}
 
 	if len(routers) == 1 {
