@@ -28,6 +28,31 @@ spec:
     - port: metrics
 {{- end }}
 {{- end }}
+{{- if .Values.metrics.alerts }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ include "fidraq.name" . }}-alerts
+  labels:
+    {{- include "fidraq.labels" . | nindent 4 }}
+spec:
+  groups:
+    - name: fidraq-alerts
+      rules:
+        - alert: FidraqAlert
+          expr: |
+            sum by (namespace, kind) (
+              (fidraq_alerts_total{namespace="{{ .Release.Namespace }}"} unless fidraq_alerts_total{namespace="{{ .Release.Namespace }}"} offset 10m)
+              or
+              increase(fidraq_alerts_total{namespace="{{ .Release.Namespace }}"}[10m])
+            ) > 0
+          labels:
+            severity: critical
+          annotations:
+            summary: "Fidraq raised {{ "{{ $labels.kind }}" }}"
+            description: "Khazina in {{ .Release.Namespace }} raised the alert {{ "{{ $labels.kind }}" }}. Its log line with alert={{ "{{ $labels.kind }}" }} names the payment, attempt or gateway and says what to do."
+{{- end }}
 {{- if and .Values.metrics.alerts .Values.backups.enabled }}
 ---
 apiVersion: monitoring.coreos.com/v1

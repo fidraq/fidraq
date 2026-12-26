@@ -260,7 +260,7 @@
       "id": 4,
       "type": "stat",
       "title": "Alerts in this range",
-      "description": "Alerts raised by kind. Each one also went to the alert webhook, at most once an hour per payment or gateway.",
+      "description": "Alerts raised by kind. The FidraqAlert rule pages on any increase; the log line with the same alert field has the details.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"

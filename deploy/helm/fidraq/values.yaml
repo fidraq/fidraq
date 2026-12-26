@@ -18,14 +18,13 @@ smtp:
 
 trustedProxies: 10.42.0.0/16
 
-alertWebhookURL: ""
-
 signIn:
   allowedEmails: ""
   contact: ""
 
 khazina:
   replicas: 2
+  env: []
   resources:
     requests:
       cpu: 100m

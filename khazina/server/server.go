@@ -11,6 +11,8 @@ import (
 
 	"github.com/rs/zerolog/log"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+	semconv "go.opentelemetry.io/otel/semconv/v1.43.0"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/fidraq/fidraq/khazina/internal/config"
 	"github.com/fidraq/fidraq/khazina/internal/telemetry"
@@ -26,7 +28,7 @@ func RunServer(ctx context.Context, cfg *config.Config, deps *dependencies, tel 
 
 	srv := &http.Server{
 		Addr:         fmt.Sprintf(":%d", cfg.Port),
-		Handler:      otelhttp.NewHandler(r, "http", otelhttp.WithServerName("khazina"), otelhttp.WithPublicEndpointFn(func(*http.Request) bool { return true })),
+		Handler:      traced(r),
 		Protocols:    p,
 		ReadTimeout:  15 * time.Second,
 		WriteTimeout: 30 * time.Second,
@@ -85,4 +87,12 @@ func RunServer(ctx context.Context, cfg *config.Config, deps *dependencies, tel 
 
 	log.Info().Msg("server stopped")
 	return listenErr
+}
+
+func traced(h http.Handler, options ...otelhttp.Option) http.Handler {
+	return otelhttp.NewHandler(h, "http", append([]otelhttp.Option{
+		otelhttp.WithServerName("khazina"),
+		otelhttp.WithPublicEndpointFn(func(*http.Request) bool { return true }),
+		otelhttp.WithSpanOptions(trace.WithAttributes(semconv.URLPath("REDACTED"))),
+	}, options...)...)
 }

@@ -27,6 +27,7 @@ cloudflared = "2026.11.1"
 helm = "4.3.3"
 k3d = "5.9.0"
 kubeconform = "0.8.0"
+"aqua:prometheus/prometheus" = "3.17.0"
 
 # Dev defaults only. Production sets the same variables in its own environment.
 [env]
@@ -331,7 +332,7 @@ hits="$hits$(git ls-files --cached --others --exclude-standard 'khazina/internal
 '''
 
 [tasks."lint:alerts"]
-description = "Fail on alerts written as log fields; raise them with alerts.Raise so they are typed and reach the alert webhook"
+description = "Fail on alerts written as log fields; raise them with alerts.Raise so every alert is typed, counted in fidraq_alerts_total and logged the same way"
 run = '''
 hits=$(git grep -nE '"alert"' -- 'khazina/*.go' ':!khazina/internal/alerts/*' ':!*_templ.go' ':!*_test.go' || true)
 [ -z "$hits" ] || { echo "$hits"; echo "raise alerts with alerts.Raise, not as a log field" >&2; exit 1; }
@@ -364,17 +365,27 @@ done
 '''
 
 [tasks."lint:helm"]
-description = "Lint the Helm chart and check every resource it renders against the schemas kept in deploy/helm/schemas, with no network"
+description = "Lint the Helm chart, check every resource it renders against the schemas kept in deploy/helm/schemas, check it merges OTEL_RESOURCE_ATTRIBUTES, and test the FidraqAlert rule with promtool, with no network"
 dir = "deploy/helm/fidraq"
 shell = "bash -c"
 run = '''
 set -o pipefail
 helm lint --strict . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.destination=s3://fidraq-backups/ --set backups.endpoint=https://s3.eu-central-1.amazonaws.com --set backups.credentialsSecret=fidraq-backups
 helm lint --strict . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.enabled=false
-helm template fidraq . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.destination=s3://fidraq-backups/ --set backups.endpoint=https://s3.eu-central-1.amazonaws.com --set backups.credentialsSecret=fidraq-backups --set backups.encryptionKeySecret=fidraq-backups --set postgres.name=fidraq-db-2 --set postgres.restore.from=fidraq-db --set postgres.restore.to=2026-12-22T10:00:00Z --set metrics.alerts=true --set dashboards.enabled=true --set metrics.podMonitor=true --set networkPolicy.metricsFrom[0].podSelector.matchLabels.app=prometheus \
+helm template fidraq . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.destination=s3://fidraq-backups/ --set backups.endpoint=https://s3.eu-central-1.amazonaws.com --set backups.credentialsSecret=fidraq-backups --set backups.encryptionKeySecret=fidraq-backups --set postgres.name=fidraq-db-2 --set postgres.restore.from=fidraq-db --set postgres.restore.to=2026-12-22T10:00:00Z --set metrics.alerts=true --set dashboards.enabled=true --set metrics.podMonitor=true --set networkPolicy.metricsFrom[0].podSelector.matchLabels.app=prometheus --values ../tests/env-example.yaml \
   | kubeconform -strict -summary \
       -schema-location '{% raw %}../schemas/kubernetes/{{.ResourceKind}}{{.KindSuffix}}.json{% endraw %}' \
       -schema-location '{% raw %}../schemas/crds/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json{% endraw %}'
+if out=$(helm template fidraq . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.enabled=false --set 'khazina.env[0].name=OTEL_RESOURCE_ATTRIBUTES' --set 'khazina.env[0].valueFrom.secretKeyRef.name=otel' --set 'khazina.env[0].valueFrom.secretKeyRef.key=attributes' 2>&1); then
+  echo "the chart accepted OTEL_RESOURCE_ATTRIBUTES from a Secret, which would drop the pod's own attributes" >&2; exit 1
+fi
+grep -qF 'without a plain value' <<<"$out" || { echo "the chart refused OTEL_RESOURCE_ATTRIBUTES from a Secret for another reason: $out" >&2; exit 1; }
+rules=$(mktemp -d -t fidraq-rules.XXXXXX)
+trap 'rm -rf "$rules"' EXIT
+helm template fidraq . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.enabled=false --set metrics.alerts=true --show-only templates/monitoring.yaml \
+  | awk 'BEGIN { RS = "---\n" } /name: fidraq-alerts/' | awk 'found { sub(/^  /, ""); print } /^spec:/ { found = 1 }' > "$rules/fidraq-alerts.yaml"
+cp ../tests/fidraq-alert.test.yaml "$rules/"
+promtool test rules "$rules/fidraq-alert.test.yaml"
 '''
 
 [tasks."lint:tidy"]

@@ -1,0 +1,37 @@
+rule_files:
+  - fidraq-alerts.yaml
+
+evaluation_interval: 1m
+
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'fidraq_alerts_total{namespace="default",pod="khazina-a",kind="capture_unresolved"}'
+        values: '0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1'
+      - series: 'fidraq_alerts_total{namespace="default",pod="khazina-b",kind="gateway_rejected"}'
+        values: '_ _ _ 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1'
+      - series: 'fidraq_alerts_total{namespace="default",pod="khazina-b",kind="internal_error"}'
+        values: '_ _ _ 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0'
+      - series: 'fidraq_alerts_total{namespace="elsewhere",pod="khazina-c",kind="internal_error"}'
+        values: '0 0 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: FidraqAlert
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: default
+              kind: capture_unresolved
+            exp_annotations:
+              summary: Fidraq raised capture_unresolved
+              description: Khazina in default raised the alert capture_unresolved. Its log line with alert=capture_unresolved names the payment, attempt or gateway and says what to do.
+          - exp_labels:
+              severity: critical
+              namespace: default
+              kind: gateway_rejected
+            exp_annotations:
+              summary: Fidraq raised gateway_rejected
+              description: Khazina in default raised the alert gateway_rejected. Its log line with alert=gateway_rejected names the payment, attempt or gateway and says what to do.
+      - eval_time: 16m
+        alertname: FidraqAlert
+        exp_alerts: []

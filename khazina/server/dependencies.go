@@ -19,7 +19,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 
-	"github.com/fidraq/fidraq/khazina/internal/alerts"
 	"github.com/fidraq/fidraq/khazina/internal/clients/email"
 	"github.com/fidraq/fidraq/khazina/internal/config"
 	"github.com/fidraq/fidraq/khazina/internal/database"
@@ -35,6 +34,7 @@ import (
 	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard/workspacev1"
 	"github.com/fidraq/fidraq/khazina/internal/transport/gatewayapi"
 	"github.com/fidraq/fidraq/khazina/internal/transport/paymentsapi"
+	"github.com/fidraq/fidraq/khazina/internal/transport/rpc"
 )
 
 type dependencies struct {
@@ -47,7 +47,6 @@ type dependencies struct {
 	checkoutPages  *checkout.Pages
 	hosts          config.Hosts
 	jobs           *river.Client[pgx.Tx]
-	alerts         alerts.Sender
 	rpcTracing     connect.ServerInterceptor
 	gatewayNotices http.Handler
 	paymentsAPI    *paymentsapi.API
@@ -104,10 +103,6 @@ func InitDependencies(ctx context.Context, cfg *config.Config) (*dependencies, e
 	if err != nil {
 		return nil, err
 	}
-	var sender alerts.Sender
-	if cfg.AlertWebhook != "" {
-		sender = alerts.NewSender(inserter)
-	}
 	pay, err := payments.New(dbPool, id.Accounts, inserter, adapters, payments.Config{CheckoutURL: cfg.CheckoutURL, ClientSecretKey: clientSecretKey, Events: paymentsapi.EventRenderer{}})
 	if err != nil {
 		return nil, fmt.Errorf("set up payments: %w", err)
@@ -127,11 +122,12 @@ func InitDependencies(ctx context.Context, cfg *config.Config) (*dependencies, e
 		return nil, fmt.Errorf("set up the checkout pages: %w", err)
 	}
 
-	rpcTracing, err := otelconnect.NewServerInterceptor()
+	tracing, err := otelconnect.NewServerInterceptor()
 	if err != nil {
 		return nil, fmt.Errorf("set up RPC tracing: %w", err)
 	}
-	runner, err := newRunner(dbPool, pay, id, runnerConfig{alertWebhook: cfg.AlertWebhook, dashboardOrigin: hosts.DashboardOrigin, webhookSecrets: adapters.WebhookSecrets()}, sender)
+	rpcTracing := rpc.Observed(tracing)
+	runner, err := newRunner(dbPool, pay, id, runnerConfig{dashboardOrigin: hosts.DashboardOrigin, webhookSecrets: adapters.WebhookSecrets()})
 	if err != nil {
 		return nil, err
 	}
@@ -165,7 +161,6 @@ func InitDependencies(ctx context.Context, cfg *config.Config) (*dependencies, e
 		hosts:          hosts,
 		httpsOnly:      cfg.HTTPSOnly(),
 		jobs:           runner,
-		alerts:         sender,
 		rpcTracing:     rpcTracing,
 		gatewayNotices: gatewayNotices,
 	}, nil

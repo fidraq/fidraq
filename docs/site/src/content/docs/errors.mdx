@@ -23,6 +23,7 @@ A refused request answers with an HTTP status and a body in Google's error shape
 - **Show `LocalizedMessage`** to people. Send `Accept-Language: ar` for Arabic; anything else gets English. `message` is always English, for logs.
 - **A request that breaks a field rule** also carries a `BadRequest` detail naming every bad field.
 - **A declined card is not an error.** The payment's try fails with a failure code, and the customer can try again.
+- **Keep the `Request-Id` header.** Every API response carries one, like `req_4fT9mQ2vX8kLp3NwZ6yR1a`, and it finds that request in Fidraq's logs. Log it with your own records and quote it when you ask about a request. To find a request by your own id too, send it as `X-Request-Id`: up to 64 of `A-Z`, `a-z`, `0-9`, `.`, `_` and `-`, logged next to ours. Anything else is left out.
 
 <HttpStatuses />
 

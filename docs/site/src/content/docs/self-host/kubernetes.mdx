@@ -7,7 +7,12 @@ import { Steps } from '@astrojs/starlight/components';
 
 Fidraq runs on Kubernetes with its Helm chart, the same way on one server or many. One Linux server with [k3s](https://k3s.io) is enough to start. The chart starts two copies of the API and two of the dashboard, spreads them across servers when there are several, and keeps one of each running while a server is drained. Updates roll one pod at a time, and each pod waits a few seconds before stopping so no request is dropped.
 
-You need a Linux server with at least 4 GB of memory and ports 80 and 443 open, or a Kubernetes cluster at version 1.32 or newer; three DNS names pointing at it, one for the dashboard, one for the API and one for checkout pages; an S3 bucket somewhere else for the backups; and an email provider that can send from your domain, since sign-in works by email code.
+## What you need
+
+- A Linux server with at least 4 GB of memory and ports 80 and 443 open, or a Kubernetes cluster at version 1.32 or newer.
+- Three DNS names pointing at it: one for the dashboard, one for the API and one for checkout pages.
+- An S3 bucket at another provider, for the backups.
+- An email provider that can send from your domain, since sign-in works by email code.
 
 On a cluster you already have, you also need an ingress controller (k3s ships Traefik). HTTPS comes from your ingress: cert-manager, or a certificate you put in a Secret yourself. The chart serves every address over HTTPS, sends `http://` visitors there, and Fidraq tells browsers to stay on HTTPS. The redirect uses a Traefik Middleware; with another ingress controller, set `ingress.redirectToHTTPS=false` and turn on its own redirect.
 
@@ -207,6 +212,75 @@ That restores to the latest change the bucket holds. To stop at an earlier momen
 
 The new database starts backing itself up under its own name, so it never writes over the backups it came from. The API switches to it by itself. The old database is kept until you delete it with `kubectl delete cluster fidraq-db`, once you are happy with the new one. For the next restore, restore from `fidraq-db-2` into `fidraq-db-3`.
 
+## Monitoring and alerts
+
+Fidraq brings what to watch and when to wake someone: metrics, alert rules and dashboards. You bring the system that collects them, such as Prometheus with Alertmanager, or [Grafana Alloy](https://grafana.com/docs/alloy/latest/) sending to Grafana Cloud or your own Grafana.
+
+**Metrics.** The API serves them on its admin port, 9464, at `/metrics`, and Postgres on port 9187. With the [Prometheus Operator CRDs](https://github.com/prometheus-community/helm-charts/tree/main/charts/prometheus-operator-crds) in your cluster, `metrics.podMonitor=true` adds a PodMonitor for each, which Prometheus and Alloy read. Let your collector in with `networkPolicy.metricsFrom`, naming its pods as narrowly as you can, since port 9464 also serves the API's profiles:
+
+```yaml
+metrics:
+  podMonitor: true
+  alerts: true
+networkPolicy:
+  metricsFrom:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: monitoring
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/name: alloy
+```
+
+**Alerts.** `metrics.alerts=true` adds PrometheusRules that your system evaluates and routes to whoever is on call, by phone, Slack, email or PagerDuty. The rules read the series the PodMonitors scrape, so turn on `metrics.podMonitor` too, or scrape the API yourself and keep its `namespace` label. `FidraqAlert` fires when the API raises an alert, one page per kind; the API's log line with the same `alert` field names the payment, attempt or gateway and says what to do:
+
+| `alert` | Means |
+| --- | --- |
+| `capture_after_end` | A payment went through for an attempt Fidraq had already ended. Refund it. |
+| `capture_unresolved` | An attempt has waited over an hour for its gateway to confirm the capture. |
+| `paid_before_capture` | A gateway reported a payment before Fidraq captured it. |
+| `gateway_mismatch` | A gateway's answer did not match the request it answered. |
+| `gateway_rejected` | The gateway refused a capture without processing it. |
+| `gateway_unexpected` | A gateway sent an error or an answer Fidraq does not know. |
+| `gateway_check_failed` | A gateway that payments are routed to failed its check. |
+| `gateway_currency_lost` | An active gateway stopped taking a currency. Payments in it stop unless another active gateway takes it. |
+| `internal_error` | A request failed with an unexpected error. |
+| `untranslatable_error` | An error's message could not be filled in, so the caller got a generic one. |
+
+With backups on, four more rules fire when Postgres cannot copy its changes to the bucket or falls behind, or a nightly backup fails or is missing. Grafana Cloud reads PrometheusRules too, when Alloy copies them in with [`mimir.rules.kubernetes`](https://grafana.com/docs/alloy/latest/reference/components/mimir/mimir.rules.kubernetes/).
+
+**Give the collector only what it reads.** A collector needs to list pods, services and endpoints, read pod logs and scrape metrics, never to read Secrets: your encryption key lives in one. Check what a chart grants before you install it, for example with `kubectl auth can-i --list --as=system:serviceaccount:monitoring:alloy`.
+
+**Logs.** Each pod logs one JSON object per line to standard output, so any log collector picks them up. Requests are logged with their route, like `/c/{session}`, never the address with its ids, and, with tracing on, with the trace they belong to.
+
+**Traces.** The API speaks OpenTelemetry (OTLP) and reads the standard `OTEL_*` variables, like any OpenTelemetry program, so it works with any collector. Set them in `khazina.env`, a list of environment variables in the usual Kubernetes form:
+
+```yaml
+khazina:
+  env:
+    - name: OTEL_EXPORTER_OTLP_ENDPOINT
+      value: http://alloy.monitoring:4318
+    - name: OTEL_EXPORTER_OTLP_HEADERS
+      valueFrom:
+        secretKeyRef:
+          name: otel
+          key: headers
+    - name: OTEL_METRICS_EXPORTER
+      value: none
+    - name: OTEL_TRACES_SAMPLER
+      value: parentbased_traceidratio
+    - name: OTEL_TRACES_SAMPLER_ARG
+      value: "0.1"
+    - name: OTEL_RESOURCE_ATTRIBUTES
+      value: deployment.environment.name=production
+```
+
+This sends traces to Alloy, keeps one in ten, and takes the collector's key from a Secret named `otel`. `OTEL_METRICS_EXPORTER` is `none` because your collector already reads `/metrics`; leave it out to push metrics too. Every [OpenTelemetry variable](https://opentelemetry.io/docs/specs/otel/configuration/sdk-environment-variables/) works the same way. The chart adds the namespace, pod and node to `OTEL_RESOURCE_ATTRIBUTES`, joined with yours, so traces, metrics and logs of one pod line up. The API refuses to start on a protocol, sampler or ratio it would otherwise ignore, and says which.
+
+**Profiles.** The API serves Go's profiles on port 9464 at `/debug/pprof/`. Point a profiling collector at it, such as Alloy's [`pyroscope.scrape`](https://grafana.com/docs/alloy/latest/reference/components/pyroscope/pyroscope.scrape/), to see where its time and memory go.
+
+**Dashboards.** `dashboards.enabled=true` adds Fidraq's payments and system dashboards as a ConfigMap labelled `grafana_dashboard`, which Grafana's sidecar loads. For a Grafana elsewhere, import the same JSON from the chart's `dashboards` folder.
+
 ## Growing to more nodes
 
 Add nodes to the cluster, and pods spread across them as they are next scheduled, at the next update or with `kubectl rollout restart`. To keep Postgres running when a node fails, raise `postgres.instances` to 3: CloudNativePG adds two replicas on other nodes and switches over by itself.
@@ -225,4 +299,6 @@ Add nodes to the cluster, and pods spread across them as they are next scheduled
 | `smtp.addr`, `smtp.username` | Your SMTP server. It must support STARTTLS. |
 | `signIn.allowedEmails`, `signIn.contact` | Who may sign in to the dashboard: addresses and whole domains, separated by commas (`salam@fidraq.com, @fidraq.com`). Anyone else is told it is invite-only, with `signIn.contact` as the address to ask. Empty, the default, lets anyone sign in. |
 | `networkPolicy.metricsFrom` | Who may read metrics: the API's on port 9464 and Postgres's on 9187. Nobody outside the cluster can. |
+| `metrics.podMonitor`, `metrics.alerts` | Add the PodMonitors and the alert rules described in [Monitoring and alerts](#monitoring-and-alerts). |
+| `khazina.env` | Extra environment variables for the API, such as the `OTEL_*` ones in [Monitoring and alerts](#monitoring-and-alerts). Empty, the default, sends no traces. |
 | `dashboards.enabled` | Adds Fidraq's Grafana dashboards as a ConfigMap for Grafana's sidecar to load. |

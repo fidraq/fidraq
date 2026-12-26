@@ -63,14 +63,18 @@ test('the tests never hold the gateway credentials, so no trace or report can le
   }
 });
 
-test('the browser reaches khazina as a public payer, so MPGS does not block it', async ({ page }) => {
-  const from = logSize();
-  const probe = `/payer-check-${crypto.randomUUID()}`;
-  await page.goto(probe);
+test.describe('a payer', () => {
+  const probe = `payer-check-${crypto.randomUUID()}`;
+  test.use({ userAgent: probe });
 
-  await expect.poll(() => logSince(from)).toContain(probe);
-  const line = logSince(from).split('\n').find((l) => l.includes(probe))!;
-  expect(JSON.parse(line).remote).toBe(payerIP);
+  test('the browser reaches khazina as a public payer, so MPGS does not block it', async ({ page }) => {
+    const from = logSize();
+    await page.goto('/payer-check');
+
+    const line = () => logSince(from).split('\n').find((l) => l.includes(probe));
+    await expect.poll(line).toBeTruthy();
+    expect(JSON.parse(line()!).remote).toBe(payerIP);
+  });
 });
 
 test('a stranger who knows the tunnel address reaches nothing', async () => {

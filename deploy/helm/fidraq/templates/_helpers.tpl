@@ -56,3 +56,35 @@ topologySpreadConstraints:
       matchLabels:
         {{- include "fidraq.selector" . | nindent 8 }}
 {{- end -}}
+
+{{- define "fidraq.khazinaEnv" -}}
+{{- $attributes := list "k8s.namespace.name=$(OTEL_K8S_NAMESPACE)" "k8s.pod.name=$(OTEL_K8S_POD_NAME)" "k8s.node.name=$(OTEL_K8S_NODE_NAME)" "k8s.container.name=khazina" -}}
+{{- $rest := list -}}
+{{- range .Values.khazina.env -}}
+{{- if eq .name "OTEL_RESOURCE_ATTRIBUTES" -}}
+{{- if or .valueFrom (not .value) -}}
+{{- fail "khazina.env sets OTEL_RESOURCE_ATTRIBUTES without a plain value; give it one, like deployment.environment.name=production, so the chart can add the pod's namespace, name and node to it" -}}
+{{- end -}}
+{{- $attributes = append $attributes .value -}}
+{{- else -}}
+{{- $rest = append $rest . -}}
+{{- end -}}
+{{- end -}}
+- name: OTEL_K8S_NAMESPACE
+  valueFrom:
+    fieldRef:
+      fieldPath: metadata.namespace
+- name: OTEL_K8S_POD_NAME
+  valueFrom:
+    fieldRef:
+      fieldPath: metadata.name
+- name: OTEL_K8S_NODE_NAME
+  valueFrom:
+    fieldRef:
+      fieldPath: spec.nodeName
+- name: OTEL_RESOURCE_ATTRIBUTES
+  value: {{ join "," $attributes | quote }}
+{{- with $rest }}
+{{ toYaml . }}
+{{- end }}
+{{- end -}}

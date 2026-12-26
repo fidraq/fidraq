@@ -27,7 +27,6 @@ type Config struct {
 	TrustedProxies string `mapstructure:"TRUSTED_PROXIES"`
 	CheckoutURL    string `mapstructure:"CHECKOUT_URL"`
 	APIURL         string `mapstructure:"API_URL"`
-	AlertWebhook   string `mapstructure:"ALERT_WEBHOOK_URL"`
 	CheckoutLimit  int    `mapstructure:"CHECKOUT_CALLS_PER_MINUTE"`
 	LinkOpenLimit  int    `mapstructure:"LINK_OPENS_PER_MINUTE"`
 	SignInLimit    int    `mapstructure:"SIGN_IN_EMAILS_PER_MINUTE"`
@@ -92,11 +91,6 @@ func (c *Config) Validate() error {
 	}
 	for _, u := range []struct{ name, value string }{{"DASHBOARD_URL", c.DashboardURL}, {"CHECKOUT_URL", c.CheckoutURL}, {"API_URL", c.APIURL}} {
 		if _, err := hostOf(u.name, u.value); err != nil {
-			return err
-		}
-	}
-	if c.AlertWebhook != "" {
-		if _, err := hostOf("ALERT_WEBHOOK_URL", c.AlertWebhook); err != nil {
 			return err
 		}
 	}

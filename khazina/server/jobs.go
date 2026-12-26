@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
-	"net/http"
 	"slices"
 	"time"
 
@@ -19,7 +18,6 @@ import (
 	"github.com/rs/zerolog/log"
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/fidraq/fidraq/khazina/internal/alerts"
 	"github.com/fidraq/fidraq/khazina/internal/database"
 	"github.com/fidraq/fidraq/khazina/internal/identity"
 	"github.com/fidraq/fidraq/khazina/internal/payments"
@@ -30,7 +28,6 @@ import (
 
 const (
 	gatewayWorkers = 4
-	alertWorkers   = 2
 	jobSoftStop    = 15 * time.Second
 	jobRescueAfter = 5 * time.Minute
 )
@@ -44,13 +41,11 @@ func newInserter(pool *pgxpool.Pool) (*river.Client[pgx.Tx], error) {
 }
 
 type runnerConfig struct {
-	alertWebhook    string
 	dashboardOrigin string
 	webhookSecrets  webhooks.Secrets
 }
 
-func newRunner(pool *pgxpool.Pool, pay *payments.Payments, id *identity.Identity, cfg runnerConfig, sender alerts.Sender) (*river.Client[pgx.Tx], error) {
-	alertWebhook := cfg.alertWebhook
+func newRunner(pool *pgxpool.Pool, pay *payments.Payments, id *identity.Identity, cfg runnerConfig) (*river.Client[pgx.Tx], error) {
 	workers := river.NewWorkers()
 	if err := pay.Jobs.Register(workers); err != nil {
 		return nil, err
@@ -64,12 +59,6 @@ func newRunner(pool *pgxpool.Pool, pay *payments.Payments, id *identity.Identity
 	queues := pay.Jobs.Queues(gatewayWorkers)
 	queues[identity.Queue] = river.QueueConfig{MaxWorkers: 1}
 	maps.Copy(queues, webhooks.Queues())
-	if alertWebhook != "" {
-		if err := river.AddWorkerSafely(workers, alerts.NewDeliverWorker(alertWebhook, &http.Client{})); err != nil {
-			return nil, fmt.Errorf("register the alert delivery job: %w", err)
-		}
-		queues[alerts.Queue] = river.QueueConfig{MaxWorkers: alertWorkers}
-	}
 	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Schema:               database.RiverSchema,
 		Logger:               riverLogger(),
@@ -78,7 +67,7 @@ func newRunner(pool *pgxpool.Pool, pay *payments.Payments, id *identity.Identity
 		PeriodicJobs:         slices.Concat(pay.Jobs.Periodic(), id.PeriodicJobs(), webhooks.Periodic()),
 		SoftStopTimeout:      jobSoftStop,
 		RescueStuckJobsAfter: jobRescueAfter,
-		Middleware:           []rivertype.Middleware{jobTracing(), &jobContext{sender: sender}},
+		Middleware:           []rivertype.Middleware{jobTracing(), &jobContext{}},
 	})
 	if err != nil {
 		return nil, fmt.Errorf("set up the job runner: %w", err)
@@ -96,7 +85,6 @@ func riverLogger() *slog.Logger {
 
 type jobContext struct {
 	river.WorkerMiddlewareDefaults
-	sender alerts.Sender
 }
 
 func (m *jobContext) Work(ctx context.Context, job *rivertype.JobRow, doInner func(context.Context) error) error {
@@ -106,21 +94,7 @@ func (m *jobContext) Work(ctx context.Context, job *rivertype.JobRow, doInner fu
 	}
 	logger := fields.Logger()
 	ctx = logger.WithContext(ctx)
-	if m.sender != nil {
-		ctx = alerts.WithSender(ctx, m.sender)
-	}
 	return doInner(ctx)
-}
-
-func withAlerts(sender alerts.Sender) func(http.Handler) http.Handler {
-	return func(next http.Handler) http.Handler {
-		if sender == nil {
-			return next
-		}
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			next.ServeHTTP(w, r.WithContext(alerts.WithSender(r.Context(), sender)))
-		})
-	}
 }
 
 type turnedOff struct {

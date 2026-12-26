@@ -54,3 +54,21 @@ func TestACallerCannotChooseTheTraceIDInOurLogs(t *testing.T) {
 	require.NotEmpty(t, logs.String())
 	require.NotContains(t, logs.String(), "4bf92f3577b34da6a3ce929d0e0e4736", "with tracing off, nothing reads the header")
 }
+
+func TestTheAccessLineNamesTheRouteNotThePathSoIDsInURLsStayOutOfLogs(t *testing.T) {
+	var logs bytes.Buffer
+	previous := log.Logger
+	log.Logger = zerolog.New(&logs)
+	t.Cleanup(func() { log.Logger = previous })
+
+	r := chi.NewRouter()
+	r.Use(ZeroLogger)
+	r.Get("/c/{session}", func(w http.ResponseWriter, r *http.Request) {
+		log.Ctx(r.Context()).Info().Msg("inside")
+	})
+	r.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/c/cs_live_secret123", nil))
+	r.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/nothing/cs_live_secret456", nil))
+
+	require.Contains(t, logs.String(), `"route":"/c/{session}"`)
+	require.NotContains(t, logs.String(), "cs_live_secret", "a checkout session id in a URL works like a password")
+}

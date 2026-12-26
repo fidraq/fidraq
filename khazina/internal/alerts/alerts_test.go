@@ -3,109 +3,104 @@ package alerts
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
-	"io"
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"net/http"
 	"net/http/httptest"
-	"strings"
+	"os"
+	"regexp"
+	"strconv"
 	"testing"
-	"time"
 
-	"github.com/riverqueue/river"
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/require"
 
-	"github.com/fidraq/fidraq/khazina/internal/testutil"
+	"github.com/fidraq/fidraq/khazina/internal/telemetry"
 )
 
-type recorder struct {
-	sent []Alert
-	fail error
-}
-
-func (r *recorder) Send(ctx context.Context, a Alert, _ time.Time) error {
-	if ctx.Err() != nil {
-		return ctx.Err()
-	}
-	r.sent = append(r.sent, a)
-	return r.fail
-}
-
-func TestRaiseLogsAndQueuesWithTheCallersFields(t *testing.T) {
+func TestRaiseLogsWithTheCallersFields(t *testing.T) {
 	var logs bytes.Buffer
-	r := &recorder{}
-	ctx := WithSender(zerolog.New(&logs).WithContext(context.Background()), r)
+	ctx := zerolog.New(&logs).WithContext(context.Background())
 	ctx = WithFields(ctx, map[string]string{"attempt_id": "att_1", "status": "capturing"})
-	ctx, cancel := context.WithCancel(ctx)
-	cancel()
 
 	Raise(ctx, Alert{Kind: GatewayUnexpected, Message: "odd answer", Fields: map[string]string{"status": "processing"}, Err: errors.New("boom")})
 
-	require.Len(t, r.sent, 1, "a caller that went away still gets its alert queued")
-	require.Equal(t, map[string]string{"attempt_id": "att_1", "status": "processing"}, r.sent[0].Fields)
+	require.Contains(t, logs.String(), `"level":"error"`)
 	require.Contains(t, logs.String(), `"alert":"gateway_unexpected"`)
 	require.Contains(t, logs.String(), `"attempt_id":"att_1"`)
+	require.Contains(t, logs.String(), `"status":"processing"`, "the alert's own field wins over the caller's")
 	require.Contains(t, logs.String(), `"error":"boom"`)
 }
 
-func TestRaiseWithoutASenderOnlyLogs(t *testing.T) {
-	var logs bytes.Buffer
-	Raise(zerolog.New(&logs).WithContext(context.Background()), Alert{Kind: InternalError, Message: "x"})
-	require.Contains(t, logs.String(), `"alert":"internal_error"`)
-}
-
-func TestAnAlertThatCannotBeQueuedIsLogged(t *testing.T) {
-	var logs bytes.Buffer
-	ctx := WithSender(zerolog.New(&logs).WithContext(context.Background()), &recorder{fail: errors.New("db down")})
-	Raise(ctx, Alert{Kind: CaptureUnresolved, Message: "x"})
-	require.Contains(t, logs.String(), "only in this log")
-	require.Equal(t, 1, strings.Count(logs.String(), `"alert":`), "log tools that page on the alert field page once")
-	require.Contains(t, logs.String(), `"undelivered_alert":"capture_unresolved"`)
-}
-
-func TestTheSameAlertIsDeliveredOnceAnHour(t *testing.T) {
-	db := testutil.SetupIsolatedDB(t)
-	sender := NewSender(testutil.Jobs(t, db.Pool))
+func TestEveryKindIsCountedFromZeroSoTheFirstAlertAfterAStartPages(t *testing.T) {
+	for _, k := range []string{"OTEL_TRACES_EXPORTER", "OTEL_METRICS_EXPORTER", "OTEL_LOGS_EXPORTER", "OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT"} {
+		t.Setenv(k, "")
+	}
 	ctx := zerolog.Nop().WithContext(context.Background())
-	stuck := Alert{Kind: GatewayUnexpected, Message: "odd answer", Fields: map[string]string{"attempt_id": "att_1", "support_code": "a"}}
-	again := Alert{Kind: GatewayUnexpected, Message: "odd answer", Fields: map[string]string{"attempt_id": "att_1", "support_code": "b"}}
-	other := Alert{Kind: GatewayUnexpected, Message: "odd answer", Fields: map[string]string{"attempt_id": "att_2"}}
-	otherKind := Alert{Kind: CaptureUnresolved, Message: "still capturing", Fields: map[string]string{"attempt_id": "att_1"}}
-
-	for _, a := range []Alert{stuck, again, stuck, other, otherKind} {
-		require.NoError(t, sender.Send(ctx, a, time.Now()))
+	tel, err := telemetry.Setup(ctx)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, tel.Shutdown(context.Background())) })
+	scrape := func() string {
+		rec := httptest.NewRecorder()
+		tel.Metrics.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+		return rec.Body.String()
+	}
+	count := func(body string, kind Kind) string {
+		m := regexp.MustCompile(fmt.Sprintf(`(?m)^fidraq_alerts_total\{[^}]*kind="%s"[^}]*\} (\S+)$`, kind)).FindStringSubmatch(body)
+		if m == nil {
+			return "missing"
+		}
+		return m[1]
 	}
 
-	var count int
-	require.NoError(t, db.Pool.QueryRow(ctx, "SELECT count(*) FROM river.river_job WHERE kind = 'alerts.deliver'").Scan(&count))
-	require.Equal(t, 3, count)
+	CountFromZero(ctx)
+
+	body := scrape()
+	for _, kind := range kinds {
+		require.Equal(t, "0", count(body, kind), "%s must be exported at 0 before it ever happens, or a rule on its increase never sees the first one", kind)
+	}
+
+	Raise(ctx, Alert{Kind: CaptureAfterEnd, Message: "paid twice"})
+
+	body = scrape()
+	require.Equal(t, "1", count(body, CaptureAfterEnd))
+	require.Equal(t, "0", count(body, CaptureUnresolved))
 }
 
-func TestDeliverPostsTheAlertAndFailsOnABadAnswer(t *testing.T) {
-	var got map[string]string
-	status := http.StatusOK
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, _ := io.ReadAll(r.Body)
-		got = nil
-		require.NoError(t, json.Unmarshal(body, &got))
-		require.Equal(t, "application/json", r.Header.Get("Content-Type"))
-		w.WriteHeader(status)
-	}))
-	t.Cleanup(srv.Close)
-	w := NewDeliverWorker(srv.URL, srv.Client())
-	at := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
-	job := &river.Job[DeliverArgs]{Args: DeliverArgs{Alert: CaptureUnresolved, Message: "still capturing", Fields: map[string]string{"attempt_id": "att_1"}, Error: "x", At: at}}
+func TestEveryKindIsInTheListThatIsCountedFromZero(t *testing.T) {
+	file, err := parser.ParseFile(token.NewFileSet(), "alerts.go", nil, 0)
+	require.NoError(t, err)
+	declared := map[Kind]bool{}
+	ast.Inspect(file, func(n ast.Node) bool {
+		spec, ok := n.(*ast.ValueSpec)
+		if !ok {
+			return true
+		}
+		if typ, ok := spec.Type.(*ast.Ident); !ok || typ.Name != "Kind" {
+			return true
+		}
+		for _, v := range spec.Values {
+			lit, ok := v.(*ast.BasicLit)
+			require.True(t, ok)
+			value, err := strconv.Unquote(lit.Value)
+			require.NoError(t, err)
+			declared[Kind(value)] = true
+		}
+		return true
+	})
+	listed := map[Kind]bool{}
+	for _, kind := range kinds {
+		listed[kind] = true
+	}
+	require.NotEmpty(t, declared)
+	require.Equal(t, declared, listed, "every Kind constant must be in kinds, so it is counted from zero")
+}
 
-	require.NoError(t, w.Work(context.Background(), job))
-	require.Equal(t, map[string]string{"alert": "capture_unresolved", "message": "still capturing", "attempt_id": "att_1", "error": "x", "at": "2026-12-06T12:00:00Z"}, got)
-
-	status = http.StatusBadGateway
-	require.ErrorContains(t, w.Work(context.Background(), job), "502")
-
-	status = http.StatusOK
-	job.Args.Fields = map[string]string{"alert": "fake", "message": "fake", "at": "fake", "error": "fake", "gateway_id": "gw_1"}
-	job.Args.Error = ""
-	require.NoError(t, w.Work(context.Background(), job))
-	require.Equal(t, map[string]string{"alert": "capture_unresolved", "message": "still capturing", "at": "2026-12-06T12:00:00Z", "gateway_id": "gw_1"}, got, "a field never overwrites the alert's own keys")
+func TestTheChartsRulePagesOnTheMetricKhazinaExports(t *testing.T) {
+	rules, err := os.ReadFile("../../../deploy/helm/fidraq/templates/monitoring.yaml")
+	require.NoError(t, err)
+	require.Contains(t, string(rules), "increase(fidraq_alerts_total{", "the FidraqAlert rule must read the counter this package exports")
 }
