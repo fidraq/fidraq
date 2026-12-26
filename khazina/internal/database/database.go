@@ -154,7 +154,7 @@ func QueryName(sql string) string {
 
 const (
 	RiverSchema     = "river"
-	defaultMaxConns = 30
+	defaultMaxConns = 20
 )
 
 const migrateLock int64 = 4_736_120_955_817
