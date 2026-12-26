@@ -65,40 +65,70 @@ func TestAnInviteOnlyFidraqSaysWhereToAskForAnInvite(t *testing.T) {
 	require.NoError(t, c.Validate())
 }
 
-func TestTheLegalLinksComeAsAPairOfHTTPSAddresses(t *testing.T) {
+func TestTheLegalLinksComeInEnglishAndOptionallyArabicAsHTTPSAddresses(t *testing.T) {
 	valid := func() Config {
 		return Config{DatabaseURL: "postgres://localhost/fidraq", MailFrom: "Fidraq <no-reply@example.com>", SMTPAddr: "smtp.example.com:587", APIURL: "https://api.fidraq.com", CheckoutURL: "https://checkout.fidraq.com", DashboardURL: "https://dashboard.fidraq.com", CheckoutLimit: 1, LinkOpenLimit: 1, SignInLimit: 1, APIKeyLimit: 1, APIKeyFailures: 1, Port: 8080, AdminAddr: ":9464", EncryptionKey: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="}
 	}
 	c := valid()
-	require.NoError(t, c.Validate(), "neither is fine: the checkout shows no links")
-	c.TermsURL, c.PrivacyURL = "https://shop.example/legal/terms/", "https://shop.example/legal/privacy/"
+	require.NoError(t, c.Validate(), "none is fine: the checkout shows no links")
+	c.TermsURLEN, c.PrivacyURLEN = "https://shop.example/legal/terms/", "https://shop.example/legal/privacy/"
+	require.NoError(t, c.Validate(), "English alone is fine: Arabic falls back to it")
+	c.TermsURLAR, c.PrivacyURLAR = "https://shop.example/ar/legal/terms/", "https://shop.example/ar/legal/privacy/"
 	require.NoError(t, c.Validate())
+	c.PrivacyURLAR = ""
+	require.NoError(t, c.Validate(), "each document falls back on its own")
 
-	for name, pair := range map[string][2]string{
-		"only terms":   {"https://shop.example/terms", ""},
-		"only privacy": {"", "https://shop.example/privacy"},
+	for name, want := range map[string]struct {
+		set     func(*Config)
+		problem string
+	}{
+		"arabic terms without english": {func(c *Config) {
+			c.TermsURLAR, c.PrivacyURLEN = "https://shop.example/ar/terms", "https://shop.example/privacy"
+		}, "LEGAL_TERMS_URL_AR is set, so set LEGAL_TERMS_URL_EN too"},
+		"arabic privacy without english": {func(c *Config) {
+			c.TermsURLEN, c.PrivacyURLAR = "https://shop.example/terms", "https://shop.example/ar/privacy"
+		}, "LEGAL_PRIVACY_URL_AR is set, so set LEGAL_PRIVACY_URL_EN too"},
+		"only terms": {func(c *Config) {
+			c.TermsURLEN, c.TermsURLAR = "https://shop.example/terms", "https://shop.example/ar/terms"
+		}, "set the terms and the privacy links together, or neither"},
+		"only privacy": {func(c *Config) {
+			c.PrivacyURLEN = "https://shop.example/privacy"
+		}, "set the terms and the privacy links together, or neither"},
 	} {
 		c := valid()
-		c.TermsURL, c.PrivacyURL = pair[0], pair[1]
-		require.ErrorContains(t, c.Validate(), "set both LEGAL_TERMS_URL and LEGAL_PRIVACY_URL, or neither", name)
+		want.set(&c)
+		require.ErrorContains(t, c.Validate(), want.problem, name)
 	}
 	for name, bad := range map[string]string{
-		"plain http":   "http://shop.example/terms",
-		"no scheme":    "shop.example/terms",
-		"a path alone": "/legal/terms",
-		"no host":      "https://",
-		"script":       "javascript:alert(1)",
-		"a space":      "https://shop.example/our terms",
-		"a quote":      `https://shop.example/",x:alert(1),y:"`,
-		"a tag":        "https://shop.example/</script>",
-		"a backslash":  `https://shop.example/a\\b`,
-		"capitals":     "HTTPS://shop.example/terms",
-		"padding":      " https://shop.example/terms",
-		"a nbsp":       "https://shop.example/terms\u00a0",
-		"no host path": "https:///terms",
+		"plain http":     "http://shop.example/terms",
+		"no scheme":      "shop.example/terms",
+		"a path alone":   "/legal/terms",
+		"no host":        "https://",
+		"script":         "javascript:alert(1)",
+		"a space":        "https://shop.example/our terms",
+		"a quote":        `https://shop.example/",x:alert(1),y:"`,
+		"a tag":          "https://shop.example/</script>",
+		"a backslash":    `https://shop.example/a\b`,
+		"capitals":       "HTTPS://shop.example/terms",
+		"padding":        " https://shop.example/terms",
+		"a nbsp":         "https://shop.example/terms\u00a0",
+		"no host path":   "https:///terms",
+		"quote in query": `https://shop.example/terms?x=",y`,
+		"tag in query":   "https://shop.example/terms?x=<script>",
+		"space in query": "https://shop.example/terms?x=a b",
+		"apostrophe":     "https://shop.example/a'b",
+		"backtick":       "https://shop.example/terms?x=`",
 	} {
-		c := valid()
-		c.TermsURL, c.PrivacyURL = bad, "https://shop.example/privacy"
-		require.ErrorContains(t, c.Validate(), "LEGAL_TERMS_URL must be a whole https address", name)
+		for field, set := range map[string]func(*Config){
+			"LEGAL_TERMS_URL_EN":   func(c *Config) { c.TermsURLEN = bad },
+			"LEGAL_TERMS_URL_AR":   func(c *Config) { c.TermsURLAR = bad },
+			"LEGAL_PRIVACY_URL_EN": func(c *Config) { c.PrivacyURLEN = bad },
+			"LEGAL_PRIVACY_URL_AR": func(c *Config) { c.PrivacyURLAR = bad },
+		} {
+			c := valid()
+			c.TermsURLEN, c.PrivacyURLEN = "https://shop.example/terms", "https://shop.example/privacy"
+			set(&c)
+			require.ErrorContains(t, c.Validate(), field+" must be a whole https address", name)
+		}
 	}
 }

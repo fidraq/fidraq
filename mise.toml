@@ -41,6 +41,10 @@ SMTP_ADDR = "localhost:1025"
 MAILPIT_URL = "http://localhost:8025"
 KHAZINA_URL = "http://localhost:8080"
 VITE_CHECKOUT_URL = "http://localhost:8080"
+VITE_TERMS_URL_EN = "http://localhost:4322/legal/terms/"
+VITE_TERMS_URL_AR = "http://localhost:4322/ar/legal/terms/"
+VITE_PRIVACY_URL_EN = "http://localhost:4322/legal/privacy/"
+VITE_PRIVACY_URL_AR = "http://localhost:4322/ar/legal/privacy/"
 HELM_CONFIG_HOME = "{{config_root}}/.cache/helm/config"
 HELM_CACHE_HOME = "{{config_root}}/.cache/helm/cache"
 HELM_DATA_HOME = "{{config_root}}/.cache/helm/data"
@@ -448,14 +452,17 @@ refused "at '/postgres/name': '2db' does not match pattern" --set postgres.name=
 refused "at '/khazina/extraEnv/0': 'not' failed" --set 'khazina.extraEnv[0].name=MODE' --set 'khazina.extraEnv[0].value=live' --set 'khazina.extraEnv[0].valueFrom.secretKeyRef.name=mode'
 refused "so set postgres.restore.from too" --set postgres.restore.to=2026-12-22T10:00:00Z
 refused "at '/metrics/podMonitor/labels/release': got number, want string" --set metrics.podMonitor.labels.release=1
-refused "set both legal.termsUrl and legal.privacyUrl, or neither" --set legal.termsUrl=https://example.com/legal/terms/
-refused "at '/legal/privacyUrl': 'http://example.com/legal/privacy/' does not match pattern" --set legal.termsUrl=https://example.com/legal/terms/ --set legal.privacyUrl=http://example.com/legal/privacy/
-refused "at '/legal/termsUrl': 'https://example.com/a" --set 'legal.termsUrl=https://example.com/a"b' --set legal.privacyUrl=https://example.com/legal/privacy/
-legal=$(helm template fidraq . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.enabled=false --set legal.termsUrl=https://example.com/legal/terms/ --set legal.privacyUrl=https://example.com/legal/privacy/)
-for name in LEGAL_TERMS_URL LEGAL_PRIVACY_URL TERMS_URL PRIVACY_URL; do
-  grep -qx "            - name: $name" <<<"$legal" || { echo "legal.termsUrl and legal.privacyUrl must reach khazina as LEGAL_TERMS_URL and LEGAL_PRIVACY_URL and the dashboard as TERMS_URL and PRIVACY_URL, and $name is missing" >&2; exit 1; }
+refused "legal.terms.ar is set, so set legal.terms.en too" --set legal.terms.ar=https://example.com/ar/legal/terms/ --set legal.privacy.en=https://example.com/legal/privacy/
+refused "set the terms and the privacy links together, or neither" --set legal.terms.en=https://example.com/legal/terms/
+refused "at '/legal': missing property 'terms'" --set legal.terms=null
+refused "at '/legal/privacy/en': 'http://example.com/legal/privacy/' does not match pattern" --set legal.terms.en=https://example.com/legal/terms/ --set legal.privacy.en=http://example.com/legal/privacy/
+refused "at '/legal/terms/ar': 'https://example.com/a" --set legal.terms.en=https://example.com/legal/terms/ --set 'legal.terms.ar=https://example.com/a"b' --set legal.privacy.en=https://example.com/legal/privacy/
+legal=$(helm template fidraq . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.enabled=false --set legal.terms.en=https://example.com/legal/terms/ --set legal.terms.ar=https://example.com/ar/legal/terms/ --set legal.privacy.en=https://example.com/legal/privacy/ --set legal.privacy.ar=https://example.com/ar/legal/privacy/)
+for pair in LEGAL_TERMS_URL_EN=/legal/terms/ LEGAL_TERMS_URL_AR=/ar/legal/terms/ LEGAL_PRIVACY_URL_EN=/legal/privacy/ LEGAL_PRIVACY_URL_AR=/ar/legal/privacy/ TERMS_URL_EN=/legal/terms/ TERMS_URL_AR=/ar/legal/terms/ PRIVACY_URL_EN=/legal/privacy/ PRIVACY_URL_AR=/ar/legal/privacy/; do
+  grep -A1 -x "            - name: ${pair%%=*}" <<<"$legal" | grep -qx "              value: \"https://example.com${pair#*=}\"" || { echo "legal.terms and legal.privacy must reach khazina as LEGAL_TERMS_URL_EN/AR and LEGAL_PRIVACY_URL_EN/AR and the dashboard as TERMS_URL_EN/AR and PRIVACY_URL_EN/AR, each with its own language's address, and ${pair%%=*} does not" >&2; exit 1; }
 done
-! grep -q "TERMS_URL" <<<"$(helm template fidraq . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.enabled=false)" || { echo "with legal.termsUrl and legal.privacyUrl empty, nothing should set TERMS_URL" >&2; exit 1; }
+! grep -q "_URL_AR" <<<"$(helm template fidraq . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.enabled=false --set legal.terms.en=https://example.com/legal/terms/ --set legal.privacy.en=https://example.com/legal/privacy/)" || { echo "with only English set, nothing should set an Arabic legal address; Arabic falls back to English" >&2; exit 1; }
+! grep -q "TERMS_URL" <<<"$(helm template fidraq . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.enabled=false)" || { echo "with legal.terms and legal.privacy empty, nothing should set TERMS_URL" >&2; exit 1; }
 labelled=$(helm template fidraq . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.destination=s3://fidraq-backups/ --set backups.endpoint=https://s3.eu-central-1.amazonaws.com --set backups.credentialsSecret=fidraq-backups --set metrics.podMonitor.enabled=true --set metrics.prometheusRule.enabled=true --set metrics.grafanaDashboards.enabled=true --set metrics.podMonitor.labels.release=prometheus --set metrics.prometheusRule.labels.release=prometheus --set metrics.grafanaDashboards.labels.team=payments --set-string metrics.grafanaDashboards.labels.grafana_dashboard=0 --set metrics.podMonitor.labels.app\\.kubernetes\\.io/part-of=other --show-only templates/monitoring.yaml)
 [ "$(grep -c '^    release: prometheus$' <<<"$labelled")" = 4 ] || { echo "metrics.podMonitor.labels and metrics.prometheusRule.labels must reach both PodMonitors and both PrometheusRules" >&2; exit 1; }
 grep -q '^    team: payments$' <<<"$labelled" || { echo "metrics.grafanaDashboards.labels must reach the dashboards ConfigMap" >&2; exit 1; }

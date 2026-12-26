@@ -10,6 +10,8 @@ import { Button } from "@/components/ui/button"
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp"
 import { problemOf } from "@/core/errors"
 import { signedIn } from "@/core/session/session"
+import { legalUrls } from "@/core/config"
+import { getLocale } from "@/paraglide/runtime"
 import { formatTime } from "@/lib/format"
 import { m } from "@/paraglide/messages"
 import { isolate } from "@/lib/bidi"
@@ -26,6 +28,27 @@ function westernDigits(value: string) {
 }
 
 const marker = "\u0000email\u0000"
+function LegalLine({ urls }: { urls: { terms: string; privacy: string } }) {
+  const links = new Map([
+    ["terms", { href: urls.terms, label: m.sign_in_terms() }],
+    ["privacy", { href: urls.privacy, label: m.sign_in_privacy() }],
+  ])
+  const parts = m.sign_in_legal({ terms: "\u0000terms\u0000", privacy: "\u0000privacy\u0000" }).split("\u0000")
+  return (
+    <p className="text-sm text-muted-foreground">
+      {parts.map((part, i) => {
+        const link = i % 2 === 1 ? links.get(part) : undefined
+        return link ? (
+          <a key={i} href={link.href} target="_blank" rel="noopener" className="text-foreground underline underline-offset-4">
+            {link.label}
+          </a>
+        ) : (
+          part
+        )
+      })}
+    </p>
+  )
+}
 
 function WithEmail({ text, email }: { text: string; email: string }) {
   const [before, after = ""] = text.split(marker)
@@ -47,6 +70,7 @@ function SignIn() {
 }
 
 function EmailStep({ onSent }: { onSent: (email: string, started: Started) => void }) {
+  const legal = legalUrls(getLocale())
   const start = useMutation(startEmailSignIn)
   const form = useAppForm({
     defaultValues: { email: "" },
@@ -99,6 +123,7 @@ function EmailStep({ onSent }: { onSent: (email: string, started: Started) => vo
             {m.sign_in_continue()}
           </form.SubmitButton>
         </form.AppForm>
+        {legal && <LegalLine urls={legal} />}
       </form>
     </div>
   )

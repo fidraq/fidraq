@@ -100,11 +100,11 @@ test("the checkout footer links the operator's own terms and privacy pages, in t
   const merchant = await sandboxMerchant();
   const session = await checkoutSession(merchant, '1.000', 'Order 1010');
 
-  for (const [lang, terms, privacy] of [['en', 'Terms', 'Privacy'], ['ar', 'الشروط', 'الخصوصية']]) {
+  for (const [lang, terms, privacy, prefix] of [['en', 'Terms', 'Privacy', ''], ['ar', 'الشروط', 'الخصوصية', '/ar']]) {
     await page.goto(`${session.url}?lang=${lang}`);
     const footer = page.locator('footer');
-    await expect(footer.getByRole('link', { name: terms })).toHaveAttribute('href', 'https://shop.example/legal/terms/');
-    await expect(footer.getByRole('link', { name: privacy })).toHaveAttribute('href', 'https://shop.example/legal/privacy/');
+    await expect(footer.getByRole('link', { name: terms }), `the ${lang} page links the ${lang} terms`).toHaveAttribute('href', `https://shop.example${prefix}/legal/terms/`);
+    await expect(footer.getByRole('link', { name: privacy })).toHaveAttribute('href', `https://shop.example${prefix}/legal/privacy/`);
     await expect(footer.locator('a[href*="fidraq.com"]'), "a self-hosted checkout never shows Fidraq's own terms").toHaveCount(0);
   }
 
@@ -116,7 +116,7 @@ test("the checkout footer links the operator's own terms and privacy pages, in t
   }
 
   const config = await request.get(`${process.env.KHAZINA_TEST_DASHBOARD_URL}/config.js`, { headers: tunnelHeaders() });
-  expect(await config.text(), 'the dashboard gets the same links for its sign-in page').toContain('termsUrl: "https://shop.example/legal/terms/", privacyUrl: "https://shop.example/legal/privacy/"');
+  expect(await config.text(), 'the dashboard gets the same links for its sign-in page').toContain('terms: { en: "https://shop.example/legal/terms/", ar: "https://shop.example/ar/legal/terms/" }, privacy: { en: "https://shop.example/legal/privacy/", ar: "https://shop.example/ar/legal/privacy/" }');
 });
 
 test('a declined card says why and lets the customer try again', async ({ page }) => {
