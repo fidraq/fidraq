@@ -16,7 +16,7 @@ metadata:
   annotations:
     helm.sh/resource-policy: keep
 spec:
-  imageName: {{ .Values.postgres.image }}
+  imageName: {{ .Values.postgres.imageName }}
   instances: {{ .Values.postgres.instances }}
   primaryUpdateStrategy: unsupervised
   {{- if gt (int .Values.postgres.instances) 1 }}
@@ -64,7 +64,7 @@ spec:
         serverName: {{ $db }}
   postgresql:
     parameters:
-      archive_timeout: {{ .Values.backups.walEvery | quote }}
+      archive_timeout: {{ .Values.backups.archiveTimeout | quote }}
   {{- end }}
   storage:
     size: {{ .Values.postgres.storage }}

@@ -8,7 +8,7 @@ metadata:
     {{- include "fidraq.labels" . | nindent 4 }}
     app.kubernetes.io/name: diwan
 spec:
-  replicas: {{ .Values.diwan.replicas }}
+  replicas: {{ .Values.diwan.replicaCount }}
   revisionHistoryLimit: 5
   strategy:
     type: RollingUpdate
@@ -82,7 +82,7 @@ spec:
     - name: http
       port: 8080
       targetPort: http
-{{- if gt (int .Values.diwan.replicas) 1 }}
+{{- if gt (int .Values.diwan.replicaCount) 1 }}
 ---
 apiVersion: policy/v1
 kind: PodDisruptionBudget

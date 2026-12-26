@@ -1,4 +1,4 @@
-{{- if .Values.metrics.podMonitor }}
+{{- if .Values.metrics.podMonitor.enabled }}
 apiVersion: monitoring.coreos.com/v1
 kind: PodMonitor
 metadata:
@@ -28,7 +28,7 @@ spec:
     - port: metrics
 {{- end }}
 {{- end }}
-{{- if .Values.metrics.alerts }}
+{{- if .Values.metrics.prometheusRule.enabled }}
 ---
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
@@ -53,7 +53,7 @@ spec:
             summary: "Fidraq raised {{ "{{ $labels.kind }}" }}"
             description: "Khazina in {{ .Release.Namespace }} raised the alert {{ "{{ $labels.kind }}" }}. Its log line with alert={{ "{{ $labels.kind }}" }} names the payment, attempt or gateway and says what to do."
 {{- end }}
-{{- if and .Values.metrics.alerts .Values.backups.enabled }}
+{{- if and .Values.metrics.prometheusRule.enabled .Values.backups.enabled }}
 ---
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
@@ -105,7 +105,7 @@ spec:
             summary: No full backup of the database in over a day
             description: "The daily ScheduledBackup has not finished in 26 hours. Run kubectl get scheduledbackups,backups -n {{ .Release.Namespace }}."
 {{- end }}
-{{- if .Values.dashboards.enabled }}
+{{- if .Values.metrics.grafanaDashboards.enabled }}
 ---
 apiVersion: v1
 kind: ConfigMap

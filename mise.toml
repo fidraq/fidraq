@@ -353,11 +353,11 @@ work=$(awk '$1 == "go" { print $2 }' go.work)
 mod=$(awk '$1 == "go" { print $2 }' khazina/go.mod)
 docker=$(sed -nE 's/^FROM golang:([0-9.]+).*/\1/p' khazina/Dockerfile)
 [ -n "$work" ] && [ "$work" = "$mod" ] && [ "$work" = "$docker" ] || { echo "Go in go.work $work, khazina/go.mod $mod, khazina/Dockerfile $docker: they must match" >&2; exit 1; }
-chart=$(sed -nE 's|^  image: ghcr.io/cloudnative-pg/postgresql:([0-9.]+)-.*|\1|p' deploy/helm/fidraq/values.yaml)
+chart=$(sed -nE 's|^  imageName: ghcr.io/cloudnative-pg/postgresql:([0-9.]+)-.*|\1|p' deploy/helm/fidraq/values.yaml)
 e2e=$(sed -nE "s/.*PostgreSqlContainer\('postgres:([0-9.]+)'\).*/\1/p" khazina/tests/e2e/global-setup.ts)
 dev=$(sed -nE 's/^    image: postgres:([0-9.]+)$/\1/p' compose.yaml | sort -u)
 [ -n "$chart" ] && [ "$chart" = "$e2e" ] && [ "$chart" = "$dev" ] || { echo "Postgres in the Helm chart $chart, the e2e tests $e2e and compose.yaml $dev must match" >&2; exit 1; }
-image=$(sed -nE 's|^  image: (ghcr.io/cloudnative-pg/postgresql:.+)$|\1|p' deploy/helm/fidraq/values.yaml)
+image=$(sed -nE 's|^  imageName: (ghcr.io/cloudnative-pg/postgresql:.+)$|\1|p' deploy/helm/fidraq/values.yaml)
 for guide in docs/site/src/content/docs/self-host/kubernetes.mdx docs/site/src/content/docs/ar/self-host/kubernetes.mdx; do
   shown=$(sed -nE 's|^  imageName: (.+)$|\1|p' "$guide" | sort -u)
   [ -n "$image" ] && [ "$shown" = "$image" ] || { echo "$guide restores with the Postgres image ${shown:-(none found)}, but the Helm chart runs $image: they must match" >&2; exit 1; }
@@ -372,7 +372,7 @@ run = '''
 set -o pipefail
 helm lint --strict . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.destination=s3://fidraq-backups/ --set backups.endpoint=https://s3.eu-central-1.amazonaws.com --set backups.credentialsSecret=fidraq-backups
 helm lint --strict . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.enabled=false
-helm template fidraq . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.destination=s3://fidraq-backups/ --set backups.endpoint=https://s3.eu-central-1.amazonaws.com --set backups.credentialsSecret=fidraq-backups --set backups.encryptionKeySecret=fidraq-backups --set postgres.name=fidraq-db-2 --set postgres.instances=2 --set postgres.restore.from=fidraq-db --set postgres.restore.to=2026-12-22T10:00:00Z --set metrics.alerts=true --set dashboards.enabled=true --set metrics.podMonitor=true --set networkPolicy.metricsFrom[0].podSelector.matchLabels.app=prometheus --values ../tests/env-example.yaml \
+helm template fidraq . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.destination=s3://fidraq-backups/ --set backups.endpoint=https://s3.eu-central-1.amazonaws.com --set backups.credentialsSecret=fidraq-backups --set backups.encryptionKeySecret=fidraq-backups --set postgres.name=fidraq-db-2 --set postgres.instances=2 --set postgres.restore.from=fidraq-db --set postgres.restore.to=2026-12-22T10:00:00Z --set metrics.prometheusRule.enabled=true --set metrics.grafanaDashboards.enabled=true --set metrics.podMonitor.enabled=true --set networkPolicy.metricsFrom[0].podSelector.matchLabels.app=prometheus --values ../tests/env-example.yaml \
   | kubeconform -strict -summary \
       -schema-location '{% raw %}../schemas/kubernetes/{{.ResourceKind}}{{.KindSuffix}}.json{% endraw %}' \
       -schema-location '{% raw %}../schemas/crds/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json{% endraw %}'
@@ -382,13 +382,13 @@ for checksums in when_supported when_required; do
   restart=$(printf '%s\n' "$rendered" | awk '/^    - name: FIDRAQ_BACKUP_SIDECAR_SHA256$/ { getline; print $2 }')
   [ -n "$sidecar" ] && [ "$restart" = "$(printf '%s' "$sidecar" | shasum -a 256 | cut -d' ' -f1)" ] || { echo "The database restarts for new backup sidecar settings only when FIDRAQ_BACKUP_SIDECAR_SHA256 in the Cluster's env is the sha256 of the ObjectStore's instanceSidecarConfiguration, and with backups.checksums=$checksums it is not. Keep every sidecar setting in the fidraq.backupSidecar template in templates/_helpers.tpl, which fills both" >&2; exit 1; }
 done
-if out=$(helm template fidraq . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.enabled=false --set 'khazina.env[0].name=OTEL_RESOURCE_ATTRIBUTES' --set 'khazina.env[0].valueFrom.secretKeyRef.name=otel' --set 'khazina.env[0].valueFrom.secretKeyRef.key=attributes' 2>&1); then
+if out=$(helm template fidraq . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.enabled=false --set 'khazina.extraEnv[0].name=OTEL_RESOURCE_ATTRIBUTES' --set 'khazina.extraEnv[0].valueFrom.secretKeyRef.name=otel' --set 'khazina.extraEnv[0].valueFrom.secretKeyRef.key=attributes' 2>&1); then
   echo "the chart accepted OTEL_RESOURCE_ATTRIBUTES from a Secret, which would drop the pod's own attributes" >&2; exit 1
 fi
 grep -qF 'without a plain value' <<<"$out" || { echo "the chart refused OTEL_RESOURCE_ATTRIBUTES from a Secret for another reason: $out" >&2; exit 1; }
 rules=$(mktemp -d -t fidraq-rules.XXXXXX)
 trap 'rm -rf "$rules"' EXIT
-helm template fidraq . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.enabled=false --set metrics.alerts=true --show-only templates/monitoring.yaml \
+helm template fidraq . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.enabled=false --set metrics.prometheusRule.enabled=true --show-only templates/monitoring.yaml \
   | awk 'BEGIN { RS = "---\n" } /name: fidraq-alerts/' | awk 'found { sub(/^  /, ""); print } /^spec:/ { found = 1 }' > "$rules/fidraq-alerts.yaml"
 cp ../tests/fidraq-alert.test.yaml "$rules/"
 promtool test rules "$rules/fidraq-alert.test.yaml"
