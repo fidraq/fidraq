@@ -14,11 +14,13 @@ interface Props {
   lang: Lang;
   path: string;
   title?: string;
+  description?: string;
   listed?: boolean;
   bare?: boolean;
 }
 const { lang, path, title, listed = true, bare = false } = Astro.props;
 const t = translator(lang);
+const description = Astro.props.description ?? t('meta.description');
 const site = Astro.site!;
 const address = (to: Lang) => new URL(localPath(to, path), site).href;
 const fonts = lang === 'ar' ? [arabic, arabicBold, latin] : [latin];
@@ -33,7 +35,7 @@ const start = `(()=>{const d=document.documentElement,s=localStorage.getItem('fd
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{heading}</title>
-    <meta name="description" content={t('meta.description')} />
+    <meta name="description" content={description} />
     {!listed && <meta name="robots" content="noindex" />}
     {listed && <link rel="canonical" href={address(lang)} />}
     {listed && langs.map((to) => <link rel="alternate" hreflang={to} href={address(to)} />)}
@@ -43,7 +45,7 @@ const start = `(()=>{const d=document.documentElement,s=localStorage.getItem('fd
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content={t('brand.name')} />
     <meta property="og:title" content={heading} />
-    <meta property="og:description" content={t('meta.description')} />
+    <meta property="og:description" content={description} />
     <meta property="og:url" content={address(lang)} />
     <meta property="og:locale" content={lang === 'ar' ? 'ar_SA' : 'en_US'} />
     <meta property="og:image" content={share.image} />
@@ -59,7 +61,7 @@ const start = `(()=>{const d=document.documentElement,s=localStorage.getItem('fd
   </head>
   <body>
     <a class="absolute start-2 top-2 z-20 -translate-y-[200%] rounded-lg bg-foreground px-3.5 py-2 text-15 font-medium text-background no-underline focus:translate-y-0" href="#content">{t('a11y.skip')}</a>
-    {!bare && <Header lang={lang} />}
+    {!bare && <Header lang={lang} path={path} />}
     <main id="content">
       <slot />
     </main>

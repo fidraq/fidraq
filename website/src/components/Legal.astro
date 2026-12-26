@@ -1,0 +1,37 @@
+---
+import Base from '../layouts/Base.astro';
+import { translator, type Lang } from '../lib/i18n';
+import { legal, legalPages, legalPath, type LegalPage } from '../lib/legal';
+
+interface Props {
+  lang: Lang;
+  page: LegalPage;
+}
+const { lang, page } = Astro.props;
+const t = translator(lang);
+const { frontmatter, Content } = legal(lang, page);
+---
+
+<Base lang={lang} path={`/legal/${page}/`} title={frontmatter.title} description={frontmatter.description}>
+  <div class="fd-wrap grid gap-x-8 gap-y-9 pt-[clamp(2.25rem,6vw,4.5rem)] pb-(--w-section) desk:grid-cols-12 desk:items-start">
+    <nav class="desk:sticky desk:top-[calc(var(--w-header)+2rem)] desk:col-span-3" aria-label={t('legal.pages')}>
+      <ul class="flex flex-wrap gap-x-6 gap-y-2 text-15 desk:grid desk:gap-y-2.5">
+        {
+          legalPages.map((other) => (
+            <li>
+              <a class="text-muted-foreground no-underline hover:text-foreground aria-[current]:font-medium aria-[current]:text-foreground" href={legalPath(lang, other)} aria-current={other === page ? 'page' : undefined}>{legal(lang, other).frontmatter.title}</a>
+            </li>
+          ))
+        }
+      </ul>
+    </nav>
+    <article class="max-w-168 min-w-0 desk:col-[4/-1]">
+      <h1 class="fd-title">{frontmatter.title}</h1>
+      <p class="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-14 text-muted-foreground">
+        <span>{t('legal.updated')} <time class="fd-ltr tabular-nums" datetime={frontmatter.updated}>{frontmatter.updated}</time></span>
+        <span>{t('legal.version')} <span class="fd-ltr tabular-nums">{frontmatter.version}</span></span>
+      </p>
+      <div class="fd-legal mt-9"><Content /></div>
+    </article>
+  </div>
+</Base>

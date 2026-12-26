@@ -1,5 +1,6 @@
 ---
 import { localPath, translator, type Lang } from '../lib/i18n';
+import { legal, legalPages, legalPath } from '../lib/legal';
 import { apiReference, contact, docs, github, licence, openapiFile } from '../lib/links';
 import Wordmark from './Wordmark.astro';
 
@@ -35,18 +36,22 @@ const columns = [
       { label: t('foot.licence'), href: licence },
     ],
   },
+  {
+    title: t('foot.legal'),
+    links: legalPages.map((page) => ({ label: legal(lang, page).frontmatter.title, href: legalPath(lang, page) })),
+  },
 ];
 ---
 
 <footer class="border-t border-border pt-[clamp(3rem,6vw,4.5rem)] pb-10 text-15">
   <div class="fd-wrap grid grid-cols-2 gap-x-8 gap-y-10 desk:grid-cols-12">
-    <div class="col-span-full grid max-w-104 gap-5 text-muted-foreground desk:col-span-5">
+    <div class="col-span-full grid max-w-104 gap-5 text-muted-foreground desk:col-span-4">
       <a class="justify-self-start text-foreground" href={home} aria-label={t('a11y.home')}><Wordmark lang={lang} /></a>
       <p>{t('name.text')}</p>
     </div>
     {
       columns.map((column, i) => (
-        <nav class:list={[i === 0 ? 'desk:col-[7/span_2]' : 'desk:col-span-2']} aria-label={column.title}>
+        <nav class:list={[i === 0 ? 'desk:col-[5/span_2]' : 'desk:col-span-2']} aria-label={column.title}>
           <h2 class="text-15 leading-[1.4] font-semibold">{column.title}</h2>
           <ul class="mt-3.5 grid gap-2.5">
             {column.links.map((link) => (

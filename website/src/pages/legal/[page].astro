@@ -1,0 +1,13 @@
+---
+import Legal from '../../components/Legal.astro';
+import { legalPages, type LegalPage } from '../../lib/legal';
+
+interface Props {
+  page: LegalPage;
+}
+export function getStaticPaths() {
+  return legalPages.map((page) => ({ params: { page }, props: { page } }));
+}
+---
+
+<Legal lang="en" page={Astro.props.page} />

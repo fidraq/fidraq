@@ -53,6 +53,7 @@
   --w-silver: var(--fd-chart-2);
   --w-line: 1.6;
   --w-line-title: 1.14;
+  --w-line-head: 1.4;
   --w-track-title: -0.02em;
   --w-weight-display: 600;
 }
@@ -65,6 +66,7 @@
   --font-weight-semibold: 700;
   --w-line: 1.9;
   --w-line-title: 1.45;
+  --w-line-head: 1.7;
   --w-track-title: 0;
   --w-weight-display: 700;
 }
@@ -176,6 +178,43 @@ fd-flow:not([data-live]) canvas {
 
   &:hover {
     text-decoration-color: currentColor;
+  }
+}
+
+@utility fd-legal {
+  & > * + * {
+    margin-block-start: 1rem;
+  }
+
+  & h2 {
+    margin-block-start: 2.75rem;
+    font-size: 1.25rem;
+    line-height: var(--w-line-head);
+  }
+
+  & ul {
+    display: grid;
+    gap: 0.625rem;
+    padding-inline-start: 1.25rem;
+    list-style: disc;
+  }
+
+  & li::marker {
+    color: var(--w-silver);
+  }
+
+  & strong {
+    color: var(--fd-foreground);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  & a {
+    @apply fd-link;
+  }
+
+  & a[href^='mailto:'] {
+    display: inline-block;
+    direction: ltr;
   }
 }
 
