@@ -5,7 +5,7 @@ description: A prompt that tells a coding agent how to integrate Fidraq correctl
 
 import AgentPrompt from '../../components/AgentPrompt.astro';
 
-Coding agents like Claude Code, Cursor and Codex can write a Fidraq integration in minutes, as long as they know the rules that matter for money: where the key lives, how to retry safely and when an order is really paid. This prompt tells them.
+Coding agents like Claude Code, Cursor and Codex write a good Fidraq integration once they know the rules that matter for money: where the key lives, how to retry safely and when an order is really paid. This prompt tells them.
 
 <AgentPrompt />
 
@@ -24,7 +24,7 @@ Or keep them in a `.env` file that your `.gitignore` already excludes. A coding 
 
 - [`/llms.txt`](/llms.txt): a short index of the docs, made for language models.
 - [`/llms-full.txt`](/llms-full.txt): every guide in one file.
-- Any page as Markdown: add `.md` to its address, like [`/webhooks.md`](/webhooks.md), or use **Copy page as Markdown** at the top of each page.
+- Any page as Markdown: add `.md` to its address, like [`/webhooks.md`](/webhooks.md), or use **Copy for LLMs** at the top of each page.
 - [`/openapi/payments-v1.yaml`](/openapi/payments-v1.yaml): the full API in OpenAPI 3.1, generated from the same source as the server.
 
 ## Check the agent's work
