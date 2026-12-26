@@ -34,8 +34,6 @@ test('a merchant sells through a payment link and sees the payment in the dashbo
   const shopper = await context.newPage();
   await shopper.goto(linkUrl);
   await expect(shopper.getByText('Saudi coffee, 250 g')).toBeVisible();
-  await shopper.locator('input[name="name"]').fill('Faisal Al-Qahtani');
-  await shopper.locator('input[name="email"]').fill('faisal@example.com');
   await shopper.locator('form.pay button[type="submit"]').click();
   await expect(shopper).toHaveURL(/\/c\/cs_/);
   await cardFormReady(shopper);

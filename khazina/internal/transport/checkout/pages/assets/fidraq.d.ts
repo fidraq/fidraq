@@ -79,7 +79,8 @@ export type FidraqUsageErrorCode =
   | "element_mounted"
   | "element_destroyed"
   | "embedded_mounted"
-  | "embedded_destroyed";
+  | "embedded_destroyed"
+  | "customer_field_in_element";
 
 export interface FidraqUsageError extends Error {
   readonly name: "FidraqUsageError";

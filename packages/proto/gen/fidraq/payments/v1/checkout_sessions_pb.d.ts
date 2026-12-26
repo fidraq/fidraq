@@ -71,7 +71,8 @@ export declare type CreateCheckoutSessionRequest = Message<"fidraq.payments.v1.C
   externalId: string;
 
   /**
-   * Customer details to fix on the page; the customer cannot change them.
+   * Customer details to fix in the payment element; the customer cannot
+   * change them.
    *
    * @generated from field: fidraq.payments.v1.CustomerDetails customer = 8;
    */
@@ -116,8 +117,10 @@ export declare type CreateCheckoutSessionRequest = Message<"fidraq.payments.v1.C
   idempotencyKey: string;
 
   /**
-   * Which customer details the page asks for, each in its own box. Unset asks
-   * for the name on the card and the email, both required, and not the phone.
+   * Which customer details the payment element asks for, each in its own box,
+   * in every ui_mode. Unset asks for the name on the card and the email, both
+   * required, and not the phone. Turn off the ones you collect yourself and
+   * pass them to confirm in fidraq.js.
    *
    * @generated from field: fidraq.payments.v1.CustomerFields customer_fields = 13;
    */

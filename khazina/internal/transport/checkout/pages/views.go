@@ -84,8 +84,17 @@ type PhoneCountry struct {
 	Dial   string
 }
 
-func (c Customer) AsksAnything() bool {
-	return c.Email.Shown() || c.Phone.Shown() || c.Name.Shown()
+func (c Customer) Asked() []string {
+	var out []string
+	for _, f := range []struct {
+		name  string
+		field Field
+	}{{"email", c.Email}, {"phone", c.Phone}, {"name", c.Name}} {
+		if f.field.Shown() && !f.field.Locked {
+			out = append(out, f.name)
+		}
+	}
+	return out
 }
 
 type Share struct {
@@ -127,7 +136,6 @@ type Checkout struct {
 	Assets   Assets
 	Summary  Summary
 	Screen   Screen
-	Customer Customer
 	Brands   []Brand
 	Embedded bool
 	Element  string
@@ -135,12 +143,13 @@ type Checkout struct {
 }
 
 type Element struct {
-	Device  bool
-	Copy    Copy
-	Assets  Assets
-	Brands  []Brand
-	Preload []string
-	Data    any
+	Device   bool
+	Copy     Copy
+	Assets   Assets
+	Brands   []Brand
+	Preload  []string
+	Customer Customer
+	Data     any
 }
 
 type Challenge struct {
@@ -152,25 +161,16 @@ func (c Checkout) shows(s Screen) bool {
 	return c.Screen == s
 }
 
-type LinkForm struct {
-	Name         string
-	Phone        string
-	PhoneCountry string
-	Email        string
-}
-
 type Link struct {
 	Copy      Copy
 	Assets    Assets
 	Summary   Summary
 	Available bool
-	Customer  Customer
 	Error     string
 	Action    string
 
 	PreviewOrigin string
 	CurrencyNames string
-	FieldDefaults string
 }
 
 type Return struct {
@@ -199,11 +199,11 @@ func direction(kind string) string {
 
 const deviceTheme = "device"
 
-func linkBody(previewOrigin, currencyNames, fieldDefaults string) templ.Attributes {
+func linkBody(previewOrigin, currencyNames string) templ.Attributes {
 	if previewOrigin == "" {
 		return templ.Attributes{"data-theme": deviceTheme}
 	}
-	return templ.Attributes{"data-preview-origin": previewOrigin, "data-currency-names": currencyNames, "data-field-defaults": fieldDefaults}
+	return templ.Attributes{"data-preview-origin": previewOrigin, "data-currency-names": currencyNames}
 }
 
 func bodyClass(embedded bool) templ.Attributes {

@@ -32,7 +32,6 @@ import (
 )
 
 const (
-	maxLinkForm      = 16 << 10
 	maxAcceptHeader  = 1024
 	plainAcceptValue = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
 )
@@ -138,7 +137,6 @@ type pageData struct {
 	ReturnURL    string            `json:"returnUrl,omitempty"`
 	Lang         string            `json:"lang"`
 	Screen       pages.Screen      `json:"screen"`
-	PhoneScript  string            `json:"phoneScript"`
 	Text         map[string]string `json:"text"`
 }
 
@@ -148,6 +146,8 @@ type elementData struct {
 	Lang         string            `json:"lang"`
 	AcceptHeader string            `json:"acceptHeader"`
 	Scripts      []string          `json:"scripts"`
+	Fields       []string          `json:"fields"`
+	PhoneScript  string            `json:"phoneScript,omitempty"`
 	Text         map[string]string `json:"text"`
 }
 
@@ -255,13 +255,12 @@ func (p *Pages) page(w http.ResponseWriter, r *http.Request, ctx context.Context
 		back = returnURL
 	}
 	data := pageData{
-		SessionID:   publicid.Encode(publicid.Session, view.SessionID),
-		Embedded:    embedded,
-		ReturnURL:   returnURL,
-		Lang:        c.Lang.String(),
-		Screen:      screen,
-		PhoneScript: p.assets.Paths.Phone,
-		Text:        c.Texts(pages.HostedTexts),
+		SessionID: publicid.Encode(publicid.Session, view.SessionID),
+		Embedded:  embedded,
+		ReturnURL: returnURL,
+		Lang:      c.Lang.String(),
+		Screen:    screen,
+		Text:      c.Texts(pages.HostedTexts),
 	}
 	if !embedded {
 		data.ClientSecret = view.ClientSecret
@@ -279,7 +278,6 @@ func (p *Pages) page(w http.ResponseWriter, r *http.Request, ctx context.Context
 			ShareImage:    share,
 		},
 		Screen:   screen,
-		Customer: customerFields(view.Customer, view.Entered, view.Form, view.Currency, ""),
 		Embedded: embedded,
 		Element:  elementSource(screen, data.SessionID, c.Lang.String(), !embedded),
 		Data:     data,
@@ -302,20 +300,27 @@ func (p *Pages) element(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	customer := customerFields(view.Customer, view.Entered, view.Form, view.Currency)
+	data := elementData{
+		SessionID:    publicid.Encode(publicid.Session, view.SessionID),
+		IntentID:     publicid.Encode(publicid.Intent, view.IntentID),
+		Lang:         c.Lang.String(),
+		AcceptHeader: acceptHeader(r),
+		Scripts:      append([]string{}, view.ClientScripts...),
+		Fields:       append([]string{}, customer.Asked()...),
+		Text:         c.Texts(pages.ElementTexts),
+	}
+	if customer.Phone.Shown() {
+		data.PhoneScript = p.assets.Paths.Phone
+	}
 	p.render(w, ctx, http.StatusOK, view.ClientOrigins, frameAncestors(view), pages.ElementPage(pages.Element{
-		Device:  r.URL.Query().Get("theme") == "device",
-		Copy:    c,
-		Assets:  p.assets.Paths,
-		Brands:  pages.Brands(view.CardBrands),
-		Preload: view.ClientScripts,
-		Data: elementData{
-			SessionID:    publicid.Encode(publicid.Session, view.SessionID),
-			IntentID:     publicid.Encode(publicid.Intent, view.IntentID),
-			Lang:         c.Lang.String(),
-			AcceptHeader: acceptHeader(r),
-			Scripts:      append([]string{}, view.ClientScripts...),
-			Text:         c.Texts(pages.ElementTexts),
-		},
+		Device:   r.URL.Query().Get("theme") == "device",
+		Copy:     c,
+		Assets:   p.assets.Paths,
+		Brands:   pages.Brands(view.CardBrands),
+		Preload:  view.ClientScripts,
+		Customer: customer,
+		Data:     data,
 	}))
 }
 
@@ -375,7 +380,7 @@ func sources(hosts []string) string {
 	return strings.Join(out, " ")
 }
 
-func customerFields(locked, entered payments.CustomerDetails, form payments.CustomerForm, currency money.Currency, chosen string) pages.Customer {
+func customerFields(locked, entered payments.CustomerDetails, form payments.CustomerForm, currency money.Currency) pages.Customer {
 	field := func(lockedValue, enteredValue string, ask payments.Ask) pages.Field {
 		if lockedValue != "" {
 			return pages.Field{Value: lockedValue, Locked: true}
@@ -388,9 +393,6 @@ func customerFields(locked, entered payments.CustomerDetails, form payments.Cust
 		Email: field(locked.Email, entered.Email, form.Email),
 	}
 	region := phone.RegionFor(string(currency))
-	if phone.DialCode(chosen) != 0 {
-		region = strings.ToUpper(chosen)
-	}
 	if numbered, national, ok := phone.Split(c.Phone.Value); ok {
 		region, c.Phone.Value = numbered, national
 	}
@@ -458,7 +460,7 @@ func (p *Pages) link(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	p.renderLink(w, r, ctx, c, http.StatusOK, page, linkID, pages.LinkForm{}, "")
+	p.renderLink(w, r, ctx, c, http.StatusOK, page, linkID, "")
 }
 
 func (p *Pages) linkPreview(w http.ResponseWriter, r *http.Request) {
@@ -468,20 +470,12 @@ func (p *Pages) linkPreview(w http.ResponseWriter, r *http.Request) {
 		p.failed(w, ctx, c, err)
 		return
 	}
-	form := payments.CustomerFields{}.Form()
-	defaults, err := json.Marshal(map[string]payments.Ask{"name": form.Name, "email": form.Email, "phone": form.Phone})
-	if err != nil {
-		p.failed(w, ctx, c, err)
-		return
-	}
 	p.render(w, ctx, http.StatusOK, nil, p.dashboard, pages.LinkPage(pages.Link{
 		Copy:          c,
 		Assets:        p.assets.Paths,
 		Summary:       pages.Summary{Preview: true},
-		Customer:      pages.Customer{Country: phoneCountry(phone.HomeRegion)},
 		PreviewOrigin: p.dashboard,
 		CurrencyNames: string(names),
-		FieldDefaults: string(defaults),
 	}))
 }
 
@@ -495,39 +489,23 @@ func (p *Pages) openLink(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, maxLinkForm)
-	if err := r.ParseForm(); err != nil {
-		p.renderLink(w, r, ctx, c, http.StatusBadRequest, page, linkID, pages.LinkForm{}, c.T("error_generic"))
-		return
-	}
-	form := pages.LinkForm{
-		Name:         r.PostForm.Get("name"),
-		Phone:        r.PostForm.Get("phone"),
-		PhoneCountry: r.PostForm.Get("phone_country"),
-		Email:        r.PostForm.Get("email"),
-	}
 	ip, err := rpc.PeerIP(r.Context())
 	if err != nil {
 		p.failed(w, ctx, c, err)
 		return
 	}
 	if !ratelimit.Allow(ratelimit.Check{Limiter: p.linkOpens, Key: ratelimit.IPKey(ip)}) {
-		p.renderLink(w, r, ctx, c, http.StatusTooManyRequests, page, linkID, form, c.T("too_many_requests"))
+		p.renderLink(w, r, ctx, c, http.StatusTooManyRequests, page, linkID, c.T("too_many_requests"))
 		return
 	}
-	customer := linkDetails(form)
-	customer.Phone = phone.InCountry(customer.Phone, form.PhoneCountry)
-	session, err := p.links.Open(payments.WithCaller(ctx, payments.Visitor{}), payments.OpenPaymentLinkRequest{
-		ID:       linkID,
-		Customer: customer,
-	})
+	session, err := p.links.Open(payments.WithCaller(ctx, payments.Visitor{}), payments.OpenPaymentLinkRequest{ID: linkID})
 	if perr := (*payments.Error)(nil); errors.As(err, &perr) && (perr.Reason == reason.NoActiveGateway || perr.Reason == reason.CurrencyNotAccepted) {
-		p.renderLink(w, r, ctx, c, http.StatusConflict, page, linkID, form, c.F("unavailable_body", map[string]string{"merchant": page.MerchantName}))
+		p.renderLink(w, r, ctx, c, http.StatusConflict, page, linkID, c.F("unavailable_body", map[string]string{"merchant": page.MerchantName}))
 		return
 	}
 	if err != nil {
 		code, message := apierr.Explain(ctx, err)
-		p.renderLink(w, r, ctx, c, statusOf(code), page, linkID, form, message)
+		p.renderLink(w, r, ctx, c, statusOf(code), page, linkID, message)
 		return
 	}
 	target := &url.URL{Path: "/c/" + publicid.Encode(publicid.Session, session.ID)}
@@ -551,7 +529,7 @@ func (p *Pages) showLink(w http.ResponseWriter, r *http.Request, ctx context.Con
 	return page, linkID, true
 }
 
-func (p *Pages) renderLink(w http.ResponseWriter, r *http.Request, ctx context.Context, c pages.Copy, status int, page *payments.LinkPage, linkID uuid.UUID, form pages.LinkForm, problem string) {
+func (p *Pages) renderLink(w http.ResponseWriter, r *http.Request, ctx context.Context, c pages.Copy, status int, page *payments.LinkPage, linkID uuid.UUID, problem string) {
 	amount, err := page.Amount.Display(page.Currency, c.Lang)
 	if err != nil {
 		p.failed(w, ctx, c, err)
@@ -578,7 +556,6 @@ func (p *Pages) renderLink(w http.ResponseWriter, r *http.Request, ctx context.C
 			ShareImage:    p.imageURL(c, "/l/"+publicid.Encode(publicid.Link, linkID), card),
 		},
 		Available: page.Available,
-		Customer:  customerFields(payments.CustomerDetails{}, linkDetails(form), page.Form, page.Currency, form.PhoneCountry),
 		Error:     problem,
 		Action:    action.String(),
 	}))
@@ -726,8 +703,4 @@ func reportMissingText(lang language.Tag, key string, found bool) {
 
 func returnTarget(returnURL string, sessionID uuid.UUID) string {
 	return strings.ReplaceAll(returnURL, "{CHECKOUT_SESSION_ID}", publicid.Encode(publicid.Session, sessionID))
-}
-
-func linkDetails(f pages.LinkForm) payments.CustomerDetails {
-	return payments.CustomerDetails{Name: f.Name, Phone: f.Phone, Email: f.Email}
 }

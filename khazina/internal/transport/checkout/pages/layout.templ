@@ -73,6 +73,8 @@ templ payLayout(c Copy, assets Assets, s Summary, body templ.Attributes) {
 templ footer(c Copy, otherLanguage string) {
 	<footer class="footer">
 		<span>{ c.T("footer") }</span>
+		<a class="legal" href={ templ.SafeURL(c.T("terms_url")) } target="_blank" rel="noopener">{ c.T("terms") }</a>
+		<a class="legal" href={ templ.SafeURL(c.T("privacy_url")) } target="_blank" rel="noopener">{ c.T("privacy") }</a>
 		if otherLanguage != "" {
 			<a class="language" href={ templ.SafeURL(otherLanguage) } hreflang={ otherHreflang(c) } lang={ otherHreflang(c) }>{ c.T("other_language") }</a>
 		}

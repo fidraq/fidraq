@@ -52,9 +52,9 @@ type CreatePaymentLinkRequest struct {
 	// returns the link it created; with a different request it is refused.
 	// Keys are kept per account and environment.
 	IdempotencyKey string `protobuf:"bytes,8,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
-	// Which customer details the link's checkout asks for, each in its own box.
-	// Unset asks for the name on the card and the email, both required, and not
-	// the phone.
+	// Which customer details the payment element of the link's checkout asks
+	// for, each in its own box. Unset asks for the name on the card and the
+	// email, both required, and not the phone.
 	CustomerFields *CustomerFields `protobuf:"bytes,9,opt,name=customer_fields,json=customerFields,proto3" json:"customer_fields,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache

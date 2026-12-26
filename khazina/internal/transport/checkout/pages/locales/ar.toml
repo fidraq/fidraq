@@ -9,6 +9,10 @@ test_mode = "وضع الاختبار"
 secure_note = "تُرسَل بيانات بطاقتك إلى البنك مباشرة وبأمان، ولا تُحفظ هنا أبدًا."
 noscript = "فعّل JavaScript في متصفحك ثم أعد تحميل الصفحة، فهو مطلوب لإدخال بيانات البطاقة بأمان."
 footer = "بدعم من Fidraq"
+terms = "الشروط"
+privacy = "الخصوصية"
+terms_url = "https://fidraq.com/ar/legal/terms/"
+privacy_url = "https://fidraq.com/ar/legal/privacy/"
 
 card_information = "بيانات البطاقة"
 placeholder_month = "شهر"
@@ -22,7 +26,6 @@ card_unavailable = "تعذّر تحميل نموذج البطاقة. أعد تح
 card_request_timeout = "تأخّرت خدمة البطاقات في الرد، ولم يُخصم أي مبلغ. حاول مرة أخرى."
 card_request_failed = "تعذّر على خدمة البطاقات استلام بيانات بطاقتك الآن، ولم يُخصم أي مبلغ. حاول مرة أخرى."
 
-details_heading = "بيانات التواصل"
 name = "الاسم"
 phone = "رقم الهاتف"
 phone_country = "رمز الدولة"
@@ -72,7 +75,6 @@ unavailable_body = "لا يستقبل {merchant} الدفع بالبطاقة ح�
 exhausted_title = "لا توجد محاولات متبقية لهذه الدفعة"
 exhausted_body = "لإتمام الدفع، اطلب رابط دفع جديدًا من {merchant}."
 
-link_intro = "أدخل بياناتك ثم تابع إلى الدفع."
 link_continue = "المتابعة إلى الدفع"
 link_unavailable_title = "رابط الدفع هذا غير متاح"
 link_unavailable_body = "ربما انتهت صلاحيته أو أُوقف. اطلب رابطًا جديدًا من {merchant}."

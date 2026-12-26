@@ -43,18 +43,6 @@ templ nameField(c Copy, f Field) {
 	}
 }
 
-templ previewFields(c Copy, a Assets, country PhoneCountry) {
-	<div class="preview-field" data-preview-field="email">
-		@field(c, "email", "email", "email", "email", Field{Ask: "optional"}, false, templ.Attributes{})
-	</div>
-	<div class="preview-field" data-preview-field="phone" hidden>
-		@phoneField(c, a, Field{Ask: "optional"}, country)
-	</div>
-	<div class="preview-field" data-preview-field="name">
-		@field(c, "name", "name_on_card", "text", "cc-name", Field{Ask: "optional"}, false, templ.Attributes{})
-	</div>
-}
-
 templ field(c Copy, name, key, kind, autocomplete string, f Field, required bool, limits templ.Attributes) {
 	<div class="field">
 		<label class="label" for={ "field-" + name }>{ c.T(key) }</label>

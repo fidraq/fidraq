@@ -109,11 +109,11 @@ func (c Copy) Dir() string {
 
 var (
 	ElementTexts = Words{
-		Keys:     []string{"card_request_failed", "card_request_timeout", "card_unavailable", "challenge_close", "challenge_title", "ended_body", "error_generic", "error_offline", "in_progress_body", "invalid_card_number", "invalid_expiry_date", "invalid_security_code"},
+		Keys:     []string{"card_request_failed", "card_request_timeout", "card_unavailable", "challenge_close", "challenge_title", "ended_body", "error_generic", "error_offline", "in_progress_body", "invalid_card_number", "invalid_expiry_date", "invalid_security_code", "bad_email", "bad_phone", "need_email", "need_name", "need_phone"},
 		Prefixes: []string{"failure_"},
 	}
 	HostedTexts = Words{
-		Keys: []string{"bad_email", "bad_phone", "error_generic", "need_email", "need_name", "need_phone", "paid_title", "paying"},
+		Keys: []string{"error_generic", "paid_title", "paying"},
 	}
 )
 

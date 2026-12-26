@@ -417,7 +417,9 @@ components:
           description: (OPTIONAL) The merchant's own reference, such as an order number.
         customer:
           title: customer
-          description: (OPTIONAL) Customer details to fix on the page; the customer cannot change them.
+          description: |-
+            (OPTIONAL) Customer details to fix in the payment element; the customer cannot
+             change them.
           $ref: '#/components/schemas/fidraq.payments.v1.CustomerDetails'
         returnUrl:
           type: string
@@ -464,8 +466,10 @@ components:
         customerFields:
           title: customer_fields
           description: |-
-            (OPTIONAL) Which customer details the page asks for, each in its own box. Unset asks
-             for the name on the card and the email, both required, and not the phone.
+            (OPTIONAL) Which customer details the payment element asks for, each in its own box,
+             in every ui_mode. Unset asks for the name on the card and the email, both
+             required, and not the phone. Turn off the ones you collect yourself and
+             pass them to confirm in fidraq.js.
           $ref: '#/components/schemas/fidraq.payments.v1.CustomerFields'
       title: CreateCheckoutSessionRequest
       required:
@@ -523,9 +527,9 @@ components:
         customerFields:
           title: customer_fields
           description: |-
-            (OPTIONAL) Which customer details the link's checkout asks for, each in its own box.
-             Unset asks for the name on the card and the email, both required, and not
-             the phone.
+            (OPTIONAL) Which customer details the payment element of the link's checkout asks
+             for, each in its own box. Unset asks for the name on the card and the
+             email, both required, and not the phone.
           $ref: '#/components/schemas/fidraq.payments.v1.CustomerFields'
       title: CreatePaymentLinkRequest
       required:
@@ -589,7 +593,7 @@ components:
             (OPTIONAL) The customer's email. Unset means required: card networks expect an
              email or a phone for 3-D Secure, and email is the one most customers
              have to hand. Turn it off only when you ask for the phone instead or
-             pass the email yourself.
+             pass the email to confirm in fidraq.js yourself.
           $ref: '#/components/schemas/fidraq.payments.v1.CustomerFields.Requirement'
         phone:
           title: phone

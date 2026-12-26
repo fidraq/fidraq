@@ -76,20 +76,24 @@ func everyPage(c Copy) []templ.Component {
 	}
 	for _, screen := range []Screen{ScreenPay, ScreenPaid, ScreenSessionExpired, ScreenSessionCanceled, ScreenUnavailable} {
 		for _, embedded := range []bool{false, true} {
-			out = append(out, CheckoutPage(Checkout{Copy: c, Summary: summary, Screen: screen, Customer: customer, Embedded: embedded, Data: map[string]any{}}))
+			out = append(out, CheckoutPage(Checkout{Copy: c, Summary: summary, Screen: screen, Embedded: embedded, Data: map[string]any{}}))
 		}
 	}
 	back := summary
 	back.BackURL = "https://shop.example/orders/1042"
-	out = append(out, CheckoutPage(Checkout{Copy: c, Summary: back, Screen: ScreenPay, Customer: customer, Data: map[string]any{}}))
-	out = append(out, ElementPage(Element{Copy: c, Brands: Brands(brandOrder), Data: map[string]any{}}), ChallengePage(Challenge{Copy: c}))
-	for _, available := range []bool{true, false} {
-		out = append(out, LinkPage(Link{Copy: c, Summary: summary, Available: available, Customer: Customer{Name: Field{Ask: "required"}, Email: Field{Ask: "required"}}, Error: "error", Action: "/l/plink_x"}))
+	out = append(out, CheckoutPage(Checkout{Copy: c, Summary: back, Screen: ScreenPay, Data: map[string]any{}}))
+	asked := Customer{Name: Field{Ask: "required"}, Email: Field{Ask: "optional"}, Phone: Field{Ask: "required"}, Country: PhoneCountry{Region: "BH", Dial: "973"}}
+	for _, shown := range []Customer{customer, asked} {
+		out = append(out, ElementPage(Element{Copy: c, Brands: Brands(brandOrder), Customer: shown, Data: map[string]any{}}))
 	}
-	asked := Customer{Name: Field{Ask: "required"}, Email: Field{Ask: "optional"}, Phone: Field{Ask: "required"}}
+	out = append(out, ChallengePage(Challenge{Copy: c}))
+	for _, available := range []bool{true, false} {
+		out = append(out, LinkPage(Link{Copy: c, Summary: summary, Available: available, Error: "error", Action: "/l/plink_x"}))
+	}
+	out = append(out, LinkPage(Link{Copy: c, Summary: Summary{Preview: true}, PreviewOrigin: "https://dashboard.fidraq.test"}))
 	plain := summary
 	plain.Description = ""
-	out = append(out, CheckoutPage(Checkout{Copy: c, Summary: plain, Screen: ScreenPay, Customer: asked, Data: map[string]any{}}))
+	out = append(out, CheckoutPage(Checkout{Copy: c, Summary: plain, Screen: ScreenPay, Data: map[string]any{}}))
 	return out
 }
 

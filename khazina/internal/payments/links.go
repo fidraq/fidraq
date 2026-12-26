@@ -44,8 +44,7 @@ type (
 		ClearExpiry bool
 	}
 	OpenPaymentLinkRequest struct {
-		ID       uuid.UUID
-		Customer CustomerDetails
+		ID uuid.UUID
 	}
 )
 
@@ -296,13 +295,6 @@ func (l *Links) Open(ctx context.Context, r OpenPaymentLinkRequest) (*CheckoutSe
 	if err != nil {
 		return nil, err
 	}
-	customer, err := r.Customer.clean(shown.Currency)
-	if err != nil {
-		return nil, err
-	}
-	if err := fieldsOf(shown.NameField, shown.EmailField, shown.PhoneField).Form().check(customer); err != nil {
-		return nil, err
-	}
 	if _, err := l.c.routedGateway(ctx, shown.AccountID, shown.Environment, shown.Currency); err != nil {
 		return nil, err
 	}
@@ -328,7 +320,6 @@ func (l *Links) Open(ctx context.Context, r OpenPaymentLinkRequest) (*CheckoutSe
 			Description: link.Description,
 			Metadata:    link.Metadata,
 			LinkID:      &link.ID,
-			Customer:    customer,
 			Fields:      fieldsOf(link.NameField, link.EmailField, link.PhoneField),
 			ExpiresAt:   expiresAt,
 			UIMode:      store.CheckoutUiModeHostedPage,

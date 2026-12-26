@@ -55,8 +55,6 @@ function isContact(value: string): value is Contact {
   return value in contacts
 }
 
-const askNames: Record<Ask, string> = { [Ask.UNSPECIFIED]: "", [Ask.OFF]: "off", [Ask.OPTIONAL]: "optional", [Ask.REQUIRED]: "required" }
-
 function customerFields(contact: Contact, askName: boolean) {
   return { name: askName ? Ask.UNSPECIFIED : Ask.OFF, email: contacts[contact].email, phone: contacts[contact].phone }
 }
@@ -151,7 +149,6 @@ function NewLink() {
     amount: amountProblem(values.amount, currency) ? exactAmount("0", currency) : exactAmount(values.amount, currency),
     currency,
     testMode: mode === "test",
-    fields: Object.fromEntries(Object.entries(customerFields(values.contact, values.askName)).map(([k, v]) => [k, askNames[v]])),
   }
 
   return (
@@ -311,7 +308,7 @@ function NewLink() {
   )
 }
 
-type PreviewValues = { merchant: string; description: string; amount: string; currency: string; testMode: boolean; fields: Record<string, string> }
+type PreviewValues = { merchant: string; description: string; amount: string; currency: string; testMode: boolean }
 
 function LinkPreview({ values }: { values: PreviewValues }) {
   const frame = useRef<HTMLIFrameElement>(null)

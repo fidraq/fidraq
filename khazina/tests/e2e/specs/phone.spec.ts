@@ -21,10 +21,10 @@ function withLang(url: string, lang: string) {
   return `${url}${url.includes('?') ? '&' : '?'}lang=${lang}`;
 }
 
-const country = (page: Page) => page.locator('select[name="phone_country"]');
-const number = (page: Page) => page.locator('input[name="phone"]');
-const dial = (page: Page) => page.locator('[data-phone-country] [data-code]');
-const flag = (page: Page) => page.locator('[data-phone-country] [data-flag]');
+const country = (page: Page) => paymentElement(page).locator('select[name="phone_country"]');
+const number = (page: Page) => paymentElement(page).locator('input[name="phone"]');
+const dial = (page: Page) => paymentElement(page).locator('[data-phone-country] [data-code]');
+const flag = (page: Page) => paymentElement(page).locator('[data-phone-country] [data-flag]');
 
 async function pickerReady(page: Page) {
   await expect(country(page).locator('option')).not.toHaveCount(1, { timeout: 30000 });
@@ -150,7 +150,7 @@ test('the country the customer saw is the country the server stores', async ({ p
 
   await number(page).fill('+1 416 555 0123');
   await expect(country(page)).toHaveValue('CA');
-  await page.locator('input[name="name"]').fill('Faisal Alqahtani');
+  await paymentElement(page).locator('input[name="name"]').fill('Faisal Alqahtani');
   await fillCard(paymentElement(page), frictionlessCard);
   await page.locator('[data-pay]').click();
   await expectPaid(page);
@@ -175,7 +175,7 @@ test('a local number is sent with the chosen country code, and the server reads 
   await country(page).focus();
   await country(page).selectOption('SA');
   await number(page).fill('050 123 4567');
-  await page.locator('input[name="name"]').fill('Faisal Alqahtani');
+  await paymentElement(page).locator('input[name="name"]').fill('Faisal Alqahtani');
   await fillCard(paymentElement(page), frictionlessCard);
   await page.locator('[data-pay]').click();
   await expectPaid(page);
@@ -206,10 +206,10 @@ test("the server's answer on a wrong phone lands under the phone box in the cust
   await pickerReady(page);
 
   await number(page).fill('123456');
-  await page.locator('input[name="name"]').fill('Faisal Alqahtani');
+  await paymentElement(page).locator('input[name="name"]').fill('Faisal Alqahtani');
   await fillCard(paymentElement(page), frictionlessCard);
   await page.locator('[data-pay]').click();
-  await expect(page.locator('[data-error-for="phone"]'), 'six digits pass the quick check, but no Bahraini number is that short').toContainText('رقم الهاتف غير صحيح');
+  await expect(paymentElement(page).locator('[data-error-for="phone"]'), 'six digits pass the quick check, but no Bahraini number is that short').toContainText('رقم الهاتف غير صحيح');
   await expect(number(page)).toBeFocused();
   await expect(page.locator('[data-banner]')).toBeHidden();
   expect((await checkoutStatus(merchant, session.id)).state).toBe(CheckoutSession_State.OPEN);
@@ -230,18 +230,18 @@ test('the phone box reads left to right in both languages, in light and dark, on
         await page.goto(withLang(session.url, lang));
         await cardFormReady(page);
         await pickerReady(page);
-        const box = await page.locator('.cell.phone').boundingBox();
+        const box = await paymentElement(page).locator('.cell.phone').boundingBox();
         const code = await dial(page).boundingBox();
         const input = await number(page).boundingBox();
         expect(code!.x, `${lang}: the dial code sits before the number, as the number is read`).toBeLessThan(input!.x);
         expect(box!.x + box!.width, `${lang} ${device}: the phone box fits the screen`).toBeLessThanOrEqual(width);
         await page.screenshot({ path: info.outputPath(`phone-${lang}-${scheme}-${device}.png`), fullPage: true });
         await country(page).focus();
-        await page.locator('.field:has(.cell.phone)').screenshot({ path: info.outputPath(`phone-${lang}-${scheme}-${device}-focused.png`) });
+        await paymentElement(page).locator('.field:has(.cell.phone)').screenshot({ path: info.outputPath(`phone-${lang}-${scheme}-${device}-focused.png`) });
         await number(page).fill('+966 50 123 4567');
         await expect(country(page)).toHaveValue('SA');
         await flagShows(page, 'SA');
-        await page.locator('.field:has(.cell.phone)').screenshot({ path: info.outputPath(`phone-${lang}-${scheme}-${device}-switched.png`) });
+        await paymentElement(page).locator('.field:has(.cell.phone)').screenshot({ path: info.outputPath(`phone-${lang}-${scheme}-${device}-switched.png`) });
       }
     }
   }

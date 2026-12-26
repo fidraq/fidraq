@@ -195,110 +195,18 @@
   overflow-wrap: anywhere;
 }
 
-.language {
+.language,
+.legal {
   color: inherit;
   text-decoration: none;
 }
 
 .language:hover,
-.language:focus-visible {
+.language:focus-visible,
+.legal:hover,
+.legal:focus-visible {
   color: var(--muted);
   text-decoration: underline;
-}
-
-.section-title {
-  margin-block: calc(var(--space) * 6) calc(var(--space) * 4);
-  font-size: var(--fidraq-font-size-base);
-  font-weight: 500;
-}
-
-.section-title:first-child {
-  margin-block-start: 0;
-}
-
-.intro {
-  margin-block: calc(var(--space) * -2) calc(var(--space) * 4);
-  color: var(--muted);
-}
-
-.input[data-locked] {
-  color: var(--muted);
-}
-
-.cell:has(.input[data-locked]) {
-  background: var(--wash);
-}
-
-.phone {
-  padding-inline-start: 0;
-}
-
-.country {
-  position: relative;
-  display: flex;
-  flex: none;
-  align-items: center;
-  align-self: stretch;
-  gap: calc(var(--space) * 1.5);
-  padding-inline: calc(var(--space) * 3) calc(var(--space) * 2.5);
-  border-inline-end: 1px solid var(--line);
-  border-start-start-radius: var(--radius);
-  border-end-start-radius: var(--radius);
-  font-size: var(--field-font-size);
-  font-variant-numeric: tabular-nums;
-}
-
-.flag {
-  flex: none;
-  inline-size: 20px;
-  block-size: 15px;
-  border-radius: 2px;
-  background: var(--wash);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--fidraq-color-text) 12%, transparent);
-}
-
-.flag:not([data-shown]) {
-  box-shadow: none;
-}
-
-.chevron {
-  color: var(--muted);
-}
-
-.country-select {
-  position: absolute;
-  inset: 0;
-  inline-size: 100%;
-  block-size: 100%;
-  margin: 0;
-  border: 0;
-  opacity: 0;
-  font-size: 16px;
-  cursor: pointer;
-  appearance: none;
-}
-
-.country:hover:has(.country-select:enabled),
-.country:has(.country-select:focus-visible) {
-  background: var(--wash);
-}
-
-.phone:has(.input[data-locked]) .chevron {
-  display: none;
-}
-
-.phone:has(.input[data-locked]) .country {
-  color: var(--muted);
-}
-
-.pill {
-  flex: none;
-  padding: 0 calc(var(--space) * 1);
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.5;
 }
 
 .banner {
@@ -552,24 +460,6 @@ body.embedded .app {
   to {
     transform: rotate(360deg);
   }
-}
-
-.preview-fields {
-  display: contents;
-  border: 0;
-  margin: 0;
-  padding: 0;
-  min-inline-size: 0;
-}
-
-.preview-field {
-  display: contents;
-}
-
-.pay[data-busy] .field .cell,
-.pay[data-busy] .payment-element {
-  opacity: 0.6;
-  transition: opacity 0.2s ease;
 }
 
 @media (prefers-reduced-motion: reduce) {

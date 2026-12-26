@@ -83,14 +83,14 @@ test('a customer opens a payment link in Arabic and lands on its checkout', asyn
   await expect(page.getByText('اشتراك النادي الشهري')).toBeVisible();
   await page.screenshot({ path: info.outputPath('link-ar.png'), fullPage: true });
 
-  await page.locator('input[name="name"]').fill('فيصل أحمد');
-  await page.locator('input[name="email"]').fill('faisal@example.com');
+  await expect(page.locator('input'), 'the link page asks nothing; the checkout does').toHaveCount(0);
   await page.locator('form.pay button[type="submit"]').click();
 
   await expect(page).toHaveURL(/\/c\/cs_[^?]+\?lang=ar$/);
   await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
-  await expect(page.locator('input[name="name"]')).toHaveValue('فيصل أحمد');
   await cardFormReady(page);
+  await expect(paymentElement(page).getByLabel('البريد الإلكتروني'), "the link's details are asked inside the payment element").toBeVisible();
+  await expect(paymentElement(page).getByLabel('الاسم على البطاقة')).toBeVisible();
   await expect(paymentElement(page).locator('html')).toHaveAttribute('dir', 'rtl');
   await page.screenshot({ path: info.outputPath('checkout-ar.png'), fullPage: true });
   expect(violations).toEqual([]);
@@ -221,7 +221,7 @@ test('the card fields light up, move on by themselves and say what is wrong', as
   await expect(code, 'a full date moves on to the security code').toHaveAttribute('data-focus', 'securityCode', { timeout: 5000 });
   await page.keyboard.type('123', { delay: 20 });
   await expect(code, 'the cursor stays in the security code: the gateway cannot say when it is complete').toHaveAttribute('data-focus', 'securityCode');
-  await expect(page.locator('input[name="name"]')).toHaveValue('');
+  await expect(element.locator('input[name="name"]')).toHaveValue('');
 });
 
 test('Escape closes the bank window and cancels the attempt, so the customer can pay again', async ({ page }) => {
@@ -309,9 +309,10 @@ test('the details boxes speak up only on leave or pay, and the card moves on by 
   const session = await checkoutSession(merchant, '1.500', 'Order 1010');
   await page.goto(session.url);
   await cardFormReady(page);
-  const email = page.locator('input[name="email"]');
-  const emailError = page.locator('[data-error-for="email"]');
-  const name = page.locator('input[name="name"]');
+  const element = paymentElement(page);
+  const email = element.locator('input[name="email"]');
+  const emailError = element.locator('[data-error-for="email"]');
+  const name = element.locator('input[name="name"]');
 
   await email.pressSequentially('faisal@example', { delay: 40 });
   await expect(emailError, 'nothing while the customer is still typing').toBeHidden();
@@ -324,10 +325,9 @@ test('the details boxes speak up only on leave or pay, and the card moves on by 
   await email.fill('');
   await page.locator('[data-pay]').click({ force: true });
   await expect(emailError).toHaveText('Enter your email.');
-  await expect(page.locator('[data-error-for="name"]')).toHaveText('Enter the name on the card.');
+  await expect(element.locator('[data-error-for="name"]')).toHaveText('Enter the name on the card.');
   await expect(email).toBeFocused();
 
-  const element = paymentElement(page);
   await cardField(element, 'card-number').pressSequentially(frictionlessCard.number, { delay: 80 });
   await expect(element.locator('[data-cell~="expiryMonth"][data-focus="expiryMonth"]'), 'a full card number moves on to the expiry').toBeAttached();
 
@@ -364,9 +364,9 @@ test("one tap on the card number fills the saved card into the gateway's fields 
       card: { number: frictionlessCard.number, name: 'Faisal Alqahtani', expiryMonth: frictionlessCard.month, expiryYear: `20${frictionlessCard.year}`, cvc: frictionlessCard.cvc },
     });
 
-    await expect(page.locator('input[name="name"]'), 'the name on card is on our page, a different origin from the card number, and still fills').toHaveValue('Faisal Alqahtani');
+    await expect(paymentElement(page).locator('input[name="name"]'), 'the name on card is in our element, a different origin from the card number, and still fills').toHaveValue('Faisal Alqahtani');
     await expect(number).toHaveValue(/^[\d ]+$/);
-    await page.locator('input[name="email"]').fill('faisal@example.com');
+    await paymentElement(page).locator('input[name="email"]').fill('faisal@example.com');
     await page.locator('[data-pay]').click();
     await expectPaid(page);
   } finally {

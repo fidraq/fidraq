@@ -1,7 +1,10 @@
 import { Page } from '@playwright/test';
-import { CheckoutSession_State, UiMode } from '@fidraq/proto/fidraq/payments/v1/types_pb';
+import { CheckoutSessionService } from '@fidraq/proto/fidraq/payments/v1/checkout_sessions_pb';
+import { PaymentIntentService } from '@fidraq/proto/fidraq/payments/v1/payment_intents_pb';
+import { CheckoutSession_State, CustomerFields_Requirement, UiMode } from '@fidraq/proto/fidraq/payments/v1/types_pb';
 import { test, expect } from '../fixtures/test';
 import {
+  api,
   cardFormReady,
   challengeCard,
   checkoutSession,
@@ -11,6 +14,7 @@ import {
   fillDetails,
   frictionlessCard,
   passChallenge,
+  paymentElement,
   paymentMethodDomain,
   sandboxMerchant,
   watchForPolicyViolations,
@@ -31,12 +35,12 @@ async function serveShop(page: Page, origin: string, body: string) {
   });
 }
 
-function elementsPage(baseURL: string, clientSecret: string) {
+function elementsPage(baseURL: string, clientSecret: string, customer = '{}') {
   return `<!doctype html><meta charset="utf-8"><title>Shop</title>
 <h1>Your basket</h1>
 <div id="payment" style="max-width: 420px"></div>
 <button id="pay" disabled>Pay now</button>
-<p id="status"></p><p id="error"></p>
+<p id="status"></p><p id="error"></p><p id="complete"></p>
 <script src="${sdk(baseURL)}"></script>
 <script>
 (async () => {
@@ -45,10 +49,15 @@ function elementsPage(baseURL: string, clientSecret: string) {
   checkout.on('change', (e) => { document.getElementById('status').textContent = e.status; document.getElementById('pay').disabled = e.status !== 'open' })
   const element = checkout.createPaymentElement()
   element.on('loaderror', (e) => { document.getElementById('error').textContent = e.error.code })
+  element.on('change', (e) => { document.getElementById('complete').textContent = String(e.complete) })
   element.mount('#payment')
   document.getElementById('pay').addEventListener('click', async () => {
-    const result = await checkout.confirm({ customer: { name: 'Faisal Ahmed', email: 'faisal@example.com' } })
-    if (result.type === 'error') document.getElementById('error').textContent = result.error.code
+    try {
+      const result = await checkout.confirm({ customer: ${customer} })
+      if (result.type === 'error') document.getElementById('error').textContent = result.error.code + ':' + (result.error.field ?? '')
+    } catch (e) {
+      document.getElementById('error').textContent = e.name + ':' + e.code + ':' + e.message
+    }
   })
 })()
 </script>`;
@@ -68,7 +77,7 @@ function embeddedPage(baseURL: string, clientSecret: string) {
 </script>`;
 }
 
-test('a merchant builds their own page with fidraq.js elements and the customer pays through 3-D Secure', async ({ page, baseURL }, info) => {
+test('a merchant builds their own page with fidraq.js elements, the element asks the name and email itself, and the customer pays through 3-D Secure', async ({ page, baseURL }, info) => {
   const merchant = await sandboxMerchant();
   await paymentMethodDomain(merchant, 'shop.example');
   const session = await checkoutSession(merchant, '4.500', 'Order 4001', UiMode.ELEMENTS, `${shop}/thanks?session={CHECKOUT_SESSION_ID}`);
@@ -79,9 +88,20 @@ test('a merchant builds their own page with fidraq.js elements and the customer 
   await page.goto(`${shop}/basket`);
   await cardFormReady(page);
   await expect(page.locator('#status')).toHaveText('open');
+  const element = paymentElement(page);
+  await expect(element.getByLabel('Email'), 'with no customer_fields the element asks the email, as Stripe Checkout does').toBeVisible();
+  await expect(element.getByLabel('Name on card')).toBeVisible();
+  await expect(element.locator('input[name="phone"]'), 'and not the phone').toHaveCount(0);
   await page.screenshot({ path: info.outputPath('elements.png'), fullPage: true });
 
-  await fillCard(page.frameLocator('#payment iframe'), challengeCard);
+  await fillCard(element, challengeCard);
+  await expect(page.locator('#complete'), 'a whole card is not enough while the details the element shows are empty').toHaveText('false');
+  await page.locator('#pay').click();
+  await expect(page.locator('#error'), 'the element checks its own details first').toHaveText('customer_invalid:email');
+  await expect(element.locator('[data-error-for="email"]')).toHaveText('Enter your email.');
+  await expect(element.locator('input[name="email"]')).toBeFocused();
+  await fillDetails(page);
+  await expect(page.locator('#complete')).toHaveText('true');
   await page.locator('#pay').click();
   await expect(page.getByRole('dialog')).toBeVisible({ timeout: 60000 });
   await page.screenshot({ path: info.outputPath('elements-challenge.png') });
@@ -90,7 +110,54 @@ test('a merchant builds their own page with fidraq.js elements and the customer 
   await expect(page).toHaveURL(`${shop}/thanks?session=${session.id}`, { timeout: 60000 });
   const paid = await checkoutStatus(merchant, session.id);
   expect(paid.state).toBe(CheckoutSession_State.COMPLETE);
+  const intent = await api(PaymentIntentService, merchant).getPaymentIntent({ paymentIntentId: paid.paymentIntent!.id });
+  expect(intent.payer?.email).toBe('faisal@example.com');
+  expect(intent.payer?.name).toBe('Faisal Alqahtani');
   expect(violations).toEqual([]);
+});
+
+test('a merchant who asks the details on their own page turns the fields off and passes them to confirm', async ({ page, baseURL }) => {
+  const merchant = await sandboxMerchant();
+  await paymentMethodDomain(merchant, 'shop.example');
+  const session = await api(CheckoutSessionService, merchant).createCheckoutSession({
+    uiMode: UiMode.ELEMENTS,
+    amount: '2.250',
+    currencyCode: 'BHD',
+    description: 'Order 4003',
+    returnUrl: `${shop}/thanks?session={CHECKOUT_SESSION_ID}`,
+    ttl: { seconds: 3600n },
+    customerFields: { name: CustomerFields_Requirement.OFF, email: CustomerFields_Requirement.OFF },
+  });
+  await serveShop(page, shop, elementsPage(baseURL!, session.clientSecret, `{ name: 'Turki Alotaibi', email: 'turki@example.com', phone: '+966 50 123 4567' }`));
+
+  await page.goto(`${shop}/basket`);
+  await cardFormReady(page);
+  const element = paymentElement(page);
+  await expect(element.locator('input[name]'), 'with every field off the element is the card alone').toHaveCount(0);
+  await fillCard(element, frictionlessCard);
+  await expect(page.locator('#complete')).toHaveText('true');
+  await page.locator('#pay').click();
+
+  await expect(page).toHaveURL(`${shop}/thanks?session=${session.id}`, { timeout: 60000 });
+  const paid = await checkoutStatus(merchant, session.id);
+  const intent = await api(PaymentIntentService, merchant).getPaymentIntent({ paymentIntentId: paid.paymentIntent!.id });
+  expect(intent.payer?.name).toBe('Turki Alotaibi');
+  expect(intent.payer?.email).toBe('turki@example.com');
+  expect(intent.payer?.phone, 'a phone the element does not show still goes through confirm').toBe('+966501234567');
+});
+
+test('confirm with a detail the element already asks for is a usage error, not a quiet choice between the two', async ({ page, baseURL }) => {
+  const merchant = await sandboxMerchant();
+  await paymentMethodDomain(merchant, 'shop.example');
+  const session = await checkoutSession(merchant, '1.750', 'Order 4004', UiMode.ELEMENTS, `${shop}/thanks`);
+  await serveShop(page, shop, elementsPage(baseURL!, session.clientSecret, `{ email: 'faisal@example.com' }`));
+
+  await page.goto(`${shop}/basket`);
+  await cardFormReady(page);
+  await fillCard(paymentElement(page), frictionlessCard);
+  await page.locator('#pay').click();
+  await expect(page.locator('#error')).toHaveText(/^FidraqUsageError:customer_field_in_element:confirm\(\) was given customer\.email, but the payment element already asks the customer for it\./);
+  expect((await checkoutStatus(merchant, session.id)).state, 'nothing was sent to the bank').toBe(CheckoutSession_State.OPEN);
 });
 
 test('a merchant embeds the checkout, 3-D Secure opens over their page and the customer lands on their return page', async ({ page, baseURL }, info) => {
@@ -139,7 +206,7 @@ test('confirm before the element is ready answers instead of hanging, and the el
 </script>`);
 
   await page.goto(`${shop}/early`);
-  await expect(page.locator('#early'), 'the queued confirm runs once the element is ready and finds the card empty').toHaveText('error:card_invalid', { timeout: 40000 });
+  await expect(page.locator('#early'), 'the queued confirm runs once the element is ready and finds the details it asks for empty').toHaveText('error:customer_invalid', { timeout: 40000 });
   await page.locator('#again').click();
   await expect(page.locator('#payment iframe')).toHaveCount(1);
   await cardFormReady(page);

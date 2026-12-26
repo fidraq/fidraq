@@ -97,6 +97,7 @@
   function startPicker(select) {
     const box = select.closest("[data-phone-country]")
     const input = select.closest(".cell").querySelector('input[name="phone"]')
+    const locked = !input || input.hasAttribute("data-locked")
     const flag = box.querySelector("[data-flag]")
     const dial = box.querySelector("[data-code]")
     let table = null
@@ -177,7 +178,7 @@
       if (echoing) {
         return
       }
-      if (!table || !input || select.disabled) {
+      if (!table || locked) {
         show()
         return
       }
@@ -233,7 +234,7 @@
 
     show()
     loadTable(select.dataset.table).then(fill)
-    if (select.disabled || !input) {
+    if (locked) {
       return
     }
     input.addEventListener("input", follow)

@@ -31,7 +31,7 @@ export declare type CustomerFields = Message<"fidraq.payments.v1.CustomerFields"
    * The customer's email. Unset means required: card networks expect an
    * email or a phone for 3-D Secure, and email is the one most customers
    * have to hand. Turn it off only when you ask for the phone instead or
-   * pass the email yourself.
+   * pass the email to confirm in fidraq.js yourself.
    *
    * @generated from field: fidraq.payments.v1.CustomerFields.Requirement email = 2;
    */

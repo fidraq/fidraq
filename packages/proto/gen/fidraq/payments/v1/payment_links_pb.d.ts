@@ -80,9 +80,9 @@ export declare type CreatePaymentLinkRequest = Message<"fidraq.payments.v1.Creat
   idempotencyKey: string;
 
   /**
-   * Which customer details the link's checkout asks for, each in its own box.
-   * Unset asks for the name on the card and the email, both required, and not
-   * the phone.
+   * Which customer details the payment element of the link's checkout asks
+   * for, each in its own box. Unset asks for the name on the card and the
+   * email, both required, and not the phone.
    *
    * @generated from field: fidraq.payments.v1.CustomerFields customer_fields = 9;
    */

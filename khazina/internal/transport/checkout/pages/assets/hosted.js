@@ -42,50 +42,12 @@
     button.setAttribute("aria-busy", String(name === "processing"))
   }
 
-  function lockForm(on) {
-    $("[data-pay-form]").toggleAttribute("data-busy", on)
-    for (const input of ownInputs()) {
-      input.readOnly = on
-    }
-    const country = countrySelect()
-    if (country && !$('[data-pay-form] input[name="phone"][data-locked]')) {
-      country.disabled = on
-    }
-  }
-
-  function countrySelect() {
-    return $('[data-pay-form] select[name="phone_country"]')
-  }
-
-  function withCountryCode(value) {
-    const option = countrySelect()?.selectedOptions[0]
-    if (!option || plainPhone(value).startsWith("+")) {
-      return value
-    }
-    return `+${option.dataset.dial} ${value}`
-  }
-
   function readyToPay() {
     state.paying = false
-    lockForm(false)
     const label = payLabel()
     label.textContent = label.dataset.label
     buttonState("")
     payButton().disabled = !state.ready
-  }
-
-  function customer() {
-    const out = {}
-    for (const name of ["name", "phone", "email"]) {
-      const input = $(`[data-pay-form] input[name="${name}"]`)
-      if (input && !input.hasAttribute("data-locked") && input.value.trim() !== "") {
-        out[name] = input.value.trim()
-      }
-    }
-    if (out.phone) {
-      out.phone = withCountryCode(out.phone)
-    }
-    return out
   }
 
   let parentOrigin = null
@@ -213,138 +175,23 @@
     }
   }
 
-  const ATOM = "[\\p{L}\\p{M}\\p{N}!#$%&'*+/=?^_`{|}~-]+"
-  const LABEL = "[\\p{L}\\p{M}\\p{N}-]+"
-  const EMAIL = new RegExp(`^${ATOM}(\\.${ATOM})*@${LABEL}(\\.${LABEL})+$`, "u")
-  const INTERNATIONAL = /^\+[1-9][0-9]{6,14}$/
-  const LOCAL = /^[0-9]{6,15}$/
-
-  function plainPhone(value) {
-    return value
-      .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
-      .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
-      .replace(/[\s\-().\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "")
-      .replace(/^00/, "+")
-  }
-
-  function phoneLooksRight(value) {
-    const phone = plainPhone(value)
-    return phone.startsWith("+") ? INTERNATIONAL.test(phone) : LOCAL.test(phone)
-  }
-
-  function problemOfPhone(value) {
-    return phoneLooksRight(withCountryCode(value)) ? "" : "bad_phone"
-  }
-  const NEEDED = { name: "need_name", email: "need_email", phone: "need_phone" }
-
-  function problemOf(input) {
-    const value = input.value.trim()
-    if (value === "") {
-      return input.required ? NEEDED[input.name] : ""
-    }
-    const kind = input.name
-    if (kind === "email" && (!EMAIL.test(value) || value.length > 320)) {
-      return "bad_email"
-    }
-    if (kind === "phone") {
-      return problemOfPhone(value)
-    }
-    return ""
-  }
-
-  function showProblem(input, key) {
-    say(input, key ? t(key) : "")
-  }
-
-  function say(input, message) {
-    const slot = $(`[data-error-for="${input.name}"]`)
-    if (!slot) {
-      return
-    }
-    slot.textContent = message
-    slot.hidden = !message
-    input.setAttribute("aria-invalid", message ? "true" : "false")
-    input.closest(".cell").toggleAttribute("data-invalid", Boolean(message))
-  }
-
-  function inputFor(field) {
-    return $(`[data-pay-form] input[name="${field}"]:not([data-locked])`)
-  }
-
-  function ownInputs() {
-    return [...document.querySelectorAll("[data-pay-form] input[name]:not([data-locked])")]
-  }
-
-  function watchOwnInputs() {
-    for (const input of ownInputs()) {
-      input.addEventListener("blur", () => {
-        if (input.value.trim() !== "" && input.dataset.refused !== input.value) {
-          showProblem(input, problemOf(input))
-        }
-      })
-      input.addEventListener("input", () => {
-        if (input.getAttribute("aria-invalid") === "true" && (input.value.trim() === "" || problemOf(input) === "")) {
-          showProblem(input, "")
-        }
-      })
-    }
-    const name = $('[data-pay-form] input[name="name"]:not([data-locked])')
-    name?.addEventListener("keydown", (event) => {
-      if (event.key === "Backspace" && name.value === "" && !event.repeat) {
-        event.preventDefault()
-        const frame = $("[data-payment-element] iframe")
-        frame?.contentWindow?.postMessage({ fidraq: CHANNEL, type: "focus", role: "securityCode" }, window.location.origin)
-      }
-    })
-  }
-
-  function checkOwnInputs() {
-    let first = null
-    for (const input of ownInputs()) {
-      const key = problemOf(input)
-      showProblem(input, key)
-      if (key && !first) {
-        first = input
-      }
-    }
-    first?.focus()
-    return first === null
-  }
-
   async function pay(event) {
     event.preventDefault()
     const button = payButton()
     if (button.disabled || state.paying) {
       return
     }
-    if (!checkOwnInputs()) {
-      return
-    }
     state.paying = true
-    lockForm(true)
     button.disabled = true
     payLabel().textContent = t("paying")
     buttonState("processing")
     banner()
     const takeOver = state.takeOver
     state.takeOver = false
-    const result = await state.checkout.confirm({ customer: customer(), takeOver, redirect: "if_required" })
+    const result = await state.checkout.confirm({ takeOver, redirect: "if_required" })
     state.paying = false
-    if (result.type !== "success") {
-      lockForm(false)
-    }
     if (result.type === "success") {
       return
-    }
-    if (result.error.code === "customer_invalid") {
-      const input = inputFor(result.error.field)
-      if (input) {
-        say(input, result.error.message)
-        input.dataset.refused = input.value
-        input.focus()
-      } else {
-        banner(result.error.message)
-      }
     }
     const quiet = ["customer_invalid", "card_invalid", "card_declined", "payment_in_progress", "attempts_exhausted", "session_ended", "payment_canceled"]
     if (!quiet.includes(result.error.code)) {
@@ -404,7 +251,6 @@
     const label = payLabel()
     label.dataset.label = label.textContent
     $("[data-pay-form]").addEventListener("submit", pay)
-    watchOwnInputs()
     for (const element of $$("[data-cancel]")) {
       element.addEventListener("click", cancel)
     }
@@ -439,28 +285,6 @@
       window.addEventListener("message", onMessage)
       toParent({ type: "hello" })
     })
-  }
-
-  let phonePicker = false
-
-  function loadPhonePicker() {
-    if (phonePicker || !data.phoneScript || !countrySelect()) {
-      return
-    }
-    phonePicker = true
-    const script = document.createElement("script")
-    script.src = data.phoneScript
-    document.head.append(script)
-  }
-
-  if (document.readyState === "complete") {
-    loadPhonePicker()
-  } else {
-    window.addEventListener("load", loadPhonePicker, { once: true })
-    for (const name of ["pointerdown", "focus", "keydown"]) {
-      countrySelect()?.addEventListener(name, loadPhonePicker, { once: true })
-    }
-    $('[data-pay-form] input[name="phone"]:not([data-locked])')?.addEventListener("input", loadPhonePicker, { once: true })
   }
 
   const reportSize = watchSize()

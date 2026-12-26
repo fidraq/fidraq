@@ -22,29 +22,6 @@ func Regions() []string {
 	return out
 }
 
-func InCountry(raw, region string) string {
-	cleaned := strings.TrimSpace(strings.Map(dropDirectionMark, raw))
-	code := DialCode(region)
-	if cleaned == "" || code == 0 || strings.ContainsFunc(cleaned, notDialed) {
-		return raw
-	}
-	if number, err := phonenumbers.Parse(cleaned, strings.ToUpper(region)); err == nil && phonenumbers.IsValidNumber(number) {
-		return phonenumbers.Format(number, phonenumbers.E164)
-	}
-	if international(cleaned) {
-		return raw
-	}
-	return "+" + strconv.Itoa(code) + " " + cleaned
-}
-
-func international(cleaned string) bool {
-	if strings.HasPrefix(cleaned, "+") {
-		return true
-	}
-	lead := []rune(cleaned)
-	return len(lead) >= 2 && phonenumbers.NormalizeDigitsOnly(string(lead[:2])) == "00"
-}
-
 func Split(e164 string) (region, national string, ok bool) {
 	number, err := phonenumbers.Parse(e164, "")
 	if err != nil || !phonenumbers.IsValidNumber(number) {

@@ -2,6 +2,7 @@ package pages
 
 templ ElementPage(v Element) {
 	@document(v.Copy, head{Title: v.Copy.T("card_information"), Style: v.Assets.CardStyle, Scripts: v.Preload}, elementBody(v.Device)) {
+		@contactFields(v.Copy, v.Assets, v.Customer)
 		<div class="field">
 			<span class="label" id="card-label">{ v.Copy.T("card_information") }</span>
 			<div class="cells" role="group" aria-labelledby="card-label" data-loading>
@@ -28,6 +29,7 @@ templ ElementPage(v Element) {
 			@fieldError(v.Copy, "cvc", "invalid_security_code")
 		</div>
 		<p class="field-error" data-card-unavailable role="alert" hidden>{ v.Copy.T("card_unavailable") }</p>
+		@nameField(v.Copy, v.Customer.Name)
 		@templ.JSONScript("element-data", v.Data)
 		<script src={ v.Assets.Element } defer></script>
 	}

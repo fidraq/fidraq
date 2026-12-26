@@ -686,7 +686,7 @@ type CustomerFields struct {
 	// The customer's email. Unset means required: card networks expect an
 	// email or a phone for 3-D Secure, and email is the one most customers
 	// have to hand. Turn it off only when you ask for the phone instead or
-	// pass the email yourself.
+	// pass the email to confirm in fidraq.js yourself.
 	Email CustomerFields_Requirement `protobuf:"varint,2,opt,name=email,proto3,enum=fidraq.payments.v1.CustomerFields_Requirement" json:"email,omitempty"`
 	// The customer's phone number, asked for with a country picker in front of
 	// it. Unset means off.
