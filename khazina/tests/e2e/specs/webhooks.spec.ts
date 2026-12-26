@@ -8,7 +8,7 @@ import { api, cardFormReady, checkoutSession, dashboard, expectPaid, fillCard, f
 const intentOf = (e: Event) => (e.object.case === 'paymentIntent' ? e.object.value : undefined);
 const sessionOf = (e: Event) => (e.object.case === 'checkoutSession' ? e.object.value : undefined);
 
-test('a payment becomes signed events that the sender tries to deliver and the shop can catch up on', async ({ page }) => {
+test('a payment becomes signed events that the sender tries to deliver and the shop can catch up on', async ({ page }, info) => {
   const merchant = await sandboxMerchant();
   const webhooks = dashboard(WebhookEndpointService, merchant.token);
   const endpoint = await webhooks.createWebhookEndpoint({
@@ -27,7 +27,13 @@ test('a payment becomes signed events that the sender tries to deliver and the s
   await expectPaid(page);
 
   const events = api(EventService, merchant);
-  const { events: all } = await events.listEvents({});
+  const all: Event[] = [];
+  for (let more = true; more; ) {
+    const page = await events.listEvents({ afterEventId: all.at(-1)?.id ?? '' });
+    all.push(...page.events);
+    more = page.hasMore;
+  }
+  info.annotations.push({ type: 'events-before-ours', description: String(all.findIndex((e) => intentOf(e)?.id === session.paymentIntent?.id)) });
   const mine = all.filter((e) => intentOf(e)?.id === session.paymentIntent?.id || sessionOf(e)?.id === session.id);
   expect(mine.map((e) => e.type)).toEqual(['payment_intent.succeeded', 'checkout_session.completed']);
   expect(intentOf(mine[0])?.state).toBe(PaymentIntent_State.SUCCEEDED);
