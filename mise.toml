@@ -391,18 +391,26 @@ shown=$(sed -nE 's|^  imageName: (.+)$|\1|p' "$guide" | sort -u)
 '''
 
 [tasks."lint:helm"]
-description = "Lint the Helm chart, check every values example in the self-host guide, check every resource it renders against the schemas kept in deploy/helm/schemas, check extra monitoring labels never replace its own, check it merges OTEL_RESOURCE_ATTRIBUTES, check that new backup sidecar settings restart the database, check the restore check refuses clusters too old to run it and that its throwaway database fits the CloudNativePG schema, test the FidraqAlert and restore check rules with promtool, check that values.schema.json accepts every yaml values example in the self-host guide and refuses wrong values with a clear message, with no network"
+description = "Lint the Helm chart, check every values example in the self-host guide, check every resource it renders against the schemas kept in deploy/helm/schemas, check it never makes a ClusterRole or ClusterRoleBinding and that its Roles use no wildcard and name every Secret they touch, check extra monitoring labels never replace its own, check it merges OTEL_RESOURCE_ATTRIBUTES, check that new backup sidecar settings restart the database, check the restore check refuses clusters too old to run it and that its throwaway database fits the CloudNativePG schema, test the FidraqAlert and restore check rules with promtool, check that values.schema.json accepts every yaml values example in the self-host guide and refuses wrong values with a clear message, with no network"
 dir = "deploy/helm/fidraq"
 shell = "bash -c"
 run = '''
-set -o pipefail
+set -eo pipefail
 helm lint --strict . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.destination=s3://fidraq-backups/ --set backups.endpoint=https://s3.eu-central-1.amazonaws.com --set backups.credentialsSecret=fidraq-backups
 helm lint --strict . --kube-version 1.36.0 --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.destination=s3://fidraq-backups/ --set backups.endpoint=https://s3.eu-central-1.amazonaws.com --set backups.credentialsSecret=fidraq-backups --set backups.restoreCheck.enabled=true --set metrics.prometheusRule.enabled=true
 helm lint --strict . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.enabled=false
-helm template fidraq . --kube-version 1.36.0 --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.destination=s3://fidraq-backups/ --set backups.endpoint=https://s3.eu-central-1.amazonaws.com --set backups.credentialsSecret=fidraq-backups --set backups.encryptionKeySecret=fidraq-backups --set backups.restoreCheck.enabled=true --set postgres.name=fidraq-db-2 --set postgres.instances=2 --set postgres.restore.from=fidraq-db --set postgres.restore.to=2026-12-22T10:00:00Z --set metrics.prometheusRule.enabled=true --set metrics.grafanaDashboards.enabled=true --set metrics.podMonitor.enabled=true --set networkPolicy.metricsFrom[0].podSelector.matchLabels.app=prometheus --values ../tests/env-example.yaml \
-  | kubeconform -strict -summary \
+everything=$(helm template fidraq . --kube-version 1.36.0 --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.destination=s3://fidraq-backups/ --set backups.endpoint=https://s3.eu-central-1.amazonaws.com --set backups.credentialsSecret=fidraq-backups --set backups.encryptionKeySecret=fidraq-backups --set backups.restoreCheck.enabled=true --set postgres.name=fidraq-db-2 --set postgres.instances=2 --set postgres.restore.from=fidraq-db --set postgres.restore.to=2026-12-22T10:00:00Z --set metrics.prometheusRule.enabled=true --set metrics.grafanaDashboards.enabled=true --set metrics.podMonitor.enabled=true --set networkPolicy.metricsFrom[0].podSelector.matchLabels.app=prometheus --values ../tests/env-example.yaml)
+kubeconform -strict -summary \
       -schema-location '{% raw %}../schemas/kubernetes/{{.ResourceKind}}{{.KindSuffix}}.json{% endraw %}' \
-      -schema-location '{% raw %}../schemas/crds/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json{% endraw %}'
+      -schema-location '{% raw %}../schemas/crds/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json{% endraw %}' <<<"$everything"
+rbac() { kubeconform -reject ClusterRole,ClusterRoleBinding -ignore-missing-schemas -summary -schema-location '{% raw %}../tests/rbac/{{.ResourceKind}}.json{% endraw %}' "$@" 2>&1; }
+too_much="The chart may not make a ClusterRole or a ClusterRoleBinding, point a RoleBinding at a ClusterRole, use a * in a Role, or have a Role rule on Secrets that does not list them in resourceNames: Fidraq only needs its own namespace and the Secrets it names"
+checked=$(rbac <<<"$everything") || { echo "$too_much. With everything turned on it does: $checked" >&2; exit 1; }
+grep -qE 'Valid: ([2-9]|[1-9][0-9]+),' <<<"$checked" || { echo "The access check should have read at least the restore check's Role and RoleBinding in the chart rendered with everything turned on, and it read this instead: $checked" >&2; exit 1; }
+checked=$(helm template fidraq . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.enabled=false | rbac) || { echo "$too_much. With backups turned off it does: $checked" >&2; exit 1; }
+if checked=$(rbac ../tests/rbac-refused.yaml) || ! grep -qF "Valid: 0, Invalid: 6, Errors: 2, Skipped: 0" <<<"$checked"; then
+  echo "The access check must refuse every example in deploy/helm/tests/rbac-refused.yaml, the 2 cluster-wide kinds as errors and the other 6 as invalid, and it answered: $checked" >&2; exit 1
+fi
 for checksums in when_supported when_required; do
   rendered=$(helm template fidraq . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.destination=s3://fidraq-backups/ --set backups.endpoint=https://s3.eu-central-1.amazonaws.com --set backups.credentialsSecret=fidraq-backups --set backups.checksums=$checksums)
   sidecar=$(printf '%s\n' "$rendered" | awk '/^  instanceSidecarConfiguration:$/ { inside = 1; next } inside && !/^    / { inside = 0 } inside { print substr($0, 5) }')
