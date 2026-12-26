@@ -1,0 +1,25 @@
+image:
+  tag: deploy-test
+khazina:
+  image:
+    repository: fidraq-deploy-test/khazina
+diwan:
+  image:
+    repository: fidraq-deploy-test/diwan
+secrets:
+  existingSecret: fidraq
+hosts:
+  dashboard: dashboard.fidraq.test
+  api: api.fidraq.test
+  checkout: checkout.fidraq.test
+smtp:
+  from: Fidraq <no-reply@fidraq.test>
+backups:
+  destination: s3://fidraq-backups/
+  endpoint: http://rustfs.rustfs.svc:9000
+  credentialsSecret: fidraq-backups
+  restoreCheck:
+    enabled: true
+ingress:
+  annotations:
+    cert-manager.io/cluster-issuer: deploy-test

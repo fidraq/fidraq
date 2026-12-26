@@ -1,0 +1,30 @@
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: deploy-test-root
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: deploy-test-ca
+  namespace: cert-manager
+spec:
+  isCA: true
+  commonName: Fidraq deploy test
+  secretName: deploy-test-ca
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    name: deploy-test-root
+    kind: ClusterIssuer
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: deploy-test
+spec:
+  ca:
+    secretName: deploy-test-ca

@@ -26,6 +26,7 @@ hurl = "8.1.0"
 cloudflared = "2026.11.1"
 helm = "4.3.3"
 k3d = "5.9.0"
+kubectl = "1.37.4"
 kubeconform = "0.8.0"
 "aqua:prometheus/prometheus" = "3.17.0"
 
@@ -177,6 +178,10 @@ run = [
   "bun playwright install --with-deps chromium",
   "bun playwright test",
 ]
+
+[tasks."test:deploy"]
+description = "Install the Helm chart on k3s in a throwaway k3d cluster of its own, with the operators the self-host guide names and RustFS as the backup bucket, then check that the dashboard, the API and the checkout answer through the ingress, that backups reach the bucket, that the chart's restore check passes and that postgres.restore brings the data back to a chosen moment. Needs Docker and about 6 GB of memory; --keep leaves the cluster running. Never part of check"
+run = "deploy/helm/tests/deploy/run.sh"
 
 [tasks.mpgs]
 description = "Send a request to the MPGS test merchant: mise run mpgs <file> --variable order=..."
@@ -374,7 +379,7 @@ run = [
 ]
 
 [tasks."lint:versions"]
-description = "Fail if the Go versions (go.work, which mise reads, khazina/go.mod and its Dockerfile) or the Postgres versions (the Helm chart, the e2e tests and dev) disagree, or the self-host backups page restores with another Postgres image than the Helm chart"
+description = "Fail if the Go versions (go.work, which mise reads, khazina/go.mod and its Dockerfile) or the Postgres versions (the Helm chart, the e2e tests and dev) disagree, or the self-host backups page restores with another Postgres image than the Helm chart, or the self-host guide installs another k3s, Helm, cert-manager, CloudNativePG or Barman Cloud plugin than the deploy test runs, or the deploy test's k3d helper image is not the k3d pinned here"
 run = '''
 work=$(awk '$1 == "go" { print $2 }' go.work)
 mod=$(awk '$1 == "go" { print $2 }' khazina/go.mod)
@@ -388,6 +393,17 @@ image=$(sed -nE 's|^  imageName: (ghcr.io/cloudnative-pg/postgresql:.+)$|\1|p' d
 guide=docs/site/src/content/docs/self-host/backups.mdx
 shown=$(sed -nE 's|^  imageName: (.+)$|\1|p' "$guide" | sort -u)
 [ -n "$image" ] && [ "$shown" = "$image" ] || { echo "$guide restores with the Postgres image ${shown:-(none found)}, but the Helm chart runs $image: they must match" >&2; exit 1; }
+install=docs/site/src/content/docs/self-host/kubernetes.mdx
+tested=deploy/helm/tests/deploy/run.sh
+same() { [ -n "$2" ] && [ "$2" = "$3" ] || { echo "$install installs $1 ${2:-(none found)}, but $tested tests ${3:-(none found)}: the guide says these are the versions Fidraq is tested with, so they must match" >&2; exit 1; }; }
+same k3s "$(sed -nE "s/.*INSTALL_K3S_VERSION='(v[0-9.]+)\+(k3s[0-9]+)'.*/\1-\2/p" "$install")" "$(sed -nE "s|^k3s_image='rancher/k3s:([^@]+)@sha256:[0-9a-f]{64}'$|\1|p" "$tested")"
+same cert-manager "$(sed -nE 's|.*jetstack/cert-manager --version ([^ ]+).*|\1|p' "$install")" "$(sed -nE "s/^cert_manager_version='(.+)'$/\1/p" "$tested")"
+same CloudNativePG "$(sed -nE 's|.*cnpg/cloudnative-pg --version ([^ ]+).*|\1|p' "$install")" "$(sed -nE "s/^cloudnative_pg_version='(.+)'$/\1/p" "$tested")"
+same 'the Barman Cloud plugin' "$(sed -nE 's|.*cnpg/plugin-barman-cloud --version ([^ ]+).*|\1|p' "$install")" "$(sed -nE "s/^barman_cloud_version='(.+)'$/\1/p" "$tested")"
+same Helm "$(sed -nE 's|.*scripts/get-helm-4 .* --version v([0-9.]+).*|\1|p' "$install")" "$(sed -nE 's/^helm = "(.+)"$/\1/p' mise.toml)"
+k3d=$(sed -nE 's/^k3d = "(.+)"$/\1/p' mise.toml)
+helper=$(sed -nE "s|^export K3D_IMAGE_TOOLS='ghcr.io/k3d-io/k3d-tools:([^@]+)@sha256:[0-9a-f]{64}'$|\1|p" "$tested")
+[ -n "$k3d" ] && [ "$k3d" = "$helper" ] || { echo "mise.toml pins k3d $k3d, but $tested runs the k3d helper image ${helper:-(none found)}: they must match" >&2; exit 1; }
 '''
 
 [tasks."lint:helm"]

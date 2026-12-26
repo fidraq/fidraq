@@ -51,6 +51,7 @@ khazina runs on <http://localhost:8080> and diwan on <http://localhost:5173>. `m
 mise tasks                 # everything there is
 mise run check             # every lint and test that CI runs
 mise run test:e2e          # real payments against the MPGS sandbox, with its test merchant in mise.local.toml
+mise run test:deploy       # the Helm chart on k3s in a throwaway k3d cluster: install, back up to RustFS, restore
 mise run dev:public        # the checkout on a public address, so 3-D Secure and phones work
 mise run setup:tunnels     # your own Cloudflare tunnels for the two above, with one sign-in
 ```
