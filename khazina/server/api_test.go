@@ -121,8 +121,13 @@ func (m *mailbox) last(t *testing.T) email.Template {
 
 func newAPI(t *testing.T, perMinute int) *api {
 	t.Helper()
+	return newAPIOn(t, testutil.SetupIsolatedDB(t), perMinute)
+}
+
+func newAPIOn(t *testing.T, db testutil.TestDB, perMinute int) *api {
+	t.Helper()
 	fake := gatewaytest.New()
-	a := build(t, perMinute, payments.WithResolver(fakeGateways{fake}))
+	a := buildOn(t, db, perMinute, payments.WithResolver(fakeGateways{fake}))
 	a.fake = fake
 	a.gateway = a.seed.Gateway(a.account.ID, store.EnvironmentTest)
 	return a
@@ -130,7 +135,11 @@ func newAPI(t *testing.T, perMinute int) *api {
 
 func build(t *testing.T, perMinute int, options ...payments.Option) *api {
 	t.Helper()
-	db := testutil.SetupIsolatedDB(t)
+	return buildOn(t, testutil.SetupIsolatedDB(t), perMinute, options...)
+}
+
+func buildOn(t *testing.T, db testutil.TestDB, perMinute int, options ...payments.Option) *api {
+	t.Helper()
 	q := store.New(db.Pool)
 	s := seed.New(t, db.Pool)
 	account, user := s.AccountWithOwner()

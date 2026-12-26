@@ -1,0 +1,146 @@
+package testutil
+
+import (
+	"io"
+	"net"
+	"net/url"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgproto3"
+	"github.com/stretchr/testify/require"
+)
+
+type WriterState int
+
+const (
+	WriterServing WriterState = iota
+	WriterShuttingDown
+	WriterGone
+)
+
+type MovingWriter struct {
+	postgres string
+	listener net.Listener
+	mu       sync.Mutex
+	state    WriterState
+	open     map[net.Conn]struct{}
+	logins   int
+	turned   int
+	work     sync.WaitGroup
+}
+
+func StartMovingWriter(t *testing.T, dsn string) (*MovingWriter, string) {
+	t.Helper()
+	address, err := url.Parse(dsn)
+	require.NoError(t, err)
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	w := &MovingWriter{postgres: address.Host, listener: listener, open: map[net.Conn]struct{}{}}
+	w.work.Go(w.accept)
+	t.Cleanup(func() {
+		require.NoError(t, listener.Close())
+		w.dropOpen()
+		w.work.Wait()
+	})
+	address.Host = listener.Addr().String()
+	return w, address.String()
+}
+
+func (w *MovingWriter) accept() {
+	for {
+		client, err := w.listener.Accept()
+		if err != nil {
+			return
+		}
+		w.mu.Lock()
+		state := w.state
+		if state == WriterServing {
+			w.open[client] = struct{}{}
+			w.logins++
+		} else {
+			w.turned++
+		}
+		w.mu.Unlock()
+		switch state {
+		case WriterServing:
+			w.work.Go(func() { w.serve(client) })
+		case WriterShuttingDown:
+			w.work.Go(func() { w.refuse(client) })
+		case WriterGone:
+			_ = client.Close()
+		}
+	}
+}
+
+func (w *MovingWriter) serve(client net.Conn) {
+	defer w.forget(client)
+	server, err := net.Dial("tcp", w.postgres)
+	if err != nil {
+		return
+	}
+	w.mu.Lock()
+	w.open[server] = struct{}{}
+	w.mu.Unlock()
+	defer w.forget(server)
+	done := make(chan struct{}, 2)
+	go func() { _, _ = io.Copy(server, client); done <- struct{}{} }()
+	go func() { _, _ = io.Copy(client, server); done <- struct{}{} }()
+	<-done
+	_ = client.Close()
+	_ = server.Close()
+	<-done
+}
+
+func (w *MovingWriter) refuse(client net.Conn) {
+	defer func() { _ = client.Close() }()
+	backend := pgproto3.NewBackend(client, client)
+	if _, err := backend.ReceiveStartupMessage(); err != nil {
+		return
+	}
+	backend.Send(&pgproto3.ErrorResponse{Severity: "FATAL", Code: "57P03", Message: "the database system is shutting down"})
+	_ = backend.Flush()
+}
+
+func (w *MovingWriter) forget(conn net.Conn) {
+	_ = conn.Close()
+	w.mu.Lock()
+	delete(w.open, conn)
+	w.mu.Unlock()
+}
+
+func (w *MovingWriter) dropOpen() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for conn := range w.open {
+		_ = conn.Close()
+	}
+}
+
+func (w *MovingWriter) LoginsServed() int {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.logins
+}
+
+func (w *MovingWriter) WaitForTurnedAway(t *testing.T, more int) {
+	t.Helper()
+	w.mu.Lock()
+	target := w.turned + more
+	w.mu.Unlock()
+	require.Eventually(t, func() bool {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		return w.turned >= target
+	}, time.Minute, time.Millisecond)
+}
+
+func (w *MovingWriter) Become(state WriterState) {
+	w.mu.Lock()
+	w.state = state
+	w.mu.Unlock()
+	if state != WriterServing {
+		w.dropOpen()
+	}
+}

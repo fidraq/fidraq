@@ -14,6 +14,7 @@ import (
 	"golang.org/x/text/language"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 
+	"github.com/fidraq/fidraq/khazina/internal/database"
 	"github.com/fidraq/fidraq/khazina/internal/i18n"
 	"github.com/fidraq/fidraq/khazina/internal/payments"
 	"github.com/fidraq/fidraq/khazina/internal/payments/store"
@@ -152,4 +153,25 @@ func violations(t *testing.T, err *connect.Error) []*errdetails.BadRequest_Field
 	}
 	t.Fatal("no BadRequest detail")
 	return nil
+}
+
+func TestADatabaseThatStayedAwayIsATryAgainNotOurBugAndNotTheGateway(t *testing.T) {
+	away := fmt.Errorf("begin: %w", fmt.Errorf("%w for 20s: dial tcp 10.1.2.3:5432: connection refused", database.ErrDatabaseAway))
+	for name, err := range map[string]error{
+		"alone":                       away,
+		"while recording a bank call": errors.Join(&payments.Error{Kind: payments.ErrGateway, Reason: reason.GatewayUnavailable}, away),
+		"inside a service error":      &payments.Error{Kind: payments.ErrConflict, Reason: reason.SessionCanceled, Cause: away},
+	} {
+		var logs bytes.Buffer
+		ctx := zerolog.New(&logs).WithContext(arabic())
+
+		out := decode(t, From(ctx, err))
+
+		require.Equal(t, connect.CodeUnavailable, out.code, name)
+		require.Equal(t, string(reason.ServiceUnavailable), out.info.GetReason(), name)
+		require.Equal(t, "The service is briefly unavailable. Try again in a few seconds.", out.message, name)
+		require.Equal(t, "الخدمة غير متاحة الآن. حاول مرة أخرى بعد ثوانٍ.", out.localized.GetMessage(), name)
+		require.NotContains(t, logs.String(), `"alert"`, "%s: the pool alerts once for the outage; a request that meets it does not alert again", name)
+		require.NotContains(t, logs.String(), "the payment gateway failed", name)
+	}
 }

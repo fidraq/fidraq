@@ -39,8 +39,7 @@ func NewSessionInterceptor(auth identity.AuthService, origin string) connect.Ser
 				return apierr.New(ctx, connect.CodeUnauthenticated, reason.SignInAgain)
 			}
 			if err != nil {
-				log.Ctx(ctx).Error().Err(err).Msg("failed to read the dashboard session")
-				return apierr.New(ctx, connect.CodeInternal, reason.Internal)
+				return apierr.From(ctx, err)
 			}
 			ctx = fidraqcontext.WithUserID(ctx, login.UserID)
 			ctx = fidraqcontext.WithSessionID(ctx, login.SessionID)

@@ -11,6 +11,7 @@ import (
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 
 	"github.com/fidraq/fidraq/khazina/internal/alerts"
+	"github.com/fidraq/fidraq/khazina/internal/database"
 	"github.com/fidraq/fidraq/khazina/internal/i18n"
 	"github.com/fidraq/fidraq/khazina/internal/payments"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
@@ -49,6 +50,10 @@ var fallbacks = map[connect.Code]reason.Reason{
 }
 
 func From(ctx context.Context, err error) *connect.Error {
+	if errors.Is(err, database.ErrDatabaseAway) {
+		log.Ctx(ctx).Warn().Err(err).Msg("a call failed because the database stayed away for the whole wait")
+		return New(ctx, connect.CodeUnavailable, reason.ServiceUnavailable).WithCause(err)
+	}
 	code, why, params := classify(ctx, err)
 	if code == connect.CodeUnavailable {
 		log.Ctx(ctx).Warn().Err(err).Msg("the payment gateway failed")

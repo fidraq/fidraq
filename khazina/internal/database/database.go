@@ -12,15 +12,19 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/exaring/otelpgx"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 	"github.com/riverqueue/river/rivermigrate"
 	"github.com/rs/zerolog/log"
+	"golang.org/x/sync/singleflight"
 
+	"github.com/fidraq/fidraq/khazina/internal/alerts"
 	identitystore "github.com/fidraq/fidraq/khazina/internal/identity/store"
 	paymentsstore "github.com/fidraq/fidraq/khazina/internal/payments/store"
 )
@@ -44,6 +48,10 @@ func searchPath() string {
 }
 
 func NewPool(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
+	return NewPoolWaiting(ctx, dsn, writerWait)
+}
+
+func NewPoolWaiting(ctx context.Context, dsn string, wait time.Duration) (*pgxpool.Pool, error) {
 	cfg, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("read the database address: %w", err)
@@ -51,6 +59,23 @@ func NewPool(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
 	cfg.ConnConfig.RuntimeParams["search_path"] = searchPath()
 	if !strings.Contains(dsn, "pool_max_conns") {
 		cfg.MaxConns = defaultMaxConns
+	}
+	var waiting singleflight.Group
+	var away atomic.Bool
+	cfg.BeforeConnect = func(connecting context.Context, conn *pgx.ConnConfig) error {
+		_, err, _ := waiting.Do("", func() (any, error) {
+			err := waitForWriter(connecting, &conn.Config, wait)
+			if errors.Is(err, ErrDatabaseAway) && away.CompareAndSwap(false, true) {
+				alerts.Raise(ctx, alerts.Alert{Kind: alerts.DatabaseAway, Message: "the database has not accepted connections for the whole wait, so requests fail until it is back", Err: err})
+			}
+			return nil, err
+		})
+		return err
+	}
+	cfg.ShouldPing = always
+	cfg.PrepareConn = func(context.Context, *pgx.Conn) (bool, error) {
+		away.Store(false)
+		return true, nil
 	}
 	cfg.ConnConfig.Tracer = otelpgx.NewTracer(otelpgx.WithSpanNameFunc(QueryName))
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
@@ -62,6 +87,55 @@ func NewPool(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
 		return nil, fmt.Errorf("record database pool metrics: %w", err)
 	}
 	return pool, nil
+}
+
+var ErrDatabaseAway = errors.New("the database has not accepted connections")
+
+func waitForWriter(ctx context.Context, cfg *pgconn.Config, wait time.Duration) error {
+	closed := ctx
+	ctx, cancel := context.WithTimeout(ctx, wait)
+	defer cancel()
+	started := time.Now()
+	pause := writerRetryFirst
+	waited := false
+	for {
+		conn, err := pgconn.ConnectConfig(ctx, cfg)
+		if err == nil {
+			if waited {
+				log.Ctx(ctx).Info().Dur("waited", time.Since(started)).Msg("the database accepts connections again")
+			}
+			_ = conn.Close(ctx)
+			return nil
+		}
+		if !writerAway(err) {
+			return err
+		}
+		if !waited {
+			log.Ctx(ctx).Warn().Err(err).Dur("wait", wait).Msg("the database does not accept connections, as when its writer moves to another server; waiting for it instead of failing the request")
+			waited = true
+		}
+		select {
+		case <-ctx.Done():
+			if closed.Err() != nil {
+				return fmt.Errorf("the database pool closed while a request waited for the database: %s", err.Error())
+			}
+			return fmt.Errorf("%w for %s: %s", ErrDatabaseAway, wait, err.Error())
+		case <-time.After(pause):
+		}
+		pause = min(pause*2, writerRetryLast)
+	}
+}
+
+func writerAway(err error) bool {
+	var refused *pgconn.PgError
+	if !errors.As(err, &refused) {
+		return true
+	}
+	return refused.Code == cannotConnectNow
+}
+
+func always(context.Context, pgxpool.ShouldPingParams) bool {
+	return true
 }
 
 func QueryName(sql string) string {
@@ -85,7 +159,14 @@ const (
 
 const migrateLock int64 = 4_736_120_955_817
 
-const databaseWait = 2 * time.Minute
+const (
+	databaseWait     = 2 * time.Minute
+	writerWait       = 20 * time.Second
+	writerRetryFirst = 50 * time.Millisecond
+	writerRetryLast  = 500 * time.Millisecond
+)
+
+const cannotConnectNow = "57P03"
 
 func Migrate(ctx context.Context, dsn string) (err error) {
 	holder, err := connectWhenUp(ctx, dsn)

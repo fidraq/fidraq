@@ -36,8 +36,7 @@ func (s *service) GetWorkspace(ctx context.Context, _ *workspacepbv1.GetWorkspac
 
 	resp, err := s.organizations.ListForUser(ctx, identity.ListOrganizationsForUserRequest{UserID: userID})
 	if err != nil {
-		log.Ctx(ctx).Error().Err(err).Msg("failed to list organizations")
-		return nil, apierr.New(ctx, connect.CodeInternal, reason.Internal)
+		return nil, apierr.From(ctx, err)
 	}
 
 	organizations := make([]*workspacepbv1.Organization, len(resp.Organizations))

@@ -50,8 +50,7 @@ func (s *service) StartEmailSignIn(ctx context.Context, r *authpbv1.StartEmailSi
 		log.Ctx(ctx).Info().Msg("refused a sign-in email over the per-address limit")
 		return nil, apierr.New(ctx, connect.CodeResourceExhausted, reason.SignInEmailsExhausted)
 	case err != nil:
-		log.Ctx(ctx).Error().Err(err).Msg("failed to start an email sign-in")
-		return nil, apierr.New(ctx, connect.CodeInternal, reason.Internal)
+		return nil, apierr.From(ctx, err)
 	}
 	dashboard.SetCookie(ctx, dashboard.SignInCookie, started.BrowserSecret, started.ExpiresAt)
 	return &authpbv1.StartEmailSignInResponse{ResendTime: timestamppb.New(started.ResendAt), ExpireTime: timestamppb.New(started.ExpiresAt)}, nil
@@ -76,8 +75,7 @@ func (s *service) VerifyEmailCode(ctx context.Context, r *authpbv1.VerifyEmailCo
 		log.Ctx(ctx).Info().Msg("refused a sign-in code over the per-network limit")
 		return nil, apierr.New(ctx, connect.CodeResourceExhausted, reason.SignInCodesPaused)
 	case err != nil:
-		log.Ctx(ctx).Error().Err(err).Msg("failed to verify a sign-in code")
-		return nil, apierr.New(ctx, connect.CodeInternal, reason.Internal)
+		return nil, apierr.From(ctx, err)
 	}
 	dashboard.ClearCookie(ctx, dashboard.SignInCookie)
 	dashboard.SetCookie(ctx, dashboard.SessionCookie, signedIn.SessionSecret, signedIn.ExpiresAt)
@@ -86,8 +84,7 @@ func (s *service) VerifyEmailCode(ctx context.Context, r *authpbv1.VerifyEmailCo
 
 func (s *service) SignOut(ctx context.Context, _ *authpbv1.SignOutRequest) (*authpbv1.SignOutResponse, error) {
 	if err := s.auth.SignOut(ctx, dashboard.Cookie(ctx, dashboard.SessionCookie)); err != nil {
-		log.Ctx(ctx).Error().Err(err).Msg("failed to sign out")
-		return nil, apierr.New(ctx, connect.CodeInternal, reason.Internal)
+		return nil, apierr.From(ctx, err)
 	}
 	dashboard.ClearCookie(ctx, dashboard.SessionCookie)
 	return &authpbv1.SignOutResponse{}, nil

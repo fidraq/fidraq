@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -53,6 +54,25 @@ var (
 
 func SetupIsolatedDB(t *testing.T) TestDB {
 	t.Helper()
+	name, dsn := isolatedDatabase(t)
+	pool, err := database.NewPool(context.Background(), dsn)
+	require.NoError(t, err)
+	t.Cleanup(pool.Close)
+	return TestDB{Pool: pool, Name: name}
+}
+
+func SetupIsolatedDBBehindMovingWriter(t *testing.T, wait time.Duration) (TestDB, *MovingWriter) {
+	t.Helper()
+	name, dsn := isolatedDatabase(t)
+	writer, dsn := StartMovingWriter(t, dsn)
+	pool, err := database.NewPoolWaiting(context.Background(), dsn, wait)
+	require.NoError(t, err)
+	t.Cleanup(pool.Close)
+	return TestDB{Pool: pool, Name: name}, writer
+}
+
+func isolatedDatabase(t *testing.T) (string, string) {
+	t.Helper()
 	ctx := context.Background()
 
 	setupOnce.Do(func() { current, setupErr = prepare(ctx) })
@@ -75,11 +95,7 @@ func SetupIsolatedDB(t *testing.T) TestDB {
 
 	dsn, err := replaceDatabase(baseDSN, name)
 	require.NoError(t, err)
-	pool, err := database.NewPool(ctx, dsn)
-	require.NoError(t, err)
-	t.Cleanup(pool.Close)
-
-	return TestDB{Pool: pool, Name: name}
+	return name, dsn
 }
 
 func prepare(ctx context.Context) (process, error) {
