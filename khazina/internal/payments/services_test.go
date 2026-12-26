@@ -414,7 +414,7 @@ func TestEachCallerReachesOnlyItsOwnDoors(t *testing.T) {
 	require.NoError(t, err)
 	customer, visitor, user := s.asCustomer(cs), WithCaller(s.ctx, Visitor{}), s.asUser()
 	test := store.EnvironmentTest
-	open := OpenPaymentLinkRequest{ID: link.ID, Customer: CustomerDetails{Name: "Ali", Phone: "+966500000001"}}
+	open := OpenPaymentLinkRequest{ID: link.ID, Customer: CustomerDetails{Name: "Ali", Email: "ali@example.com"}}
 
 	for name, call := range map[string]func() error{
 		"customer creates a session": func() error {
@@ -785,19 +785,19 @@ func TestPaymentLinks(t *testing.T) {
 
 	shown, err := s.links.Show(visitor, ShowPaymentLinkRequest{ID: link.ID})
 	require.NoError(t, err)
-	require.Equal(t, LinkPage{ID: link.ID, MerchantName: "Test Account", Amount: 5000, Currency: money.Currency("BHD"), Description: "Gym month", TestMode: true, Available: true, Form: CustomerForm{Name: AskRequired, Email: AskOff, Phone: AskOff, EmailOrPhone: true}}, *shown)
+	require.Equal(t, LinkPage{ID: link.ID, MerchantName: "Test Account", Amount: 5000, Currency: money.Currency("BHD"), Description: "Gym month", TestMode: true, Available: true, Form: CustomerForm{Name: AskRequired, Email: AskRequired, Phone: AskOff}}, *shown)
 	_, err = s.links.Get(visitor, GetPaymentLinkRequest{ID: link.ID})
 	require.ErrorIs(t, err, ErrNotFound)
 
 	_, err = s.links.Open(visitor, OpenPaymentLinkRequest{ID: link.ID, Customer: CustomerDetails{Name: "Ali"}})
 	require.ErrorIs(t, err, ErrInvalid)
 
-	opened, err := s.links.Open(visitor, OpenPaymentLinkRequest{ID: link.ID, Customer: CustomerDetails{Name: "Ali", Phone: "+966500000001"}})
+	opened, err := s.links.Open(visitor, OpenPaymentLinkRequest{ID: link.ID, Customer: CustomerDetails{Name: "Ali", Email: "ali1@example.com"}})
 	require.NoError(t, err)
 	require.Equal(t, link.ID, *opened.LinkID)
 	require.Equal(t, "Gym month", opened.Intent.Description)
 	require.WithinDuration(t, inAnHour, opened.ExpiresAt, time.Second)
-	again, err := s.links.Open(visitor, OpenPaymentLinkRequest{ID: link.ID, Customer: CustomerDetails{Name: "Turki", Phone: "+966500000002"}})
+	again, err := s.links.Open(visitor, OpenPaymentLinkRequest{ID: link.ID, Customer: CustomerDetails{Name: "Turki", Email: "ali2@example.com"}})
 	require.NoError(t, err)
 	require.NotEqual(t, opened.ID, again.ID)
 	require.Equal(t, succeeded, s.pay(opened, "tok-ok", gatewaytest.Approve).Status)
@@ -812,7 +812,7 @@ func TestPaymentLinks(t *testing.T) {
 
 	_, err = s.links.Update(s.asUser(), UpdatePaymentLinkRequest{ID: link.ID, IsActive: ptr.To(false)})
 	require.NoError(t, err)
-	_, err = s.links.Open(visitor, OpenPaymentLinkRequest{ID: link.ID, Customer: CustomerDetails{Name: "Ali", Phone: "+966500000001"}})
+	_, err = s.links.Open(visitor, OpenPaymentLinkRequest{ID: link.ID, Customer: CustomerDetails{Name: "Ali", Email: "ali1@example.com"}})
 	require.ErrorIs(t, err, ErrConflict)
 	closed, err := s.links.Show(visitor, ShowPaymentLinkRequest{ID: link.ID})
 	require.NoError(t, err)
@@ -836,7 +836,7 @@ func TestAnExpiredLinkOpensNothing(t *testing.T) {
 	_, err = s.db.Pool.Exec(s.ctx, "UPDATE payment_links SET expires_at = NOW() - interval '1 second' WHERE id = $1", link.ID)
 	require.NoError(t, err)
 
-	_, err = s.links.Open(WithCaller(s.ctx, Visitor{}), OpenPaymentLinkRequest{ID: link.ID, Customer: CustomerDetails{Name: "Ali", Phone: "+966500000001"}})
+	_, err = s.links.Open(WithCaller(s.ctx, Visitor{}), OpenPaymentLinkRequest{ID: link.ID, Customer: CustomerDetails{Name: "Ali", Email: "ali@example.com"}})
 
 	require.ErrorIs(t, err, ErrConflict)
 	past := time.Now().Add(-time.Hour)
@@ -899,7 +899,7 @@ func TestADeletedAccountTakesNoMorePayments(t *testing.T) {
 		},
 		"see link": func() error { _, err := s.links.Show(visitor, ShowPaymentLinkRequest{ID: link.ID}); return err },
 		"open link": func() error {
-			_, err := s.links.Open(visitor, OpenPaymentLinkRequest{ID: link.ID, Customer: CustomerDetails{Name: "Ali", Phone: "+966500000001"}})
+			_, err := s.links.Open(visitor, OpenPaymentLinkRequest{ID: link.ID, Customer: CustomerDetails{Name: "Ali", Email: "ali@example.com"}})
 			return err
 		},
 	} {
@@ -1073,9 +1073,11 @@ func TestTheMerchantSeesWhoPaid(t *testing.T) {
 
 	link, err := s.links.Create(s.asUser(), CreatePaymentLinkRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest, Money: Money{Amount: "5", Currency: "BHD"}, Description: "Gym"})
 	require.NoError(t, err)
-	fromLink, err := s.links.Open(WithCaller(s.ctx, Visitor{}), OpenPaymentLinkRequest{ID: link.ID, Customer: CustomerDetails{Name: "Ali", Phone: "+966500000001"}})
+	fromLink, err := s.links.Open(WithCaller(s.ctx, Visitor{}), OpenPaymentLinkRequest{ID: link.ID, Customer: CustomerDetails{Name: "Ali", Email: "ali@example.com"}})
 	require.NoError(t, err)
-	unpaid := s.session()
+	unpaid := s.session(func(r *CreateCheckoutSessionRequest) {
+		r.Fields = CustomerFields{Email: RequirementOff, Phone: RequirementRequired}
+	})
 	s.fake.WillForToken("tok-declined", gatewaytest.Decline)
 	r = s.attemptRequest(unpaid, "tok-declined")
 	r.Customer = CustomerDetails{Name: "Faisal Alqahtani", Phone: "+966500000008"}
@@ -1088,7 +1090,7 @@ func TestTheMerchantSeesWhoPaid(t *testing.T) {
 
 	want := map[uuid.UUID]CustomerDetails{
 		request.Intent.ID:  {Name: "Faisal", Email: "faisal@example.com"},
-		fromLink.Intent.ID: {Name: "Ali", Phone: "+966500000001"},
+		fromLink.Intent.ID: {Name: "Ali", Email: "ali@example.com"},
 		unpaid.Intent.ID:   {Name: "Fahad Alotaibi", Phone: "+966500000009"},
 	}
 	intents, err := s.intents.List(s.asUser(), ListPaymentIntentsRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest})
@@ -1216,7 +1218,7 @@ func TestALinkSwitchedOffWhileOpeningOpensNothing(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() {
-		_, err := s.links.Open(WithCaller(s.ctx, Visitor{}), OpenPaymentLinkRequest{ID: link.ID, Customer: CustomerDetails{Name: "Ali", Phone: "+966500000001"}})
+		_, err := s.links.Open(WithCaller(s.ctx, Visitor{}), OpenPaymentLinkRequest{ID: link.ID, Customer: CustomerDetails{Name: "Ali", Email: "ali@example.com"}})
 		done <- err
 	}()
 	s.waitForLockWait()

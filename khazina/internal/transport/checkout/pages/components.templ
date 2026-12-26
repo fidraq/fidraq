@@ -29,9 +29,6 @@ templ message(title, body string) {
 }
 
 templ contactFields(c Copy, a Assets, cust Customer) {
-	if cust.Contact.Shown() {
-		@field(c, "contact", "email_or_phone", "text", "email", cust.Contact, cust.Contact.Required(), templ.Attributes{"maxlength": "320", "spellcheck": "false", "autocapitalize": "off", "autocorrect": "off"})
-	}
 	if cust.Email.Shown() {
 		@field(c, "email", "email", "email", "email", cust.Email, cust.Email.Required(), templ.Attributes{"maxlength": "320", "spellcheck": "false", "autocorrect": "off"})
 	}
@@ -47,10 +44,7 @@ templ nameField(c Copy, f Field) {
 }
 
 templ previewFields(c Copy, a Assets, country PhoneCountry) {
-	<div class="preview-field" data-preview-field="contact">
-		@field(c, "contact", "email_or_phone", "text", "email", Field{Ask: "optional"}, false, templ.Attributes{})
-	</div>
-	<div class="preview-field" data-preview-field="email" hidden>
+	<div class="preview-field" data-preview-field="email">
 		@field(c, "email", "email", "email", "email", Field{Ask: "optional"}, false, templ.Attributes{})
 	</div>
 	<div class="preview-field" data-preview-field="phone" hidden>

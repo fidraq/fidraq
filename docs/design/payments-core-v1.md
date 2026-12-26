@@ -229,7 +229,7 @@ A payment request is a checkout session the merchant makes in the dashboard and 
 
 A payment link can be paid many times. Opening `/l/plink_x` shows the link's page and creates nothing, because link previews must not make sessions. Submitting its form makes a fresh session and redirects to it. Each customer gets their own session, so links stay out of the money rules entirely.
 
-**Who paid.** A link paid fifty times would otherwise be fifty identical rows, so the page asks the customer who they are. The merchant chooses, per link or session, whether the name, email and phone are off, optional or required. The default is the name plus an email or a phone, because Visa's 3-D Secure rules want one of the two. A field the merchant filled in when making a session is locked: the page shows it read-only and the customer fills in the rest, as Stripe does with `customer_email`. On a link, nobody vouches for what the customer types, so it is a label for the dashboard, not an identity; a merchant matching payments to their own orders uses `external_id`.
+**Who paid.** A link paid fifty times would otherwise be fifty identical rows, so the page asks the customer who they are. The merchant chooses, per link or session, whether the name, email and phone are off, optional or required. Each is its own box. The default is the name and the email, both required, and no phone: Visa's 3-D Secure rules want an email or a phone, and Stripe Checkout also asks for the email by default and the phone only when turned on. A field the merchant filled in when making a session is locked: the page shows it read-only and the customer fills in the rest, as Stripe does with `customer_email`. On a link, nobody vouches for what the customer types, so it is a label for the dashboard, not an identity; a merchant matching payments to their own orders uses `external_id`.
 
 What the customer types is stored on the attempt, never written back to the session, so the session keeps only what the merchant locked, and a reload refills the form from the latest attempt. Descriptions may run over several lines. Every other text is one line, and control and bidirectional-override characters are refused everywhere, so a description can't disguise itself on the page or in the dashboard.
 
@@ -1015,10 +1015,10 @@ Services return typed errors: a kind, a reason code, the values the message need
 
 Every error carries:
 
-- an `ErrorInfo` with a stable reason in UPPER_SNAKE_CASE (`AMOUNT_TOO_PRECISE`, `SESSION_CANCELED`), the domain `fidraq.com`, and the values the message needs (`{"currency": "BHD"}`). Clients decide on the reason, never on the text. Reasons are only ever added. They are Go constants in `internal/pkg/reason`.
+- an `ErrorInfo` with a stable reason in UPPER_SNAKE_CASE (`AMOUNT_TOO_PRECISE`, `SESSION_CANCELED`), the domain `fidraq.com`, and the values the message needs (`{"currency": "BHD"}`). Clients decide on the reason, never on the text. After v0.1.0, reasons are only ever added. They are Go constants in `internal/pkg/reason`.
 - a `LocalizedMessage` in the caller's language, chosen from `Accept-Language`: Arabic or English for now, and anything else gets English.
 - the plain `message`, always in English, for developers and logs.
-- for a request with bad fields, a `BadRequest` naming every bad field, each with its own reason and localized message. Proto rules give reasons like `FIELD_REQUIRED` and `FIELD_PATTERN`; checks in the service name the fields they refuse too, such as `customer.phone` with `PHONE_INVALID`, or both `customer.email` and `customer.phone` with `CUSTOMER_CONTACT_REQUIRED`.
+- for a request with bad fields, a `BadRequest` naming every bad field, each with its own reason and localized message. Proto rules give reasons like `FIELD_REQUIRED` and `FIELD_PATTERN`; checks in the service name the fields they refuse too, such as `customer.phone` with `PHONE_INVALID`, or `customer.email` with `CUSTOMER_EMAIL_REQUIRED`.
 
 Two errors carry a detail, so a client acts without another call. When `CreateAttempt` is refused because another attempt is active, the error carries that attempt. A failed gateway check carries the saved gateway and the reason to show.
 

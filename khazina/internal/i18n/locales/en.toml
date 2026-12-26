@@ -50,7 +50,6 @@ FIELD_LOCKED = "{field} was set before the checkout opened and cannot be changed
 CUSTOMER_NAME_REQUIRED = "Enter the name on the card."
 CUSTOMER_EMAIL_REQUIRED = "Enter your email."
 CUSTOMER_PHONE_REQUIRED = "Enter your phone number."
-CUSTOMER_CONTACT_REQUIRED = "Enter an email or a phone number, so your bank can confirm the payment."
 CURRENCY_UNKNOWN = "\"{currency}\" is not a currency. Use an ISO 4217 code like BHD or SAR."
 CURRENCY_NOT_ACCEPTED = "No active gateway takes {currency}. Make a gateway that accepts it active."
 AMOUNT_NOT_DECIMAL = "The amount must be a plain decimal like 12.500."

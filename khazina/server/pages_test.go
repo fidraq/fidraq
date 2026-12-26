@@ -246,7 +246,7 @@ func TestTheMerchantsDetailsAreLockedAndEverythingIsEscaped(t *testing.T) {
 	require.Contains(t, got.body, "Tea &amp; &lt;b&gt;cakes&lt;/b&gt;")
 	require.NotContains(t, got.body, "<script>alert(1)")
 	require.Regexp(t, `name="name" value="Faisal &lt;script&gt;alert\(1\)&lt;/script&gt;" readonly data-locked`, got.body, "what the merchant fixed is read-only")
-	require.Regexp(t, `name="contact" value="" autocomplete="email"`, got.body, "what the merchant left empty is the customer's to fill")
+	require.Regexp(t, `name="email" value="" autocomplete="email"`, got.body, "what the merchant left empty is the customer's to fill")
 }
 
 func TestAMissingOrBrokenSessionIsNotFound(t *testing.T) {
@@ -442,8 +442,9 @@ func TestALinkPageAsksWhoIsPayingAndCreatesNothing(t *testing.T) {
 	require.Equal(t, http.StatusOK, got.status)
 	require.Contains(t, got.body, "Gym month")
 	require.Contains(t, got.body, `<form class="pay" method="post" action="/l/`+link.Id+`">`)
-	require.Contains(t, got.body, `name="contact"`)
+	require.Contains(t, got.body, `name="email"`)
 	require.Contains(t, got.body, `autocomplete="cc-name"`)
+	require.NotContains(t, got.body, `name="phone"`, "the phone is off unless the merchant asks for it")
 	sessions, err := a.sessions.ListCheckoutSessions(a.asMerchant(), &paymentspbv1.ListCheckoutSessionsRequest{
 		AccountId: a.accountID(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST,
 	})
@@ -455,7 +456,7 @@ func TestOpeningALinkGoesToANewCheckout(t *testing.T) {
 	a := newAPI(t, 30)
 	link := a.link(true)
 
-	got := a.visit(http.MethodPost, "/l/"+link.Id+"?lang=ar", nil, url.Values{"name": {"Faisal"}, "phone": {"+966 55 000 0000"}, "email": {""}})
+	got := a.visit(http.MethodPost, "/l/"+link.Id+"?lang=ar", nil, url.Values{"name": {"Faisal"}, "email": {"faisal@example.com"}})
 
 	require.Equal(t, http.StatusSeeOther, got.status)
 	location, err := url.Parse(got.header.Get("Location"))
@@ -464,34 +465,25 @@ func TestOpeningALinkGoesToANewCheckout(t *testing.T) {
 	require.Equal(t, "ar", location.Query().Get("lang"), "the language the customer chose follows them")
 	checkout := a.visit(http.MethodGet, location.Path, nil, nil)
 	require.Regexp(t, `name="name" value="Faisal" readonly data-locked`, checkout.body, "what they typed on the link page is fixed on the checkout")
-	require.Regexp(t, `name="phone" value="55 000 0000" readonly data-locked`, checkout.body)
-	require.Regexp(t, `name="phone_country" aria-label="Country code" dir="ltr" autocomplete="tel-country-code" disabled [^>]*><option value="SA" data-dial="966" selected>\+966</option>`, checkout.body, "a fixed number shows its own country, locked like the number")
+	require.Regexp(t, `name="email" value="faisal@example.com" readonly data-locked`, checkout.body)
 }
 
-func TestTheLinkPagesOneContactBoxTakesAnEmailOrAPhone(t *testing.T) {
+func TestALinkPageRefusesAnEmptyEmailInItsOwnBox(t *testing.T) {
 	a := newAPI(t, 30)
 	link := a.link(true)
-	for typed, want := range map[string]string{
-		"faisal@example.com": `name="email" value="faisal@example.com" readonly data-locked`,
-		"+966 55 000 0000":   `name="phone" value="55 000 0000" readonly data-locked`,
-	} {
-		got := a.visit(http.MethodPost, "/l/"+link.Id, nil, url.Values{"name": {"Faisal"}, "contact": {typed}})
-		require.Equal(t, http.StatusSeeOther, got.status, typed)
-		checkout := a.visit(http.MethodGet, got.header.Get("Location"), nil, nil)
-		require.Regexp(t, want, checkout.body, typed)
-		require.NotContains(t, checkout.body, `name="contact"`, "once one is given, the box is not asked again")
-	}
 
-	empty := a.visit(http.MethodPost, "/l/"+link.Id, nil, url.Values{"name": {"Faisal"}, "contact": {""}})
+	empty := a.visit(http.MethodPost, "/l/"+link.Id, nil, url.Values{"name": {"Faisal"}, "email": {""}})
+
 	require.Equal(t, http.StatusUnprocessableEntity, empty.status)
-	require.Contains(t, empty.body, "Enter an email or a phone number")
+	require.Contains(t, empty.body, "Enter your email.")
+	require.Contains(t, empty.body, `name="name" value="Faisal"`, "what they typed stays in the form")
 }
 
 func TestALinkPhoneBoxStartsAtTheCurrencysCountryAndReadsTheNumberInTheChosenOne(t *testing.T) {
 	a := newAPI(t, 30)
 	link, err := a.links.CreatePaymentLink(a.asMerchant(), &paymentspbv1.CreatePaymentLinkRequest{
 		AccountId: a.accountID(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST, Amount: "5", CurrencyCode: "BHD", Description: "Gym month",
-		CustomerFields: &paymentspbv1.CustomerFields{Name: paymentspbv1.CustomerFields_REQUIREMENT_REQUIRED, Phone: paymentspbv1.CustomerFields_REQUIREMENT_REQUIRED},
+		CustomerFields: &paymentspbv1.CustomerFields{Name: paymentspbv1.CustomerFields_REQUIREMENT_REQUIRED, Email: paymentspbv1.CustomerFields_REQUIREMENT_OFF, Phone: paymentspbv1.CustomerFields_REQUIREMENT_REQUIRED},
 	})
 	require.NoError(t, err)
 
@@ -509,7 +501,7 @@ func TestALinkPhoneBoxStartsAtTheCurrencysCountryAndReadsTheNumberInTheChosenOne
 	require.Equal(t, http.StatusSeeOther, opened.status)
 	checkout := a.visit(http.MethodGet, opened.header.Get("Location"), nil, nil)
 	require.Regexp(t, `name="phone" value="50 123 4567" readonly data-locked`, checkout.body)
-	require.Regexp(t, `<option value="SA" data-dial="966" selected>`, checkout.body)
+	require.Regexp(t, `name="phone_country" aria-label="Country code" dir="ltr" autocomplete="tel-country-code" disabled [^>]*><option value="SA" data-dial="966" selected>\+966</option>`, checkout.body, "a fixed number shows its own country, locked like the number")
 
 	written := a.visit(http.MethodPost, "/l/"+link.Id, nil, url.Values{"name": {"Faisal"}, "phone": {"+1 416 555 0123"}, "phone_country": {"SA"}})
 	require.Equal(t, http.StatusSeeOther, written.status, "a number written with its own code wins over the picker")
@@ -533,7 +525,7 @@ func TestALinkWithNoGatewayTellsThePayerNotTheMerchant(t *testing.T) {
 	_, err := a.gateways.DeactivateGateway(a.asMerchant(), &gatewaypbv1.DeactivateGatewayRequest{GatewayId: publicid.Encode(publicid.Gateway, a.gateway.ID)})
 	require.NoError(t, err)
 
-	got := a.visit(http.MethodPost, "/l/"+link.Id, nil, url.Values{"name": {"Faisal"}, "phone": {"+966 55 000 0000"}})
+	got := a.visit(http.MethodPost, "/l/"+link.Id, nil, url.Values{"name": {"Faisal"}, "email": {"faisal@example.com"}})
 
 	require.Equal(t, http.StatusConflict, got.status)
 	require.Contains(t, got.body, "can&#39;t accept card payments at the moment")
@@ -544,17 +536,17 @@ func TestABadLinkFormSaysWhatIsWrongInTheCustomersLanguage(t *testing.T) {
 	a := newAPI(t, 30)
 	link := a.link(true)
 
-	got := a.visit(http.MethodPost, "/l/"+link.Id, map[string]string{"Accept-Language": "ar"}, url.Values{"name": {"Faisal"}, "phone": {"call me"}})
+	got := a.visit(http.MethodPost, "/l/"+link.Id, map[string]string{"Accept-Language": "ar"}, url.Values{"name": {"Faisal"}, "email": {"faisal at example"}})
 
 	require.Equal(t, http.StatusUnprocessableEntity, got.status)
-	require.Contains(t, got.body, "رقم الهاتف غير صحيح")
+	require.Contains(t, got.body, "هذا ليس عنوان بريد إلكتروني صالحًا")
 	require.Contains(t, got.body, `name="name" value="Faisal"`, "what they typed stays in the form")
 }
 
 func TestALinkRefusesFormsFromOtherSites(t *testing.T) {
 	a := newAPI(t, 30)
 	link := a.link(true)
-	form := url.Values{"name": {"Faisal"}, "phone": {"+966550000000"}}
+	form := url.Values{"name": {"Faisal"}, "email": {"faisal@example.com"}}
 
 	for name, headers := range map[string]map[string]string{
 		"other origin":     {"Origin": "https://evil.example"},
@@ -579,7 +571,7 @@ func TestAnInactiveLinkSaysSo(t *testing.T) {
 func TestOpeningLinksIsLimitedPerNetwork(t *testing.T) {
 	a := newAPI(t, 2)
 	link := a.link(true)
-	form := url.Values{"name": {"Faisal"}, "phone": {"+966550000000"}}
+	form := url.Values{"name": {"Faisal"}, "email": {"faisal@example.com"}}
 
 	for range 2 {
 		require.Equal(t, http.StatusSeeOther, a.visit(http.MethodPost, "/l/"+link.Id, nil, form).status)
@@ -738,14 +730,13 @@ func TestTheMerchantChoosesWhichDetailsTheCheckoutAsksFor(t *testing.T) {
 	leanPage := a.visit(http.MethodGet, "/c/"+lean.Id, nil, nil).body
 	deliveryPage := a.visit(http.MethodGet, "/c/"+delivery.Id, nil, nil).body
 
-	require.Contains(t, leanPage, "Email or phone")
+	require.Contains(t, leanPage, ">Email</label>")
 	require.Contains(t, leanPage, "Name on card")
 	require.NotContains(t, leanPage, `name="phone"`)
 	require.NotContains(t, leanPage, `class="pill"`, "the lean page asks only for what it needs")
-	require.NotContains(t, deliveryPage, `name="contact"`)
 	require.Regexp(t, `name="phone" value="" autocomplete="tel" dir="ltr" required aria-describedby="phone-error"`, deliveryPage)
 	require.Regexp(t, `name="email" value="" autocomplete="email" dir="ltr" aria-describedby="email-error" autocorrect="off" maxlength="320" spellcheck="false" id="field-email"> <span class="pill" aria-hidden="true">Optional`, deliveryPage)
-	require.Contains(t, leanPage, `type="text" name="contact" value="" autocomplete="email" dir="auto" required aria-describedby="contact-error" autocapitalize="off" autocorrect="off" maxlength="320" spellcheck="false"`, "browsers offer the saved email; phones neither capitalise nor correct it")
+	require.Contains(t, leanPage, `type="email" name="email" value="" autocomplete="email" dir="ltr" required aria-describedby="email-error" autocorrect="off" maxlength="320" spellcheck="false"`, "browsers offer the saved email and phones do not correct it")
 	require.Contains(t, leanPage, `type="text" name="name" value="" autocomplete="cc-name" dir="auto" required aria-describedby="name-error" autocapitalize="words" autocorrect="off" maxlength="100" spellcheck="false"`, "the name on the card fills with the saved card and is never corrected")
 	require.Equal(t, paymentspbv1.CustomerFields_REQUIREMENT_REQUIRED, delivery.CustomerFields.Phone)
 	require.Equal(t, paymentspbv1.CustomerFields_REQUIREMENT_UNSPECIFIED, lean.CustomerFields.Phone)
@@ -760,21 +751,20 @@ func TestTheMerchantChoosesWhichDetailsTheCheckoutAsksFor(t *testing.T) {
 		_, err := a.checkout.CreateAttempt(a.asCustomer(a.secretOf(cs)), r)
 		return err
 	}
-	noContact := explain(t, pay(lean, &checkoutpbv1.CustomerDetails{Name: "Faisal Alqahtani"}))
-	require.Equal(t, "CUSTOMER_CONTACT_REQUIRED", noContact.reason)
-	require.Len(t, noContact.violations, 2, "either box would do, so the error names both")
-	require.Equal(t, "customer.email", noContact.violations[0].GetField())
-	require.Equal(t, "customer.phone", noContact.violations[1].GetField())
-	twoLines := explain(t, pay(lean, &checkoutpbv1.CustomerDetails{Name: "Faisal\nAlqahtani", Phone: "+966501234567"}))
+	noEmail := explain(t, pay(lean, &checkoutpbv1.CustomerDetails{Name: "Faisal Alqahtani", Phone: "+966501234567"}))
+	require.Equal(t, "CUSTOMER_EMAIL_REQUIRED", noEmail.reason, "by default the email is asked for and a phone does not stand in for it")
+	require.Len(t, noEmail.violations, 1)
+	require.Equal(t, "customer.email", noEmail.violations[0].GetField())
+	twoLines := explain(t, pay(lean, &checkoutpbv1.CustomerDetails{Name: "Faisal\nAlqahtani", Email: "faisal@example.com"}))
 	require.Equal(t, "TEXT_NOT_ONE_LINE", twoLines.reason)
 	require.Len(t, twoLines.violations, 1)
 	require.Equal(t, "customer.name", twoLines.violations[0].GetField(), "a name on two lines is refused on the name box, like any other name problem")
-	require.Equal(t, "CUSTOMER_NAME_REQUIRED", explain(t, pay(lean, &checkoutpbv1.CustomerDetails{Phone: "+966501234567"})).reason)
+	require.Equal(t, "CUSTOMER_NAME_REQUIRED", explain(t, pay(lean, &checkoutpbv1.CustomerDetails{Email: "faisal@example.com"})).reason)
 	require.Equal(t, "CUSTOMER_PHONE_REQUIRED", explain(t, pay(delivery, &checkoutpbv1.CustomerDetails{Name: "Faisal Alqahtani", Email: "faisal@example.com"})).reason)
 	require.NoError(t, pay(delivery, &checkoutpbv1.CustomerDetails{Name: "Faisal Alqahtani", Phone: "+966501234567"}))
 
 	short := attemptRequest(lean.PaymentIntent.Id, "tok-fields-short")
-	short.Customer = &checkoutpbv1.CustomerDetails{Name: "Faisal Alqahtani", Phone: "05012"}
+	short.Customer = &checkoutpbv1.CustomerDetails{Name: "Faisal Alqahtani", Email: "faisal@example.com", Phone: "05012"}
 	_, err := a.checkout.CreateAttempt(a.asArabicCustomer(a.secretOf(lean)), short)
 	refused := explain(t, err)
 	require.Equal(t, "PHONE_INVALID", refused.reason)
@@ -786,7 +776,7 @@ func TestTheMerchantChoosesWhichDetailsTheCheckoutAsksFor(t *testing.T) {
 	require.Contains(t, refused.violations[0].GetDescription(), "country code")
 
 	local := attemptRequest(lean.PaymentIntent.Id, "tok-fields-local")
-	local.Customer = &checkoutpbv1.CustomerDetails{Name: "Faisal Alqahtani", Phone: "3600 1234"}
+	local.Customer = &checkoutpbv1.CustomerDetails{Name: "Faisal Alqahtani", Email: "faisal@example.com", Phone: "3600 1234"}
 	a.fake.WillForToken("tok-fields-local", gatewaytest.Approve)
 	_, err = a.checkout.CreateAttempt(a.asCustomer(a.secretOf(lean)), local)
 	require.NoError(t, err)

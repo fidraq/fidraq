@@ -9,6 +9,7 @@
   const amountText = (amount, currency) => (/^\d{1,20}(\.\d{1,4})?$/.test(amount) && /^[A-Z]{3}$/.test(currency) ? `${amount} ${currencyName(currency)}` : "")
 
   const names = JSON.parse(document.body.dataset.currencyNames || "{}")
+  const defaults = JSON.parse(document.body.dataset.fieldDefaults || "{}")
   const currencyName = (currency) => (Object.hasOwn(names, currency) ? names[currency] : currency)
 
   const show = (values) => {
@@ -29,16 +30,8 @@
 
   const ask = (fields) => {
     const chosen = (name) => (fields && ASKS.has(fields[name]) ? fields[name] : "")
-    const email = chosen("email")
-    const phone = chosen("phone")
-    const either = email === "" && phone === ""
-    const asks = {
-      contact: either ? "required" : "off",
-      email: email || "off",
-      phone: phone || "off",
-      name: chosen("name") || "required",
-    }
-    for (const [name, how] of Object.entries(asks)) {
+    for (const name of ["email", "phone", "name"]) {
+      const how = chosen(name) || defaults[name] || "off"
       const box = document.querySelector(`[data-preview-field="${name}"]`)
       box.hidden = how === "off"
       box.querySelector(".pill").hidden = how !== "optional"

@@ -464,8 +464,8 @@ components:
         customerFields:
           title: customer_fields
           description: |-
-            (OPTIONAL) Which customer details the page asks for. Unset asks for the name on the
-             card and one "Email or phone" box, both required.
+            (OPTIONAL) Which customer details the page asks for, each in its own box. Unset asks
+             for the name on the card and the email, both required, and not the phone.
           $ref: '#/components/schemas/fidraq.payments.v1.CustomerFields'
       title: CreateCheckoutSessionRequest
       required:
@@ -523,8 +523,9 @@ components:
         customerFields:
           title: customer_fields
           description: |-
-            (OPTIONAL) Which customer details the link's checkout asks for. Unset asks for the
-             name on the card and one "Email or phone" box, both required.
+            (OPTIONAL) Which customer details the link's checkout asks for, each in its own box.
+             Unset asks for the name on the card and the email, both required, and not
+             the phone.
           $ref: '#/components/schemas/fidraq.payments.v1.CustomerFields'
       title: CreatePaymentLinkRequest
       required:
@@ -585,13 +586,16 @@ components:
         email:
           title: email
           description: |-
-            (OPTIONAL) The customer's email. When email and phone are both unset, the page asks
-             for one box, "Email or phone", and needs one of the two: card networks
-             expect one for 3-D Secure. When only one of them is set, the other is off.
+            (OPTIONAL) The customer's email. Unset means required: card networks expect an
+             email or a phone for 3-D Secure, and email is the one most customers
+             have to hand. Turn it off only when you ask for the phone instead or
+             pass the email yourself.
           $ref: '#/components/schemas/fidraq.payments.v1.CustomerFields.Requirement'
         phone:
           title: phone
-          description: (OPTIONAL) The customer's phone number. See email for how the two work together.
+          description: |-
+            (OPTIONAL) The customer's phone number, asked for with a country picker in front of
+             it. Unset means off.
           $ref: '#/components/schemas/fidraq.payments.v1.CustomerFields.Requirement'
       title: CustomerFields
       additionalProperties: false

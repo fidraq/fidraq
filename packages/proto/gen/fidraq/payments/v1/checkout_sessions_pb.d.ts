@@ -116,8 +116,8 @@ export declare type CreateCheckoutSessionRequest = Message<"fidraq.payments.v1.C
   idempotencyKey: string;
 
   /**
-   * Which customer details the page asks for. Unset asks for the name on the
-   * card and one "Email or phone" box, both required.
+   * Which customer details the page asks for, each in its own box. Unset asks
+   * for the name on the card and the email, both required, and not the phone.
    *
    * @generated from field: fidraq.payments.v1.CustomerFields customer_fields = 13;
    */

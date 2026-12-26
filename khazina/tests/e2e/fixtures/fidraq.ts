@@ -157,8 +157,8 @@ export function cardField(element: FrameLocator, id: string) {
   return element.frameLocator(`iframe[id="#${id}"]`).locator('input:not([aria-hidden="true"])');
 }
 
-export async function fillDetails(page: Page | FrameLocator, contact = 'faisal@example.com', name = 'Faisal Alqahtani') {
-  for (const [field, value] of [['contact', contact], ['name', name]]) {
+export async function fillDetails(page: Page | FrameLocator, email = 'faisal@example.com', name = 'Faisal Alqahtani') {
+  for (const [field, value] of [['email', email], ['name', name]]) {
     const input = page.locator(`[data-pay-form] input[name="${field}"]:not([data-locked])`);
     if (await input.count()) await input.fill(value);
   }

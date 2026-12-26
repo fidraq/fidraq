@@ -84,7 +84,7 @@ test('a customer opens a payment link in Arabic and lands on its checkout', asyn
   await page.screenshot({ path: info.outputPath('link-ar.png'), fullPage: true });
 
   await page.locator('input[name="name"]').fill('فيصل أحمد');
-  await page.locator('input[name="contact"]').fill('+966 55 000 0000');
+  await page.locator('input[name="email"]').fill('faisal@example.com');
   await page.locator('form.pay button[type="submit"]').click();
 
   await expect(page).toHaveURL(/\/c\/cs_[^?]+\?lang=ar$/);
@@ -309,32 +309,23 @@ test('the details boxes speak up only on leave or pay, and the card moves on by 
   const session = await checkoutSession(merchant, '1.500', 'Order 1010');
   await page.goto(session.url);
   await cardFormReady(page);
-  const contact = page.locator('input[name="contact"]');
-  const contactError = page.locator('[data-error-for="contact"]');
+  const email = page.locator('input[name="email"]');
+  const emailError = page.locator('[data-error-for="email"]');
   const name = page.locator('input[name="name"]');
 
-  await contact.pressSequentially('faisal@example', { delay: 40 });
-  await expect(contactError, 'nothing while the customer is still typing').toBeHidden();
+  await email.pressSequentially('faisal@example', { delay: 40 });
+  await expect(emailError, 'nothing while the customer is still typing').toBeHidden();
   await name.focus();
-  await expect(contactError).toHaveText('Check the email, like faisal@example.com.');
-  await contact.press('End');
-  await contact.pressSequentially('.com', { delay: 40 });
-  await expect(contactError, 'gone the moment it is right').toBeHidden();
+  await expect(emailError).toHaveText('Check the email, like faisal@example.com.');
+  await email.press('End');
+  await email.pressSequentially('.com', { delay: 40 });
+  await expect(emailError, 'gone the moment it is right').toBeHidden();
 
-  await contact.fill('050 12');
-  await name.focus();
-  await expect(contactError).toHaveText('Check the number and its country code, like +966 50 123 4567.');
-  await contact.fill('+966 50 123 4567');
-  await expect(contactError, 'a full Saudi number is right').toBeHidden();
-  await contact.fill('00966501234567');
-  await name.focus();
-  await expect(contactError, 'so is the same number dialled with 00').toBeHidden();
-
-  await contact.fill('');
+  await email.fill('');
   await page.locator('[data-pay]').click({ force: true });
-  await expect(contactError).toHaveText('Enter an email or a phone number.');
+  await expect(emailError).toHaveText('Enter your email.');
   await expect(page.locator('[data-error-for="name"]')).toHaveText('Enter the name on the card.');
-  await expect(contact).toBeFocused();
+  await expect(email).toBeFocused();
 
   const element = paymentElement(page);
   await cardField(element, 'card-number').pressSequentially(frictionlessCard.number, { delay: 80 });
@@ -375,31 +366,10 @@ test("one tap on the card number fills the saved card into the gateway's fields 
 
     await expect(page.locator('input[name="name"]'), 'the name on card is on our page, a different origin from the card number, and still fills').toHaveValue('Faisal Alqahtani');
     await expect(number).toHaveValue(/^[\d ]+$/);
-    await page.locator('input[name="contact"]').fill('faisal@example.com');
+    await page.locator('input[name="email"]').fill('faisal@example.com');
     await page.locator('[data-pay]').click();
     await expectPaid(page);
   } finally {
     await browser.close();
   }
-});
-
-test("the server has the last word on the phone number, and its answer lands under the box in the customer's language", async ({ page }) => {
-  const merchant = await sandboxMerchant();
-  const session = await checkoutSession(merchant, '1.250', 'Order 1021');
-  await page.goto(`${session.url}?lang=ar`);
-  await cardFormReady(page);
-  await fillDetails(page, '123456');
-  await fillCard(paymentElement(page), frictionlessCard);
-  await page.locator('[data-pay]').click();
-  const contact = page.locator('input[name="contact"]');
-  await expect(page.locator('[data-error-for="contact"]'), 'six digits pass the quick check in the page, but no Bahraini number is that short').toHaveText('رقم الهاتف غير صحيح. اكتبه مع رمز الدولة، مثل \u200e+966 50 123 4567.');
-  await expect(contact).toBeFocused();
-  await expect(page.locator('[data-banner]')).toBeHidden();
-  await page.locator('input[name="name"]').focus();
-  await expect(page.locator('[data-error-for="contact"]'), "leaving the box keeps the server's answer until the number changes").toContainText('رقم الهاتف غير صحيح');
-  expect((await checkoutStatus(merchant, session.id)).state).toBe(CheckoutSession_State.OPEN);
-
-  await contact.fill('+973 3600 1234');
-  await page.locator('[data-pay]').click();
-  await expectPaid(page);
 });

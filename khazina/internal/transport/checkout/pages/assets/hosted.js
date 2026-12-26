@@ -76,7 +76,7 @@
 
   function customer() {
     const out = {}
-    for (const name of ["name", "phone", "email", "contact"]) {
+    for (const name of ["name", "phone", "email"]) {
       const input = $(`[data-pay-form] input[name="${name}"]`)
       if (input && !input.hasAttribute("data-locked") && input.value.trim() !== "") {
         out[name] = input.value.trim()
@@ -84,10 +84,6 @@
     }
     if (out.phone) {
       out.phone = withCountryCode(out.phone)
-    }
-    if (out.contact) {
-      out[out.contact.includes("@") ? "email" : "phone"] = out.contact
-      delete out.contact
     }
     return out
   }
@@ -236,23 +232,22 @@
     return phone.startsWith("+") ? INTERNATIONAL.test(phone) : LOCAL.test(phone)
   }
 
-  function problemOfPhone(input, value) {
-    const full = input.name === "phone" ? withCountryCode(value) : value
-    return phoneLooksRight(full) ? "" : "bad_phone"
+  function problemOfPhone(value) {
+    return phoneLooksRight(withCountryCode(value)) ? "" : "bad_phone"
   }
-  const NEEDED = { name: "need_name", contact: "need_contact", email: "need_email", phone: "need_phone" }
+  const NEEDED = { name: "need_name", email: "need_email", phone: "need_phone" }
 
   function problemOf(input) {
     const value = input.value.trim()
     if (value === "") {
       return input.required ? NEEDED[input.name] : ""
     }
-    const kind = input.name === "contact" ? (value.includes("@") ? "email" : "phone") : input.name
+    const kind = input.name
     if (kind === "email" && (!EMAIL.test(value) || value.length > 320)) {
       return "bad_email"
     }
     if (kind === "phone") {
-      return problemOfPhone(input, value)
+      return problemOfPhone(value)
     }
     return ""
   }
@@ -273,8 +268,7 @@
   }
 
   function inputFor(field) {
-    const names = field === "name" ? ["name"] : [field, "contact"]
-    return names.map((name) => $(`[data-pay-form] input[name="${name}"]:not([data-locked])`)).find(Boolean)
+    return $(`[data-pay-form] input[name="${field}"]:not([data-locked])`)
   }
 
   function ownInputs() {

@@ -1,7 +1,6 @@
 package checkout
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -388,9 +387,6 @@ func customerFields(locked, entered payments.CustomerDetails, form payments.Cust
 		Phone: field(locked.Phone, entered.Phone, form.Phone),
 		Email: field(locked.Email, entered.Email, form.Email),
 	}
-	if form.EmailOrPhone && locked.Email == "" && locked.Phone == "" {
-		c.Contact = pages.Field{Value: cmp.Or(entered.Email, entered.Phone), Ask: string(payments.AskRequired)}
-	}
 	region := phone.RegionFor(string(currency))
 	if phone.DialCode(chosen) != 0 {
 		region = strings.ToUpper(chosen)
@@ -472,6 +468,12 @@ func (p *Pages) linkPreview(w http.ResponseWriter, r *http.Request) {
 		p.failed(w, ctx, c, err)
 		return
 	}
+	form := payments.CustomerFields{}.Form()
+	defaults, err := json.Marshal(map[string]payments.Ask{"name": form.Name, "email": form.Email, "phone": form.Phone})
+	if err != nil {
+		p.failed(w, ctx, c, err)
+		return
+	}
 	p.render(w, ctx, http.StatusOK, nil, p.dashboard, pages.LinkPage(pages.Link{
 		Copy:          c,
 		Assets:        p.assets.Paths,
@@ -479,6 +481,7 @@ func (p *Pages) linkPreview(w http.ResponseWriter, r *http.Request) {
 		Customer:      pages.Customer{Country: phoneCountry(phone.HomeRegion)},
 		PreviewOrigin: p.dashboard,
 		CurrencyNames: string(names),
+		FieldDefaults: string(defaults),
 	}))
 }
 
@@ -502,7 +505,6 @@ func (p *Pages) openLink(w http.ResponseWriter, r *http.Request) {
 		Phone:        r.PostForm.Get("phone"),
 		PhoneCountry: r.PostForm.Get("phone_country"),
 		Email:        r.PostForm.Get("email"),
-		Contact:      r.PostForm.Get("contact"),
 	}
 	ip, err := rpc.PeerIP(r.Context())
 	if err != nil {
@@ -727,11 +729,5 @@ func returnTarget(returnURL string, sessionID uuid.UUID) string {
 }
 
 func linkDetails(f pages.LinkForm) payments.CustomerDetails {
-	d := payments.CustomerDetails{Name: f.Name, Phone: f.Phone, Email: f.Email}
-	if email, phone := payments.SplitContact(f.Contact); email != "" {
-		d.Email = email
-	} else if phone != "" {
-		d.Phone = phone
-	}
-	return d
+	return payments.CustomerDetails{Name: f.Name, Phone: f.Phone, Email: f.Email}
 }

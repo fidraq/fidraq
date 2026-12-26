@@ -1,7 +1,7 @@
 package pages
 
 templ LinkPage(v Link) {
-	@payLayout(v.Copy, v.Assets, v.Summary, linkBody(v.PreviewOrigin, v.CurrencyNames)) {
+	@payLayout(v.Copy, v.Assets, v.Summary, linkBody(v.PreviewOrigin, v.CurrencyNames, v.FieldDefaults)) {
 		if v.PreviewOrigin != "" {
 			<form class="pay" data-preview>
 				<fieldset class="preview-fields" disabled>

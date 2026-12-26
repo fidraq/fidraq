@@ -76,7 +76,6 @@ type Customer struct {
 	Name    Field
 	Phone   Field
 	Email   Field
-	Contact Field
 	Country PhoneCountry
 }
 
@@ -86,11 +85,7 @@ type PhoneCountry struct {
 }
 
 func (c Customer) AsksAnything() bool {
-	return c.AsksContact() || c.Name.Shown()
-}
-
-func (c Customer) AsksContact() bool {
-	return c.Contact.Shown() || c.Email.Shown() || c.Phone.Shown()
+	return c.Email.Shown() || c.Phone.Shown() || c.Name.Shown()
 }
 
 type Share struct {
@@ -162,7 +157,6 @@ type LinkForm struct {
 	Phone        string
 	PhoneCountry string
 	Email        string
-	Contact      string
 }
 
 type Link struct {
@@ -176,6 +170,7 @@ type Link struct {
 
 	PreviewOrigin string
 	CurrencyNames string
+	FieldDefaults string
 }
 
 type Return struct {
@@ -204,11 +199,11 @@ func direction(kind string) string {
 
 const deviceTheme = "device"
 
-func linkBody(previewOrigin, currencyNames string) templ.Attributes {
+func linkBody(previewOrigin, currencyNames, fieldDefaults string) templ.Attributes {
 	if previewOrigin == "" {
 		return templ.Attributes{"data-theme": deviceTheme}
 	}
-	return templ.Attributes{"data-preview-origin": previewOrigin, "data-currency-names": currencyNames}
+	return templ.Attributes{"data-preview-origin": previewOrigin, "data-currency-names": currencyNames, "data-field-defaults": fieldDefaults}
 }
 
 func bodyClass(embedded bool) templ.Attributes {

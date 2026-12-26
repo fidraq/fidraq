@@ -42,7 +42,6 @@ export const Route = createFileRoute("/_app/$accountId/{-$mode}/links/new")({
 const maxDescription = 500
 
 const contacts = {
-  either: { email: Ask.UNSPECIFIED, phone: Ask.UNSPECIFIED, label: () => m.link_ask_either() },
   email: { email: Ask.REQUIRED, phone: Ask.OFF, label: () => m.link_ask_email() },
   phone: { email: Ask.OFF, phone: Ask.REQUIRED, label: () => m.link_ask_phone() },
   both: { email: Ask.REQUIRED, phone: Ask.REQUIRED, label: () => m.link_ask_both() },
@@ -50,7 +49,7 @@ const contacts = {
 
 type Contact = keyof typeof contacts
 
-const contactKeys: Contact[] = ["either", "email", "phone", "both"]
+const contactKeys: Contact[] = ["email", "phone", "both"]
 
 function isContact(value: string): value is Contact {
   return value in contacts
@@ -78,7 +77,7 @@ function NewLink() {
 
   const [serverError, setServerError] = useState<string | undefined>(undefined)
   const form = useAppForm({
-    defaultValues: { description: "", amount: "", currency: "", expires: false, expireDay: undefined as Date | undefined, contact: "either" as Contact, askName: true },
+    defaultValues: { description: "", amount: "", currency: "", expires: false, expireDay: undefined as Date | undefined, contact: "email" as Contact, askName: true },
     validationLogic: liveValidation(),
     listeners: {
       onChange: ({ fieldApi }) => {

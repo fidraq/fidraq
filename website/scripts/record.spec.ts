@@ -35,7 +35,7 @@ const orders: Record<Lang, { amount: string; currencyCode: string; description: 
   ar: { amount, currencyCode, description: 'طلب 1001' },
 };
 const shop: Record<Lang, string> = { en: 'Dar Al-Bunn Coffee', ar: 'دار البن' };
-const payer = { contact: 'abdullah@example.com', name: 'Abdullah Al-Qahtani' };
+const payer = { email: 'abdullah@example.com', name: 'Abdullah Al-Qahtani' };
 
 function env(name: string): string {
   const value = process.env[name];
@@ -186,7 +186,7 @@ async function pay(context: BrowserContext, merchant: Merchant, lang: Lang, name
   await cardFormReady(page);
   for (const name of names.open) await shoot(page, name, lang);
 
-  await fillDetails(page, payer.contact, payer.name);
+  await fillDetails(page, payer.email, payer.name);
   await fillCard(paymentElement(page), challengeCard);
   await page.locator('[data-pay]').focus();
   if (names.filled) await shoot(page, names.filled, lang);
