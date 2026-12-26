@@ -5,7 +5,7 @@ description: How Fidraq backs up its database, how to check a restore, undo a mi
 
 Backups are on from the first minute. Postgres copies every change to your bucket as it happens, at least once a minute, and the whole database every night at 03:00 UTC, both compressed. Backups are kept 30 days, so you can restore to any second in the last 30 days.
 
-**What you can lose:** changes from the last minute, and only if the disk is lost before they were copied. Put Postgres on storage that outlives the server, such as your cloud's block volumes (`postgres.storageClass`), and losing a server loses nothing. One more case: when the writer fails and the replica takes over, the changes the replica had not received yet are lost, because it follows the writer without making it wait.
+**What you can lose:** changes from the last minute, and only if the disk is lost before they were copied. Put Postgres on storage that outlives the server, such as your cloud's block volumes (`postgres.storageClass`), and losing a server loses nothing. When the writer fails and the replica takes over, no payment the API confirmed is lost, because with two Postgres pods a change counts as saved only once both have it. The exception is a payment written while the replica was down: it is on the writer only until the replica is back.
 
 ## Check that backups run
 
@@ -133,6 +133,14 @@ postgres:
   restore:
     from: fidraq-db
 ```
+
+If the old database still answers, stop the API first. Otherwise its pods keep taking payments into the old database while the new one restores, and those payments are not in the new one. Then wait a minute, so the old database copies its last changes to the bucket:
+
+```sh
+kubectl scale deployment fidraq-khazina --replicas=0
+```
+
+Payments and the dashboard are down from here until the restore ends, and with [alerts](/self-host/monitoring/) on, `FidraqApiMetricsMissing` pages if that takes over 15 minutes. Then start the restore; it also brings the API back, on the new database:
 
 ```sh
 helm upgrade fidraq oci://ghcr.io/fidraq/charts/fidraq --values fidraq.yaml

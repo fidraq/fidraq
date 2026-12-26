@@ -29,6 +29,25 @@ Fidraq ships as one Helm chart: the API and checkout pages, the dashboard, and a
 
    Read a script before you pipe it to a shell. kubectl and Helm find the cluster through `KUBECONFIG`.
 
+   Then let Fidraq see each customer's own address. Out of the box, Kubernetes hands Traefik every request from one address inside the cluster, so Fidraq's limits on calls per address would count all your customers together. On k3s, tell the Traefik it ships to keep the address:
+
+   ```sh
+   cat > /var/lib/rancher/k3s/server/manifests/traefik-config.yaml <<'EOF'
+   apiVersion: helm.cattle.io/v1
+   kind: HelmChartConfig
+   metadata:
+     name: traefik
+     namespace: kube-system
+   spec:
+     valuesContent: |-
+       service:
+         spec:
+           externalTrafficPolicy: Local
+   EOF
+   ```
+
+   k3s applies it within a minute: `kubectl -n kube-system get service traefik -o jsonpath='{.spec.externalTrafficPolicy}'` prints `Local`. On another cluster, set `externalTrafficPolicy: Local` on your ingress controller's Service, or use the PROXY protocol behind a cloud load balancer.
+
 2. **Install the operators**, once per cluster: [CloudNativePG](https://cloudnative-pg.io), which runs Postgres, its [Barman Cloud plugin](https://cloudnative-pg.io/plugin-barman-cloud/), which backs it up, and [cert-manager](https://cert-manager.io), which the plugin needs even if you bring your own certificate.
 
    ```sh
@@ -124,7 +143,7 @@ Next: [check your backups](/self-host/backups/), [turn on monitoring and alerts]
 
 ## What the chart does for you
 
-- **Two of everything.** Two API pods, two dashboard pods and two Postgres pods, spread across servers when there are several. Updates roll one pod at a time, and a stopping pod keeps serving for 10 seconds (`drainSeconds`) while it is taken out of rotation, so no request is dropped.
+- **Two of everything.** Two API pods, two dashboard pods and two Postgres pods, spread across servers when there are several. A payment counts as saved only once both Postgres pods have it, so the replica can take over without losing one; when the replica is down, the writer carries on alone. Updates roll one pod at a time, and a stopping pod keeps serving for 10 seconds (`drainSeconds`) while it is taken out of rotation, so no request is dropped.
 - **HTTPS only.** Every address is served over HTTPS from your ingress, `http://` visitors are sent there, and Fidraq tells browsers to stay on HTTPS. The redirect uses a Traefik Middleware; with another ingress controller, set `ingress.redirectToHTTPS=false` and turn on its own.
 - **Locked-down network.** Network policies let only your ingress controller reach the dashboard, only it and the dashboard reach the API, and only the API and CloudNativePG reach Postgres. k3s enforces them; check that your cluster's network plugin does.
 - **Backups from the first minute**, to your bucket, kept 30 days. See [backups and restores](/self-host/backups/).
@@ -140,10 +159,11 @@ Everything else has a safe default. These are the ones people change:
 | `smtp.addr`, `smtp.username` | Your SMTP server, `smtp.resend.com:587` and `resend` by default. It must support STARTTLS. |
 | `networkPolicy.ingressFrom` | Where your ingress controller runs; only pods there can reach the API and the dashboard. The default is the `kube-system` namespace, where k3s runs Traefik. Point it at your controller's namespace for ingress-nginx, or at a tunnel's namespace. |
 | `ingress.enabled` | Set to `false` when something else routes traffic, such as a tunnel. Send the dashboard's address to the `fidraq-diwan` Service and the API and checkout addresses to `fidraq-khazina`, both on port `http`. |
-| `trustedProxies` | The addresses Fidraq accepts a forwarded customer address from. The default is k3s's pod network, `10.42.0.0/16`. Kubernetes keeps a customer's own address only for a Service with `externalTrafficPolicy: Local`, so set that on your ingress controller's Service, or use the PROXY protocol behind a cloud load balancer. |
+| `trustedProxies` | The addresses Fidraq accepts a forwarded customer address from. The default is k3s's pod network, `10.42.0.0/16`, where Traefik runs. Your ingress controller must itself see the customer's address: see the first install step. |
 | `khazina.replicaCount`, `diwan.replicaCount` | How many API and dashboard pods run. Two or more keeps them up through an update or a node drain. |
 | `postgres.instances` | How many Postgres pods run. See [upgrades and scaling](/self-host/operations/#postgres-instances). |
 | `postgres.storage`, `postgres.storageClass` | Each Postgres pod's disk, `10Gi` by default, and its storage class. |
+| `postgres.resources` | Each Postgres pod's CPU and memory. The default keeps 512 MiB of memory for each and lets it use no more, which fits two pods on a 4 GB server. Raise the memory request and limit together on a bigger one. Changing them restarts Postgres, one pod at a time. |
 | `khazina.extraEnv` | Extra environment variables for the API, such as the [tracing settings](/self-host/monitoring/#traces). |
 | `backups.*` | Where backups go and how long they're kept. See [backup settings](/self-host/backups/#settings). |
 | `metrics.*` | Metrics, alert rules and dashboards, and extra labels on them for kube-prometheus-stack. See [monitoring](/self-host/monitoring/). |

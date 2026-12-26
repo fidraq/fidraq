@@ -1300,9 +1300,9 @@ One git tag builds everything, all with the same version (`.github/workflows/rel
 
 The images are built for amd64 and arm64, and khazina and diwan run as a non-root user. Nothing is built by hand.
 
-One way to run it ships in this repository, safe by default: **a Helm chart** (`deploy/helm/fidraq`), on one server with k3s or on any Kubernetes cluster. Two replicas of khazina and diwan that roll with no downtime, network policies, and Postgres run by [CloudNativePG](https://cloudnative-pg.io). One Postgres instance to start; three for failover is one setting.
+One way to run it ships in this repository, safe by default: **a Helm chart** (`deploy/helm/fidraq`), on one server with k3s or on any Kubernetes cluster. Two replicas of khazina and diwan that roll with no downtime, network policies, and Postgres run by [CloudNativePG](https://cloudnative-pg.io). Two Postgres instances by default: a change counts as saved once both have it, so the replica takes over without losing a payment confirmed while it was healthy, and the writer carries on alone while the replica is down.
 
-**Backups are on by default**, and the chart does not install without a bucket unless backups are turned off on purpose. Postgres sends every change to an S3 bucket within a minute and a full backup every night, kept 30 days. A restore always makes a new database under its own name, to the latest change or to a chosen moment, and never touches the old one. Backups raise their own alerts: a log that cannot be copied or is late, and a nightly backup that failed or is missing. They are Prometheus rules in the chart.
+**Backups are on by default**, and the chart does not install without a bucket unless backups are turned off on purpose. Postgres sends every change to an S3 bucket within a minute and a full backup every night, kept 30 days. A restore always makes a new database under its own name, to the latest change or to a chosen moment, and never touches the old one. Backups raise their own alerts: a log that cannot be copied or is late, and a nightly backup that failed or is missing. They are Prometheus rules in the chart. Two more rules page when nothing collects the API's or Postgres's metrics, since then no other rule can fire.
 
 ### The path to v0.1.0
 
