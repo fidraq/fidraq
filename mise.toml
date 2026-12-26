@@ -273,9 +273,17 @@ run = [
   "buf generate --template buf.gen.openapi.yaml --path fidraq/payments/v1",
 ]
 
+[tasks."gen:brand"]
+description = "Copy the brand colours, wordmarks and card fonts from packages/brand into khazina/internal/pkg/brand, which draws the share cards and checkout link previews"
+depends = ["install"]
+run = [
+  "bun packages/brand/gen-go.ts khazina/internal/pkg/brand",
+  "gofmt -w khazina/internal/pkg/brand/brand_gen.go",
+]
+
 [tasks.gen]
 description = "Run all code generation"
-depends = ["gen:sql", "gen:templ", "gen:proto", "gen:i18n", "gen:currencies"]
+depends = ["gen:sql", "gen:templ", "gen:proto", "gen:i18n", "gen:currencies", "gen:brand"]
 
 # ---------------------------------------------------------------------------
 # lint
