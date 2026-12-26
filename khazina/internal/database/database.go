@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/exaring/otelpgx"
@@ -23,6 +24,7 @@ import (
 	"github.com/rs/zerolog/log"
 	"golang.org/x/sync/singleflight"
 
+	"github.com/fidraq/fidraq/khazina/internal/alerts"
 	identitystore "github.com/fidraq/fidraq/khazina/internal/identity/store"
 	paymentsstore "github.com/fidraq/fidraq/khazina/internal/payments/store"
 )
@@ -46,10 +48,10 @@ func searchPath() string {
 }
 
 func NewPool(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
-	return newPool(ctx, dsn, writerWait)
+	return NewPoolWaiting(ctx, dsn, writerWait)
 }
 
-func newPool(ctx context.Context, dsn string, wait time.Duration) (*pgxpool.Pool, error) {
+func NewPoolWaiting(ctx context.Context, dsn string, wait time.Duration) (*pgxpool.Pool, error) {
 	cfg, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("read the database address: %w", err)
@@ -58,13 +60,22 @@ func newPool(ctx context.Context, dsn string, wait time.Duration) (*pgxpool.Pool
 	if !strings.Contains(dsn, "pool_max_conns") {
 		cfg.MaxConns = defaultMaxConns
 	}
-	cfg.ShouldPing = always
 	var waiting singleflight.Group
-	cfg.BeforeConnect = func(ctx context.Context, conn *pgx.ConnConfig) error {
+	var away atomic.Bool
+	cfg.BeforeConnect = func(connecting context.Context, conn *pgx.ConnConfig) error {
 		_, err, _ := waiting.Do("", func() (any, error) {
-			return nil, waitForWriter(ctx, &conn.Config, wait)
+			err := waitForWriter(connecting, &conn.Config, wait)
+			if errors.Is(err, ErrDatabaseAway) && away.CompareAndSwap(false, true) {
+				alerts.Raise(ctx, alerts.Alert{Kind: alerts.DatabaseAway, Message: "the database has not accepted connections for the whole wait, so requests fail until it is back", Err: err})
+			}
+			return nil, err
 		})
 		return err
+	}
+	cfg.ShouldPing = always
+	cfg.PrepareConn = func(context.Context, *pgx.Conn) (bool, error) {
+		away.Store(false)
+		return true, nil
 	}
 	cfg.ConnConfig.Tracer = otelpgx.NewTracer(otelpgx.WithSpanNameFunc(QueryName))
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)

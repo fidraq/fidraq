@@ -288,6 +288,7 @@ The Prometheus Operator evaluates PrometheusRules and scrapes PodMonitors by its
 | `gateway_unexpected` | A gateway sent an error or an answer Fidraq does not know. |
 | `gateway_check_failed` | A gateway that payments are routed to failed its check. |
 | `gateway_currency_lost` | An active gateway stopped taking a currency. Payments in it stop unless another active gateway takes it. |
+| `database_away` | The database did not accept connections for 20 seconds. Until it is back, each request waits 20 seconds and is answered 503, and background jobs fail and are retried. One alert for each outage on each API pod. |
 | `internal_error` | A request failed with an unexpected error. |
 | `untranslatable_error` | An error's message could not be filled in, so the caller got a generic one. |
 

@@ -3,9 +3,8 @@ package database_test
 import (
 	"context"
 	"errors"
-	"io"
-	"net"
 	"net/url"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -13,145 +12,12 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgproto3"
+	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/require"
 
 	"github.com/fidraq/fidraq/khazina/internal/database"
 	"github.com/fidraq/fidraq/khazina/internal/testutil"
 )
-
-type writerState int
-
-const (
-	writerServing writerState = iota
-	writerShuttingDown
-	writerGone
-)
-
-type movingWriter struct {
-	postgres string
-	listener net.Listener
-	mu       sync.Mutex
-	state    writerState
-	open     map[net.Conn]struct{}
-	logins   int
-	turned   int
-	work     sync.WaitGroup
-}
-
-func startMovingWriter(t *testing.T, dsn string) (*movingWriter, string) {
-	t.Helper()
-	address, err := url.Parse(dsn)
-	require.NoError(t, err)
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	require.NoError(t, err)
-	w := &movingWriter{postgres: address.Host, listener: listener, open: map[net.Conn]struct{}{}}
-	w.work.Go(w.accept)
-	t.Cleanup(func() {
-		require.NoError(t, listener.Close())
-		w.dropOpen()
-		w.work.Wait()
-	})
-	address.Host = listener.Addr().String()
-	return w, address.String()
-}
-
-func (w *movingWriter) accept() {
-	for {
-		client, err := w.listener.Accept()
-		if err != nil {
-			return
-		}
-		w.mu.Lock()
-		state := w.state
-		if state == writerServing {
-			w.open[client] = struct{}{}
-			w.logins++
-		} else {
-			w.turned++
-		}
-		w.mu.Unlock()
-		switch state {
-		case writerServing:
-			w.work.Go(func() { w.serve(client) })
-		case writerShuttingDown:
-			w.work.Go(func() { w.refuse(client) })
-		case writerGone:
-			_ = client.Close()
-		}
-	}
-}
-
-func (w *movingWriter) serve(client net.Conn) {
-	defer w.forget(client)
-	server, err := net.Dial("tcp", w.postgres)
-	if err != nil {
-		return
-	}
-	w.mu.Lock()
-	w.open[server] = struct{}{}
-	w.mu.Unlock()
-	defer w.forget(server)
-	done := make(chan struct{}, 2)
-	go func() { _, _ = io.Copy(server, client); done <- struct{}{} }()
-	go func() { _, _ = io.Copy(client, server); done <- struct{}{} }()
-	<-done
-	_ = client.Close()
-	_ = server.Close()
-	<-done
-}
-
-func (w *movingWriter) refuse(client net.Conn) {
-	defer func() { _ = client.Close() }()
-	backend := pgproto3.NewBackend(client, client)
-	if _, err := backend.ReceiveStartupMessage(); err != nil {
-		return
-	}
-	backend.Send(&pgproto3.ErrorResponse{Severity: "FATAL", Code: "57P03", Message: "the database system is shutting down"})
-	_ = backend.Flush()
-}
-
-func (w *movingWriter) forget(conn net.Conn) {
-	_ = conn.Close()
-	w.mu.Lock()
-	delete(w.open, conn)
-	w.mu.Unlock()
-}
-
-func (w *movingWriter) dropOpen() {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	for conn := range w.open {
-		_ = conn.Close()
-	}
-}
-
-func (w *movingWriter) loginsServed() int {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	return w.logins
-}
-
-func (w *movingWriter) waitForTurnedAway(t *testing.T, more int) {
-	t.Helper()
-	w.mu.Lock()
-	target := w.turned + more
-	w.mu.Unlock()
-	require.Eventually(t, func() bool {
-		w.mu.Lock()
-		defer w.mu.Unlock()
-		return w.turned >= target
-	}, time.Minute, time.Millisecond)
-}
-
-func (w *movingWriter) become(state writerState) {
-	w.mu.Lock()
-	w.state = state
-	w.mu.Unlock()
-	if state != writerServing {
-		w.dropOpen()
-	}
-}
 
 func pay(ctx context.Context, db interface {
 	Begin(context.Context) (pgx.Tx, error)
@@ -171,12 +37,12 @@ func pay(ctx context.Context, db interface {
 const longerThanAnyTest = time.Hour
 
 func TestRequestsThatArriveWhileTheDatabaseWriterMovesWaitForTheNewOne(t *testing.T) {
-	writer, dsn := startMovingWriter(t, testutil.EmptyDB(t))
+	writer, dsn := testutil.StartMovingWriter(t, testutil.EmptyDB(t))
 	pool, err := database.NewPoolWaiting(context.Background(), dsn, longerThanAnyTest)
 	require.NoError(t, err)
 	t.Cleanup(pool.Close)
 	require.NoError(t, pay(context.Background(), pool))
-	loginsBeforeTheMove := writer.loginsServed()
+	loginsBeforeTheMove := writer.LoginsServed()
 
 	const requests = 12
 	var answered, failed atomic.Int32
@@ -194,26 +60,26 @@ func TestRequestsThatArriveWhileTheDatabaseWriterMovesWaitForTheNewOne(t *testin
 	}
 	waiting := func(n int32) {
 		require.Eventually(t, func() bool { return pool.Stat().ConstructingConns() == n }, time.Minute, time.Millisecond)
-		writer.waitForTurnedAway(t, 2)
+		writer.WaitForTurnedAway(t, 2)
 	}
 
-	writer.become(writerShuttingDown)
+	writer.Become(testutil.WriterShuttingDown)
 	arrive(requests / 2)
 	waiting(requests / 2)
-	writer.become(writerGone)
+	writer.Become(testutil.WriterGone)
 	arrive(requests / 2)
 	waiting(requests)
 	require.Zero(t, answered.Load(), "a request was answered while no writer existed")
 
-	writer.become(writerServing)
+	writer.Become(testutil.WriterServing)
 	wg.Wait()
 	require.Zero(t, failed.Load(), "a request that arrived after the writer left failed instead of waiting for the new one")
-	require.LessOrEqual(t, writer.loginsServed()-loginsBeforeTheMove, requests+requests/2, "the new writer got close to two logins for every waiting request; the waiting requests must share one check that it is back")
+	require.LessOrEqual(t, writer.LoginsServed()-loginsBeforeTheMove, requests+requests/2, "the new writer got close to two logins for every waiting request; the waiting requests must share one check that it is back")
 }
 
 func TestADatabaseThatStaysAwayFailsRequestsWithAPlainReasonAfterTheWait(t *testing.T) {
-	writer, dsn := startMovingWriter(t, testutil.EmptyDB(t))
-	writer.become(writerGone)
+	writer, dsn := testutil.StartMovingWriter(t, testutil.EmptyDB(t))
+	writer.Become(testutil.WriterGone)
 	pool, err := database.NewPoolWaiting(context.Background(), dsn, 400*time.Millisecond)
 	require.NoError(t, err)
 	t.Cleanup(pool.Close)
@@ -226,8 +92,8 @@ func TestADatabaseThatStaysAwayFailsRequestsWithAPlainReasonAfterTheWait(t *test
 }
 
 func TestARequestWhoseCallerGaveUpStopsWaitingForTheWriter(t *testing.T) {
-	writer, dsn := startMovingWriter(t, testutil.EmptyDB(t))
-	writer.become(writerGone)
+	writer, dsn := testutil.StartMovingWriter(t, testutil.EmptyDB(t))
+	writer.Become(testutil.WriterGone)
 	pool, err := database.NewPoolWaiting(context.Background(), dsn, longerThanAnyTest)
 	require.NoError(t, err)
 	t.Cleanup(pool.Close)
@@ -260,18 +126,58 @@ func TestADatabaseThatRefusesTheLoginFailsAtOnceInsteadOfWaiting(t *testing.T) {
 }
 
 func TestClosingThePoolStopsRequestsThatWaitForTheWriter(t *testing.T) {
-	writer, dsn := startMovingWriter(t, testutil.EmptyDB(t))
-	writer.become(writerGone)
+	writer, dsn := testutil.StartMovingWriter(t, testutil.EmptyDB(t))
+	writer.Become(testutil.WriterGone)
 	pool, err := database.NewPoolWaiting(context.Background(), dsn, longerThanAnyTest)
 	require.NoError(t, err)
 
 	failed := make(chan error, 1)
 	go func() { failed <- pay(context.Background(), pool) }()
-	writer.waitForTurnedAway(t, 2)
+	writer.WaitForTurnedAway(t, 2)
 	require.Empty(t, failed, "the request failed instead of waiting for the writer")
 
 	pool.Close()
 	err = <-failed
 	require.ErrorContains(t, err, "the database pool closed while a request waited for the database")
 	require.NotErrorIs(t, err, context.Canceled)
+}
+
+func TestADatabaseThatStaysAwayAlertsOnceUntilItIsBackNotOncePerRequest(t *testing.T) {
+	t.Parallel()
+	writer, dsn := testutil.StartMovingWriter(t, testutil.EmptyDB(t))
+	var logs syncBuffer
+	pool, err := database.NewPoolWaiting(zerolog.New(&logs).WithContext(context.Background()), dsn, 2*time.Second)
+	require.NoError(t, err)
+	t.Cleanup(pool.Close)
+	ctx := context.Background()
+	alerts := func() int { return strings.Count(logs.String(), `"alert":"database_away"`) }
+
+	writer.Become(testutil.WriterGone)
+	for range 2 {
+		require.ErrorIs(t, pay(ctx, pool), database.ErrDatabaseAway)
+	}
+	require.Equal(t, 1, alerts(), "two requests met one outage")
+
+	writer.Become(testutil.WriterServing)
+	require.NoError(t, pay(ctx, pool))
+	writer.Become(testutil.WriterGone)
+	require.ErrorIs(t, pay(ctx, pool), database.ErrDatabaseAway)
+	require.Equal(t, 2, alerts(), "a second outage after the database came back alerts again")
+}
+
+type syncBuffer struct {
+	mu   sync.Mutex
+	text strings.Builder
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.text.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.text.String()
 }

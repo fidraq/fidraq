@@ -21,6 +21,7 @@ const (
 	GatewayUnexpected   Kind = "gateway_unexpected"
 	GatewayCheckFailed  Kind = "gateway_check_failed"
 	GatewayCurrencyLost Kind = "gateway_currency_lost"
+	DatabaseAway        Kind = "database_away"
 	InternalError       Kind = "internal_error"
 	UntranslatableError Kind = "untranslatable_error"
 )
@@ -34,6 +35,7 @@ var kinds = []Kind{
 	GatewayUnexpected,
 	GatewayCheckFailed,
 	GatewayCurrencyLost,
+	DatabaseAway,
 	InternalError,
 	UntranslatableError,
 }

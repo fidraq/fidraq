@@ -9,6 +9,7 @@ const (
 	NotFound             Reason = "NOT_FOUND"
 	IdempotencyKeyReused Reason = "IDEMPOTENCY_KEY_REUSED"
 	GatewayUnavailable   Reason = "GATEWAY_UNAVAILABLE"
+	ServiceUnavailable   Reason = "SERVICE_UNAVAILABLE"
 	RateLimited          Reason = "RATE_LIMITED"
 	Canceled             Reason = "CANCELED"
 	DeadlineExceeded     Reason = "DEADLINE_EXCEEDED"
