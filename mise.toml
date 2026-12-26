@@ -280,6 +280,12 @@ depends = ["install"]
 dir = "packages/brand"
 run = "bun stray-files.ts ../../khazina/internal/transport/checkout/pages/stray"
 
+[tasks."gen:diagrams"]
+description = "Draw the diagrams of how Fidraq works, in light and dark, from the shared brand package: real text for pages that load the brand fonts, and outlined letters in diagrams/github for GitHub, where a picture cannot use the page fonts"
+depends = ["install"]
+dir = "packages/brand"
+run = "bun diagram-files.ts diagrams"
+
 [tasks."gen:proto"]
 description = "Generate Go into khazina, TypeScript into packages/proto, and the public API's OpenAPI file in docs/openapi (buf, with the plugins pinned here and in packages/proto)"
 depends = ["install"]
@@ -307,7 +313,7 @@ run = "go run ./internal/pkg/phone/regions | bun ../packages/brand/flags.ts inte
 
 [tasks.gen]
 description = "Run all code generation"
-depends = ["gen:sql", "gen:templ", "gen:proto", "gen:i18n", "gen:currencies", "gen:brand", "gen:stray", "gen:flags"]
+depends = ["gen:sql", "gen:templ", "gen:proto", "gen:i18n", "gen:currencies", "gen:brand", "gen:stray", "gen:flags", "gen:diagrams"]
 
 # ---------------------------------------------------------------------------
 # lint
