@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.1.0-rc.3](https://github.com/fidraq/fidraq/compare/v0.1.0-rc.2...v0.1.0-rc.3) (2026-12-26)
+
+
+### Features
+
+* **api:** our own request id on every response, panics page with it ([3b66c72](https://github.com/fidraq/fidraq/commit/3b66c7206ca177110bccf936bce65fd6b859341a))
+* **brand:** share card renderer ([d901771](https://github.com/fidraq/fidraq/commit/d901771e7e0a128699e0cb62cac1c7b60833cfd0))
+* **checkout:** sharper link previews at twice the size ([c7a01f0](https://github.com/fidraq/fidraq/commit/c7a01f0a5c50ce3396690b0a9415b019ac7de090))
+* **docs:** share cards for every page ([bf75113](https://github.com/fidraq/fidraq/commit/bf751134e8aa9e7e1d461427278778dc38bd9d4b))
+* **observability:** page on alerts with a rule, standard OpenTelemetry settings in the chart ([0eba5cb](https://github.com/fidraq/fidraq/commit/0eba5cbc23e1adfe67c2c528e910d3883b379fc3))
+* **observability:** page on alerts with a rule, standard OTEL_* variables in the chart ([431dc87](https://github.com/fidraq/fidraq/commit/431dc87b14b25da0ed1728d93b9d4e5a808c02ba))
+* share cards for every page, sharper link previews ([058b1aa](https://github.com/fidraq/fidraq/commit/058b1aab87443ceeac916bb780d2c9487ac0af99))
+* **website:** share cards from the brand renderer ([955af8a](https://github.com/fidraq/fidraq/commit/955af8a2e0116ae8ad237d64158250eed27159e3))
+
+
+### Fixes
+
+* **checkout:** drop the space a wrapped line breaks at ([a6e3b3d](https://github.com/fidraq/fidraq/commit/a6e3b3d0071a908e380d8721df470d72b45d1a29))
+* **deploy:** restart Postgres when the backup sidecar's settings change ([6649e7a](https://github.com/fidraq/fidraq/commit/6649e7a12eb647ae9bc7bc3ef557ef06661ae68d))
+* **deploy:** restart Postgres when the backup sidecar's settings change ([fc58623](https://github.com/fidraq/fidraq/commit/fc58623e826c5151ca445ffd539614c974976f22))
+* **observability:** page on alerts right after a restart, standard OTEL_* variables in the chart ([8e2f78b](https://github.com/fidraq/fidraq/commit/8e2f78b4a64a733f0d8ac325eda6001ef6a00236))
+
+
+### Docs
+
+* **self-host:** a shorter description that fits its share card ([ebd2b94](https://github.com/fidraq/fidraq/commit/ebd2b9458742772dde4d358ca45c9ae91b67d090))
+* **self-host:** take a backup, check a restore and undo a mistake without touching the live database ([44b864f](https://github.com/fidraq/fidraq/commit/44b864f815aca0c796922b77a45703f357a19dd3))
+* **self-host:** take a backup, check a restore and undo a mistake without touching the live database ([bdbfb40](https://github.com/fidraq/fidraq/commit/bdbfb4089039032a9e1e9036911d31809ba7e4ee))
+
 ## [0.1.0-rc.2](https://github.com/fidraq/fidraq/compare/v0.1.0-rc.1...v0.1.0-rc.2) (2026-12-25)
 
 
