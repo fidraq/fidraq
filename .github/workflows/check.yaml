@@ -15,3 +15,26 @@ concurrency:
 jobs:
   check:
     uses: ./.github/workflows/reusable-check.yaml
+
+  khazina-image:
+    uses: ./.github/workflows/reusable-build.yaml
+    permissions:
+      contents: read
+      packages: write
+    with:
+      image_name: khazina
+      context_path: ./khazina
+      build_args: VERSION=pr
+      push: false
+
+  diwan-image:
+    uses: ./.github/workflows/reusable-build.yaml
+    permissions:
+      contents: read
+      packages: write
+    with:
+      image_name: diwan
+      context_path: .
+      dockerfile_name: diwan/Dockerfile
+      target: prod
+      push: false
