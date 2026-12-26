@@ -221,10 +221,15 @@ run = [
 ]
 
 [tasks."lint:website"]
-description = "oxlint (type-aware) on the website, then build it: the build fails on a string missing in Arabic or English, a link to a docs page that does not exist, a sample the OpenAPI file or the self-host guide no longer has, or a recording that shows a secret, an unmasked bank value or a test tunnel name"
+description = "oxlint (type-aware) on the website, then build it: the build fails on a string missing in Arabic or English, a link to a docs page that does not exist, a sample the OpenAPI file or the self-host guide no longer has, or a recording that shows a secret, an unmasked bank value or a test tunnel name. Then check that security.txt reaches the built site and does not expire within 60 days"
 depends = ["install"]
 dir = "website"
-run = ["bun run lint", "bun run build"]
+run = [
+  "bun run lint",
+  "bun run build",
+  "cmp -s public/.well-known/security.txt dist/.well-known/security.txt || { echo 'the website build left out .well-known/security.txt' >&2; exit 1; }",
+  "bun -e 'const t = Date.parse((await Bun.file(\"public/.well-known/security.txt\").text()).match(/^Expires: (.+)$/m)?.[1] ?? \"\"); if (!(t - Date.now() > 60 * 864e5)) { console.error(\"security.txt expires within 60 days or has no Expires line: move Expires in website/public/.well-known/security.txt a year ahead\"); process.exit(1) }'",
+]
 
 [tasks."gen:i18n"]
 description = "Generate diwan's paraglide messages (Vite also does this in dev and build)"

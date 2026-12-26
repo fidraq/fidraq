@@ -1,0 +1,5 @@
+Contact: mailto:security@fidraq.com
+Expires: 2027-12-26T00:00:00Z
+Preferred-Languages: en, ar
+Canonical: https://fidraq.com/.well-known/security.txt
+Policy: https://github.com/fidraq/fidraq/blob/main/SECURITY.md
