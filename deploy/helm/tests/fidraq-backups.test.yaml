@@ -1,0 +1,144 @@
+rule_files:
+  - fidraq-backups.yaml
+
+evaluation_interval: 1m
+
+tests:
+  - name: a writer that fails to copy its log pages, a replica and another namespace's database do not
+    interval: 1m
+    input_series:
+      - series: 'cnpg_pg_stat_archiver_last_failed_time{namespace="default",pod="fidraq-db-1"}'
+        values: '200x20'
+      - series: 'cnpg_pg_stat_archiver_last_archived_time{namespace="default",pod="fidraq-db-1"}'
+        values: '100x20'
+      - series: 'cnpg_pg_replication_in_recovery{namespace="default",pod="fidraq-db-1"}'
+        values: '0x20'
+      - series: 'cnpg_pg_stat_archiver_last_failed_time{namespace="default",pod="fidraq-db-2"}'
+        values: '200x20'
+      - series: 'cnpg_pg_stat_archiver_last_archived_time{namespace="default",pod="fidraq-db-2"}'
+        values: '100x20'
+      - series: 'cnpg_pg_replication_in_recovery{namespace="default",pod="fidraq-db-2"}'
+        values: '1x20'
+      - series: 'cnpg_pg_stat_archiver_last_failed_time{namespace="elsewhere",pod="other-db-1"}'
+        values: '200x20'
+      - series: 'cnpg_pg_stat_archiver_last_archived_time{namespace="elsewhere",pod="other-db-1"}'
+        values: '100x20'
+      - series: 'cnpg_pg_replication_in_recovery{namespace="elsewhere",pod="other-db-1"}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: FidraqDatabaseLogNotBackedUp
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: FidraqDatabaseLogNotBackedUp
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: default
+              pod: fidraq-db-1
+            exp_annotations:
+              summary: Postgres cannot copy its log to the backup bucket
+              description: fidraq-db-1 has failed to upload its log for 5 minutes, so the newest payments are only on its disk. Check the plugin-barman-cloud container's log and the bucket's keys.
+
+  - name: a copy that works again after a failure stays quiet
+    interval: 1m
+    input_series:
+      - series: 'cnpg_pg_stat_archiver_last_failed_time{namespace="default",pod="fidraq-db-1"}'
+        values: '200x20'
+      - series: 'cnpg_pg_stat_archiver_last_archived_time{namespace="default",pod="fidraq-db-1"}'
+        values: '100 100 100 300x17'
+      - series: 'cnpg_pg_replication_in_recovery{namespace="default",pod="fidraq-db-1"}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: FidraqDatabaseLogNotBackedUp
+        exp_alerts: []
+
+  - name: a writer whose log has not been copied for 15 minutes warns, a replica and another namespace's database do not
+    interval: 1m
+    input_series:
+      - series: 'cnpg_pg_stat_archiver_seconds_since_last_archival{namespace="default",pod="fidraq-db-1"}'
+        values: '0+60x30'
+      - series: 'cnpg_pg_replication_in_recovery{namespace="default",pod="fidraq-db-1"}'
+        values: '0x30'
+      - series: 'cnpg_pg_stat_archiver_seconds_since_last_archival{namespace="default",pod="fidraq-db-2"}'
+        values: '0+60x30'
+      - series: 'cnpg_pg_replication_in_recovery{namespace="default",pod="fidraq-db-2"}'
+        values: '1x30'
+      - series: 'cnpg_pg_stat_archiver_seconds_since_last_archival{namespace="elsewhere",pod="other-db-1"}'
+        values: '0+60x30'
+      - series: 'cnpg_pg_replication_in_recovery{namespace="elsewhere",pod="other-db-1"}'
+        values: '0x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: FidraqDatabaseLogBackupLate
+        exp_alerts: []
+      - eval_time: 22m
+        alertname: FidraqDatabaseLogBackupLate
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: default
+              pod: fidraq-db-1
+            exp_annotations:
+              summary: Postgres has not copied its log to the backup bucket for 15 minutes
+              description: Khazina writes all the time, so a quiet log on fidraq-db-1 means archiving is stuck or the database is not being written to.
+
+  - name: a failed full backup pages until a newer one passes, another namespace's does not
+    interval: 1m
+    input_series:
+      - series: 'barman_cloud_cloudnative_pg_io_last_failed_backup_timestamp{namespace="default",pod="fidraq-db-1"}'
+        values: '500x40'
+      - series: 'barman_cloud_cloudnative_pg_io_last_available_backup_timestamp{namespace="default",pod="fidraq-db-1"}'
+        values: '100x19 1300x20'
+      - series: 'barman_cloud_cloudnative_pg_io_last_failed_backup_timestamp{namespace="elsewhere",pod="other-db-1"}'
+        values: '500x40'
+      - series: 'barman_cloud_cloudnative_pg_io_last_available_backup_timestamp{namespace="elsewhere",pod="other-db-1"}'
+        values: '100x40'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: FidraqNightlyBackupFailed
+        exp_alerts: []
+      - eval_time: 11m
+        alertname: FidraqNightlyBackupFailed
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: default
+              pod: fidraq-db-1
+            exp_annotations:
+              summary: The last full backup of the database failed
+              description: Run kubectl get backups -n default to see why. Restores still work from the previous full backup and the log, but only as far back as that backup.
+      - eval_time: 25m
+        alertname: FidraqNightlyBackupFailed
+        exp_alerts: []
+
+  - name: no full backup in 26 hours pages for the writer, not for a replica or another namespace's database
+    interval: 1m
+    input_series:
+      - series: 'barman_cloud_cloudnative_pg_io_last_available_backup_timestamp{namespace="default",pod="fidraq-db-1"}'
+        values: '0x1600'
+      - series: 'cnpg_pg_replication_in_recovery{namespace="default",pod="fidraq-db-1"}'
+        values: '0x1600'
+      - series: 'barman_cloud_cloudnative_pg_io_last_available_backup_timestamp{namespace="default",pod="fidraq-db-2"}'
+        values: '0x1600'
+      - series: 'cnpg_pg_replication_in_recovery{namespace="default",pod="fidraq-db-2"}'
+        values: '1x1600'
+      - series: 'barman_cloud_cloudnative_pg_io_last_available_backup_timestamp{namespace="elsewhere",pod="other-db-1"}'
+        values: '0x1600'
+      - series: 'cnpg_pg_replication_in_recovery{namespace="elsewhere",pod="other-db-1"}'
+        values: '0x1600'
+    alert_rule_test:
+      - eval_time: 26h
+        alertname: FidraqNightlyBackupMissing
+        exp_alerts: []
+      - eval_time: 26h20m
+        alertname: FidraqNightlyBackupMissing
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: default
+              pod: fidraq-db-1
+            exp_annotations:
+              summary: No full backup of the database in over a day
+              description: The daily ScheduledBackup has not finished in 26 hours. Run kubectl get scheduledbackups,backups -n default.

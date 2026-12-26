@@ -65,10 +65,9 @@ spec:
               path: /config.js
               port: http
             periodSeconds: 10
-          lifecycle:
-            preStop:
-              sleep:
-                seconds: {{ .Values.drainSeconds }}
+          {{- with include "fidraq.drain" . }}
+          {{- . | nindent 10 }}
+          {{- end }}
           resources:
             {{- toYaml .Values.diwan.resources | nindent 12 }}
       volumes:
@@ -100,6 +99,7 @@ metadata:
     {{- include "fidraq.labels" . | nindent 4 }}
 spec:
   minAvailable: 1
+  unhealthyPodEvictionPolicy: AlwaysAllow
   selector:
     matchLabels:
       {{- include "fidraq.selector" $ctx | nindent 6 }}

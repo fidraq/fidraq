@@ -1,5 +1,6 @@
 {{- if .Values.ingress.enabled }}
 {{- $name := include "fidraq.name" . -}}
+{{- include "fidraq.hosts" . -}}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -12,18 +13,20 @@ metadata:
   {{- end }}
 spec:
   {{- with .Values.ingress.className }}
-  ingressClassName: {{ . }}
+  ingressClassName: {{ . | quote }}
   {{- end }}
   {{- if .Values.ingress.tls.enabled }}
   tls:
-    - secretName: {{ .Values.ingress.tls.secretName }}
-      hosts:
-        - {{ .Values.hosts.dashboard }}
-        - {{ .Values.hosts.api }}
-        - {{ .Values.hosts.checkout }}
+    - hosts:
+        {{- range list .Values.hosts.dashboard .Values.hosts.api .Values.hosts.checkout | uniq }}
+        - {{ . | quote }}
+        {{- end }}
+      {{- with .Values.ingress.tls.secretName }}
+      secretName: {{ . | quote }}
+      {{- end }}
   {{- end }}
   rules:
-    - host: {{ .Values.hosts.dashboard }}
+    - host: {{ .Values.hosts.dashboard | quote }}
       http:
         paths:
           - path: /
@@ -33,8 +36,8 @@ spec:
                 name: {{ $name }}-diwan
                 port:
                   name: http
-    {{- range list .Values.hosts.api .Values.hosts.checkout }}
-    - host: {{ . }}
+    {{- range list .Values.hosts.api .Values.hosts.checkout | uniq }}
+    - host: {{ . | quote }}
       http:
         paths:
           - path: /
@@ -71,11 +74,11 @@ metadata:
     traefik.ingress.kubernetes.io/router.middlewares: {{ .Release.Namespace }}-{{ $name }}-https@kubernetescrd
 spec:
   {{- with .Values.ingress.className }}
-  ingressClassName: {{ . }}
+  ingressClassName: {{ . | quote }}
   {{- end }}
   rules:
-    {{- range list .Values.hosts.dashboard .Values.hosts.api .Values.hosts.checkout }}
-    - host: {{ . }}
+    {{- range list .Values.hosts.dashboard .Values.hosts.api .Values.hosts.checkout | uniq }}
+    - host: {{ . | quote }}
       http:
         paths:
           - path: /

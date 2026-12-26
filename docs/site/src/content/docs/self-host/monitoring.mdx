@@ -82,14 +82,14 @@ networkPolicy:
 
    rbac:
      rules:
-       - apiGroups: [""]
-         resources: [pods, namespaces]
+       - apiGroups: ["", discovery.k8s.io]
+         resources: [pods, namespaces, services, endpoints, endpointslices]
          verbs: [get, list, watch]
        - apiGroups: [""]
          resources: [pods/log]
          verbs: [get]
        - apiGroups: [monitoring.coreos.com]
-         resources: [podmonitors]
+         resources: [podmonitors, servicemonitors]
          verbs: [get, list, watch]
 
    networkPolicy:
@@ -110,10 +110,14 @@ networkPolicy:
 
    **`rbac.rules` matters.** The `grafana/alloy` chart's default lets Alloy read every Secret and ConfigMap in the cluster, and Fidraq's encryption key lives in a Secret. These rules replace it with only what this setup reads. The network policy lets only Fidraq's API send traces to Alloy. One Alloy pod reads the whole cluster, so nothing is collected twice.
 
-3. **Write what Alloy collects** to `config.alloy`: every PodMonitor's metrics, every pod's logs, and the traces the API sends.
+3. **Write what Alloy collects** to `config.alloy`: every PodMonitor's and ServiceMonitor's metrics, every pod's logs, and the traces the API sends.
 
    ```hcl
    prometheus.operator.podmonitors "all" {
+     forward_to = [prometheus.remote_write.default.receiver]
+   }
+
+   prometheus.operator.servicemonitors "all" {
      forward_to = [prometheus.remote_write.default.receiver]
    }
 
@@ -221,7 +225,7 @@ networkPolicy:
 
 To send traces, set the [tracing variables](#traces) with `OTEL_EXPORTER_OTLP_ENDPOINT` as `http://alloy.monitoring:4318`.
 
-**kube-state-metrics** reads every Secret and ConfigMap by default too. Fidraq's alerts need it only for the [monthly restore check](/self-host/backups/#a-restore-check-every-month), through its `cronjobs` collector. Install it with only the collectors you use:
+**kube-state-metrics** reads every Secret and ConfigMap by default too. Fidraq's alerts need it only for the [monthly restore check](/self-host/backups/#a-restore-check-every-month), through its `cronjobs` collector. Write `kube-state-metrics.yaml` with only the collectors you use, and a ServiceMonitor so Alloy collects it:
 
 ```yaml
 collectors:
@@ -233,7 +237,19 @@ collectors:
   - persistentvolumeclaims
   - pods
   - statefulsets
+
+prometheus:
+  monitor:
+    enabled: true
+    http:
+      honorLabels: true
 ```
+
+```sh
+helm install kube-state-metrics prometheus-community/kube-state-metrics --version 9.2.0 --namespace monitoring --values kube-state-metrics.yaml
+```
+
+`honorLabels` keeps each metric's own `namespace`, the one its CronJob runs in, which the restore check alerts read. Without kube-state-metrics, `FidraqRestoreCheckMissing` pages an hour after the restore check is turned on.
 
 ## Page someone
 
@@ -291,6 +307,8 @@ The Prometheus Operator evaluates PrometheusRules and scrapes PodMonitors by its
 | `database_away` | The database did not accept connections for 20 seconds. Until it is back, each request waits 20 seconds and is answered 503, and background jobs fail and are retried. One alert for each outage on each API pod. |
 | `internal_error` | A request failed with an unexpected error. |
 | `untranslatable_error` | An error's message could not be filled in, so the caller got a generic one. |
+
+`FidraqApiMetricsMissing` and `FidraqDatabaseMetricsMissing` page when nothing has collected the API's or Postgres's metrics for 15 minutes, because then no other rule can fire. They page 15 minutes after the rules are loaded if `metrics.podMonitor.enabled` is off or `networkPolicy.metricsFrom` doesn't let your collector in, and whenever the API or Postgres is stopped for longer than that.
 
 With backups on, four more rules page when Postgres can't copy its changes to the bucket or falls behind, or a nightly backup fails or goes missing. With the [monthly restore check](/self-host/backups/#a-restore-check-every-month) on, two more page when it fails or hasn't passed in 35 days. Their descriptions say what to run.
 

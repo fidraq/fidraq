@@ -60,7 +60,12 @@ postgres:
   instances: 2
   storage: 10Gi
   storageClass: ""
-  existingCluster: ""
+  resources:
+    requests:
+      cpu: 100m
+      memory: 512Mi
+    limits:
+      memory: 512Mi
   restore:
     from: ""
     to: ""

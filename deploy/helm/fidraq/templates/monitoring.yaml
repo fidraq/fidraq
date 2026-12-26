@@ -12,7 +12,6 @@ spec:
   podMetricsEndpoints:
     - port: admin
       path: /metrics
-{{- if not .Values.postgres.existingCluster }}
 ---
 apiVersion: monitoring.coreos.com/v1
 kind: PodMonitor
@@ -23,10 +22,9 @@ metadata:
 spec:
   selector:
     matchLabels:
-      cnpg.io/cluster: {{ include "fidraq.database" . }}
+      cnpg.io/cluster: {{ include "fidraq.database" . | quote }}
   podMetricsEndpoints:
     - port: metrics
-{{- end }}
 {{- end }}
 {{- if .Values.metrics.prometheusRule.enabled }}
 ---
@@ -43,7 +41,10 @@ spec:
         - alert: FidraqAlert
           expr: |
             sum by (namespace, kind) (
-              (fidraq_alerts_total{namespace="{{ .Release.Namespace }}"} unless fidraq_alerts_total{namespace="{{ .Release.Namespace }}"} offset 10m)
+              (
+                (fidraq_alerts_total{namespace="{{ .Release.Namespace }}"} unless fidraq_alerts_total{namespace="{{ .Release.Namespace }}"} offset 10m)
+                > (last_over_time(fidraq_alerts_total{namespace="{{ .Release.Namespace }}"}[7d] offset 10m) + 0 or fidraq_alerts_total{namespace="{{ .Release.Namespace }}"} * 0)
+              )
               or
               increase(fidraq_alerts_total{namespace="{{ .Release.Namespace }}"}[10m])
             ) > 0
@@ -52,6 +53,22 @@ spec:
           annotations:
             summary: "Fidraq raised {{ "{{ $labels.kind }}" }}"
             description: "Khazina in {{ .Release.Namespace }} raised the alert {{ "{{ $labels.kind }}" }}. Its log line with alert={{ "{{ $labels.kind }}" }} names the payment, attempt or gateway and says what to do."
+        - alert: FidraqApiMetricsMissing
+          expr: absent(fidraq_alerts_total{namespace="{{ .Release.Namespace }}"})
+          for: 15m
+          labels:
+            severity: critical
+          annotations:
+            summary: No metrics from the Fidraq API
+            description: "Nothing has collected the API's metrics in {{ .Release.Namespace }} for 15 minutes, so none of its alerts can page. Check that the API's pods run, that metrics.podMonitor.enabled is true, that networkPolicy.metricsFrom lets your collector in, and the collector itself."
+        - alert: FidraqDatabaseMetricsMissing
+          expr: absent(cnpg_collector_up{namespace="{{ .Release.Namespace }}"})
+          for: 15m
+          labels:
+            severity: critical
+          annotations:
+            summary: No metrics from Fidraq's database
+            description: "Nothing has collected Postgres's metrics in {{ .Release.Namespace }} for 15 minutes, so none of the database's alerts can page. Check that the Postgres pods run, that metrics.podMonitor.enabled is true, that networkPolicy.metricsFrom lets your collector in, and the collector itself."
 {{- end }}
 {{- if and .Values.metrics.prometheusRule.enabled .Values.backups.enabled }}
 ---
@@ -67,8 +84,8 @@ spec:
       rules:
         - alert: FidraqDatabaseLogNotBackedUp
           expr: |
-            (cnpg_pg_stat_archiver_last_failed_time > cnpg_pg_stat_archiver_last_archived_time)
-            and on (namespace, pod) cnpg_pg_replication_in_recovery == 0
+            (cnpg_pg_stat_archiver_last_failed_time{namespace="{{ .Release.Namespace }}"} > cnpg_pg_stat_archiver_last_archived_time{namespace="{{ .Release.Namespace }}"})
+            and on (namespace, pod) cnpg_pg_replication_in_recovery{namespace="{{ .Release.Namespace }}"} == 0
           for: 5m
           labels:
             severity: critical
@@ -77,8 +94,8 @@ spec:
             description: "{{ "{{ $labels.pod }}" }} has failed to upload its log for 5 minutes, so the newest payments are only on its disk. Check the plugin-barman-cloud container's log and the bucket's keys."
         - alert: FidraqDatabaseLogBackupLate
           expr: |
-            cnpg_pg_stat_archiver_seconds_since_last_archival > 900
-            and on (namespace, pod) cnpg_pg_replication_in_recovery == 0
+            cnpg_pg_stat_archiver_seconds_since_last_archival{namespace="{{ .Release.Namespace }}"} > 900
+            and on (namespace, pod) cnpg_pg_replication_in_recovery{namespace="{{ .Release.Namespace }}"} == 0
           for: 5m
           labels:
             severity: warning
@@ -87,7 +104,7 @@ spec:
             description: "Khazina writes all the time, so a quiet log on {{ "{{ $labels.pod }}" }} means archiving is stuck or the database is not being written to."
         - alert: FidraqNightlyBackupFailed
           expr: |
-            barman_cloud_cloudnative_pg_io_last_failed_backup_timestamp > barman_cloud_cloudnative_pg_io_last_available_backup_timestamp
+            barman_cloud_cloudnative_pg_io_last_failed_backup_timestamp{namespace="{{ .Release.Namespace }}"} > barman_cloud_cloudnative_pg_io_last_available_backup_timestamp{namespace="{{ .Release.Namespace }}"}
           for: 10m
           labels:
             severity: critical
@@ -96,15 +113,15 @@ spec:
             description: "Run kubectl get backups -n {{ .Release.Namespace }} to see why. Restores still work from the previous full backup and the log, but only as far back as that backup."
         - alert: FidraqNightlyBackupMissing
           expr: |
-            time() - barman_cloud_cloudnative_pg_io_last_available_backup_timestamp > 26 * 3600
-            and on (namespace, pod) cnpg_pg_replication_in_recovery == 0
+            time() - barman_cloud_cloudnative_pg_io_last_available_backup_timestamp{namespace="{{ .Release.Namespace }}"} > 26 * 3600
+            and on (namespace, pod) cnpg_pg_replication_in_recovery{namespace="{{ .Release.Namespace }}"} == 0
           for: 10m
           labels:
             severity: critical
           annotations:
             summary: No full backup of the database in over a day
             description: "The daily ScheduledBackup has not finished in 26 hours. Run kubectl get scheduledbackups,backups -n {{ .Release.Namespace }}."
-        {{- if and .Values.backups.restoreCheck.enabled (not .Values.postgres.existingCluster) }}
+        {{- if .Values.backups.restoreCheck.enabled }}
         {{- $cronjob := printf "namespace=%q, cronjob=%q" .Release.Namespace (printf "%s-restore-check" (include "fidraq.name" .)) }}
         - alert: FidraqRestoreCheckFailed
           expr: |

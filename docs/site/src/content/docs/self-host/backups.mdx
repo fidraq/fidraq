@@ -5,7 +5,7 @@ description: How Fidraq backs up its database, how to check a restore, undo a mi
 
 Backups are on from the first minute. Postgres copies every change to your bucket as it happens, at least once a minute, and the whole database every night at 03:00 UTC, both compressed. Backups are kept 30 days, so you can restore to any second in the last 30 days.
 
-**What you can lose:** changes from the last minute, and only if the disk is lost before they were copied. Put Postgres on storage that outlives the server, such as your cloud's block volumes (`postgres.storageClass`), and losing a server loses nothing.
+**What you can lose:** changes from the last minute, and only if the disk is lost before they were copied. Put Postgres on storage that outlives the server, such as your cloud's block volumes (`postgres.storageClass`), and losing a server loses nothing. When the writer fails and the replica takes over, no payment the API confirmed is lost, because with two Postgres pods a change counts as saved only once both have it. The exception is a payment written while the replica was down: it is on the writer only until the replica is back.
 
 ## Check that backups run
 
@@ -101,7 +101,7 @@ kubectl delete cluster fidraq-restore-test
 
 With `backups.restoreCheck.enabled=true`, the chart restores your backups once a month by itself and fails loudly when they don't come back. A job restores the newest full backup and every change after it into a throwaway database, `fidraq-db-restore-check`, checks that Fidraq's tables and migrations are there, and checks that the newest data is less than 15 minutes older than the start of the check. The API makes a background job every minute, so this proves changes reached the bucket even when nobody is paying. The throwaway database is deleted when the check ends.
 
-It can't touch your backups: the throwaway database never backs up or archives anything, an admission policy refuses any other database from the job, and a network policy lets the job reach only that database, DNS and the Kubernetes API.
+It can't touch your backups: the throwaway database never backs up or archives anything, and an admission policy refuses any other database from the job, or one with annotations, secrets, an image or pod settings of its own. A network policy lets the job reach only that database, DNS, and ports 443 and 6443, where the Kubernetes API answers. Those two ports are open to any address by default: name your API server's address in `networkPolicy.kubernetesApi` to close them to everything else.
 
 It is off by default because it needs Kubernetes 1.36 or newer, room for a second copy of the database while it runs, and the right to install a ValidatingAdmissionPolicy, which applies to the whole cluster.
 
@@ -134,6 +134,14 @@ postgres:
     from: fidraq-db
 ```
 
+If the old database still answers, stop the API first. Otherwise its pods keep taking payments into the old database while the new one restores, and those payments are not in the new one. Then wait a minute, so the old database copies its last changes to the bucket:
+
+```sh
+kubectl scale deployment fidraq-khazina --replicas=0
+```
+
+Payments and the dashboard are down from here until the restore ends, and with [alerts](/self-host/monitoring/) on, `FidraqApiMetricsMissing` pages if that takes over 15 minutes. Then start the restore; it also brings the API back, on the new database:
+
 ```sh
 helm upgrade fidraq oci://ghcr.io/fidraq/charts/fidraq --values fidraq.yaml
 ```
@@ -158,4 +166,4 @@ The API switches to the new database by itself. The new database backs up under 
 | `backups.restoreCheck.schedule`, `backups.restoreCheck.timeZone` | When it runs, as five-field cron: `0 2 1 * *`, 02:00 on the 1st, in `Etc/UTC` by default. Pick a time just before the nightly backup, so it also replays most of a day of changes. |
 | `backups.restoreCheck.maxHours` | How long one run may take before it counts as failed: `3`. |
 | `backups.restoreCheck.kubectlImage` | The official kubectl image the check uses. Keep it within one minor version of your cluster. |
-| `networkPolicy.kubernetesApi` | Where the check may reach the Kubernetes API: ports 443 and 6443 by default. On k3s, port 6443 alone is enough. |
+| `networkPolicy.kubernetesApi` | Where the check may reach the Kubernetes API, as NetworkPolicy egress rules with `to` and `ports`: ports 443 and 6443 at any address by default. On k3s, port 6443 alone is enough. |

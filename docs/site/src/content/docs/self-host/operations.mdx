@@ -33,12 +33,20 @@ cert-manager, CloudNativePG and its Barman Cloud plugin are yours to upgrade. Re
 
 | Instances | What you get |
 | --- | --- |
-| 2, the default | Releases that change the database switch over in seconds. If the writer fails, CloudNativePG promotes the replica. On one server both pods live on its disk, so this doesn't protect against losing the server: backups do. |
+| 2, the default | Releases that change the database switch over in seconds. If the writer fails, CloudNativePG promotes the replica, which already has every payment the API confirmed while the replica was healthy. On one server both pods live on its disk, so this doesn't protect against losing the server: backups do. |
 | 3 | On three servers, losing one still leaves a writer and a replica. |
 | 1 | Half the memory and disk. Some releases stop the database while it restarts. |
+
+With two or more, the writer waits for one replica to store each change before it tells the API the change is saved. That costs about a millisecond per write when both pods are on one server. When no replica is healthy, the writer stops waiting and carries on alone, so a replica that crashes never stops payments; what is written in that time is on one pod only until the replica is back. A replica that hangs without crashing can hold writes for about half a minute, until CloudNativePG notices.
 
 Change it in `fidraq.yaml` and run `helm upgrade` as above.
 
 ## More servers
 
 Join more servers to the cluster; with k3s, as [agents](https://docs.k3s.io/quick-start#install-script). API and dashboard pods spread across them at the next upgrade, or now with `kubectl rollout restart deployment fidraq-khazina fidraq-diwan`. Postgres pods prefer separate servers, and each one keeps its disk where it was created, so put Postgres on network storage (`postgres.storageClass`) if pods should be able to move.
+
+## Uninstall
+
+`helm uninstall fidraq` removes the API, the dashboard, the Ingress, the network policies and the backup settings. It keeps the database, `fidraq-db`, with its disks and its Secrets, so a mistaken uninstall loses no payments. Until you install again, nothing backs the database up and no network policy guards it.
+
+To come back, run `helm install` with the same release name, namespace and `fidraq.yaml`: the chart picks the kept database up again. To delete the data for good, run `kubectl delete cluster fidraq-db` after the uninstall.

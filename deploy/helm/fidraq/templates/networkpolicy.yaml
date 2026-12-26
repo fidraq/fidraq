@@ -44,7 +44,6 @@ spec:
         {{- toYaml .Values.networkPolicy.ingressFrom | nindent 8 }}
       ports:
         - port: 8080
-{{- if not .Values.postgres.existingCluster }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -55,20 +54,26 @@ metadata:
 spec:
   podSelector:
     matchLabels:
-      cnpg.io/cluster: {{ include "fidraq.database" . }}
+      cnpg.io/cluster: {{ include "fidraq.database" . | quote }}
   policyTypes: [Ingress]
   ingress:
     - from:
         - podSelector:
             matchLabels:
               {{- include "fidraq.selector" (dict "root" . "name" "khazina") | nindent 14 }}
+      ports:
+        - port: 5432
+    - from:
         - podSelector:
             matchLabels:
-              cnpg.io/cluster: {{ include "fidraq.database" . }}
+              cnpg.io/cluster: {{ include "fidraq.database" . | quote }}
+      ports:
+        - port: 5432
+        - port: 8000
     - from:
         - namespaceSelector:
             matchLabels:
-              kubernetes.io/metadata.name: {{ .Values.networkPolicy.operatorNamespace | default "cnpg-system" }}
+              kubernetes.io/metadata.name: {{ .Values.networkPolicy.operatorNamespace | default "cnpg-system" | quote }}
       ports:
         - port: 8000
         - port: 5432
@@ -78,8 +83,7 @@ spec:
       ports:
         - port: 9187
     {{- end }}
-{{- end }}
-{{- if and .Values.backups.enabled .Values.backups.restoreCheck.enabled (not .Values.postgres.existingCluster) }}
+{{- if and .Values.backups.enabled .Values.backups.restoreCheck.enabled }}
 {{- $restore := include "fidraq.restoreCheck" . }}
 ---
 apiVersion: networking.k8s.io/v1
@@ -136,7 +140,7 @@ spec:
     - from:
         - namespaceSelector:
             matchLabels:
-              kubernetes.io/metadata.name: {{ .Values.networkPolicy.operatorNamespace | default "cnpg-system" }}
+              kubernetes.io/metadata.name: {{ .Values.networkPolicy.operatorNamespace | default "cnpg-system" | quote }}
       ports:
         - port: 8000
         - port: 5432

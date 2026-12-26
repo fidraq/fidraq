@@ -3,9 +3,6 @@
 {{- if not .Values.backups.enabled }}
 {{- fail "backups.restoreCheck restores the backups, so it needs backups.enabled=true; turn it off with backups.restoreCheck.enabled=false" }}
 {{- end }}
-{{- if .Values.postgres.existingCluster }}
-{{- fail "backups.restoreCheck restores the database the chart runs, and with postgres.existingCluster set the chart runs none; turn it off with backups.restoreCheck.enabled=false" }}
-{{- end }}
 {{- if semverCompare "<1.36.0-0" .Capabilities.KubeVersion.Version }}
 {{- fail (printf "backups.restoreCheck mounts the kubectl image as a volume, which needs Kubernetes 1.36 or newer, where image volumes are stable, and this cluster runs %s; upgrade it or set backups.restoreCheck.enabled=false" .Capabilities.KubeVersion.Version) }}
 {{- end }}
@@ -15,6 +12,15 @@
 {{- $db := include "fidraq.database" . }}
 {{- $restore := include "fidraq.restoreCheck" . }}
 {{- $name := printf "%s-restore-check" (include "fidraq.name" .) }}
+{{- if gt (len $restore) 50 }}
+{{- fail (printf "backups.restoreCheck restores into a throwaway database named %s, and CloudNativePG takes names of up to 50 characters; give the database a postgres.name of 36 characters or fewer, or set backups.restoreCheck.enabled=false" $restore) }}
+{{- end }}
+{{- if gt (len $name) 52 }}
+{{- fail (printf "backups.restoreCheck runs as a CronJob named %s, and Kubernetes takes CronJob names of up to 52 characters; install with a release name of 38 characters or fewer, or set backups.restoreCheck.enabled=false" $name) }}
+{{- end }}
+{{- if and .Values.networkPolicy.enabled (not .Values.networkPolicy.kubernetesApi) }}
+{{- fail "backups.restoreCheck makes its throwaway database through the Kubernetes API, and networkPolicy.kubernetesApi is empty, so it could not reach it; leave networkPolicy.kubernetesApi out to allow ports 443 and 6443, or list egress rules with to and ports" }}
+{{- end }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -30,27 +36,27 @@ data:
       name: {{ $restore }}
       labels:
         app.kubernetes.io/part-of: fidraq
-        app.kubernetes.io/instance: {{ .Release.Name }}
+        app.kubernetes.io/instance: {{ .Release.Name | quote }}
         app.kubernetes.io/component: restore-check
     spec:
-      imageName: {{ .Values.postgres.imageName }}
+      imageName: {{ .Values.postgres.imageName | quote }}
       instances: 1
       bootstrap:
         recovery:
-          source: {{ $db }}
+          source: {{ $db | quote }}
           database: fidraq
           owner: fidraq
       externalClusters:
-        - name: {{ $db }}
+        - name: {{ $db | quote }}
           plugin:
             name: barman-cloud.cloudnative-pg.io
             parameters:
               barmanObjectName: {{ include "fidraq.name" . }}-backups
-              serverName: {{ $db }}
+              serverName: {{ $db | quote }}
       storage:
-        size: {{ .Values.postgres.storage }}
+        size: {{ .Values.postgres.storage | quote }}
         {{- with .Values.postgres.storageClass }}
-        storageClass: {{ . }}
+        storageClass: {{ . | quote }}
         {{- end }}
 ---
 apiVersion: v1
@@ -88,7 +94,7 @@ metadata:
 subjects:
   - kind: ServiceAccount
     name: {{ $name }}
-    namespace: {{ .Release.Namespace }}
+    namespace: {{ .Release.Namespace | quote }}
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
@@ -114,14 +120,65 @@ spec:
   validations:
     - expression: object.metadata.name == '{{ $restore }}'
       message: The restore check may only make the throwaway database {{ $restore }}
-    - expression: has(object.spec.bootstrap) && has(object.spec.bootstrap.recovery)
-      message: The restore check may only make a database restored from the backups
+    - expression: >-
+        (!has(object.metadata.annotations) || size(object.metadata.annotations) == 0)
+        && (!has(object.metadata.finalizers) || size(object.metadata.finalizers) == 0)
+      message: The restore check may not put annotations or finalizers on its database, because they change its pods, turn checks off or stop it from being removed
+    - expression: >-
+        has(object.spec.imageName) && object.spec.imageName == '{{ include "fidraq.cel" .Values.postgres.imageName }}'
+        && !has(object.spec.imageCatalogRef) && object.spec.instances == 1
+      message: The restore check may only make one Postgres pod, from the image the live database runs
+    - expression: >-
+        has(object.spec.bootstrap) && has(object.spec.bootstrap.recovery)
+        && !has(object.spec.bootstrap.initdb) && !has(object.spec.bootstrap.pg_basebackup)
+        && has(object.spec.bootstrap.recovery.source) && object.spec.bootstrap.recovery.source == '{{ $db }}'
+        && has(object.spec.bootstrap.recovery.database) && object.spec.bootstrap.recovery.database == 'fidraq'
+        && has(object.spec.bootstrap.recovery.owner) && object.spec.bootstrap.recovery.owner == 'fidraq'
+        && !has(object.spec.bootstrap.recovery.secret) && !has(object.spec.bootstrap.recovery.backup)
+        && !has(object.spec.bootstrap.recovery.volumeSnapshots)
+      message: The restore check may only make a database restored from the backups of {{ $db }}
     - expression: "!has(object.spec.backup) && (!has(object.spec.plugins) || size(object.spec.plugins) == 0)"
       message: The restore check may not make a database that backs up or archives anywhere, so it never writes into the backups it reads
-    - expression: "!has(object.spec.externalClusters) || object.spec.externalClusters.all(c, !has(c.plugin) || !has(c.plugin.isWALArchiver) || !c.plugin.isWALArchiver)"
-      message: The restore check may only read the backups, never archive into them
+    - expression: >-
+        has(object.spec.externalClusters) && size(object.spec.externalClusters) == 1
+        && object.spec.externalClusters.all(c, c.name == '{{ $db }}'
+        && has(c.plugin) && c.plugin.name == 'barman-cloud.cloudnative-pg.io'
+        && (!has(c.plugin.isWALArchiver) || !c.plugin.isWALArchiver)
+        && has(c.plugin.parameters) && size(c.plugin.parameters) == 2
+        && c.plugin.parameters['barmanObjectName'] == '{{ include "fidraq.name" . }}-backups'
+        && c.plugin.parameters['serverName'] == '{{ $db }}'
+        && !has(c.password) && !has(c.sslCert) && !has(c.sslKey) && !has(c.sslRootCert)
+        && !has(c.connectionParameters) && !has(c.barmanObjectStore))
+      message: The restore check may only read the backups of {{ $db }} through the backup plugin, never archive into them or connect anywhere else
     - expression: "!has(object.spec.replica)"
       message: The restore check may not make a replica of another database
+    - expression: >-
+        (!has(object.spec.env) || size(object.spec.env) == 0)
+        && (!has(object.spec.envFrom) || size(object.spec.envFrom) == 0)
+        && !has(object.spec.projectedVolumeTemplate) && !has(object.spec.ephemeralVolumeSource)
+        && (!has(object.spec.tablespaces) || size(object.spec.tablespaces) == 0)
+        && !has(object.spec.walStorage) && !has(object.spec.storage.pvcTemplate)
+        && !has(object.spec.superuserSecret)
+        && (!has(object.spec.enableSuperuserAccess) || !object.spec.enableSuperuserAccess)
+        && !has(object.spec.managed) && !has(object.spec.certificates)
+        && (!has(object.spec.imagePullSecrets) || size(object.spec.imagePullSecrets) == 0)
+        && (!has(object.spec.monitoring) || ((!has(object.spec.monitoring.customQueriesSecret) || size(object.spec.monitoring.customQueriesSecret) == 0)
+        && (!has(object.spec.monitoring.enablePodMonitor) || !object.spec.monitoring.enablePodMonitor)))
+      message: The restore check may not give its database secrets, environment variables, volumes or a PodMonitor of its own
+    - expression: >-
+        !has(object.spec.serviceAccountName) && !has(object.spec.serviceAccountTemplate)
+        && !has(object.spec.inheritedMetadata)
+        && !has(object.spec.podSecurityContext) && !has(object.spec.securityContext) && !has(object.spec.seccompProfile)
+        && !has(object.spec.priorityClassName) && !has(object.spec.schedulerName)
+      message: The restore check may not change the service account, security settings, priority or scheduler of its database's pods
+    - expression: >-
+        !has(object.spec.postgresql)
+        || ((!has(object.spec.postgresql.pg_hba) || size(object.spec.postgresql.pg_hba) == 0)
+        && (!has(object.spec.postgresql.pg_ident) || size(object.spec.postgresql.pg_ident) == 0)
+        && !has(object.spec.postgresql.ldap)
+        && (!has(object.spec.postgresql.extensions) || size(object.spec.postgresql.extensions) == 0)
+        && (!has(object.spec.postgresql.shared_preload_libraries) || size(object.spec.postgresql.shared_preload_libraries) == 0))
+      message: The restore check may not change who can sign in to its database or what code it loads
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding
@@ -135,7 +192,7 @@ spec:
   matchResources:
     namespaceSelector:
       matchLabels:
-        kubernetes.io/metadata.name: {{ .Release.Namespace }}
+        kubernetes.io/metadata.name: {{ .Release.Namespace | quote }}
 ---
 apiVersion: batch/v1
 kind: CronJob
@@ -145,7 +202,7 @@ metadata:
     {{- include "fidraq.labels" . | nindent 4 }}
 spec:
   schedule: {{ $check.schedule | quote }}
-  timeZone: {{ $check.timeZone }}
+  timeZone: {{ $check.timeZone | quote }}
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 21600
   successfulJobsHistoryLimit: 1
@@ -168,7 +225,7 @@ spec:
             {{- include "fidraq.podSecurity" . | nindent 12 }}
           containers:
             - name: restore-check
-              image: {{ .Values.postgres.imageName }}
+              image: {{ .Values.postgres.imageName | quote }}
               command: [/bin/sh, /config/restore-check.sh]
               env:
                 - name: HOME
@@ -186,7 +243,7 @@ spec:
                     fieldRef:
                       fieldPath: metadata.labels['batch.kubernetes.io/controller-uid']
                 - name: SOURCE
-                  value: {{ $db }}
+                  value: {{ $db | quote }}
                 - name: RESTORE
                   value: {{ $restore }}
                 - name: READY_TIMEOUT
@@ -214,7 +271,7 @@ spec:
                 name: {{ $name }}
             - name: kubectl
               image:
-                reference: {{ $check.kubectlImage }}
+                reference: {{ $check.kubectlImage | quote }}
                 pullPolicy: IfNotPresent
             - name: work
               emptyDir:
