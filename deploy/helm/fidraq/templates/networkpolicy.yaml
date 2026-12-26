@@ -79,4 +79,66 @@ spec:
         - port: 9187
     {{- end }}
 {{- end }}
+{{- if and .Values.backups.enabled .Values.backups.restoreCheck.enabled (not .Values.postgres.existingCluster) }}
+{{- $restore := include "fidraq.restoreCheck" . }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "fidraq.name" . }}-restore-check
+  labels:
+    {{- include "fidraq.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "fidraq.selector" (dict "root" . "name" "restore-check") | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    {{- toYaml .Values.networkPolicy.kubernetesApi | nindent 4 }}
+    - to:
+        - podSelector:
+            matchLabels:
+              cnpg.io/cluster: {{ $restore }}
+      ports:
+        - port: 5432
+          protocol: TCP
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $restore }}
+  labels:
+    {{- include "fidraq.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      cnpg.io/cluster: {{ $restore }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "fidraq.selector" (dict "root" . "name" "restore-check") | nindent 14 }}
+        - podSelector:
+            matchLabels:
+              cnpg.io/cluster: {{ $restore }}
+      ports:
+        - port: 5432
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.networkPolicy.operatorNamespace | default "cnpg-system" }}
+      ports:
+        - port: 8000
+        - port: 5432
+{{- end }}
 {{- end }}

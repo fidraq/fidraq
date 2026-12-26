@@ -1,0 +1,106 @@
+rule_files:
+  - fidraq-backups.yaml
+
+evaluation_interval: 1m
+
+tests:
+  - name: a new install waits for its first run, and pages if no run ever passes
+    interval: 1m
+    input_series:
+      - series: 'kube_cronjob_created{namespace="default",cronjob="fidraq-restore-check"}'
+        values: '0x51900'
+    alert_rule_test:
+      - eval_time: 34d
+        alertname: FidraqRestoreCheckMissing
+        exp_alerts: []
+      - eval_time: 35d30m
+        alertname: FidraqRestoreCheckMissing
+        exp_alerts: []
+      - eval_time: 35d1h5m
+        alertname: FidraqRestoreCheckMissing
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: default
+              cronjob: fidraq-restore-check
+            exp_annotations:
+              summary: No restore check has passed in over 35 days
+              description: The monthly restore check has not passed in 35 days, or has never passed in the 35 days since it was installed, or kube-state-metrics does not report it, which needs its cronjobs collector. Run kubectl get cronjob -n default fidraq-restore-check.
+
+  - name: a pass resets the 35 days
+    interval: 1m
+    input_series:
+      - series: 'kube_cronjob_created{namespace="default",cronjob="fidraq-restore-check"}'
+        values: '0x51900'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="default",cronjob="fidraq-restore-check"}'
+        values: '_x14400 864000x37499'
+    alert_rule_test:
+      - eval_time: 36d
+        alertname: FidraqRestoreCheckMissing
+        exp_alerts: []
+
+  - name: kube-state-metrics without the cronjobs collector pages after an hour
+    interval: 1m
+    input_series:
+      - series: 'kube_pod_info{namespace="default",pod="khazina-a"}'
+        values: '1x120'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: FidraqRestoreCheckMissing
+        exp_alerts: []
+      - eval_time: 1h1m
+        alertname: FidraqRestoreCheckMissing
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: default
+              cronjob: fidraq-restore-check
+            exp_annotations:
+              summary: No restore check has passed in over 35 days
+              description: The monthly restore check has not passed in 35 days, or has never passed in the 35 days since it was installed, or kube-state-metrics does not report it, which needs its cronjobs collector. Run kubectl get cronjob -n default fidraq-restore-check.
+
+  - name: a scheduled run that never passes pages once the run's time is up
+    interval: 1m
+    input_series:
+      - series: 'kube_cronjob_created{namespace="default",cronjob="fidraq-restore-check"}'
+        values: '0x300'
+      - series: 'kube_cronjob_status_last_schedule_time{namespace="default",cronjob="fidraq-restore-check"}'
+        values: '_x9 600x290'
+    alert_rule_test:
+      - eval_time: 3h
+        alertname: FidraqRestoreCheckFailed
+        exp_alerts: []
+      - eval_time: 3h41m
+        alertname: FidraqRestoreCheckFailed
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: default
+              cronjob: fidraq-restore-check
+            exp_annotations:
+              summary: The monthly restore check failed
+              description: The last scheduled run, which restores the newest backup into a throwaway database and checks its data, did not pass, so the backups may not restore. Read why with kubectl logs -n default -l app.kubernetes.io/name=restore-check --tail=-1, fix it, then run it again with kubectl create job -n default --from=cronjob/fidraq-restore-check fidraq-restore-check-now.
+
+  - name: a scheduled run that passes stays quiet, and a later failed run pages
+    interval: 1m
+    input_series:
+      - series: 'kube_cronjob_created{namespace="default",cronjob="fidraq-restore-check"}'
+        values: '0x600'
+      - series: 'kube_cronjob_status_last_schedule_time{namespace="default",cronjob="fidraq-restore-check"}'
+        values: '_x9 600x289 18000x300'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="default",cronjob="fidraq-restore-check"}'
+        values: '_x39 2400x560'
+    alert_rule_test:
+      - eval_time: 4h
+        alertname: FidraqRestoreCheckFailed
+        exp_alerts: []
+      - eval_time: 8h31m
+        alertname: FidraqRestoreCheckFailed
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: default
+              cronjob: fidraq-restore-check
+            exp_annotations:
+              summary: The monthly restore check failed
+              description: The last scheduled run, which restores the newest backup into a throwaway database and checks its data, did not pass, so the backups may not restore. Read why with kubectl logs -n default -l app.kubernetes.io/name=restore-check --tail=-1, fix it, then run it again with kubectl create job -n default --from=cronjob/fidraq-restore-check fidraq-restore-check-now.

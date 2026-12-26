@@ -221,10 +221,11 @@ networkPolicy:
 
 To send traces, set the [tracing variables](#traces) with `OTEL_EXPORTER_OTLP_ENDPOINT` as `http://alloy.monitoring:4318`.
 
-**kube-state-metrics** reads every Secret and ConfigMap by default too. Fidraq's alerts don't need it; if you run it for pod and deployment alerts of your own, install it with only the collectors you use:
+**kube-state-metrics** reads every Secret and ConfigMap by default too. Fidraq's alerts need it only for the [monthly restore check](/self-host/backups/#a-restore-check-every-month), through its `cronjobs` collector. Install it with only the collectors you use:
 
 ```yaml
 collectors:
+  - cronjobs
   - daemonsets
   - deployments
   - jobs
@@ -290,7 +291,7 @@ The Prometheus Operator evaluates PrometheusRules and scrapes PodMonitors by its
 | `internal_error` | A request failed with an unexpected error. |
 | `untranslatable_error` | An error's message could not be filled in, so the caller got a generic one. |
 
-With backups on, four more rules page when Postgres can't copy its changes to the bucket or falls behind, or a nightly backup fails or goes missing. Their descriptions say what to run.
+With backups on, four more rules page when Postgres can't copy its changes to the bucket or falls behind, or a nightly backup fails or goes missing. With the [monthly restore check](/self-host/backups/#a-restore-check-every-month) on, two more page when it fails or hasn't passed in 35 days. Their descriptions say what to run.
 
 The rules read the series the PodMonitors scrape. If you scrape the API another way, keep its `namespace` label.
 

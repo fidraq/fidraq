@@ -1,0 +1,222 @@
+{{- $check := .Values.backups.restoreCheck }}
+{{- if $check.enabled }}
+{{- if not .Values.backups.enabled }}
+{{- fail "backups.restoreCheck restores the backups, so it needs backups.enabled=true; turn it off with backups.restoreCheck.enabled=false" }}
+{{- end }}
+{{- if .Values.postgres.existingCluster }}
+{{- fail "backups.restoreCheck restores the database the chart runs, and with postgres.existingCluster set the chart runs none; turn it off with backups.restoreCheck.enabled=false" }}
+{{- end }}
+{{- if semverCompare "<1.36.0-0" .Capabilities.KubeVersion.Version }}
+{{- fail (printf "backups.restoreCheck mounts the kubectl image as a volume, which needs Kubernetes 1.36 or newer, where image volumes are stable, and this cluster runs %s; upgrade it or set backups.restoreCheck.enabled=false" .Capabilities.KubeVersion.Version) }}
+{{- end }}
+{{- if lt (int $check.maxHours) 1 }}
+{{- fail "backups.restoreCheck.maxHours must be a whole number of hours, 1 or more" }}
+{{- end }}
+{{- $db := include "fidraq.database" . }}
+{{- $restore := include "fidraq.restoreCheck" . }}
+{{- $name := printf "%s-restore-check" (include "fidraq.name" .) }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "fidraq.labels" . | nindent 4 }}
+data:
+  restore-check.sh: {{ .Files.Get "scripts/restore-check.sh" | quote }}
+  cluster.yaml: |
+    apiVersion: postgresql.cnpg.io/v1
+    kind: Cluster
+    metadata:
+      name: {{ $restore }}
+      labels:
+        app.kubernetes.io/part-of: fidraq
+        app.kubernetes.io/instance: {{ .Release.Name }}
+        app.kubernetes.io/component: restore-check
+    spec:
+      imageName: {{ .Values.postgres.imageName }}
+      instances: 1
+      bootstrap:
+        recovery:
+          source: {{ $db }}
+          database: fidraq
+          owner: fidraq
+      externalClusters:
+        - name: {{ $db }}
+          plugin:
+            name: barman-cloud.cloudnative-pg.io
+            parameters:
+              barmanObjectName: {{ include "fidraq.name" . }}-backups
+              serverName: {{ $db }}
+      storage:
+        size: {{ .Values.postgres.storage }}
+        {{- with .Values.postgres.storageClass }}
+        storageClass: {{ . }}
+        {{- end }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "fidraq.labels" . | nindent 4 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "fidraq.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [postgresql.cnpg.io]
+    resources: [clusters]
+    verbs: [create]
+  - apiGroups: [postgresql.cnpg.io]
+    resources: [clusters]
+    resourceNames: [{{ $restore }}]
+    verbs: [get, list, watch, delete]
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [{{ $restore }}-app, {{ $restore }}-ca]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "fidraq.labels" . | nindent 4 }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ .Release.Namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $name }}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ .Release.Namespace }}-{{ $name }}
+  labels:
+    {{- include "fidraq.labels" . | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [postgresql.cnpg.io]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: [clusters]
+  matchConditions:
+    - name: restore-check-only
+      expression: request.userInfo.username == 'system:serviceaccount:{{ .Release.Namespace }}:{{ $name }}'
+  validations:
+    - expression: object.metadata.name == '{{ $restore }}'
+      message: The restore check may only make the throwaway database {{ $restore }}
+    - expression: has(object.spec.bootstrap) && has(object.spec.bootstrap.recovery)
+      message: The restore check may only make a database restored from the backups
+    - expression: "!has(object.spec.backup) && (!has(object.spec.plugins) || size(object.spec.plugins) == 0)"
+      message: The restore check may not make a database that backs up or archives anywhere, so it never writes into the backups it reads
+    - expression: "!has(object.spec.externalClusters) || object.spec.externalClusters.all(c, !has(c.plugin) || !has(c.plugin.isWALArchiver) || !c.plugin.isWALArchiver)"
+      message: The restore check may only read the backups, never archive into them
+    - expression: "!has(object.spec.replica)"
+      message: The restore check may not make a replica of another database
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ .Release.Namespace }}-{{ $name }}
+  labels:
+    {{- include "fidraq.labels" . | nindent 4 }}
+spec:
+  policyName: {{ .Release.Namespace }}-{{ $name }}
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: {{ .Release.Namespace }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "fidraq.labels" . | nindent 4 }}
+spec:
+  schedule: {{ $check.schedule | quote }}
+  timeZone: {{ $check.timeZone }}
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 21600
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: {{ mul (int $check.maxHours) 3600 }}
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels:
+            {{- include "fidraq.selector" (dict "root" . "name" "restore-check") | nindent 12 }}
+        spec:
+          serviceAccountName: {{ $name }}
+          restartPolicy: Never
+          enableServiceLinks: false
+          terminationGracePeriodSeconds: 360
+          securityContext:
+            {{- include "fidraq.podSecurity" . | nindent 12 }}
+          containers:
+            - name: restore-check
+              image: {{ .Values.postgres.imageName }}
+              command: [/bin/sh, /config/restore-check.sh]
+              env:
+                - name: HOME
+                  value: /work
+                - name: NAMESPACE
+                  valueFrom:
+                    fieldRef:
+                      fieldPath: metadata.namespace
+                - name: JOB_NAME
+                  valueFrom:
+                    fieldRef:
+                      fieldPath: metadata.labels['batch.kubernetes.io/job-name']
+                - name: JOB_UID
+                  valueFrom:
+                    fieldRef:
+                      fieldPath: metadata.labels['batch.kubernetes.io/controller-uid']
+                - name: SOURCE
+                  value: {{ $db }}
+                - name: RESTORE
+                  value: {{ $restore }}
+                - name: READY_TIMEOUT
+                  value: {{ sub (mul (int $check.maxHours) 60) 15 }}m
+                - name: MAX_DATA_AGE
+                  value: 15 minutes
+                - name: WAL_EVERY
+                  value: {{ .Values.backups.archiveTimeout | quote }}
+              volumeMounts:
+                - name: config
+                  mountPath: /config
+                  readOnly: true
+                - name: kubectl
+                  mountPath: /opt/kubectl
+                  readOnly: true
+                - name: work
+                  mountPath: /work
+              resources:
+                {{- toYaml $check.resources | nindent 16 }}
+              securityContext:
+                {{- include "fidraq.containerSecurity" . | nindent 16 }}
+          volumes:
+            - name: config
+              configMap:
+                name: {{ $name }}
+            - name: kubectl
+              image:
+                reference: {{ $check.kubectlImage }}
+                pullPolicy: IfNotPresent
+            - name: work
+              emptyDir:
+                sizeLimit: 64Mi
+{{- end }}

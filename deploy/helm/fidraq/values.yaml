@@ -67,6 +67,18 @@ backups:
   schedule: "0 0 3 * * *"
   archiveTimeout: 60s
   checksums: when_supported
+  restoreCheck:
+    enabled: false
+    schedule: "0 2 1 * *"
+    timeZone: Etc/UTC
+    maxHours: 3
+    kubectlImage: registry.k8s.io/kubectl:v1.37.4
+    resources:
+      requests:
+        cpu: 10m
+        memory: 64Mi
+      limits:
+        memory: 256Mi
 
 ingress:
   enabled: true
@@ -87,6 +99,12 @@ networkPolicy:
           kubernetes.io/metadata.name: kube-system
   operatorNamespace: cnpg-system
   metricsFrom: []
+  kubernetesApi:
+    - ports:
+        - port: 443
+          protocol: TCP
+        - port: 6443
+          protocol: TCP
 
 metrics:
   podMonitor:

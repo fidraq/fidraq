@@ -16,7 +16,7 @@ kubectl get backups
 
 The first prints `True`, and the list has a `completed` backup from last night. With [alerts](/self-host/monitoring/) on, you are paged when copying changes fails or falls behind, or a nightly backup fails or goes missing.
 
-A backup you have never restored is a hope, not a backup. [Check a restore](#check-a-restore) once a month.
+A backup you have never restored is a hope, not a backup. Turn on the [monthly restore check](#a-restore-check-every-month), or [check a restore](#check-a-restore) by hand once a month.
 
 ## Take a backup now
 
@@ -97,6 +97,23 @@ The last payment should be just before the time you picked. Then delete the test
 kubectl delete cluster fidraq-restore-test
 ```
 
+## A restore check every month
+
+With `backups.restoreCheck.enabled=true`, the chart restores your backups once a month by itself and fails loudly when they don't come back. A job restores the newest full backup and every change after it into a throwaway database, `fidraq-db-restore-check`, checks that Fidraq's tables and migrations are there, and checks that the newest data is less than 15 minutes older than the start of the check. The API makes a background job every minute, so this proves changes reached the bucket even when nobody is paying. The throwaway database is deleted when the check ends.
+
+It can't touch your backups: the throwaway database never backs up or archives anything, an admission policy refuses any other database from the job, and a network policy lets the job reach only that database, DNS and the Kubernetes API.
+
+It is off by default because it needs Kubernetes 1.36 or newer, room for a second copy of the database while it runs, and the right to install a ValidatingAdmissionPolicy, which applies to the whole cluster.
+
+To run it now:
+
+```sh
+kubectl -n fidraq create job --from=cronjob/fidraq-restore-check fidraq-restore-check-now
+kubectl -n fidraq logs -f --pod-running-timeout=5m job/fidraq-restore-check-now
+```
+
+With `metrics.prometheusRule.enabled=true`, `FidraqRestoreCheckFailed` pages when a run hasn't passed by the end of its time, and `FidraqRestoreCheckMissing` when none has passed in 35 days, counted from the install for a new one. Both read kube-state-metrics with its `cronjobs` collector on.
+
 ## Undo a mistake
 
 When rows were deleted or changed by mistake, never roll the live database back: that also erases every payment made since. Bring back only what was lost, while customers keep paying:
@@ -137,3 +154,8 @@ The API switches to the new database by itself. The new database backs up under 
 | `backups.archiveTimeout` | The longest a change waits before it is copied: `60s`. |
 | `backups.checksums` | `when_supported`, the default, sends a checksum with every upload, which Object Lock requires. `when_required` sends one only when the store asks, for stores that reject them. Changing it restarts Postgres, one pod at a time. |
 | `backups.enabled` | `false` runs without backups. Never do this with real payments. |
+| `backups.restoreCheck.enabled` | Turns on the [monthly restore check](#a-restore-check-every-month). Off by default. |
+| `backups.restoreCheck.schedule`, `backups.restoreCheck.timeZone` | When it runs, as five-field cron: `0 2 1 * *`, 02:00 on the 1st, in `Etc/UTC` by default. Pick a time just before the nightly backup, so it also replays most of a day of changes. |
+| `backups.restoreCheck.maxHours` | How long one run may take before it counts as failed: `3`. |
+| `backups.restoreCheck.kubectlImage` | The official kubectl image the check uses. Keep it within one minor version of your cluster. |
+| `networkPolicy.kubernetesApi` | Where the check may reach the Kubernetes API: ports 443 and 6443 by default. On k3s, port 6443 alone is enough. |

@@ -104,6 +104,41 @@ spec:
           annotations:
             summary: No full backup of the database in over a day
             description: "The daily ScheduledBackup has not finished in 26 hours. Run kubectl get scheduledbackups,backups -n {{ .Release.Namespace }}."
+        {{- if and .Values.backups.restoreCheck.enabled (not .Values.postgres.existingCluster) }}
+        {{- $cronjob := printf "namespace=%q, cronjob=%q" .Release.Namespace (printf "%s-restore-check" (include "fidraq.name" .)) }}
+        - alert: FidraqRestoreCheckFailed
+          expr: |
+            kube_cronjob_status_last_schedule_time{ {{- $cronjob -}} }
+            >
+            (
+              kube_cronjob_status_last_successful_time{ {{- $cronjob -}} }
+              or
+              kube_cronjob_created{ {{- $cronjob -}} } * 0
+            )
+          for: {{ add (mul (int .Values.backups.restoreCheck.maxHours) 60) 30 }}m
+          labels:
+            severity: critical
+          annotations:
+            summary: The monthly restore check failed
+            description: "The last scheduled run, which restores the newest backup into a throwaway database and checks its data, did not pass, so the backups may not restore. Read why with kubectl logs -n {{ .Release.Namespace }} -l app.kubernetes.io/name=restore-check --tail=-1, fix it, then run it again with kubectl create job -n {{ .Release.Namespace }} --from=cronjob/{{ include "fidraq.name" . }}-restore-check {{ include "fidraq.name" . }}-restore-check-now."
+        - alert: FidraqRestoreCheckMissing
+          expr: |
+            time()
+            - (
+              kube_cronjob_status_last_successful_time{ {{- $cronjob -}} }
+              or
+              kube_cronjob_created{ {{- $cronjob -}} }
+            )
+            > 35 * 86400
+            or
+            absent(kube_cronjob_created{ {{- $cronjob -}} })
+          for: 1h
+          labels:
+            severity: critical
+          annotations:
+            summary: No restore check has passed in over 35 days
+            description: "The monthly restore check has not passed in 35 days, or has never passed in the 35 days since it was installed, or kube-state-metrics does not report it, which needs its cronjobs collector. Run kubectl get cronjob -n {{ .Release.Namespace }} {{ include "fidraq.name" . }}-restore-check."
+        {{- end }}
 {{- end }}
 {{- if .Values.metrics.grafanaDashboards.enabled }}
 ---

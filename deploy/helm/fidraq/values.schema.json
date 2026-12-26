@@ -246,6 +246,20 @@
         "checksums": {
           "description": "when_supported sends a checksum with every upload, which a bucket with Object Lock needs. when_required sends one only where the store asks, for a store that refuses them.",
           "enum": ["when_supported", "when_required"]
+        },
+        "restoreCheck": {
+          "description": "A monthly check that restores the backups into a throwaway database and checks the data. Off by default: it needs Kubernetes 1.36 or newer, room for a second copy of the database while it runs, and the right to install a ValidatingAdmissionPolicy.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["enabled", "schedule", "timeZone", "maxHours", "kubectlImage"],
+          "properties": {
+            "enabled": {"description": "Run the restore check.", "type": "boolean"},
+            "schedule": {"description": "When it runs, as five-field cron like 0 2 1 * * for 02:00 on the 1st of the month.", "type": "string", "pattern": "^(@\\S+|\\S+( \\S+){4})$"},
+            "timeZone": {"description": "The time zone of the schedule, like Asia/Riyadh.", "type": "string", "pattern": "^[A-Za-z0-9_+./-]+$"},
+            "maxHours": {"description": "How long one run may take before it counts as failed.", "type": "integer", "minimum": 1, "maximum": 24},
+            "kubectlImage": {"description": "The official kubectl image the check mounts into the Postgres image, with its tag. Keep it within one minor version of the cluster.", "type": "string", "pattern": "^[a-z0-9.-]+(:[0-9]+)?(/[a-z0-9._-]+)*:[A-Za-z0-9._-]+$"},
+            "resources": {"description": "Requests and limits for the check's job.", "$ref": "#/$defs/resources"}
+          }
         }
       }
     },
@@ -310,6 +324,18 @@
           "description": "Who may read metrics, as NetworkPolicy peers: the API's on port 9464 and Postgres's on 9187.",
           "type": "array",
           "items": {"$ref": "#/$defs/networkPolicyPeer"}
+        },
+        "kubernetesApi": {
+          "description": "Where the restore check may reach the Kubernetes API, as NetworkPolicy egress rules with to and ports.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "to": {"type": "array", "items": {"type": "object"}},
+              "ports": {"type": "array", "items": {"type": "object", "additionalProperties": false, "properties": {"port": {"type": ["integer", "string"]}, "endPort": {"type": "integer"}, "protocol": {"enum": ["TCP", "UDP", "SCTP"]}}}}
+            }
+          }
         }
       }
     },
