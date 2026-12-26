@@ -137,6 +137,14 @@ Fidraq ships as one Helm chart: the API and checkout pages, the dashboard, and a
 
 8. **Check it runs.** `kubectl get pods` shows two `fidraq-khazina` pods (the API and checkout pages), two `fidraq-diwan` pods (the dashboard) and two Postgres pods, `fidraq-db-1` and `fidraq-db-2`, all `Running`. `kubectl get cluster` says `Cluster in healthy state`. Open your dashboard address and sign in with your email.
 
+9. **Check the API's certificate** if you brought your own or put a CDN in front; with cert-manager as above there is nothing to do, because it makes RSA certificates unless you ask for another kind. MPGS sends its payment updates only to an address that offers an RSA certificate, so this must connect:
+
+   ```sh
+   openssl s_client -connect api.example.com:443 -tls1_2 -cipher ECDHE-RSA-AES128-GCM-SHA256 </dev/null
+   ```
+
+   With an ECDSA-only certificate the gateway's card in the dashboard never shows "Receiving". Payments still finish: Fidraq asks MPGS about any payment it hasn't heard back on, about two minutes later.
+
 </Steps>
 
 Next: [check your backups](/self-host/backups/), [turn on monitoring and alerts](/self-host/monitoring/), and read [upgrades and scaling](/self-host/operations/) before your first upgrade.
