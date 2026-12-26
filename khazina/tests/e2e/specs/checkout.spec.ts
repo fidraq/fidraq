@@ -269,10 +269,8 @@ test('Escape closes the bank window and cancels the attempt, so the customer can
   await expect(page.locator('[data-pay]')).toBeEnabled({ timeout: 30000 });
   expect((await checkoutStatus(merchant, session.id)).state).toBe(CheckoutSession_State.OPEN);
 
-  await fillDetails(page);
-
-  await fillCard(paymentElement(page), frictionlessCard);
   await page.locator('[data-pay]').click();
+  await passChallenge(page);
   await expectPaid(page);
   expect((await checkoutStatus(merchant, session.id)).state).toBe(CheckoutSession_State.COMPLETE);
 });
