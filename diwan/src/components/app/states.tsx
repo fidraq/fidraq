@@ -1,10 +1,13 @@
 import type { ReactNode } from "react"
 import { Link, useRouter, type ErrorComponentProps } from "@tanstack/react-router"
 import { useQueryErrorResetBoundary } from "@tanstack/react-query"
-import { useEffect } from "react"
+import { useEffect, useRef, useState } from "react"
+import "@fidraq/brand/stray.css"
+import { attachStray, strayMarkup } from "@fidraq/brand/stray"
 import { WarningCircle } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { problemOf } from "@/core/errors"
+import { useLanguage } from "@/components/LanguageProvider"
 import { m } from "@/paraglide/messages"
 
 export function PageError({ error }: ErrorComponentProps) {
@@ -25,11 +28,24 @@ export function PageError({ error }: ErrorComponentProps) {
 }
 
 export function PageNotFound() {
+  const { locale } = useLanguage()
+  const stage = useRef<HTMLDivElement>(null)
+  const [home, setHome] = useState(false)
+  useEffect(() => {
+    const root = stage.current
+    return root ? attachStray(root, locale, () => setHome(true)) : undefined
+  }, [locale])
   return (
     <Centered>
-      <h1 className="text-lg font-semibold">{m.not_found_title()}</h1>
-      <p className="text-sm text-muted-foreground">{m.not_found_body()}</p>
-      <Button asChild variant="outline">
+      <div ref={stage} className="w-full max-w-72" dangerouslySetInnerHTML={{ __html: strayMarkup(locale, { label: m.not_found_nudge() }) }} />
+      <div className="flex max-w-md flex-col gap-2">
+        <h1 className="text-section">{m.not_found_title()}</h1>
+        <p className="text-sm text-muted-foreground">{m.not_found_body()}</p>
+        <p className="text-sm text-muted-foreground" aria-live="polite">
+          {home ? m.not_found_found() : m.not_found_stray()}
+        </p>
+      </div>
+      <Button asChild>
         <Link to="/">{m.not_found_home()}</Link>
       </Button>
     </Centered>
