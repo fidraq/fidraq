@@ -162,7 +162,6 @@ h2 {
   justify-content: center;
   align-items: center;
   gap: calc(var(--space) * 3);
-  align-self: end;
   color: var(--faint);
   font-size: 12px;
 }
@@ -177,7 +176,7 @@ h2 {
   }
 
   .overview,
-  .footer {
+  .app > .footer {
     justify-self: end;
     margin-inline-end: calc(var(--space) * 20);
     text-align: start;
@@ -188,7 +187,8 @@ h2 {
     border-image: none;
   }
 
-  .footer {
+  .app > .footer {
+    align-self: end;
     justify-content: flex-start;
     padding-block-end: calc(var(--space) * 8);
   }
