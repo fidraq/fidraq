@@ -376,14 +376,15 @@ shown=$(sed -nE 's|^  imageName: (.+)$|\1|p' "$guide" | sort -u)
 '''
 
 [tasks."lint:helm"]
-description = "Lint the Helm chart, check every values example in the self-host guide, check every resource it renders against the schemas kept in deploy/helm/schemas, check extra monitoring labels never replace its own, check it merges OTEL_RESOURCE_ATTRIBUTES, check that new backup sidecar settings restart the database, test the FidraqAlert rule with promtool, check that values.schema.json accepts every yaml values example in the self-host guide and refuses wrong values with a clear message, with no network"
+description = "Lint the Helm chart, check every values example in the self-host guide, check every resource it renders against the schemas kept in deploy/helm/schemas, check extra monitoring labels never replace its own, check it merges OTEL_RESOURCE_ATTRIBUTES, check that new backup sidecar settings restart the database, check the restore check refuses clusters too old to run it and that its throwaway database fits the CloudNativePG schema, test the FidraqAlert and restore check rules with promtool, check that values.schema.json accepts every yaml values example in the self-host guide and refuses wrong values with a clear message, with no network"
 dir = "deploy/helm/fidraq"
 shell = "bash -c"
 run = '''
 set -o pipefail
 helm lint --strict . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.destination=s3://fidraq-backups/ --set backups.endpoint=https://s3.eu-central-1.amazonaws.com --set backups.credentialsSecret=fidraq-backups
+helm lint --strict . --kube-version 1.36.0 --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.destination=s3://fidraq-backups/ --set backups.endpoint=https://s3.eu-central-1.amazonaws.com --set backups.credentialsSecret=fidraq-backups --set backups.restoreCheck.enabled=true --set metrics.prometheusRule.enabled=true
 helm lint --strict . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.enabled=false
-helm template fidraq . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.destination=s3://fidraq-backups/ --set backups.endpoint=https://s3.eu-central-1.amazonaws.com --set backups.credentialsSecret=fidraq-backups --set backups.encryptionKeySecret=fidraq-backups --set postgres.name=fidraq-db-2 --set postgres.instances=2 --set postgres.restore.from=fidraq-db --set postgres.restore.to=2026-12-22T10:00:00Z --set metrics.prometheusRule.enabled=true --set metrics.grafanaDashboards.enabled=true --set metrics.podMonitor.enabled=true --set networkPolicy.metricsFrom[0].podSelector.matchLabels.app=prometheus --values ../tests/env-example.yaml \
+helm template fidraq . --kube-version 1.36.0 --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.destination=s3://fidraq-backups/ --set backups.endpoint=https://s3.eu-central-1.amazonaws.com --set backups.credentialsSecret=fidraq-backups --set backups.encryptionKeySecret=fidraq-backups --set backups.restoreCheck.enabled=true --set postgres.name=fidraq-db-2 --set postgres.instances=2 --set postgres.restore.from=fidraq-db --set postgres.restore.to=2026-12-22T10:00:00Z --set metrics.prometheusRule.enabled=true --set metrics.grafanaDashboards.enabled=true --set metrics.podMonitor.enabled=true --set networkPolicy.metricsFrom[0].podSelector.matchLabels.app=prometheus --values ../tests/env-example.yaml \
   | kubeconform -strict -summary \
       -schema-location '{% raw %}../schemas/kubernetes/{{.ResourceKind}}{{.KindSuffix}}.json{% endraw %}' \
       -schema-location '{% raw %}../schemas/crds/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json{% endraw %}'
@@ -440,6 +441,18 @@ labelled=$(helm template fidraq . --set secrets.existingSecret=fidraq --set smtp
 [ "$(grep -c '^    release: prometheus$' <<<"$labelled")" = 4 ] || { echo "metrics.podMonitor.labels and metrics.prometheusRule.labels must reach both PodMonitors and both PrometheusRules" >&2; exit 1; }
 grep -q '^    team: payments$' <<<"$labelled" || { echo "metrics.grafanaDashboards.labels must reach the dashboards ConfigMap" >&2; exit 1; }
 grep -q '^    grafana_dashboard: "1"$' <<<"$labelled" && ! grep -q 'part-of: other' <<<"$labelled" || { echo "extra labels must never replace the chart's own labels" >&2; exit 1; }
+helm template fidraq . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.destination=s3://fidraq-backups/ --set backups.endpoint=https://s3.eu-central-1.amazonaws.com --set backups.credentialsSecret=fidraq-backups --set backups.restoreCheck.enabled=true --set metrics.prometheusRule.enabled=true --show-only templates/monitoring.yaml \
+  | awk 'BEGIN { RS = "---\n" } /name: fidraq-backups/' | awk 'found { sub(/^  /, ""); print } /^spec:/ { found = 1 }' > "$rules/fidraq-backups.yaml"
+cp ../tests/fidraq-restore-check.test.yaml "$rules/"
+promtool test rules "$rules/fidraq-restore-check.test.yaml"
+throwaway=$(helm template fidraq . --kube-version 1.36.0 --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.destination=s3://fidraq-backups/ --set backups.endpoint=https://s3.eu-central-1.amazonaws.com --set backups.credentialsSecret=fidraq-backups --set backups.restoreCheck.enabled=true --set postgres.storageClass=fast --show-only templates/restore-check.yaml \
+  | awk '/^  cluster.yaml: [|]$/ { inside = 1; next } inside && !/^    / { inside = 0 } inside { print substr($0, 5) }')
+grep -q '^kind: Cluster$' <<<"$throwaway" || { echo "found no Cluster under cluster.yaml in the restore check's ConfigMap" >&2; exit 1; }
+kubeconform -strict -summary -schema-location '{% raw %}../schemas/crds/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json{% endraw %}' <<<"$throwaway"
+if out=$(helm template fidraq . --kube-version 1.35.0 --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.destination=s3://fidraq-backups/ --set backups.endpoint=https://s3.eu-central-1.amazonaws.com --set backups.credentialsSecret=fidraq-backups --set backups.restoreCheck.enabled=true 2>&1); then
+  echo "the chart installed the restore check on Kubernetes 1.35, older than the 1.36 it needs to mount the kubectl image" >&2; exit 1
+fi
+grep -qF 'needs Kubernetes 1.36 or newer' <<<"$out" || { echo "the chart refused the restore check on Kubernetes 1.35 for another reason: $out" >&2; exit 1; }
 '''
 
 [tasks."lint:tidy"]

@@ -31,6 +31,10 @@ app.kubernetes.io/name: {{ .name }}
 {{- .Values.postgres.existingCluster | default .Values.postgres.name | default (printf "%s-db" (include "fidraq.name" .)) -}}
 {{- end -}}
 
+{{- define "fidraq.restoreCheck" -}}
+{{- printf "%s-restore-check" (include "fidraq.database" .) -}}
+{{- end -}}
+
 {{- define "fidraq.backupSidecar" -}}
 env:
   - name: AWS_REQUEST_CHECKSUM_CALCULATION
