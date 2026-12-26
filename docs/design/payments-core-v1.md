@@ -294,7 +294,7 @@ Apple Pay comes through MPGS in the next release. The plan:
 | The server dies while starting an attempt | The attempt fails after two minutes; the customer can try again. |
 | The gateway is down during 3-D Secure | No money can move before capture, so the attempt fails and the customer can retry. |
 | The gateway is down during capture | 5.2: the attempt stays capturing and reconcile decides. |
-| The customer tries again with a card | A fresh MPGS session every time. MPGS's docs don't say whether a session can serve two orders. On the sandbox a reused session authenticates, but its PAY is refused, because the security code is gone after the first use ("A CSC value is required"). |
+| The customer tries again with a card | The page keeps one MPGS session and saves the card form into it again on every Pay, which puts the security code back. MPGS's docs don't say whether a session can serve two orders. On the sandbox a session that already paid keeps the card but not its code: it authenticates, but its PAY is refused ("A CSC value is required"). So a token whose session holds no code is refused before an attempt is made (6.2, `Inspect`). |
 
 ### 5.9 What the page shows
 
@@ -415,7 +415,7 @@ Everything the customer can cause comes back as a result or an event, with the m
 
 **The link preview** shows the real link page while the merchant edits a link: the summary and its button, since the details are asked on the checkout. The dashboard sends the draft by `postMessage`, the page accepts messages only from the dashboard's origin, and its form can't submit. Since the values only ever come from the dashboard, no URL can make the checkout show a made-up shop or amount.
 
-**Small things that help.** The element moves on from month to year to security code once each is valid, but never from the number: MPGS calls 15 digits of a 16-digit card valid, so moving on there would cut the number short. A field says what's wrong when the customer leaves it, not while they type.
+**Small things that help.** The element moves on from month to year to security code once each is valid, but never from the number: MPGS calls 15 digits of a 16-digit card valid, so moving on there would cut the number short. A field says what's wrong when the customer leaves it, not while they type. Fidraq always asks for the security code, so a card that has none printed on it cannot pay here. MPGS's card form treats it as optional and saves a card without one, so after saving the element reads the session's answer and, when the code is not in it, says so at the field and moves the cursor there instead of starting a payment.
 
 The code: `transport/checkout`, `diwan` for the preview's sender, `payments/domains.go`.
 
@@ -505,7 +505,7 @@ Rules of the contract:
 - The contract has its own small types and never imports the database package. The core maps them to stored values in `payments/steps.go`. A gateway status cannot even be `canceled` or `expired`: those are never a gateway's call.
 - Adapters never touch the database. They make their HTTP calls and return a step; the core applies it (6.3).
 - `Prepare` returns a typed card form, one Go type per kind of form (`MPGSHostedSession` today), so a gateway can never hand the page a form it does not know.
-- `Inspect` returns `ErrInvalidToken` when the gateway can already tell the token is unknown, used up, empty or another merchant's. A junk token then never costs one of the intent's 10 attempts.
+- `Inspect` returns `ErrInvalidToken` when the gateway can already tell the token is unknown, used up, empty or another merchant's. A junk token then never costs one of the intent's 10 attempts. For MPGS that includes a session whose card has no security code: Retrieve Session shows `securityCode` masked (`xxx`) while the session holds one and leaves it out when the customer never entered it or a PAY already used it. Without this the payment would pass 3-D Secure and be refused at PAY ("A CSC value is required").
 - `Continue` takes no input. After a challenge the adapter reads the result from the gateway itself, so nothing the browser posts is trusted.
 - `Status` returns `ErrTransactionNotFound` when the gateway has no record, which the 10-minute rule needs (6.7).
 - A step with status `capturing` means "ready to charge". An adapter never sends a money call from `Start` or `Continue`. Whichever of them returns it, the core runs the same capture: commit `capturing`, call `Capture`, apply the result.
