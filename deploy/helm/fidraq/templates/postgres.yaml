@@ -50,6 +50,9 @@ spec:
           serverName: {{ $restore.from }}
   {{- end }}
   {{- if .Values.backups.enabled }}
+  env:
+    - name: FIDRAQ_BACKUP_SIDECAR_SHA256
+      value: {{ include "fidraq.backupSidecar" . | sha256sum }}
   plugins:
     - name: barman-cloud.cloudnative-pg.io
       isWALArchiver: true

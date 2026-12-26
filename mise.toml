@@ -365,7 +365,7 @@ done
 '''
 
 [tasks."lint:helm"]
-description = "Lint the Helm chart, check every resource it renders against the schemas kept in deploy/helm/schemas, check it merges OTEL_RESOURCE_ATTRIBUTES, and test the FidraqAlert rule with promtool, with no network"
+description = "Lint the Helm chart, check every resource it renders against the schemas kept in deploy/helm/schemas, check it merges OTEL_RESOURCE_ATTRIBUTES, check that new backup sidecar settings restart the database, and test the FidraqAlert rule with promtool, with no network"
 dir = "deploy/helm/fidraq"
 shell = "bash -c"
 run = '''
@@ -376,6 +376,12 @@ helm template fidraq . --set secrets.existingSecret=fidraq --set smtp.from='Fidr
   | kubeconform -strict -summary \
       -schema-location '{% raw %}../schemas/kubernetes/{{.ResourceKind}}{{.KindSuffix}}.json{% endraw %}' \
       -schema-location '{% raw %}../schemas/crds/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json{% endraw %}'
+for checksums in when_supported when_required; do
+  rendered=$(helm template fidraq . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.destination=s3://fidraq-backups/ --set backups.endpoint=https://s3.eu-central-1.amazonaws.com --set backups.credentialsSecret=fidraq-backups --set backups.checksums=$checksums)
+  sidecar=$(printf '%s\n' "$rendered" | awk '/^  instanceSidecarConfiguration:$/ { inside = 1; next } inside && !/^    / { inside = 0 } inside { print substr($0, 5) }')
+  restart=$(printf '%s\n' "$rendered" | awk '/^    - name: FIDRAQ_BACKUP_SIDECAR_SHA256$/ { getline; print $2 }')
+  [ -n "$sidecar" ] && [ "$restart" = "$(printf '%s' "$sidecar" | shasum -a 256 | cut -d' ' -f1)" ] || { echo "The database restarts for new backup sidecar settings only when FIDRAQ_BACKUP_SIDECAR_SHA256 in the Cluster's env is the sha256 of the ObjectStore's instanceSidecarConfiguration, and with backups.checksums=$checksums it is not. Keep every sidecar setting in the fidraq.backupSidecar template in templates/_helpers.tpl, which fills both" >&2; exit 1; }
+done
 if out=$(helm template fidraq . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.enabled=false --set 'khazina.env[0].name=OTEL_RESOURCE_ATTRIBUTES' --set 'khazina.env[0].valueFrom.secretKeyRef.name=otel' --set 'khazina.env[0].valueFrom.secretKeyRef.key=attributes' 2>&1); then
   echo "the chart accepted OTEL_RESOURCE_ATTRIBUTES from a Secret, which would drop the pod's own attributes" >&2; exit 1
 fi

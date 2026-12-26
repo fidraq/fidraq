@@ -27,6 +27,14 @@ app.kubernetes.io/name: {{ .name }}
 {{- .Values.postgres.existingCluster | default .Values.postgres.name | default (printf "%s-db" (include "fidraq.name" .)) -}}
 {{- end -}}
 
+{{- define "fidraq.backupSidecar" -}}
+env:
+  - name: AWS_REQUEST_CHECKSUM_CALCULATION
+    value: {{ .Values.backups.checksums }}
+  - name: AWS_RESPONSE_CHECKSUM_VALIDATION
+    value: {{ .Values.backups.checksums }}
+{{- end -}}
+
 {{- define "fidraq.secret" -}}
 {{- required "secrets.existingSecret must name a Secret with ENCRYPTION_KEY and SMTP_PASSWORD; the chart never makes secrets for you" .Values.secrets.existingSecret -}}
 {{- end -}}
