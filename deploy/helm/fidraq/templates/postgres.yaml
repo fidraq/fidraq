@@ -19,6 +19,9 @@ spec:
   imageName: {{ .Values.postgres.image }}
   instances: {{ .Values.postgres.instances }}
   primaryUpdateStrategy: unsupervised
+  {{- if gt (int .Values.postgres.instances) 1 }}
+  primaryUpdateMethod: switchover
+  {{- end }}
   enablePDB: {{ gt (int .Values.postgres.instances) 1 }}
   bootstrap:
     {{- if $restore.from }}
