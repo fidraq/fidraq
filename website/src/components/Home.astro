@@ -20,10 +20,10 @@ const steps = [
   { title: t('start.3.title'), text: t('start.3.text') },
 ];
 const developerLinks = [
-  { label: t('dev.quickstart'), href: docs(lang, 'quickstart') },
+  { label: t('dev.quickstart'), href: docs('quickstart'), hreflang: 'en' },
   { label: t('dev.reference'), href: apiReference, hreflang: 'en' },
   { label: t('dev.openapi'), href: openapiFile },
-  { label: t('dev.agents'), href: docs(lang, 'ai-agents') },
+  { label: t('dev.agents'), href: docs('ai-agents'), hreflang: 'en' },
 ];
 ---
 
@@ -37,7 +37,7 @@ const developerLinks = [
       <div class="grid content-start gap-[1.125rem] desk:sticky desk:top-[calc(var(--w-header)+2rem)] [&>p]:max-w-136 desk:col-span-4">
         <h2 class="fd-title" id="product-title">{t('checkout.title')}</h2>
         <p>{t('checkout.text')}</p>
-        <p><a class="fd-link" href={docs(lang, 'checkout-modes')}>{t('checkout.link')}</a></p>
+        <p><a class="fd-link" href={docs('checkout-modes')} hreflang="en">{t('checkout.link')}</a></p>
         <div class="mt-5 grid gap-2 border-t border-border pt-6" id="links">
           <h3 class="text-18 leading-[1.4] rtl:leading-[1.7]">{t('links.title')}</h3>
           <p>{t('links.text')}</p>
@@ -98,7 +98,7 @@ const developerLinks = [
         <p>{t('host.text')}</p>
         <p>{t('host.first')}</p>
         <p>{t('host.need')}</p>
-        <p class="mt-2"><a class="fd-link" href={docs(lang, 'self-host/kubernetes')}>{t('host.guide')}</a></p>
+        <p class="mt-2"><a class="fd-link" href={docs('self-host/kubernetes')} hreflang="en">{t('host.guide')}</a></p>
       </div>
       <div class="min-w-0 desk:col-[7/-1]">
         <Block lang={lang} title={t('host.commands')} code={commands} syntax="sh" copy />
@@ -121,7 +121,7 @@ const developerLinks = [
           ))
         }
       </ol>
-      <p class="mt-8"><a class="fd-link" href={docs(lang, 'going-live')}>{t('start.link')}</a></p>
+      <p class="mt-8"><a class="fd-link" href={docs('going-live')} hreflang="en">{t('start.link')}</a></p>
     </div>
   </section>
 

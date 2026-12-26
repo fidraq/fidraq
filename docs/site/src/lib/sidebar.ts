@@ -1,4 +1,4 @@
-import { sidebarLabel, type Key } from './i18n';
+import { t, type Key } from './i18n';
 import { resources } from './openapi';
 
 export const guides: { key: Key; slugs: string[] }[] = [
@@ -12,14 +12,14 @@ export const referenceKey: Key = 'header.reference';
 
 function referenceSidebar() {
   return {
-    ...sidebarLabel(referenceKey),
+    label: t(referenceKey),
     items: [
-      { ...sidebarLabel('sidebar.overview'), link: '/api/' },
+      { label: t('sidebar.overview'), link: '/api/' },
       ...resources.map((r) => ({
         label: r.title,
         collapsed: true,
         items: [
-          { ...sidebarLabel('sidebar.allCalls'), link: `/api/${r.slug}/` },
+          { label: t('sidebar.allCalls'), link: `/api/${r.slug}/` },
           ...r.operations.map((o) => ({
             label: o.title,
             link: `/api/${r.slug}/#${o.slug}`,
@@ -32,5 +32,5 @@ function referenceSidebar() {
 }
 
 export function sidebar() {
-  return [...guides.map((g) => ({ ...sidebarLabel(g.key), items: g.slugs })), referenceSidebar()];
+  return [...guides.map((g) => ({ label: t(g.key), items: g.slugs })), referenceSidebar()];
 }

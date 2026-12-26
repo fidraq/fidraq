@@ -1,7 +1,7 @@
 ---
 import { Code } from '@astrojs/starlight/components';
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
-import { translator } from '../../lib/i18n';
+import { t } from '../../lib/i18n';
 import { apiBase, referenceDescription, resources } from '../../lib/openapi';
 import { referenceKey } from '../../lib/sidebar';
 
@@ -22,7 +22,7 @@ const error = JSON.stringify(
 
 <StarlightPage
   frontmatter={{
-    title: translator('en')(referenceKey),
+    title: t(referenceKey),
     description: referenceDescription,
     tableOfContents: false,
   }}

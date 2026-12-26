@@ -1,15 +1,13 @@
 ---
 import Search from 'virtual:starlight/components/Search';
 import ThemeSelect from 'virtual:starlight/components/ThemeSelect';
-import { langs, localPath, pathIn, routeLang, selfName, translator } from '../lib/i18n';
+import { t } from '../lib/i18n';
 import Wordmark from './Wordmark.astro';
 
-const lang = routeLang(Astro.url);
-const t = translator(lang);
 const path = Astro.url.pathname;
 const inReference = path.startsWith('/api/');
 const notFound = Astro.response.status === 404;
-const home = localPath(lang, '/');
+const home = '/';
 ---
 
 <div class="fd-header">
@@ -18,23 +16,11 @@ const home = localPath(lang, '/');
     <span class="fd-brand-docs">{t('header.docs')}</span>
   </a>
   <nav class="fd-tabs" aria-label={t('header.docs')}>
-    <a href={localPath(lang, '/quickstart/')} aria-current={!inReference && path !== home ? 'page' : undefined}>{t('header.guides')}</a>
-    <a href="/api/" hreflang="en" aria-current={inReference ? 'page' : undefined}>
-      {t('header.reference')}
-      {lang !== 'en' && <span class="fd-only-en">{t('header.referenceLanguage')}</span>}
-    </a>
+    <a href={'/quickstart/'} aria-current={!inReference && path !== home ? 'page' : undefined}>{t('header.guides')}</a>
+    <a href="/api/" aria-current={inReference ? 'page' : undefined}>{t('header.reference')}</a>
   </nav>
   <div class="fd-search"><Search /></div>
   <div class="fd-end">
-    <nav class="fd-lang" aria-label={t('header.language')}>
-      {langs.map((other) =>
-        inReference && other !== 'en' ? (
-          <span lang={other} aria-disabled="true" title={translator(other)('header.referenceOnlyEnglish')}>{selfName(other)}</span>
-        ) : (
-          <a href={notFound ? localPath(other, '/') : other === lang ? path : pathIn(path, lang, other)} lang={other} aria-current={other === lang ? 'true' : undefined}>{selfName(other)}</a>
-        ),
-      )}
-    </nav>
     <ThemeSelect />
     <a class="fd-dashboard" href="https://dashboard.fidraq.com">{t('header.dashboard')}</a>
   </div>
@@ -107,47 +93,6 @@ const home = localPath(lang, '/');
     display: none;
     align-items: center;
     gap: 1rem;
-  }
-
-  .fd-lang {
-    display: flex;
-    padding: 2px;
-    border-radius: 8px;
-    background: var(--fd-chip);
-    border: 1px solid var(--sl-color-hairline);
-  }
-
-  .fd-lang span[aria-disabled] {
-    padding: 0.2rem 0.6rem;
-    font-size: 0.8125rem;
-    font-weight: 500;
-    color: var(--sl-color-gray-4);
-    cursor: not-allowed;
-  }
-
-  .fd-only-en {
-    margin-inline-start: 0.375rem;
-    padding: 0.05rem 0.375rem;
-    border-radius: 4px;
-    background: var(--sl-color-gray-6);
-    font-size: 0.6875rem;
-    font-weight: 500;
-    color: var(--sl-color-gray-3);
-  }
-
-  .fd-lang a {
-    padding: 0.2rem 0.6rem;
-    border-radius: 6px;
-    font-size: 0.8125rem;
-    font-weight: 500;
-    color: var(--sl-color-gray-3);
-    text-decoration: none;
-  }
-
-  .fd-lang a[aria-current='true'] {
-    background: var(--sl-color-black);
-    color: var(--sl-color-white);
-    box-shadow: 0 1px 2px rgb(19 32 58 / 0.12);
   }
 
   .fd-dashboard {

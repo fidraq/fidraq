@@ -1,17 +1,16 @@
 import cards from '../../../test-cards.json';
 import statuses from '../../../http-statuses.json';
-import { translator, type Lang } from './i18n';
+import { t } from './i18n';
 
 export type Table = { head: string[]; rows: string[][] };
 
 const spaced = (number: string) => number.replace(/(\d{4})(?=\d)/g, '$1 ');
 
-export function statusTable(lang: Lang): Table {
-  const t = translator(lang);
+export function statusTable(): Table {
   const rows = new Map<number, { meanings: string[]; retry: boolean }>();
   for (const s of statuses.statuses) {
     const row = rows.get(s.http) ?? { meanings: [], retry: s.retry };
-    row.meanings.push(s.meaning[lang]);
+    row.meanings.push(s.meaning.en);
     rows.set(s.http, row);
   }
   return {
@@ -20,11 +19,10 @@ export function statusTable(lang: Lang): Table {
   };
 }
 
-export function cardTable(lang: Lang): Table {
-  const t = translator(lang);
+export function cardTable(): Table {
   return {
     head: [t('cards.number'), t('cards.expiry'), t('cards.cvc'), t('cards.result')],
-    rows: cards.cards.map((c) => [spaced(c.number), `${c.month}/${c.year}`, c.cvc, c.result[lang]]),
+    rows: cards.cards.map((c) => [spaced(c.number), `${c.month}/${c.year}`, c.cvc, c.result.en]),
   };
 }
 

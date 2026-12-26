@@ -29,7 +29,7 @@ const button = 'inline-flex min-h-[2.875rem] items-center justify-center rounded
                 <p class="mt-4 max-w-[30rem] text-foreground" aria-live="polite" data-stray-line data-found={t('404.found')}>{t('404.text')}</p>
                 <p class="mt-8 flex flex-wrap gap-3">
                   <a class:list={[button, 'bg-primary text-primary-foreground shadow-[inset_0_1px_0_rgb(255_255_255/0.16),0_1px_2px_rgb(19_32_58/0.2)] hover:bg-primary-hover']} href={localPath(lang, '/')}>{t('404.home')}</a>
-                  <a class:list={[button, 'border border-input bg-background text-foreground hover:border-muted-foreground']} href={docs(lang)}>{t('404.docs')}</a>
+                  <a class:list={[button, 'border border-input bg-background text-foreground hover:border-muted-foreground']} href={docs()} hreflang="en">{t('404.docs')}</a>
                 </p>
               </div>
             </div>

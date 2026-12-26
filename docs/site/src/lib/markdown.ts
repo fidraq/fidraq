@@ -1,6 +1,6 @@
 import { agentPrompt } from './prompt';
 import { operationById, resources, type Field, type Operation, type Resource } from './openapi';
-import { translator, type Lang } from './i18n';
+import { t } from './i18n';
 import { reasons } from './reasons';
 import { cardTable, markdownTable, statusTable } from './tables';
 
@@ -34,19 +34,18 @@ export function referenceIndexMarkdown(description: string): string {
   ].join('\n\n');
 }
 
-function reasonTable(lang: Lang): string {
-  const t = translator(lang);
-  const rows = reasons(lang).map((r) => `| \`${r.reason}\` | ${r.message.replace(/\|/g, '\\|')} |`);
+function reasonTable(): string {
+  const rows = reasons().map((r) => `| \`${r.reason}\` | ${r.message.replace(/\|/g, '\\|')} |`);
   return [`| ${t('reasons.reason')} | ${t('reasons.message')} |`, '|---|---|', ...rows].join('\n');
 }
 
-export function pageMarkdown(lang: Lang, title: string, description: string | undefined, body: string): string {
+export function pageMarkdown(title: string, description: string | undefined, body: string): string {
   const cleaned = body
     .replace(/^import .*;\s*$/gm, '')
     .replace(/^\s*<\/?Steps>\s*$/gm, '')
-    .replace(/<Reasons \/>/g, () => reasonTable(lang))
-    .replace(/<HttpStatuses \/>/g, () => markdownTable(statusTable(lang)))
-    .replace(/<TestCards \/>/g, () => markdownTable(cardTable(lang), [0, 1, 2]))
+    .replace(/<Reasons \/>/g, () => reasonTable())
+    .replace(/<HttpStatuses \/>/g, () => markdownTable(statusTable()))
+    .replace(/<TestCards \/>/g, () => markdownTable(cardTable(), [0, 1, 2]))
     .replace(/<AgentPrompt[^>]*\/>/g, () => fence('text', agentPrompt))
     .replace(/<Example op="([a-z-]+)"[^>]*\/>/g, (_, op: string) => fence('sh', operationById(op).samples.curl))
     .replace(/<Home[^>]*\/>/g, '')

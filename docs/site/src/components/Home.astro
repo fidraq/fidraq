@@ -1,19 +1,17 @@
 ---
 import { Code } from '@astrojs/starlight/components';
 import { getEntry } from 'astro:content';
-import { docId, localPath, routeLang, translator } from '../lib/i18n';
+import { t } from '../lib/i18n';
 import { operationById } from '../lib/openapi';
 import AgentPrompt from './AgentPrompt.astro';
 import PromptDialog from './PromptDialog.astro';
 
-const lang = routeLang(Astro.url);
-const t = translator(lang);
 const title = async (slug: string) => {
-  const entry = await getEntry('docs', docId(lang, slug));
-  if (!entry) throw new Error(`The home page links to ${slug}, which has no ${lang} page`);
+  const entry = await getEntry('docs', slug);
+  if (!entry) throw new Error(`The home page links to ${slug}, which has no page`);
   return entry.data.title;
 };
-const guide = async (slug: string) => ({ label: await title(slug), href: localPath(lang, `/${slug}/`) });
+const guide = async (slug: string) => ({ label: await title(slug), href: `/${slug}/` });
 const create = operationById('create-a-checkout-session');
 const full = JSON.parse(create.response);
 const answer = JSON.stringify(
@@ -22,9 +20,9 @@ const answer = JSON.stringify(
   2,
 );
 const steps = [
-  { title: t('home.step1.title'), text: t('home.step1.text'), href: localPath(lang, '/quickstart/') },
-  { title: t('home.step2.title'), text: t('home.step2.text'), href: localPath(lang, '/checkout-modes/') },
-  { title: t('home.step3.title'), text: t('home.step3.text'), href: localPath(lang, '/webhooks/') },
+  { title: t('home.step1.title'), text: t('home.step1.text'), href: '/quickstart/' },
+  { title: t('home.step2.title'), text: t('home.step2.text'), href: '/checkout-modes/' },
+  { title: t('home.step3.title'), text: t('home.step3.text'), href: '/webhooks/' },
 ];
 const map = [
   { title: t('home.group.start'), links: await Promise.all(['quickstart', 'api-keys', 'ai-agents'].map(guide)) },
@@ -47,7 +45,7 @@ const map = [
       <h1>{t('home.title')}</h1>
       <p class="fd-hero-lede">{t('home.lede')}</p>
       <div class="fd-hero-actions">
-        <a class="fd-primary" href={localPath(lang, '/quickstart/')}>{t('home.start')}</a>
+        <a class="fd-primary" href="/quickstart/">{t('home.start')}</a>
         <PromptDialog />
       </div>
       <p class="fd-hero-note">{t('home.note')}</p>
@@ -89,7 +87,7 @@ const map = [
     <div>
       <h2>{t('home.agentTitle')}</h2>
       <p>{t('home.agentText')}</p>
-      <a href={localPath(lang, '/ai-agents/')}>{t('home.agentMore')}</a>
+      <a href="/ai-agents/">{t('home.agentMore')}</a>
     </div>
     <AgentPrompt />
   </section>
@@ -125,12 +123,6 @@ const map = [
     color: var(--sl-color-white);
     max-width: 14ch;
     margin: 0;
-  }
-
-  :global([lang='ar']) .fd-hero h1 {
-    letter-spacing: 0;
-    line-height: 1.3;
-    max-width: 16ch;
   }
 
   .fd-hero-lede {

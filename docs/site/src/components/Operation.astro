@@ -1,7 +1,7 @@
 ---
 import { Code } from '@astrojs/starlight/components';
 import type { Operation } from '../lib/openapi';
-import { localPath, routeLang, translator } from '../lib/i18n';
+import { t } from '../lib/i18n';
 import FieldList from './FieldList.astro';
 import Samples from './Samples.astro';
 
@@ -9,8 +9,6 @@ interface Props {
   op: Operation;
 }
 const { op } = Astro.props;
-const lang = routeLang(Astro.url);
-const t = translator(lang);
 const returns = op.returns.startsWith('list ') ? t('reference.returnsList', { name: op.returns.replace(/^list /, '').replace(/ response$/, '') }) : t('reference.returnsOne', { name: op.returns });
 ---
 
@@ -27,7 +25,7 @@ const returns = op.returns.startsWith('list ') ? t('reference.returnsList', { na
     {op.queryParams.length > 0 && (<><h3>{t('reference.queryParams')}</h3><FieldList fields={op.queryParams} /></>)}
     {op.body.length > 0 && (<><h3>{t('reference.body')}</h3><FieldList fields={op.body} /></>)}
     <h3>{t('reference.returns')}</h3>
-    <p>{returns} {t('reference.errors')} <a href={localPath(lang, '/errors/')}>{t('reference.errorsLink')}</a>.</p>
+    <p>{returns} {t('reference.errors')} <a href="/errors/">{t('reference.errorsLink')}</a>.</p>
   </div>
   <div class="fd-op-code">
     <div class="fd-sticky">

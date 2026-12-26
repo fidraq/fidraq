@@ -148,7 +148,7 @@ function AgentPrompt() {
         </div>
         <div className="flex items-center gap-2">
           <Button variant="ghost" asChild>
-            <a href={m.api_keys_agent_docs_url()} target="_blank" rel="noreferrer">{m.api_keys_agent_docs()}</a>
+            <a href="https://docs.fidraq.com/ai-agents/" hrefLang="en" target="_blank" rel="noreferrer">{m.api_keys_agent_docs()}</a>
           </Button>
           <CopyButton value={agentPrompt.trim()} label={m.api_keys_agent_copy()} variant="outline">
             {m.api_keys_agent_copy()}
