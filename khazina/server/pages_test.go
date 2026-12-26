@@ -690,7 +690,9 @@ func TestTheMerchantChoosesWhichDetailsTheCheckoutAsksFor(t *testing.T) {
 	require.NotContains(t, leanPage, `class="pill"`, "the lean page asks only for what it needs")
 	require.NotContains(t, deliveryPage, `name="contact"`)
 	require.Regexp(t, `name="phone" value="" autocomplete="tel" dir="ltr" required aria-describedby="phone-error"`, deliveryPage)
-	require.Regexp(t, `name="email" value="" autocomplete="email" dir="ltr" aria-describedby="email-error" maxlength="320" id="field-email"> <span class="pill" aria-hidden="true">Optional`, deliveryPage)
+	require.Regexp(t, `name="email" value="" autocomplete="email" dir="ltr" aria-describedby="email-error" autocorrect="off" maxlength="320" spellcheck="false" id="field-email"> <span class="pill" aria-hidden="true">Optional`, deliveryPage)
+	require.Contains(t, leanPage, `type="text" name="contact" value="" autocomplete="email" dir="auto" required aria-describedby="contact-error" autocapitalize="off" autocorrect="off" maxlength="320" spellcheck="false"`, "browsers offer the saved email; phones neither capitalise nor correct it")
+	require.Contains(t, leanPage, `type="text" name="name" value="" autocomplete="cc-name" dir="auto" required aria-describedby="name-error" autocapitalize="words" autocorrect="off" maxlength="100" spellcheck="false"`, "the name on the card fills with the saved card and is never corrected")
 	require.Equal(t, paymentspbv1.CustomerFields_REQUIREMENT_REQUIRED, delivery.CustomerFields.Phone)
 	require.Equal(t, paymentspbv1.CustomerFields_REQUIREMENT_UNSPECIFIED, lean.CustomerFields.Phone)
 

@@ -225,13 +225,13 @@ func contactFields(c Copy, cust Customer) templ.Component {
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
 		if cust.Contact.Shown() {
-			templ_7745c5c3_Err = field(c, "contact", "email_or_phone", "text", "email", cust.Contact, cust.Contact.Required(), templ.Attributes{"maxlength": "320", "spellcheck": "false", "autocapitalize": "off"}).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = field(c, "contact", "email_or_phone", "text", "email", cust.Contact, cust.Contact.Required(), templ.Attributes{"maxlength": "320", "spellcheck": "false", "autocapitalize": "off", "autocorrect": "off"}).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 		}
 		if cust.Email.Shown() {
-			templ_7745c5c3_Err = field(c, "email", "email", "email", "email", cust.Email, cust.Email.Required(), templ.Attributes{"maxlength": "320"}).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = field(c, "email", "email", "email", "email", cust.Email, cust.Email.Required(), templ.Attributes{"maxlength": "320", "spellcheck": "false", "autocorrect": "off"}).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -264,7 +264,7 @@ func nameField(c Copy, f Field) templ.Component {
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
 		if f.Shown() {
-			templ_7745c5c3_Err = field(c, "name", "name_on_card", "text", "cc-name", f, f.Required(), templ.Attributes{"maxlength": "100"}).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = field(c, "name", "name_on_card", "text", "cc-name", f, f.Required(), templ.Attributes{"maxlength": "100", "spellcheck": "false", "autocapitalize": "words", "autocorrect": "off"}).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

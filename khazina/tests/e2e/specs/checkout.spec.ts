@@ -1,6 +1,8 @@
+import { chromium } from '@playwright/test';
 import { CheckoutSession_State, PaymentIntent_State, UiMode } from '@fidraq/proto/fidraq/payments/v1/types_pb';
 import { Notifications_State } from '@fidraq/proto/fidraq/dashboard/gateway/v1/gateway_pb';
 import { test, expect } from '../fixtures/test';
+import { tunnelHeaders } from '../fixtures/edge';
 import {
   cardField,
   cardFormReady,
@@ -333,4 +335,41 @@ test('the details boxes speak up only on leave or pay, and the card moves on by 
   await name.press('Backspace');
   await expect(element.locator('[data-cell~="securityCode"][data-focus="securityCode"]'), 'Backspace in the empty name goes back into the card').toBeAttached();
   expect((await checkoutStatus(merchant, session.id)).state).toBe(CheckoutSession_State.OPEN);
+});
+
+test("one tap on the card number fills the saved card into the gateway's fields and the name on card into ours, and it pays", async ({ baseURL }) => {
+  const browser = await chromium.launch({ channel: 'chromium' });
+  try {
+    const context = await browser.newContext();
+    const tunnel = new URL(baseURL!).origin;
+    await context.route((u) => u.origin === tunnel, (route) => route.continue({ headers: { ...route.request().headers(), ...tunnelHeaders() } }));
+    const page = await context.newPage();
+    const merchant = await sandboxMerchant();
+    const session = await checkoutSession(merchant, '1.250', 'Order 1020');
+    await page.goto(session.url);
+    await cardFormReady(page);
+    const number = cardField(paymentElement(page), 'card-number');
+    await number.click();
+
+    const gatewayFrame = page.frames().find((frame) => frame.url().includes('/role/number/'));
+    expect(gatewayFrame, "the gateway's card number frame").toBeTruthy();
+    const cdp = await context.newCDPSession(gatewayFrame!);
+    const { frameTree } = await cdp.send('Page.getFrameTree');
+    const { root } = await cdp.send('DOM.getDocument');
+    const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: 'input#number' });
+    const { node } = await cdp.send('DOM.describeNode', { nodeId });
+    await cdp.send('Autofill.trigger', {
+      fieldId: node.backendNodeId,
+      frameId: frameTree.frame.id,
+      card: { number: frictionlessCard.number, name: 'Faisal Alqahtani', expiryMonth: frictionlessCard.month, expiryYear: `20${frictionlessCard.year}`, cvc: frictionlessCard.cvc },
+    });
+
+    await expect(page.locator('input[name="name"]'), 'the name on card is on our page, a different origin from the card number, and still fills').toHaveValue('Faisal Alqahtani');
+    await expect(number).toHaveValue(/^[\d ]+$/);
+    await page.locator('input[name="contact"]').fill('faisal@example.com');
+    await page.locator('[data-pay]').click();
+    await expectPaid(page);
+  } finally {
+    await browser.close();
+  }
 });
