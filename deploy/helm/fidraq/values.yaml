@@ -22,8 +22,12 @@ signIn:
   contact: ""
 
 legal:
-  termsUrl: ""
-  privacyUrl: ""
+  terms:
+    en: ""
+    ar: ""
+  privacy:
+    en: ""
+    ar: ""
 
 khazina:
   image:

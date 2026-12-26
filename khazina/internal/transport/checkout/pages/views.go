@@ -4,6 +4,7 @@ import (
 	"strconv"
 
 	"github.com/a-h/templ"
+	"golang.org/x/text/language"
 
 	"github.com/fidraq/fidraq/khazina/internal/transport/checkout/linkimage"
 )
@@ -229,11 +230,23 @@ func elementBody(device bool) templ.Attributes {
 	return templ.Attributes{"class": "element"}
 }
 
+type Localized struct {
+	En string
+	Ar string
+}
+
+func (l Localized) In(tag language.Tag) string {
+	if base, _ := tag.Base(); base.String() == "ar" && l.Ar != "" {
+		return l.Ar
+	}
+	return l.En
+}
+
 type Legal struct {
-	Terms   string
-	Privacy string
+	Terms   Localized
+	Privacy Localized
 }
 
 func (l Legal) Shown() bool {
-	return l.Terms != "" && l.Privacy != ""
+	return l.Terms.En != "" && l.Privacy.En != ""
 }

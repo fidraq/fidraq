@@ -17,7 +17,7 @@
 	handle /config.js {
 		header Content-Type "text/javascript; charset=utf-8"
 		header Cache-Control "no-store"
-		respond `window.__FIDRAQ_CONFIG__ = { checkoutUrl: "{$CHECKOUT_URL}", termsUrl: "{$TERMS_URL}", privacyUrl: "{$PRIVACY_URL}" };` 200
+		respond `window.__FIDRAQ_CONFIG__ = { checkoutUrl: "{$CHECKOUT_URL}", terms: { en: "{$TERMS_URL_EN}", ar: "{$TERMS_URL_AR}" }, privacy: { en: "{$PRIVACY_URL_EN}", ar: "{$PRIVACY_URL_AR}" } };` 200
 	}
 
 	handle {

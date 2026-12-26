@@ -26,6 +26,7 @@ import (
 	"github.com/fidraq/fidraq/khazina/internal/payments"
 	"github.com/fidraq/fidraq/khazina/internal/payments/store"
 	"github.com/fidraq/fidraq/khazina/internal/transport/checkout"
+	"github.com/fidraq/fidraq/khazina/internal/transport/checkout/pages"
 	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard"
 	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard/activityv1"
 	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard/authv1"
@@ -116,9 +117,11 @@ func InitDependencies(ctx context.Context, cfg *config.Config) (*dependencies, e
 		LinkOpensPerMinute: cfg.LinkOpenLimit,
 		CheckoutURL:        cfg.CheckoutURL,
 		DashboardURL:       cfg.DashboardURL,
-		TermsURL:           cfg.TermsURL,
-		PrivacyURL:         cfg.PrivacyURL,
-		Now:                time.Now,
+		Legal: pages.Legal{
+			Terms:   pages.Localized{En: cfg.TermsURLEN, Ar: cfg.TermsURLAR},
+			Privacy: pages.Localized{En: cfg.PrivacyURLEN, Ar: cfg.PrivacyURLAR},
+		},
+		Now: time.Now,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("set up the checkout pages: %w", err)

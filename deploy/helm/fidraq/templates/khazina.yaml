@@ -87,13 +87,13 @@ spec:
             - name: SIGN_IN_CONTACT
               value: {{ . | quote }}
             {{- end }}
-            {{- with .Values.legal.termsUrl }}
-            - name: LEGAL_TERMS_URL
+            {{- range $doc := list "terms" "privacy" }}
+            {{- range $lang := list "en" "ar" }}
+            {{- with index $.Values.legal $doc $lang }}
+            - name: LEGAL_{{ upper $doc }}_URL_{{ upper $lang }}
               value: {{ . | quote }}
             {{- end }}
-            {{- with .Values.legal.privacyUrl }}
-            - name: LEGAL_PRIVACY_URL
-              value: {{ . | quote }}
+            {{- end }}
             {{- end }}
             {{- include "fidraq.khazinaEnv" . | nindent 12 }}
           readinessProbe:

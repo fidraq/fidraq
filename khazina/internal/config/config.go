@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"net/url"
 	"reflect"
+	"regexp"
 	"strings"
 
 	"github.com/rs/zerolog/log"
@@ -34,8 +35,10 @@ type Config struct {
 	APIKeyFailures int    `mapstructure:"API_KEY_FAILURES_PER_MINUTE"`
 	SignInAllowed  string `mapstructure:"SIGN_IN_ALLOWED_EMAILS"`
 	SignInContact  string `mapstructure:"SIGN_IN_CONTACT"`
-	TermsURL       string `mapstructure:"LEGAL_TERMS_URL"`
-	PrivacyURL     string `mapstructure:"LEGAL_PRIVACY_URL"`
+	TermsURLEN     string `mapstructure:"LEGAL_TERMS_URL_EN"`
+	TermsURLAR     string `mapstructure:"LEGAL_TERMS_URL_AR"`
+	PrivacyURLEN   string `mapstructure:"LEGAL_PRIVACY_URL_EN"`
+	PrivacyURLAR   string `mapstructure:"LEGAL_PRIVACY_URL_AR"`
 }
 
 const (
@@ -251,17 +254,28 @@ func (c Config) validSignIn() error {
 	return nil
 }
 
+var plainHTTPS = regexp.MustCompile("^https://[^\\s\"'<>\\\\`/][^\\s\"'<>\\\\`]*$")
+
 func (c Config) validLegal() error {
-	terms, privacy := c.TermsURL, c.PrivacyURL
-	if (terms == "") != (privacy == "") {
-		return errors.New("set both LEGAL_TERMS_URL and LEGAL_PRIVACY_URL, or neither: the checkout shows the two links together")
+	for _, doc := range []struct{ name, en, ar string }{{"LEGAL_TERMS_URL", c.TermsURLEN, c.TermsURLAR}, {"LEGAL_PRIVACY_URL", c.PrivacyURLEN, c.PrivacyURLAR}} {
+		if doc.ar != "" && doc.en == "" {
+			return fmt.Errorf("%s_AR is set, so set %s_EN too: English is the link every other language falls back to", doc.name, doc.name)
+		}
 	}
-	for _, u := range []struct{ name, value string }{{"LEGAL_TERMS_URL", terms}, {"LEGAL_PRIVACY_URL", privacy}} {
+	if (c.TermsURLEN == "") != (c.PrivacyURLEN == "") {
+		return errors.New("set the terms and the privacy links together, or neither: LEGAL_TERMS_URL_EN and LEGAL_PRIVACY_URL_EN")
+	}
+	for _, u := range []struct{ name, value string }{
+		{"LEGAL_TERMS_URL_EN", c.TermsURLEN},
+		{"LEGAL_TERMS_URL_AR", c.TermsURLAR},
+		{"LEGAL_PRIVACY_URL_EN", c.PrivacyURLEN},
+		{"LEGAL_PRIVACY_URL_AR", c.PrivacyURLAR},
+	} {
 		if u.value == "" {
 			continue
 		}
 		parsed, err := url.Parse(u.value)
-		if err != nil || parsed.Scheme != "https" || parsed.Host == "" || parsed.String() != u.value {
+		if err != nil || parsed.Scheme != "https" || parsed.Host == "" || parsed.String() != u.value || !plainHTTPS.MatchString(u.value) {
 			return fmt.Errorf("%s must be a whole https address with nothing that needs escaping, like https://example.com/legal/terms/, not %q", u.name, u.value)
 		}
 	}

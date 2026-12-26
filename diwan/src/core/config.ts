@@ -1,6 +1,6 @@
 declare global {
   interface Window {
-    __FIDRAQ_CONFIG__?: { checkoutUrl?: string; termsUrl?: string; privacyUrl?: string }
+    __FIDRAQ_CONFIG__?: { checkoutUrl?: string; terms?: { en?: string; ar?: string }; privacy?: { en?: string; ar?: string } }
   }
 }
 

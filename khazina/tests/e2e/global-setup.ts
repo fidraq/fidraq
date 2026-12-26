@@ -112,8 +112,10 @@ async function globalSetup() {
       TRUSTED_PROXIES: '10.0.0.0/8,172.16.0.0/12,192.168.0.0/16',
       CHECKOUT_CALLS_PER_MINUTE: '600',
       SIGN_IN_EMAILS_PER_MINUTE: '600',
-      LEGAL_TERMS_URL: 'https://shop.example/legal/terms/',
-      LEGAL_PRIVACY_URL: 'https://shop.example/legal/privacy/',
+      LEGAL_TERMS_URL_EN: 'https://shop.example/legal/terms/',
+      LEGAL_TERMS_URL_AR: 'https://shop.example/ar/legal/terms/',
+      LEGAL_PRIVACY_URL_EN: 'https://shop.example/legal/privacy/',
+      LEGAL_PRIVACY_URL_AR: 'https://shop.example/ar/legal/privacy/',
     })
     .withExposedPorts(payPort)
     .withWaitStrategy(Wait.forHttp('/health', payPort))
@@ -124,7 +126,7 @@ async function globalSetup() {
   console.log('🖥️  Starting the dashboard...');
   const dashboardContainer = await new GenericContainer(dashboardImage)
     .withNetwork(sharedNetwork)
-    .withEnvironment({ KHAZINA_URL: `http://khazina:${payPort}`, CHECKOUT_URL: baseUrl, TERMS_URL: 'https://shop.example/legal/terms/', PRIVACY_URL: 'https://shop.example/legal/privacy/' })
+    .withEnvironment({ KHAZINA_URL: `http://khazina:${payPort}`, CHECKOUT_URL: baseUrl, TERMS_URL_EN: 'https://shop.example/legal/terms/', TERMS_URL_AR: 'https://shop.example/ar/legal/terms/', PRIVACY_URL_EN: 'https://shop.example/legal/privacy/', PRIVACY_URL_AR: 'https://shop.example/ar/legal/privacy/' })
     .withExposedPorts(8080)
     .withWaitStrategy(Wait.forHttp('/', 8080))
     .start();

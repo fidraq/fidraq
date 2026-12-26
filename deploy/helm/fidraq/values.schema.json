@@ -97,19 +97,42 @@
       }
     },
     "legal": {
-      "description": "Your own terms and privacy pages, linked from the checkout footer and the dashboard sign-in. Set both or neither; empty hides the links.",
+      "description": "Your own terms and privacy pages, linked from the checkout footer and the dashboard sign-in. Set the terms and the privacy pages together, or neither; English is required once a page is set, and Arabic falls back to it. Empty hides the links.",
       "type": "object",
       "additionalProperties": false,
+      "required": ["terms", "privacy"],
       "properties": {
-        "termsUrl": {
-          "description": "Your terms page, like https://example.com/legal/terms/.",
-          "type": "string",
-          "pattern": "^(|https://[^\\s\"'<>\\\\`/][^\\s\"'<>\\\\`]*)$"
+        "terms": {
+          "description": "Your terms page in each language, like https://example.com/legal/terms/. English is required once either is set; Arabic falls back to it.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["en", "ar"],
+          "properties": {
+            "en": {
+              "type": "string",
+              "pattern": "^(|https://[^\\s\"'<>\\\\`/][^\\s\"'<>\\\\`]*)$"
+            },
+            "ar": {
+              "type": "string",
+              "pattern": "^(|https://[^\\s\"'<>\\\\`/][^\\s\"'<>\\\\`]*)$"
+            }
+          }
         },
-        "privacyUrl": {
-          "description": "Your privacy page, like https://example.com/legal/privacy/.",
-          "type": "string",
-          "pattern": "^(|https://[^\\s\"'<>\\\\`/][^\\s\"'<>\\\\`]*)$"
+        "privacy": {
+          "description": "Your privacy page in each language, like https://example.com/legal/privacy/. English is required once either is set; Arabic falls back to it.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["en", "ar"],
+          "properties": {
+            "en": {
+              "type": "string",
+              "pattern": "^(|https://[^\\s\"'<>\\\\`/][^\\s\"'<>\\\\`]*)$"
+            },
+            "ar": {
+              "type": "string",
+              "pattern": "^(|https://[^\\s\"'<>\\\\`/][^\\s\"'<>\\\\`]*)$"
+            }
+          }
         }
       }
     },

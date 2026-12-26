@@ -106,7 +106,13 @@ topologySpreadConstraints:
 {{- end -}}
 
 {{- define "fidraq.legal" -}}
-{{- if ne (empty .Values.legal.termsUrl) (empty .Values.legal.privacyUrl) -}}
-{{- fail "set both legal.termsUrl and legal.privacyUrl, or neither: the checkout and the dashboard show the two links together" -}}
+{{- range $doc := list "terms" "privacy" -}}
+{{- $urls := index $.Values.legal $doc -}}
+{{- if and $urls.ar (not $urls.en) -}}
+{{- fail (printf "legal.%s.ar is set, so set legal.%s.en too: English is the link every other language falls back to" $doc $doc) -}}
+{{- end -}}
+{{- end -}}
+{{- if ne (empty .Values.legal.terms.en) (empty .Values.legal.privacy.en) -}}
+{{- fail "set the terms and the privacy links together, or neither: legal.terms.en and legal.privacy.en" -}}
 {{- end -}}
 {{- end -}}

@@ -44,8 +44,7 @@ type PagesConfig struct {
 	LinkOpensPerMinute int
 	CheckoutURL        string
 	DashboardURL       string
-	TermsURL           string
-	PrivacyURL         string
+	Legal              pages.Legal
 	Now                func() time.Time
 	Lookup             pages.Lookup
 }
@@ -106,7 +105,7 @@ func NewPages(cfg PagesConfig) (*Pages, error) {
 		dashboard:   dashboard.Scheme + "://" + dashboard.Host,
 		origin:      strings.TrimSuffix(base.String(), "/"),
 		images:      drawn,
-		legal:       pages.Legal{Terms: cfg.TermsURL, Privacy: cfg.PrivacyURL},
+		legal:       cfg.Legal,
 	}, nil
 }
 

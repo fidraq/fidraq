@@ -43,13 +43,13 @@ spec:
               value: http://{{ include "fidraq.name" . }}-khazina:8080
             - name: CHECKOUT_URL
               value: https://{{ .Values.hosts.checkout }}
-            {{- with .Values.legal.termsUrl }}
-            - name: TERMS_URL
+            {{- range $doc := list "terms" "privacy" }}
+            {{- range $lang := list "en" "ar" }}
+            {{- with index $.Values.legal $doc $lang }}
+            - name: {{ upper $doc }}_URL_{{ upper $lang }}
               value: {{ . | quote }}
             {{- end }}
-            {{- with .Values.legal.privacyUrl }}
-            - name: PRIVACY_URL
-              value: {{ . | quote }}
+            {{- end }}
             {{- end }}
           volumeMounts:
             - name: tmp

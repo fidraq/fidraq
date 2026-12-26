@@ -74,8 +74,8 @@ templ footer(c Copy, legal Legal, otherLanguage string) {
 	<footer class="footer">
 		<span>{ c.T("footer") }</span>
 		if legal.Shown() {
-			<a class="legal" href={ templ.SafeURL(legal.Terms) } target="_blank" rel="noopener">{ c.T("terms") }</a>
-			<a class="legal" href={ templ.SafeURL(legal.Privacy) } target="_blank" rel="noopener">{ c.T("privacy") }</a>
+			<a class="legal" href={ templ.SafeURL(legal.Terms.In(c.Lang)) } target="_blank" rel="noopener">{ c.T("terms") }</a>
+			<a class="legal" href={ templ.SafeURL(legal.Privacy.In(c.Lang)) } target="_blank" rel="noopener">{ c.T("privacy") }</a>
 		}
 		if otherLanguage != "" {
 			<a class="language" href={ templ.SafeURL(otherLanguage) } hreflang={ otherHreflang(c) } lang={ otherHreflang(c) }>{ c.T("other_language") }</a>
