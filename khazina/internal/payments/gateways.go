@@ -167,7 +167,7 @@ func (g *Gateways) Create(ctx context.Context, r CreateGatewayRequest) (*Gateway
 	if err := g.c.requireAccount(ctx, merchant, r.AccountID, r.Environment, identity.ManageGateways); err != nil {
 		return nil, err
 	}
-	name, err := validName(r.Name)
+	name, err := validName("display_name", r.Name)
 	if err != nil {
 		return nil, err
 	}
@@ -274,7 +274,7 @@ func (g *Gateways) Update(ctx context.Context, r UpdateGatewayRequest) (*Gateway
 	}
 	var name *string
 	if r.Name != nil {
-		valid, err := validName(*r.Name)
+		valid, err := validName("gateway.display_name", *r.Name)
 		if err != nil {
 			return nil, err
 		}
@@ -561,8 +561,8 @@ func notFound(err error, what string) error {
 	return fmt.Errorf("%s: %w", what, err)
 }
 
-func validName(name string) (string, error) {
-	name, err := validText("display_name", name, maxGatewayName)
+func validName(field, name string) (string, error) {
+	name, err := validText(field, name, maxGatewayName)
 	if err != nil {
 		return "", err
 	}

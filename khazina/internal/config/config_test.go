@@ -64,3 +64,41 @@ func TestAnInviteOnlyFidraqSaysWhereToAskForAnInvite(t *testing.T) {
 	c.SignInContact = "salam@fidraq.com"
 	require.NoError(t, c.Validate())
 }
+
+func TestTheLegalLinksComeAsAPairOfHTTPSAddresses(t *testing.T) {
+	valid := func() Config {
+		return Config{DatabaseURL: "postgres://localhost/fidraq", MailFrom: "Fidraq <no-reply@example.com>", SMTPAddr: "smtp.example.com:587", APIURL: "https://api.fidraq.com", CheckoutURL: "https://checkout.fidraq.com", DashboardURL: "https://dashboard.fidraq.com", CheckoutLimit: 1, LinkOpenLimit: 1, SignInLimit: 1, APIKeyLimit: 1, APIKeyFailures: 1, Port: 8080, AdminAddr: ":9464", EncryptionKey: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="}
+	}
+	c := valid()
+	require.NoError(t, c.Validate(), "neither is fine: the checkout shows no links")
+	c.TermsURL, c.PrivacyURL = "https://shop.example/legal/terms/", "https://shop.example/legal/privacy/"
+	require.NoError(t, c.Validate())
+
+	for name, pair := range map[string][2]string{
+		"only terms":   {"https://shop.example/terms", ""},
+		"only privacy": {"", "https://shop.example/privacy"},
+	} {
+		c := valid()
+		c.TermsURL, c.PrivacyURL = pair[0], pair[1]
+		require.ErrorContains(t, c.Validate(), "set both LEGAL_TERMS_URL and LEGAL_PRIVACY_URL, or neither", name)
+	}
+	for name, bad := range map[string]string{
+		"plain http":   "http://shop.example/terms",
+		"no scheme":    "shop.example/terms",
+		"a path alone": "/legal/terms",
+		"no host":      "https://",
+		"script":       "javascript:alert(1)",
+		"a space":      "https://shop.example/our terms",
+		"a quote":      `https://shop.example/",x:alert(1),y:"`,
+		"a tag":        "https://shop.example/</script>",
+		"a backslash":  `https://shop.example/a\\b`,
+		"capitals":     "HTTPS://shop.example/terms",
+		"padding":      " https://shop.example/terms",
+		"a nbsp":       "https://shop.example/terms\u00a0",
+		"no host path": "https:///terms",
+	} {
+		c := valid()
+		c.TermsURL, c.PrivacyURL = bad, "https://shop.example/privacy"
+		require.ErrorContains(t, c.Validate(), "LEGAL_TERMS_URL must be a whole https address", name)
+	}
+}

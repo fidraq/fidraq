@@ -22,27 +22,6 @@
     descriptionField.textContent = description
     descriptionField.hidden = description === ""
     field("test-mode").hidden = values.testMode !== true
-    ask(values.fields)
-  }
-
-  const ASKS = new Set(["off", "optional", "required"])
-
-  const ask = (fields) => {
-    const chosen = (name) => (fields && ASKS.has(fields[name]) ? fields[name] : "")
-    const email = chosen("email")
-    const phone = chosen("phone")
-    const either = email === "" && phone === ""
-    const asks = {
-      contact: either ? "required" : "off",
-      email: email || "off",
-      phone: phone || "off",
-      name: chosen("name") || "required",
-    }
-    for (const [name, how] of Object.entries(asks)) {
-      const box = document.querySelector(`[data-preview-field="${name}"]`)
-      box.hidden = how === "off"
-      box.querySelector(".pill").hidden = how !== "optional"
-    }
   }
 
   window.addEventListener("message", (event) => {

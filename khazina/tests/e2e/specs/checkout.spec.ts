@@ -1,6 +1,8 @@
+import { chromium } from '@playwright/test';
 import { CheckoutSession_State, PaymentIntent_State, UiMode } from '@fidraq/proto/fidraq/payments/v1/types_pb';
 import { Notifications_State } from '@fidraq/proto/fidraq/dashboard/gateway/v1/gateway_pb';
 import { test, expect } from '../fixtures/test';
+import { tunnelHeaders } from '../fixtures/edge';
 import {
   cardField,
   cardFormReady,
@@ -81,17 +83,40 @@ test('a customer opens a payment link in Arabic and lands on its checkout', asyn
   await expect(page.getByText('اشتراك النادي الشهري')).toBeVisible();
   await page.screenshot({ path: info.outputPath('link-ar.png'), fullPage: true });
 
-  await page.locator('input[name="name"]').fill('فيصل أحمد');
-  await page.locator('input[name="contact"]').fill('+966 55 000 0000');
+  await expect(page.locator('input'), 'the link page asks nothing; the checkout does').toHaveCount(0);
   await page.locator('form.pay button[type="submit"]').click();
 
   await expect(page).toHaveURL(/\/c\/cs_[^?]+\?lang=ar$/);
   await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
-  await expect(page.locator('input[name="name"]')).toHaveValue('فيصل أحمد');
   await cardFormReady(page);
+  await expect(paymentElement(page).getByLabel('البريد الإلكتروني'), "the link's details are asked inside the payment element").toBeVisible();
+  await expect(paymentElement(page).getByLabel('الاسم على البطاقة')).toBeVisible();
   await expect(paymentElement(page).locator('html')).toHaveAttribute('dir', 'rtl');
   await page.screenshot({ path: info.outputPath('checkout-ar.png'), fullPage: true });
   expect(violations).toEqual([]);
+});
+
+test("the checkout footer links the operator's own terms and privacy pages, in the page's language", async ({ page, request }) => {
+  const merchant = await sandboxMerchant();
+  const session = await checkoutSession(merchant, '1.000', 'Order 1010');
+
+  for (const [lang, terms, privacy] of [['en', 'Terms', 'Privacy'], ['ar', 'الشروط', 'الخصوصية']]) {
+    await page.goto(`${session.url}?lang=${lang}`);
+    const footer = page.locator('footer');
+    await expect(footer.getByRole('link', { name: terms })).toHaveAttribute('href', 'https://shop.example/legal/terms/');
+    await expect(footer.getByRole('link', { name: privacy })).toHaveAttribute('href', 'https://shop.example/legal/privacy/');
+    await expect(footer.locator('a[href*="fidraq.com"]'), "a self-hosted checkout never shows Fidraq's own terms").toHaveCount(0);
+  }
+
+  const link = await paymentLink(merchant, '2', 'Order 1011');
+  for (const url of [link.url, new URL('/c/cs_0000000000000000000000', session.url).href]) {
+    await page.goto(url);
+    await expect(page.locator('footer a.legal'), url).toHaveCount(2);
+    await expect(page.locator('footer').getByRole('link', { name: 'Terms' })).toHaveAttribute('href', 'https://shop.example/legal/terms/');
+  }
+
+  const config = await request.get(`${process.env.KHAZINA_TEST_DASHBOARD_URL}/config.js`, { headers: tunnelHeaders() });
+  expect(await config.text(), 'the dashboard gets the same links for its sign-in page').toContain('termsUrl: "https://shop.example/legal/terms/", privacyUrl: "https://shop.example/legal/privacy/"');
 });
 
 test('a declined card says why and lets the customer try again', async ({ page }) => {
@@ -157,6 +182,8 @@ test('a second tab sees the payment in progress and takes over after the first c
 
   await second.goto(session.url);
   await expect(second.locator('[data-screen="in_progress"]')).toBeVisible({ timeout: 30000 });
+  await expect(paymentElement(second).locator('body[data-card-ready]')).toBeAttached({ timeout: 30000 });
+  await expect(second.locator('[data-screen="in_progress"]'), 'the card form finishing behind the notice does not pull the second tab back to paying').toBeVisible();
 
   await first.getByRole('dialog').getByRole('button').click();
   await expect(first.getByRole('dialog')).toBeHidden();
@@ -217,7 +244,7 @@ test('the card fields light up, move on by themselves and say what is wrong', as
   await expect(code, 'a full date moves on to the security code').toHaveAttribute('data-focus', 'securityCode', { timeout: 5000 });
   await page.keyboard.type('123', { delay: 20 });
   await expect(code, 'the cursor stays in the security code: the gateway cannot say when it is complete').toHaveAttribute('data-focus', 'securityCode');
-  await expect(page.locator('input[name="name"]')).toHaveValue('');
+  await expect(element.locator('input[name="name"]')).toHaveValue('');
 });
 
 test('Escape closes the bank window and cancels the attempt, so the customer can pay again', async ({ page }) => {
@@ -305,25 +332,25 @@ test('the details boxes speak up only on leave or pay, and the card moves on by 
   const session = await checkoutSession(merchant, '1.500', 'Order 1010');
   await page.goto(session.url);
   await cardFormReady(page);
-  const contact = page.locator('input[name="contact"]');
-  const contactError = page.locator('[data-error-for="contact"]');
-  const name = page.locator('input[name="name"]');
-
-  await contact.pressSequentially('faisal@example', { delay: 40 });
-  await expect(contactError, 'nothing while the customer is still typing').toBeHidden();
-  await name.focus();
-  await expect(contactError).toHaveText('Check the email, like faisal@example.com.');
-  await contact.press('End');
-  await contact.pressSequentially('.com', { delay: 40 });
-  await expect(contactError, 'gone the moment it is right').toBeHidden();
-
-  await contact.fill('');
-  await page.locator('[data-pay]').click({ force: true });
-  await expect(contactError).toHaveText('Enter an email or a phone number.');
-  await expect(page.locator('[data-error-for="name"]')).toHaveText('Enter the name on the card.');
-  await expect(contact).toBeFocused();
-
   const element = paymentElement(page);
+  const email = element.locator('input[name="email"]');
+  const emailError = element.locator('[data-error-for="email"]');
+  const name = element.locator('input[name="name"]');
+
+  await email.pressSequentially('faisal@example', { delay: 40 });
+  await expect(emailError, 'nothing while the customer is still typing').toBeHidden();
+  await name.focus();
+  await expect(emailError).toHaveText('Check the email, like faisal@example.com.');
+  await email.press('End');
+  await email.pressSequentially('.com', { delay: 40 });
+  await expect(emailError, 'gone the moment it is right').toBeHidden();
+
+  await email.fill('');
+  await page.locator('[data-pay]').click({ force: true });
+  await expect(emailError).toHaveText('Enter your email.');
+  await expect(element.locator('[data-error-for="name"]')).toHaveText('Enter the name on the card.');
+  await expect(email).toBeFocused();
+
   await cardField(element, 'card-number').pressSequentially(frictionlessCard.number, { delay: 80 });
   await expect(element.locator('[data-cell~="expiryMonth"][data-focus="expiryMonth"]'), 'a full card number moves on to the expiry').toBeAttached();
 
@@ -331,4 +358,41 @@ test('the details boxes speak up only on leave or pay, and the card moves on by 
   await name.press('Backspace');
   await expect(element.locator('[data-cell~="securityCode"][data-focus="securityCode"]'), 'Backspace in the empty name goes back into the card').toBeAttached();
   expect((await checkoutStatus(merchant, session.id)).state).toBe(CheckoutSession_State.OPEN);
+});
+
+test("one tap on the card number fills the saved card into the gateway's fields and the name on card into ours, and it pays", async ({ baseURL }) => {
+  const browser = await chromium.launch({ channel: 'chromium' });
+  try {
+    const context = await browser.newContext();
+    const tunnel = new URL(baseURL!).origin;
+    await context.route((u) => u.origin === tunnel, (route) => route.continue({ headers: { ...route.request().headers(), ...tunnelHeaders() } }));
+    const page = await context.newPage();
+    const merchant = await sandboxMerchant();
+    const session = await checkoutSession(merchant, '1.250', 'Order 1020');
+    await page.goto(session.url);
+    await cardFormReady(page);
+    const number = cardField(paymentElement(page), 'card-number');
+    await number.click();
+
+    const gatewayFrame = page.frames().find((frame) => frame.url().includes('/role/number/'));
+    expect(gatewayFrame, "the gateway's card number frame").toBeTruthy();
+    const cdp = await context.newCDPSession(gatewayFrame!);
+    const { frameTree } = await cdp.send('Page.getFrameTree');
+    const { root } = await cdp.send('DOM.getDocument');
+    const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: 'input#number' });
+    const { node } = await cdp.send('DOM.describeNode', { nodeId });
+    await cdp.send('Autofill.trigger', {
+      fieldId: node.backendNodeId,
+      frameId: frameTree.frame.id,
+      card: { number: frictionlessCard.number, name: 'Faisal Alqahtani', expiryMonth: frictionlessCard.month, expiryYear: `20${frictionlessCard.year}`, cvc: frictionlessCard.cvc },
+    });
+
+    await expect(paymentElement(page).locator('input[name="name"]'), 'the name on card is in our element, a different origin from the card number, and still fills').toHaveValue('Faisal Alqahtani');
+    await expect(number).toHaveValue(/^[\d ]+$/);
+    await paymentElement(page).locator('input[name="email"]').fill('faisal@example.com');
+    await page.locator('[data-pay]').click();
+    await expectPaid(page);
+  } finally {
+    await browser.close();
+  }
 });

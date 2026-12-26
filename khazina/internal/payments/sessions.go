@@ -168,7 +168,7 @@ func (r CreateCheckoutSessionRequest) clean() (sessionInput, error) {
 	if in.ExternalID, err = validText("external_id", r.ExternalID, maxExternalID); err != nil {
 		return in, err
 	}
-	if in.Customer, err = r.Customer.clean(); err != nil {
+	if in.Customer, err = r.Customer.clean(in.Currency); err != nil {
 		return in, err
 	}
 	if in.Fields, err = r.Fields.clean(); err != nil {

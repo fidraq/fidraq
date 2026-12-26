@@ -51,7 +51,6 @@ const (
 	CustomerNameRequired      Reason = "CUSTOMER_NAME_REQUIRED"
 	CustomerEmailRequired     Reason = "CUSTOMER_EMAIL_REQUIRED"
 	CustomerPhoneRequired     Reason = "CUSTOMER_PHONE_REQUIRED"
-	CustomerContactRequired   Reason = "CUSTOMER_CONTACT_REQUIRED"
 	CurrencyUnknown           Reason = "CURRENCY_UNKNOWN"
 	CurrencyNotAccepted       Reason = "CURRENCY_NOT_ACCEPTED"
 	AmountNotDecimal          Reason = "AMOUNT_NOT_DECIMAL"

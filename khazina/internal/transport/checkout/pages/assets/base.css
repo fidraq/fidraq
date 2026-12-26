@@ -1,0 +1,188 @@
+@font-face {
+  font-family: "IBM Plex Sans Arabic";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("plex-arabic-400.woff2") format("woff2");
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+FB50-FDFF, U+FE70-FEFF;
+}
+
+@font-face {
+  font-family: "IBM Plex Sans Arabic";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("plex-arabic-600.woff2") format("woff2");
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+FB50-FDFF, U+FE70-FEFF;
+}
+
+:root {
+  --fidraq-color-primary: #13203a;
+  --fidraq-color-background: #ffffff;
+  --fidraq-color-text: #13203a;
+  --fidraq-color-danger: #b5341c;
+  --fidraq-font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Arabic", "Geeza Pro", Tahoma, sans-serif;
+  --fidraq-font-size-base: 16px;
+  --fidraq-spacing-unit: 4px;
+  --fidraq-border-radius: 10px;
+
+  --primary-text: #ffffff;
+  --muted: color-mix(in srgb, var(--fidraq-color-text) 60%, var(--fidraq-color-background));
+  --faint: color-mix(in srgb, var(--fidraq-color-text) 40%, var(--fidraq-color-background));
+  --line: color-mix(in srgb, var(--fidraq-color-text) 12%, var(--fidraq-color-background));
+  --wash: color-mix(in srgb, var(--fidraq-color-text) 4%, var(--fidraq-color-background));
+  --label: color-mix(in srgb, var(--fidraq-color-text) 70%, var(--fidraq-color-background));
+  --placeholder: color-mix(in srgb, var(--fidraq-color-text) 40%, var(--fidraq-color-background));
+  --ring: color-mix(in srgb, var(--fidraq-color-primary) 18%, transparent);
+  --danger-ring: color-mix(in srgb, var(--fidraq-color-danger) 18%, transparent);
+  --field-height: 46px;
+  --field-font-size: 16px;
+  --field-edge: color-mix(in srgb, var(--fidraq-color-text) 16%, var(--fidraq-color-background));
+  --canvas: color-mix(in srgb, var(--fidraq-color-text) 4%, var(--fidraq-color-background));
+  --accent: var(--fidraq-color-primary);
+  --field-shadow: 0 0 0 1px var(--field-edge);
+  --field-focus: 0 0 0 1px var(--fidraq-color-primary), 0 0 0 4px var(--ring);
+  --field-invalid: 0 0 0 1px var(--fidraq-color-danger);
+  --field-invalid-focus: 0 0 0 1px var(--fidraq-color-danger), 0 0 0 4px var(--danger-ring);
+  --tint: color-mix(in srgb, var(--fidraq-color-primary) 9%, var(--fidraq-color-background));
+  --tint-strong: color-mix(in srgb, var(--fidraq-color-primary) 16%, var(--fidraq-color-background));
+  --success: #13a06b;
+  --space: var(--fidraq-spacing-unit);
+  --radius: var(--fidraq-border-radius);
+
+  color-scheme: light;
+  font-family: var(--fidraq-font-family);
+  font-size: calc(var(--fidraq-font-size-base) * 0.9375);
+  line-height: 1.5;
+  color: var(--fidraq-color-text);
+  background: var(--fidraq-color-background);
+  -webkit-font-smoothing: antialiased;
+}
+
+:root:lang(ar) {
+  --fidraq-font-family: "IBM Plex Sans Arabic", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Arabic", "Geeza Pro", Tahoma, sans-serif;
+}
+
+@media (max-width: 600px) {
+  :root:not(:has(body.element)) {
+    --field-height: 50px;
+  }
+}
+
+:root[data-compact] {
+  --field-height: 50px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:has(body[data-theme="device"]) {
+    --fidraq-color-primary: #e5e8ef;
+    --fidraq-color-background: #121417;
+    --fidraq-color-text: #eceef2;
+    --fidraq-color-danger: #f07a62;
+    --primary-text: #121417;
+    --canvas: #0c0d10;
+    --success: #4cc38a;
+    --tick-mark: #0c2a1b;
+    color-scheme: dark;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+p,
+h1,
+h2 {
+  margin: 0;
+}
+
+.field {
+  display: block;
+  margin-block-end: calc(var(--space) * 4);
+}
+
+.label {
+  display: block;
+  margin-block-end: calc(var(--space) * 1);
+  color: var(--label);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.6;
+}
+
+.cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--space) * 2);
+  grid-column: 1 / -1;
+  min-block-size: var(--field-height);
+  padding-inline: calc(var(--space) * 3);
+  border-radius: var(--radius);
+  background: var(--fidraq-color-background);
+  box-shadow: var(--field-shadow);
+  transition: box-shadow 0.08s ease-in;
+}
+
+.cell:focus-within,
+.cell[data-focus] {
+  z-index: 2;
+  box-shadow: var(--field-focus);
+}
+
+.cell[data-invalid] {
+  z-index: 1;
+  box-shadow: var(--field-invalid);
+}
+
+.cell[data-invalid]:focus-within,
+.cell[data-invalid][data-focus] {
+  z-index: 2;
+  box-shadow: var(--field-invalid-focus);
+}
+
+.input {
+  flex: 1;
+  min-inline-size: 0;
+  block-size: calc(var(--field-height) - 2px);
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--fidraq-color-text);
+  font: inherit;
+  font-size: var(--field-font-size);
+  font-variant-numeric: tabular-nums;
+}
+
+.input::placeholder {
+  color: var(--placeholder);
+}
+
+.field-error {
+  margin-block-start: calc(var(--space) * 1);
+  color: var(--fidraq-color-danger);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.field > .field-error {
+  display: block;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cell {
+    transition: none;
+  }
+}

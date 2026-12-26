@@ -1,0 +1,156 @@
+.cells {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-radius: var(--radius);
+}
+
+.cells .cell {
+  border-radius: 0;
+}
+
+.cells .number {
+  border-start-start-radius: var(--radius);
+  border-start-end-radius: var(--radius);
+}
+
+.cells .expiry {
+  grid-column: 1;
+  border-end-start-radius: var(--radius);
+}
+
+.cells .cvc {
+  grid-column: 2;
+  border-end-end-radius: var(--radius);
+}
+
+.slot {
+  display: block;
+  flex: 1 1 0;
+  min-inline-size: 0;
+}
+
+.slot > .input {
+  display: block;
+  inline-size: 100%;
+}
+
+.slot > iframe {
+  display: block;
+  color-scheme: light;
+  inline-size: 100% !important;
+  block-size: calc(var(--field-height) - 2px) !important;
+}
+
+.expiry {
+  gap: 0;
+}
+
+.expiry .slot {
+  flex: 0 0 calc(var(--field-font-size) * 2.1);
+}
+
+.spacer {
+  flex: 1;
+}
+
+.slash {
+  padding-inline: calc(var(--space) * 1);
+  color: var(--placeholder);
+  font-size: var(--field-font-size);
+}
+
+.brands {
+  display: flex;
+  flex: none;
+  gap: calc(var(--space) * 1);
+}
+
+.brand {
+  display: flex;
+  transition: opacity 0.12s ease-out;
+}
+
+.brand svg {
+  inline-size: 24px;
+  block-size: 16px;
+}
+
+.brands:where(:has(> .brand:nth-child(5))) .brand:where(:nth-child(n + 4)) {
+  display: none;
+}
+
+.brands[data-cycling] .brand[data-shown] {
+  display: flex;
+  animation: brand-in 0.3s ease-out;
+}
+
+.brands[data-detected] .brand {
+  opacity: 0.25;
+}
+
+.brands[data-detected] .brand[data-match] {
+  opacity: 1;
+}
+
+.error-mark {
+  display: none;
+  flex: none;
+  color: var(--fidraq-color-danger);
+}
+
+.cell[data-invalid] .brands,
+.cell[data-invalid] .cvc-mark {
+  display: none;
+}
+
+.cell[data-invalid] .error-mark {
+  display: flex;
+}
+
+.cvc-mark {
+  flex: none;
+  inline-size: 24px;
+  color: var(--placeholder);
+}
+
+body.element {
+  padding: 3px;
+  background: transparent;
+}
+
+body.element > .field:last-of-type {
+  margin-block-end: 0;
+}
+
+body.element[data-busy] .cell {
+  opacity: 0.6;
+  transition: opacity 0.2s ease;
+}
+
+@keyframes brand-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+:root:has(body.element) {
+  background: transparent;
+}
+
+.device-check {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  inline-size: 1px;
+  block-size: 1px;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brands[data-cycling] .brand[data-shown] {
+    animation: none;
+  }
+}

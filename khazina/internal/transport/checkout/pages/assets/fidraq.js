@@ -309,6 +309,23 @@
     let ready = false
     let queued = []
     let readyLimit = 0
+    let shown = null
+    let waitingForFields = []
+
+    function fieldsKnown(fields) {
+      shown = fields
+      for (const resolve of waitingForFields) {
+        resolve(fields)
+      }
+      waitingForFields = []
+    }
+
+    async function shownFields() {
+      while (iframe && !ready && !gaveUp) {
+        await new Promise((resolve) => waitingForFields.push(resolve))
+      }
+      return ready ? shown : null
+    }
 
     function request(type, payload) {
       if (!iframe?.contentWindow) {
@@ -349,6 +366,7 @@
         waiting.delete(message.id)
       }
       queued = []
+      fieldsKnown(null)
       element?.emit("loaderror", { error: result.error })
     }
 
@@ -393,6 +411,7 @@
           giveUp(message.reason)
           break
         case "ready":
+          fieldsKnown(Array.isArray(message.fields) ? message.fields.filter((name) => typeof name === "string") : [])
           becomeReady()
           element?.emit("ready", { session: checkout.session })
           break
@@ -445,6 +464,7 @@
         clearTimeout(readyLimit)
         ready = false
         queued = []
+        fieldsKnown(null)
         iframe.remove()
         iframe = null
         for (const resolve of waiting.values()) {
@@ -500,7 +520,12 @@
     }
 
     async function confirm(options = {}) {
-      const result = await request("confirm", { options: { customer: options.customer ?? {}, takeOver: Boolean(options.takeOver) } })
+      const customer = options.customer ?? {}
+      const clash = (await shownFields())?.find((name) => typeof customer[name] === "string" && customer[name].trim() !== "")
+      if (clash) {
+        throw new FidraqUsageError("customer_field_in_element", `confirm() was given customer.${clash}, but the payment element already asks the customer for it. Leave it out of confirm(), or turn ${clash} off in the checkout session's customer_fields and pass it here.`)
+      }
+      const result = await request("confirm", { options: { customer, takeOver: Boolean(options.takeOver) } })
       const returnUrl = checkout.session?.returnUrl
       if (result.type === "success" && options.redirect !== "if_required" && returnUrl) {
         window.location.assign(returnTo(returnUrl, sessionId))

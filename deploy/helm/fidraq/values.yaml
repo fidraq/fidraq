@@ -21,6 +21,10 @@ signIn:
   allowedEmails: ""
   contact: ""
 
+legal:
+  termsUrl: ""
+  privacyUrl: ""
+
 khazina:
   image:
     repository: ghcr.io/fidraq/fidraq/khazina

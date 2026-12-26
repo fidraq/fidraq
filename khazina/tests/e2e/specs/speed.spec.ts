@@ -5,7 +5,7 @@ import { tunnelHeaders } from '../fixtures/edge';
 
 const loads = 3;
 const readyBudgetMs = 12000;
-const ourKbBudget = 37;
+const ourKbBudget = 33;
 const ourRequestBudget = 10;
 
 const edgeHeaders = new Set(['nel', 'report-to', 'cf-ray', 'cf-cache-status', 'alt-svc', 'server']);
@@ -66,6 +66,7 @@ test('on a slow phone the card form is ready well before Stripe Checkout, and no
       const view = find((r) => r.url.pathname.endsWith('/GetCheckout'), 'GetCheckout');
       const prepare = find((r) => r.url.pathname.endsWith('/PrepareMethod'), 'PrepareMethod');
 
+      info.annotations.push({ type: 'our-bytes', description: ours.map((r) => `${r.url.pathname} ${r.bytes}`).join(', ') });
       expect(ours.length, 'our own requests').toBeLessThanOrEqual(ourRequestBudget);
       expect(Math.round(ours.reduce((a, r) => a + r.bytes, 0) / 1024), `our own kilobytes: ${ours.map((r) => `${r.url.pathname} ${(r.bytes / 1024).toFixed(1)}`).join(', ')}`).toBeLessThanOrEqual(ourKbBudget);
       expect(element.start, 'the card frame starts with the page, not after its scripts').toBeLessThan(hostedJs.end);

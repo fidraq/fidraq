@@ -227,9 +227,9 @@ The code: `payments/jobs.go` (reconcile and the alert), `payments/mpgs/adapter.g
 
 A payment request is a checkout session the merchant makes in the dashboard and shares as `/c/cs_...`, for example on WhatsApp. A session has one intent, and an intent is paid at most once, so a request opened by two people is still paid once (5.4).
 
-A payment link can be paid many times. Opening `/l/plink_x` shows the link's page and creates nothing, because link previews must not make sessions. Submitting its form makes a fresh session and redirects to it. Each customer gets their own session, so links stay out of the money rules entirely.
+A payment link can be paid many times. Opening `/l/plink_x` shows the link's page and creates nothing, because link previews must not make sessions. Its one button makes a fresh session with the link's fields and redirects to it, where the payment element asks for the customer's details like on any checkout. Each customer gets their own session, so links stay out of the money rules entirely.
 
-**Who paid.** A link paid fifty times would otherwise be fifty identical rows, so the page asks the customer who they are. The merchant chooses, per link or session, whether the name, email and phone are off, optional or required. The default is the name plus an email or a phone, because Visa's 3-D Secure rules want one of the two. A field the merchant filled in when making a session is locked: the page shows it read-only and the customer fills in the rest, as Stripe does with `customer_email`. On a link, nobody vouches for what the customer types, so it is a label for the dashboard, not an identity; a merchant matching payments to their own orders uses `external_id`.
+**Who paid.** A link paid fifty times would otherwise be fifty identical rows, so the checkout asks the customer who they are. The merchant chooses, per link or session, whether the name, email and phone are off, optional or required. Each is its own box, and the boxes live in one place, the payment element, which the hosted page, the embedded page and a merchant's own page all use, as Stripe's Payment Element does. A merchant who asks for the details on their own page turns those fields off and passes the values to `confirm({ customer })`; passing a value for a field the customer fills in the element throws a usage error rather than picking one quietly; a locked field is the merchant's own value, so passing the same value again is fine and a different one is refused by the server. The element's `change` event is `complete` only once the card and every box it shows are right. The default is the name and the email, both required, and no phone: Visa's 3-D Secure rules want an email or a phone, and Stripe Checkout also asks for the email by default and the phone only when turned on. A field the merchant filled in when making a session is locked: the element shows it read-only and the customer fills in the rest, as Stripe does with `customer_email`. On a link, nobody vouches for what the customer types, so it is a label for the dashboard, not an identity; a merchant matching payments to their own orders uses `external_id`.
 
 What the customer types is stored on the attempt, never written back to the session, so the session keeps only what the merchant locked, and a reload refills the form from the latest attempt. Descriptions may run over several lines. Every other text is one line, and control and bidirectional-override characters are refused everywhere, so a description can't disguise itself on the page or in the dashboard.
 
@@ -359,17 +359,20 @@ The hosted checkout is server-rendered with small scripts and no build step. It 
 | `/e/{session}` | An embedded session's page, made to sit inside the merchant's page. It waits for fidraq.js to hand it the secret. |
 | `/c/{session}/element`, `/c/{session}/challenge` | The payment element and the 3-D Secure frame (5.13). |
 | `/c/{session}/attempts/{attempt}/return` | Where the bank sends the customer after 3-D Secure. It trusts nothing it was posted and only re-reads the result. |
-| `/l/{link}` | The link page; submitting it makes a session and redirects to it. |
+| `/l/{link}` | The link page: what is sold and one button, which makes a session and redirects to it. |
 | `/l/preview` | The dashboard's live preview of a link being edited (5.13). |
 | `/c/{session}/image.png`, `/l/{link}/image.png` | The picture WhatsApp and other apps show for a shared link, drawn in Go. |
 | `/v1/fidraq.js`, `/v1/fidraq.d.ts` | The SDK and its types. |
 | `/assets/v1/{name}` | Scripts and styles at one address per major version, as Stripe serves `js.stripe.com/v3`. |
+| `/assets/flags/{hash}/{country}.png` | The phone box's flags, drawn by `mise run gen:flags` from the flag-icons package diwan pins, at 60×45 for a 20×15 box. The hash covers every flag, so each is cached for a year. A page whose flags a newer release no longer has shows the dial code alone. |
 
 - During a rolling deploy a page from one release can load scripts from another, so within a major version scripts, markup and the page's data only ever change in ways every release understands. Assets are served with an ETag and no-cache, so a new release reaches browsers at once.
 - Every page sends a strict `Content-Security-Policy`. The only outside origin it allows is the gateway's own, read from its stored settings.
 - `Referrer-Policy: same-origin` keeps the session id from leaking to the gateway's scripts or the bank. `no-referrer` would be stricter, but it makes browsers send `Origin: null` on the page's own form, which Safari before 16.4 couldn't prove was same-origin.
+- The footer says "Powered by Fidraq" and links to the operator's terms and privacy pages, as Stripe Checkout's does: links only, no checkbox. The operator sets both addresses (LEGAL_TERMS_URL and LEGAL_PRIVACY_URL, or `legal.*` in the chart) or neither; with neither the links are hidden, so a self-hosted checkout never shows Fidraq's own terms. Hosted Fidraq sets them to its pages on fidraq.com.
 - Language: `?lang=` wins over the browser's. The copy lives in `transport/checkout/pages/locales/{en,ar}.toml`, and tests keep the two files on the same keys, render every page in both languages, and fail on any missing or unused text.
 - The page never makes a second attempt by accident. A Pay click after an unclear failure sends the same request with the same request id; a changed field is a new request. Answers about an attempt the page has already moved past are dropped.
+- The phone box has a country picker in front of the number, as Stripe's does: a native select with the flag and dial code. It sits in the payment element with the other boxes. The server picks the first country (the number's own when there is one, else the currency's country when only one country uses it, else Saudi Arabia, through `pkg/phone`) and draws it, so the box is right before any script runs. `phone.js` comes after the element has loaded: it fetches the country table the server builds from the phone library (`/assets/v1/phones.json`), names every country with the browser's own `Intl.DisplayNames`, loads the one flag shown, and follows a number typed or pasted with `+` or `00`. A code typed or pasted with `+` or `00`, or filled by the browser, moves into the picker and leaves the national number in the box, as Stripe's does; a code no country uses (such as `+800`) stays in the box. Countries that share a code (`+1`, `+7`, `+44`, `+262` and others) are told apart with the library's own rule, shipped in the table: leading digits where the country has them, else the full number patterns, after the trunk prefix is stripped the way the library strips it. So a whole number always shows the country the server will read; a test runs the same rule against the library on every example number. While the number is still incomplete, the country the customer picked stays. The element sends the number with the picked code in front unless it has its own, and the server reads it and has the last word.
 - The client's IP comes from one middleware, through `TRUSTED_PROXIES`. The dashboard's calls pass two proxies, the cluster's ingress and diwan's Caddy, so both must be listed; otherwise every visitor shares one address and one limit.
 
 The code: `transport/checkout`.
@@ -410,7 +413,7 @@ Everything the customer can cause comes back as a result or an event, with the m
 | element, challenge, return | the checkout itself for hosted sessions; also the domains for embedded; only the domains for elements |
 | link preview | the dashboard only |
 
-**The link preview** shows the real link page while the merchant edits a link. The dashboard sends the draft by `postMessage`, the page accepts messages only from the dashboard's origin, and its form can't submit. Since the values only ever come from the dashboard, no URL can make the checkout show a made-up shop or amount.
+**The link preview** shows the real link page while the merchant edits a link: the summary and its button, since the details are asked on the checkout. The dashboard sends the draft by `postMessage`, the page accepts messages only from the dashboard's origin, and its form can't submit. Since the values only ever come from the dashboard, no URL can make the checkout show a made-up shop or amount.
 
 **Small things that help.** The element moves on from month to year to security code once each is valid, but never from the number: MPGS calls 15 digits of a 16-digit card valid, so moving on there would cut the number short. A field says what's wrong when the customer leaves it, not while they type.
 
@@ -914,7 +917,7 @@ Authentication is [Initiate Authentication](https://credimax.gateway.mastercard.
 3. Authenticate Payer runs next: at once when there is no device check, otherwise in `Continue`. The page calls it when the check finishes. If the page never does, a job scheduled 5 seconds after the wait limit calls it, so a closed tab does not strand the attempt.
 4. Every later `Continue` reads the `auth` transaction with Retrieve Transaction.
 
-Authenticate Payer also carries what the bank's risk engine asks for: the customer's email, their phone when it has a country code, and their name as the name on the card. An `INVALID_REQUEST` from it fails the attempt with `processing_error`, so the customer can try again.
+Authenticate Payer also carries what the bank's risk engine asks for: the customer's email, their phone (always stored in E.164), and their name as the name on the card. An `INVALID_REQUEST` from it fails the attempt with `processing_error`, so the customer can try again.
 
 **Reading an answer.** The adapter first checks the answer is ours: order id, transaction `auth`, type `AUTHENTICATION`, currency, and the amount once it has been sent. A mismatch is an error and alerts (`gateway_mismatch`), so nothing is decided on it. Then the authentication status is read before the recommendation, and the first row that matches wins. The order matters: on the sandbox a failed challenge returns `AUTHENTICATION_FAILED` together with `DO_NOT_PROCEED`, and read the other way every failed OTP would tell the customer "Card declined".
 
@@ -1013,10 +1016,10 @@ Services return typed errors: a kind, a reason code, the values the message need
 
 Every error carries:
 
-- an `ErrorInfo` with a stable reason in UPPER_SNAKE_CASE (`AMOUNT_TOO_PRECISE`, `SESSION_CANCELED`), the domain `fidraq.com`, and the values the message needs (`{"currency": "BHD"}`). Clients decide on the reason, never on the text. Reasons are only ever added. They are Go constants in `internal/pkg/reason`.
+- an `ErrorInfo` with a stable reason in UPPER_SNAKE_CASE (`AMOUNT_TOO_PRECISE`, `SESSION_CANCELED`), the domain `fidraq.com`, and the values the message needs (`{"currency": "BHD"}`). Clients decide on the reason, never on the text. After v0.1.0, reasons are only ever added. They are Go constants in `internal/pkg/reason`.
 - a `LocalizedMessage` in the caller's language, chosen from `Accept-Language`: Arabic or English for now, and anything else gets English.
 - the plain `message`, always in English, for developers and logs.
-- for a request that breaks its proto rules, a `BadRequest` naming every bad field, each with its own reason (`FIELD_REQUIRED`, `FIELD_PATTERN`, ...) and localized message.
+- for a request with bad fields, a `BadRequest` naming every bad field, each with its own reason and localized message. Proto rules give reasons like `FIELD_REQUIRED` and `FIELD_PATTERN`; checks in the service name the fields they refuse too, such as `customer.phone` with `PHONE_INVALID`, or `customer.email` with `CUSTOMER_EMAIL_REQUIRED`.
 
 Two errors carry a detail, so a client acts without another call. When `CreateAttempt` is refused because another attempt is active, the error carries that attempt. A failed gateway check carries the saved gateway and the reason to show.
 

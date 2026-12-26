@@ -104,3 +104,9 @@ topologySpreadConstraints:
 {{ toYaml . }}
 {{- end }}
 {{- end -}}
+
+{{- define "fidraq.legal" -}}
+{{- if ne (empty .Values.legal.termsUrl) (empty .Values.legal.privacyUrl) -}}
+{{- fail "set both legal.termsUrl and legal.privacyUrl, or neither: the checkout and the dashboard show the two links together" -}}
+{{- end -}}
+{{- end -}}

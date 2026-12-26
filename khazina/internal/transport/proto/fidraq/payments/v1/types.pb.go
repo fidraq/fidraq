@@ -683,11 +683,13 @@ type CustomerFields struct {
 	// required: card networks expect it for 3-D Secure, so turning it off can
 	// mean more customers are asked for a code by their bank.
 	Name CustomerFields_Requirement `protobuf:"varint,1,opt,name=name,proto3,enum=fidraq.payments.v1.CustomerFields_Requirement" json:"name,omitempty"`
-	// The customer's email. When email and phone are both unset, the page asks
-	// for one box, "Email or phone", and needs one of the two: card networks
-	// expect one for 3-D Secure. When only one of them is set, the other is off.
+	// The customer's email. Unset means required: card networks expect an
+	// email or a phone for 3-D Secure, and email is the one most customers
+	// have to hand. Turn it off only when you ask for the phone instead or
+	// pass the email to confirm in fidraq.js yourself.
 	Email CustomerFields_Requirement `protobuf:"varint,2,opt,name=email,proto3,enum=fidraq.payments.v1.CustomerFields_Requirement" json:"email,omitempty"`
-	// The customer's phone number. See email for how the two work together.
+	// The customer's phone number, asked for with a country picker in front of
+	// it. Unset means off.
 	Phone         CustomerFields_Requirement `protobuf:"varint,3,opt,name=phone,proto3,enum=fidraq.payments.v1.CustomerFields_Requirement" json:"phone,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -749,7 +751,9 @@ type CustomerDetails struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The customer's full name.
 	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	// The customer's phone number: 6 to 15 digits, optionally starting with +.
+	// The customer's phone number, kept in E.164 form like +966501234567. A number
+	// typed without its country code belongs to the country of the currency, or
+	// to Saudi Arabia when several countries share that currency.
 	Phone string `protobuf:"bytes,2,opt,name=phone,proto3" json:"phone,omitempty"`
 	// The customer's email address.
 	Email         string `protobuf:"bytes,3,opt,name=email,proto3" json:"email,omitempty"`

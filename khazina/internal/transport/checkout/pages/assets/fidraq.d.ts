@@ -60,6 +60,7 @@ export type FidraqErrorCode =
   | "card_declined"
   | "card_form_unavailable"
   | "card_form_failed"
+  | "customer_invalid"
   | "payment_in_progress"
   | "payment_canceled"
   | "attempts_exhausted"
@@ -78,7 +79,8 @@ export type FidraqUsageErrorCode =
   | "element_mounted"
   | "element_destroyed"
   | "embedded_mounted"
-  | "embedded_destroyed";
+  | "embedded_destroyed"
+  | "customer_field_in_element";
 
 export interface FidraqUsageError extends Error {
   readonly name: "FidraqUsageError";
@@ -88,7 +90,7 @@ export interface FidraqUsageError extends Error {
 export interface FidraqError {
   code: FidraqErrorCode;
   message: string;
-  field?: "number" | "expiry" | "cvc";
+  field?: "number" | "expiry" | "cvc" | "name" | "email" | "phone";
 }
 
 export interface CheckoutChange {

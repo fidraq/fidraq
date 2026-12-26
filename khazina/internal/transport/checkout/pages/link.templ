@@ -4,25 +4,14 @@ templ LinkPage(v Link) {
 	@payLayout(v.Copy, v.Assets, v.Summary, linkBody(v.PreviewOrigin, v.CurrencyNames)) {
 		if v.PreviewOrigin != "" {
 			<form class="pay" data-preview>
-				<fieldset class="preview-fields" disabled>
-					<h2 class="section-title">{ v.Copy.T("details_heading") }</h2>
-					<p class="intro">{ v.Copy.T("link_intro") }</p>
-					@previewFields(v.Copy)
-					<button class="button" type="button">{ v.Copy.T("link_continue") }</button>
-				</fieldset>
+				<button class="button" type="button" disabled>{ v.Copy.T("link_continue") }</button>
 			</form>
 			<script src={ v.Assets.Preview } defer></script>
 		} else if v.Available {
 			<form class="pay" method="post" action={ templ.SafeURL(v.Action) }>
-				if v.Customer.AsksAnything() {
-					<h2 class="section-title">{ v.Copy.T("details_heading") }</h2>
-					<p class="intro">{ v.Copy.T("link_intro") }</p>
-				}
 				if v.Error != "" {
 					<p class="banner" role="alert">{ v.Error }</p>
 				}
-				@contactFields(v.Copy, v.Customer)
-				@nameField(v.Copy, v.Customer.Name)
 				<button class="button" type="submit">{ v.Copy.T("link_continue") }</button>
 			</form>
 		} else {

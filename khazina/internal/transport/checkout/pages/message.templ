@@ -1,7 +1,7 @@
 package pages
 
 templ MessagePage(v Message) {
-	@document(v.Copy, v.Assets, v.Title, nil, nil, messageBody(v.Refused)) {
+	@document(v.Copy, head{Title: v.Title, Style: v.Assets.Style, Fonts: v.Assets.ArabicFonts()}, messageBody(v.Refused)) {
 		<main class="card">
 			@message(v.Title, v.Body) {
 				if v.NotFound {
@@ -9,7 +9,7 @@ templ MessagePage(v Message) {
 				}
 			}
 		</main>
-		@footer(v.Copy, "")
+		@footer(v.Copy, v.Legal, "")
 		if v.Refused != "" {
 			<script src={ v.Assets.Refused } defer></script>
 		}

@@ -116,7 +116,8 @@ message CreateCheckoutSessionRequest {
       example: {yaml: "order_1001"}
     }
   ];
-  // Customer details to fix on the page; the customer cannot change them.
+  // Customer details to fix in the payment element; the customer cannot
+  // change them.
   CustomerDetails customer = 8 [(google.api.field_behavior) = OPTIONAL];
   // Where to send the customer after paying, an https address on your site.
   // {CHECKOUT_SESSION_ID} in it is replaced with the session's id, so your
@@ -155,8 +156,10 @@ message CreateCheckoutSessionRequest {
     (buf.validate.field).string.uuid = true,
     (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE
   ];
-  // Which customer details the page asks for. Unset asks for the name on the
-  // card and one "Email or phone" box, both required.
+  // Which customer details the payment element asks for, each in its own box,
+  // in every ui_mode. Unset asks for the name on the card and the email, both
+  // required, and not the phone. Turn off the ones you collect yourself and
+  // pass them to confirm in fidraq.js.
   CustomerFields customer_fields = 13 [(google.api.field_behavior) = OPTIONAL];
 }
 

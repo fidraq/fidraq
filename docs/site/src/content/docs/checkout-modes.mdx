@@ -33,7 +33,7 @@ Pass the session's `clientSecret` to the browser. It opens only that one session
 </script>
 ```
 
-With elements, you draw the page and Fidraq adds only the card form:
+With elements, you draw the page and Fidraq adds the payment element: the details the session asks for and the card form, in one frame. The hosted and embedded pages use this same element, so the customer sees the same boxes in every mode.
 
 ```js
 const fidraq = Fidraq({ locale: 'en' });
@@ -41,7 +41,7 @@ const checkout = await fidraq.initCheckout({ clientSecret, appearance: { variabl
 checkout.on('change', (e) => { payButton.disabled = e.status !== 'open'; });
 checkout.createPaymentElement().mount('#payment');
 payButton.onclick = async () => {
-  const result = await checkout.confirm({ customer: { name: nameInput.value, email: emailInput.value } });
+  const result = await checkout.confirm();
   if (result.type === 'error') showError(result.error.message);
 };
 ```
@@ -50,8 +50,12 @@ payButton.onclick = async () => {
 
 ## What the customer is asked for
 
-Banks want the cardholder's name and an email or phone for 3-D Secure, so by default the checkout asks for one "Email or phone" box and the name on the card, and a payment without them is refused with a message the customer can read. Set `customerFields` when you create a session or link to choose for yourself: each of `name`, `email` and `phone` is `REQUIREMENT_OFF`, `REQUIREMENT_OPTIONAL` or `REQUIREMENT_REQUIRED`. Turn on only one of email and phone and the other stays off.
+Banks want the cardholder's name and an email or phone for 3-D Secure, so by default the checkout asks for the name on the card and the email, both required, and a payment without them is refused with a message the customer can read. The phone is off unless you ask for it. Set `customerFields` when you create a session or link to choose for yourself: each of `name`, `email` and `phone` is `REQUIREMENT_OFF`, `REQUIREMENT_OPTIONAL` or `REQUIREMENT_REQUIRED`, and each field you leave unset keeps its default. Each field is its own box; the phone box has a country picker in front of the number.
 
-What you pass in `customer` is shown locked, so the customer cannot change it. With elements there is no Fidraq form, so send these in `customer` when you create the session or in `confirm`.
+The payment element shows these boxes in every mode, and its `change` event says `complete: true` only once the card and every box it shows are filled in correctly. What you pass in `customer` when you create the session is shown locked, so the customer cannot change it.
+
+If you ask for these details on your own page instead, turn those fields off in `customerFields` and pass the values to `confirm({ customer })`. Passing a value for a field the customer fills in the element throws a `FidraqUsageError` with the code `customer_field_in_element`, so the two never quietly disagree.
+
+A payment link opens a new checkout when the customer continues, and that checkout's element asks for the link's fields.
 
 The element emits `ready`, `change`, `focus`, `blur`, and `loaderror` if it cannot load within 30 seconds, most often because the site is not a payment method domain. Types are at `/v1/fidraq.d.ts`.

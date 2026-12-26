@@ -69,27 +69,31 @@ func sorted(keys []string) []string {
 
 func everyPage(c Copy) []templ.Component {
 	customer := Customer{Name: Field{Value: "Faisal", Locked: true}}
-	summary := Summary{Merchant: "Gym", Amount: "5.000 BHD", Description: "Gym month", TestMode: true, OtherLanguage: "?lang=ar"}
+	summary := Summary{Merchant: "Gym", Amount: "5.000 BHD", Description: "Gym month", TestMode: true, OtherLanguage: "?lang=ar", Legal: Legal{Terms: "https://shop.example/terms", Privacy: "https://shop.example/privacy"}}
 	out := []templ.Component{
 		ReturnPage(Return{Copy: c, Target: "/c/cs_x?attempt=att_x", AttemptID: "att_x"}),
 		MessagePage(Message{Copy: c, Title: "title", Body: "body"}),
 	}
 	for _, screen := range []Screen{ScreenPay, ScreenPaid, ScreenSessionExpired, ScreenSessionCanceled, ScreenUnavailable} {
 		for _, embedded := range []bool{false, true} {
-			out = append(out, CheckoutPage(Checkout{Copy: c, Summary: summary, Screen: screen, Customer: customer, Embedded: embedded, Data: map[string]any{}}))
+			out = append(out, CheckoutPage(Checkout{Copy: c, Summary: summary, Screen: screen, Embedded: embedded, Data: map[string]any{}}))
 		}
 	}
 	back := summary
 	back.BackURL = "https://shop.example/orders/1042"
-	out = append(out, CheckoutPage(Checkout{Copy: c, Summary: back, Screen: ScreenPay, Customer: customer, Data: map[string]any{}}))
-	out = append(out, ElementPage(Element{Copy: c, Brands: Brands(brandOrder), Data: map[string]any{}}), ChallengePage(Challenge{Copy: c}))
-	for _, available := range []bool{true, false} {
-		out = append(out, LinkPage(Link{Copy: c, Summary: summary, Available: available, Customer: Customer{Name: Field{Ask: "required"}, Contact: Field{Ask: "required"}}, Error: "error", Action: "/l/plink_x"}))
+	out = append(out, CheckoutPage(Checkout{Copy: c, Summary: back, Screen: ScreenPay, Data: map[string]any{}}))
+	asked := Customer{Name: Field{Ask: "required"}, Email: Field{Ask: "optional"}, Phone: Field{Ask: "required"}, Country: PhoneCountry{Region: "BH", Dial: "973"}}
+	for _, shown := range []Customer{customer, asked} {
+		out = append(out, ElementPage(Element{Copy: c, Brands: Brands(brandOrder), Customer: shown, Data: map[string]any{}}))
 	}
-	asked := Customer{Name: Field{Ask: "required"}, Email: Field{Ask: "optional"}, Phone: Field{Ask: "required"}}
+	out = append(out, ChallengePage(Challenge{Copy: c}))
+	for _, available := range []bool{true, false} {
+		out = append(out, LinkPage(Link{Copy: c, Summary: summary, Available: available, Error: "error", Action: "/l/plink_x"}))
+	}
+	out = append(out, LinkPage(Link{Copy: c, Summary: Summary{Preview: true}, PreviewOrigin: "https://dashboard.fidraq.test"}))
 	plain := summary
 	plain.Description = ""
-	out = append(out, CheckoutPage(Checkout{Copy: c, Summary: plain, Screen: ScreenPay, Customer: asked, Data: map[string]any{}}))
+	out = append(out, CheckoutPage(Checkout{Copy: c, Summary: plain, Screen: ScreenPay, Data: map[string]any{}}))
 	return out
 }
 
@@ -153,4 +157,36 @@ func TestValuesInASentenceKeepTheirOwnDirection(t *testing.T) {
 	got := ar.F("pay", map[string]string{"amount": "5.000 BHD"})
 
 	require.Equal(t, "ادفع \u20685.000 BHD\u2069", got, "a Latin amount inside Arabic is isolated, so it never reads as BHD 5.000")
+}
+
+var (
+	textTables = regexp.MustCompile(`const (?:ERROR_TEXT|NEEDED) = \{([^}]*)\}`)
+	quotedKey  = regexp.MustCompile(`"([a-z_]+)"`)
+)
+
+func TestEachScriptGetsEveryTextItAsksForAndNoMore(t *testing.T) {
+	en := catalog(t)[language.English]
+	for script, words := range map[string]Words{"assets/element.js": ElementTexts, "assets/hosted.js": HostedTexts} {
+		raw, err := os.ReadFile(script)
+		require.NoError(t, err)
+		asked := map[string]bool{}
+		for _, m := range scriptTexts.FindAllStringSubmatch(string(raw), -1) {
+			asked[m[1]] = true
+		}
+		for _, table := range textTables.FindAllStringSubmatch(string(raw), -1) {
+			for _, m := range quotedKey.FindAllStringSubmatch(table[1], -1) {
+				if en.Has(m[1]) {
+					asked[m[1]] = true
+				}
+			}
+		}
+		sent := en.Texts(words)
+		for key := range asked {
+			require.Contains(t, sent, key, "%s asks for %q but its page does not send it", script, key)
+		}
+		for _, key := range words.Keys {
+			require.True(t, asked[key] || strings.Contains(string(raw), `"`+key+`"`), "%s is sent %q but never shows it", script, key)
+		}
+	}
+	require.Len(t, en.Texts(ElementTexts), len(ElementTexts.Keys)+len(gateway.FailureCodes()), "the card frame gets one text per gateway failure")
 }

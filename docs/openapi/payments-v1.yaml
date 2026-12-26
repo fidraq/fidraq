@@ -417,7 +417,9 @@ components:
           description: (OPTIONAL) The merchant's own reference, such as an order number.
         customer:
           title: customer
-          description: (OPTIONAL) Customer details to fix on the page; the customer cannot change them.
+          description: |-
+            (OPTIONAL) Customer details to fix in the payment element; the customer cannot
+             change them.
           $ref: '#/components/schemas/fidraq.payments.v1.CustomerDetails'
         returnUrl:
           type: string
@@ -464,8 +466,10 @@ components:
         customerFields:
           title: customer_fields
           description: |-
-            (OPTIONAL) Which customer details the page asks for. Unset asks for the name on the
-             card and one "Email or phone" box, both required.
+            (OPTIONAL) Which customer details the payment element asks for, each in its own box,
+             in every ui_mode. Unset asks for the name on the card and the email, both
+             required, and not the phone. Turn off the ones you collect yourself and
+             pass them to confirm in fidraq.js.
           $ref: '#/components/schemas/fidraq.payments.v1.CustomerFields'
       title: CreateCheckoutSessionRequest
       required:
@@ -523,8 +527,9 @@ components:
         customerFields:
           title: customer_fields
           description: |-
-            (OPTIONAL) Which customer details the link's checkout asks for. Unset asks for the
-             name on the card and one "Email or phone" box, both required.
+            (OPTIONAL) Which customer details the payment element of the link's checkout asks
+             for, each in its own box. Unset asks for the name on the card and the
+             email, both required, and not the phone.
           $ref: '#/components/schemas/fidraq.payments.v1.CustomerFields'
       title: CreatePaymentLinkRequest
       required:
@@ -559,7 +564,10 @@ components:
           examples:
             - "+966501234567"
           title: phone
-          description: '(OPTIONAL) The customer''s phone number: 6 to 15 digits, optionally starting with +.'
+          description: |-
+            (OPTIONAL) The customer's phone number, kept in E.164 form like +966501234567. A number
+             typed without its country code belongs to the country of the currency, or
+             to Saudi Arabia when several countries share that currency.
         email:
           type: string
           examples:
@@ -582,13 +590,16 @@ components:
         email:
           title: email
           description: |-
-            (OPTIONAL) The customer's email. When email and phone are both unset, the page asks
-             for one box, "Email or phone", and needs one of the two: card networks
-             expect one for 3-D Secure. When only one of them is set, the other is off.
+            (OPTIONAL) The customer's email. Unset means required: card networks expect an
+             email or a phone for 3-D Secure, and email is the one most customers
+             have to hand. Turn it off only when you ask for the phone instead or
+             pass the email to confirm in fidraq.js yourself.
           $ref: '#/components/schemas/fidraq.payments.v1.CustomerFields.Requirement'
         phone:
           title: phone
-          description: (OPTIONAL) The customer's phone number. See email for how the two work together.
+          description: |-
+            (OPTIONAL) The customer's phone number, asked for with a country picker in front of
+             it. Unset means off.
           $ref: '#/components/schemas/fidraq.payments.v1.CustomerFields.Requirement'
       title: CustomerFields
       additionalProperties: false

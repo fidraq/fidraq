@@ -42,35 +42,12 @@
     button.setAttribute("aria-busy", String(name === "processing"))
   }
 
-  function lockForm(on) {
-    $("[data-pay-form]").toggleAttribute("data-busy", on)
-    for (const input of ownInputs()) {
-      input.readOnly = on
-    }
-  }
-
   function readyToPay() {
     state.paying = false
-    lockForm(false)
     const label = payLabel()
     label.textContent = label.dataset.label
     buttonState("")
     payButton().disabled = !state.ready
-  }
-
-  function customer() {
-    const out = {}
-    for (const name of ["name", "phone", "email", "contact"]) {
-      const input = $(`[data-pay-form] input[name="${name}"]`)
-      if (input && !input.hasAttribute("data-locked") && input.value.trim() !== "") {
-        out[name] = input.value.trim()
-      }
-    }
-    if (out.contact) {
-      out[out.contact.includes("@") ? "email" : "phone"] = out.contact
-      delete out.contact
-    }
-    return out
   }
 
   let parentOrigin = null
@@ -198,111 +175,25 @@
     }
   }
 
-  const ATOM = "[\\p{L}\\p{M}\\p{N}!#$%&'*+/=?^_`{|}~-]+"
-  const LABEL = "[\\p{L}\\p{M}\\p{N}-]+"
-  const EMAIL = new RegExp(`^${ATOM}(\\.${ATOM})*@${LABEL}(\\.${LABEL})+$`, "u")
-  const PHONE = /^\+?[0-9]{6,15}$/
-
-  function plainPhone(value) {
-    return value
-      .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
-      .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
-      .replace(/[\s\-().]/g, "")
-  }
-  const NEEDED = { name: "need_name", contact: "need_contact", email: "need_email", phone: "need_phone" }
-
-  function problemOf(input) {
-    const value = input.value.trim()
-    if (value === "") {
-      return input.required ? NEEDED[input.name] : ""
-    }
-    const kind = input.name === "contact" ? (value.includes("@") ? "email" : "phone") : input.name
-    if (kind === "email" && (!EMAIL.test(value) || value.length > 320)) {
-      return "bad_email"
-    }
-    if (kind === "phone" && !PHONE.test(plainPhone(value))) {
-      return "bad_phone"
-    }
-    return ""
-  }
-
-  function showProblem(input, key) {
-    const slot = $(`[data-error-for="${input.name}"]`)
-    if (!slot) {
-      return
-    }
-    slot.textContent = key ? t(key) : ""
-    slot.hidden = !key
-    input.setAttribute("aria-invalid", key ? "true" : "false")
-    input.closest(".cell").toggleAttribute("data-invalid", Boolean(key))
-  }
-
-  function ownInputs() {
-    return [...document.querySelectorAll("[data-pay-form] input[name]:not([data-locked])")]
-  }
-
-  function watchOwnInputs() {
-    for (const input of ownInputs()) {
-      input.addEventListener("blur", () => {
-        if (input.value.trim() !== "") {
-          showProblem(input, problemOf(input))
-        }
-      })
-      input.addEventListener("input", () => {
-        if (input.getAttribute("aria-invalid") === "true" && problemOf(input) === "") {
-          showProblem(input, "")
-        }
-      })
-    }
-    const name = $('[data-pay-form] input[name="name"]:not([data-locked])')
-    name?.addEventListener("keydown", (event) => {
-      if (event.key === "Backspace" && name.value === "" && !event.repeat) {
-        event.preventDefault()
-        const frame = $("[data-payment-element] iframe")
-        frame?.contentWindow?.postMessage({ fidraq: CHANNEL, type: "focus", role: "securityCode" }, window.location.origin)
-      }
-    })
-  }
-
-  function checkOwnInputs() {
-    let first = null
-    for (const input of ownInputs()) {
-      const key = problemOf(input)
-      showProblem(input, key)
-      if (key && !first) {
-        first = input
-      }
-    }
-    first?.focus()
-    return first === null
-  }
-
   async function pay(event) {
     event.preventDefault()
     const button = payButton()
     if (button.disabled || state.paying) {
       return
     }
-    if (!checkOwnInputs()) {
-      return
-    }
     state.paying = true
-    lockForm(true)
     button.disabled = true
     payLabel().textContent = t("paying")
     buttonState("processing")
     banner()
     const takeOver = state.takeOver
     state.takeOver = false
-    const result = await state.checkout.confirm({ customer: customer(), takeOver, redirect: "if_required" })
+    const result = await state.checkout.confirm({ takeOver, redirect: "if_required" })
     state.paying = false
-    if (result.type !== "success") {
-      lockForm(false)
-    }
     if (result.type === "success") {
       return
     }
-    const quiet = ["card_invalid", "card_declined", "payment_in_progress", "attempts_exhausted", "session_ended", "payment_canceled"]
+    const quiet = ["customer_invalid", "card_invalid", "card_declined", "payment_in_progress", "attempts_exhausted", "session_ended", "payment_canceled"]
     if (!quiet.includes(result.error.code)) {
       banner(result.error.message)
     }
@@ -360,7 +251,6 @@
     const label = payLabel()
     label.dataset.label = label.textContent
     $("[data-pay-form]").addEventListener("submit", pay)
-    watchOwnInputs()
     for (const element of $$("[data-cancel]")) {
       element.addEventListener("click", cancel)
     }

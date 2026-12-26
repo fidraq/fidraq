@@ -28,16 +28,18 @@ export declare type CustomerFields = Message<"fidraq.payments.v1.CustomerFields"
   name: CustomerFields_Requirement;
 
   /**
-   * The customer's email. When email and phone are both unset, the page asks
-   * for one box, "Email or phone", and needs one of the two: card networks
-   * expect one for 3-D Secure. When only one of them is set, the other is off.
+   * The customer's email. Unset means required: card networks expect an
+   * email or a phone for 3-D Secure, and email is the one most customers
+   * have to hand. Turn it off only when you ask for the phone instead or
+   * pass the email to confirm in fidraq.js yourself.
    *
    * @generated from field: fidraq.payments.v1.CustomerFields.Requirement email = 2;
    */
   email: CustomerFields_Requirement;
 
   /**
-   * The customer's phone number. See email for how the two work together.
+   * The customer's phone number, asked for with a country picker in front of
+   * it. Unset means off.
    *
    * @generated from field: fidraq.payments.v1.CustomerFields.Requirement phone = 3;
    */
@@ -104,7 +106,9 @@ export declare type CustomerDetails = Message<"fidraq.payments.v1.CustomerDetail
   name: string;
 
   /**
-   * The customer's phone number: 6 to 15 digits, optionally starting with +.
+   * The customer's phone number, kept in E.164 form like +966501234567. A number
+   * typed without its country code belongs to the country of the currency, or
+   * to Saudi Arabia when several countries share that currency.
    *
    * @generated from field: string phone = 2;
    */

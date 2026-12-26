@@ -47,7 +47,8 @@ type CreateCheckoutSessionRequest struct {
 	Description string `protobuf:"bytes,6,opt,name=description,proto3" json:"description,omitempty"`
 	// The merchant's own reference, such as an order number.
 	ExternalId string `protobuf:"bytes,7,opt,name=external_id,json=externalId,proto3" json:"external_id,omitempty"`
-	// Customer details to fix on the page; the customer cannot change them.
+	// Customer details to fix in the payment element; the customer cannot
+	// change them.
 	Customer *CustomerDetails `protobuf:"bytes,8,opt,name=customer,proto3" json:"customer,omitempty"`
 	// Where to send the customer after paying, an https address on your site.
 	// {CHECKOUT_SESSION_ID} in it is replaced with the session's id, so your
@@ -67,8 +68,10 @@ type CreateCheckoutSessionRequest struct {
 	// returns the session it created; with a different request it is refused.
 	// Keys are kept per account and environment.
 	IdempotencyKey string `protobuf:"bytes,12,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
-	// Which customer details the page asks for. Unset asks for the name on the
-	// card and one "Email or phone" box, both required.
+	// Which customer details the payment element asks for, each in its own box,
+	// in every ui_mode. Unset asks for the name on the card and the email, both
+	// required, and not the phone. Turn off the ones you collect yourself and
+	// pass them to confirm in fidraq.js.
 	CustomerFields *CustomerFields `protobuf:"bytes,13,opt,name=customer_fields,json=customerFields,proto3" json:"customer_fields,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache

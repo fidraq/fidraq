@@ -210,7 +210,7 @@ func (i *Intents) CreateAttempt(ctx context.Context, r CreateAttemptRequest) (*C
 	if err != nil {
 		return nil, err
 	}
-	r, err = r.validate()
+	r, err = r.validate(intent.Currency)
 	if err != nil {
 		return nil, err
 	}
@@ -305,7 +305,7 @@ func (r CreateAttemptRequest) hash() ([]byte, error) {
 	return sum[:], nil
 }
 
-func (r CreateAttemptRequest) validate() (CreateAttemptRequest, error) {
+func (r CreateAttemptRequest) validate(currency money.Currency) (CreateAttemptRequest, error) {
 	b := r.Browser
 	parsed, ok := idempotency.Key(r.IdempotencyKey)
 	key := parsed.String()
@@ -326,7 +326,7 @@ func (r CreateAttemptRequest) validate() (CreateAttemptRequest, error) {
 		return r, invalid(reason.TimeZoneOffsetOutOfRange, reason.Params{"max": strconv.Itoa(maxTimeZoneOffset)})
 	}
 	var err error
-	if r.PayerUserAgent, err = validText("user_agent", r.PayerUserAgent, maxUserAgent); err != nil {
+	if r.PayerUserAgent, err = oneLine("user_agent", r.PayerUserAgent, maxUserAgent); err != nil {
 		return r, err
 	}
 	if r.Browser.AcceptHeader, err = validText("browser.accept_header", b.AcceptHeader, maxAcceptHeader); err != nil {
@@ -335,7 +335,7 @@ func (r CreateAttemptRequest) validate() (CreateAttemptRequest, error) {
 	if r.Browser.Language, err = validText("browser.language_code", b.Language, maxLanguage); err != nil {
 		return r, err
 	}
-	if r.Customer, err = r.Customer.clean(); err != nil {
+	if r.Customer, err = r.Customer.clean(currency); err != nil {
 		return r, err
 	}
 	r.IdempotencyKey = key

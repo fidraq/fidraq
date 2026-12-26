@@ -19,7 +19,7 @@ A refused request answers with an HTTP status and a body in Google's error shape
 }
 ```
 
-- **Decide on `reason`,** the stable code in the `ErrorInfo` detail. Reasons are only ever added; messages may change.
+- **Decide on `reason`,** the stable code in the `ErrorInfo` detail. From v0.1.0 on, reasons are only ever added; messages may change.
 - **Show `LocalizedMessage`** to people. Send `Accept-Language: ar` for Arabic; anything else gets English. `message` is always English, for logs.
 - **A request that breaks a field rule** also carries a `BadRequest` detail naming every bad field.
 - **A declined card is not an error.** The payment's try fails with a failure code, and the customer can try again.

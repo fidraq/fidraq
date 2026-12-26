@@ -70,7 +70,7 @@ func MessagePage(v Message) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = footer(v.Copy, "").Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = footer(v.Copy, v.Legal, "").Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -95,7 +95,7 @@ func MessagePage(v Message) templ.Component {
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = document(v.Copy, v.Assets, v.Title, nil, nil, messageBody(v.Refused)).Render(templ.WithChildren(ctx, templ_7745c5c3_Var2), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = document(v.Copy, head{Title: v.Title, Style: v.Assets.Style, Fonts: v.Assets.ArabicFonts()}, messageBody(v.Refused)).Render(templ.WithChildren(ctx, templ_7745c5c3_Var2), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

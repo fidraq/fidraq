@@ -50,7 +50,6 @@ FIELD_LOCKED = "الحقل {field} حُدد قبل فتح صفحة الدفع و
 CUSTOMER_NAME_REQUIRED = "أدخل الاسم المكتوب على البطاقة."
 CUSTOMER_EMAIL_REQUIRED = "أدخل بريدك الإلكتروني."
 CUSTOMER_PHONE_REQUIRED = "أدخل رقم هاتفك."
-CUSTOMER_CONTACT_REQUIRED = "أدخل بريدًا إلكترونيًا أو رقم هاتف، ليتمكن بنكك من تأكيد الدفع."
 CURRENCY_UNKNOWN = "\"{currency}\" ليست عملة. استخدم رمز ISO 4217 مثل BHD أو SAR."
 CURRENCY_NOT_ACCEPTED = "لا توجد بوابة مفعّلة تقبل {currency}. فعّل بوابة تقبلها."
 AMOUNT_NOT_DECIMAL = "يجب أن يكون المبلغ رقمًا عشريًا بسيطًا مثل 12.500."
@@ -64,7 +63,7 @@ METADATA_KEY_INVALID = "يجب أن يكون كل مفتاح في البيانا
 METADATA_VALUE_INVALID = "يجب ألا تتجاوز كل قيمة في البيانات الوصفية 500 حرف من النص العادي في سطر واحد."
 ENVIRONMENT_UNKNOWN = "البيئة \"{environment}\" غير معروفة."
 EMAIL_INVALID = "هذا ليس عنوان بريد إلكتروني صالحًا."
-PHONE_INVALID = "يجب أن يتكون رقم الهاتف من 6 إلى 15 رقمًا، ويمكن أن يبدأ بـ +."
+PHONE_INVALID = "رقم الهاتف غير صحيح. اكتبه مع رمز الدولة، مثل ‎+966\u00a050\u00a0123\u00a04567."
 
 INTENT_PAID = "تم دفع هذه الدفعة مسبقًا."
 INTENT_CANCELED = "أُلغيت هذه الدفعة."

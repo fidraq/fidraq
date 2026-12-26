@@ -342,7 +342,7 @@ func (f WebhookEndpointFields) clean() (WebhookEndpointFields, error) {
 		return f, err
 	}
 	var err error
-	if f.Description, err = validText("description", f.Description, maxWebhookDescription); err != nil {
+	if f.Description, err = validText("webhook_endpoint.description", f.Description, maxWebhookDescription); err != nil {
 		return f, err
 	}
 	if len(f.EventTypes) == 0 {

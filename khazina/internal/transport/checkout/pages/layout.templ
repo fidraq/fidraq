@@ -1,14 +1,14 @@
 package pages
 
-templ document(c Copy, assets Assets, title string, preload []string, share *Share, body templ.Attributes) {
+templ document(c Copy, h head, body templ.Attributes) {
 	<!DOCTYPE html>
 	<html lang={ c.Lang.String() } dir={ c.Dir() }>
 		<head>
 			<meta charset="utf-8"/>
 			<meta name="viewport" content="width=device-width, initial-scale=1"/>
 			<meta name="robots" content="noindex, nofollow"/>
-			<title>{ title }</title>
-			if share != nil {
+			<title>{ h.Title }</title>
+			if share := h.Share; share != nil {
 				<meta property="og:type" content="website"/>
 				<meta property="og:site_name" content={ share.Site }/>
 				<meta property="og:title" content={ share.Title }/>
@@ -27,12 +27,12 @@ templ document(c Copy, assets Assets, title string, preload []string, share *Sha
 				}
 			}
 			if c.Arabic() {
-				for _, font := range assets.ArabicFonts() {
+				for _, font := range h.Fonts {
 					<link rel="preload" as="font" type="font/woff2" href={ font } crossorigin="anonymous"/>
 				}
 			}
-			<link rel="stylesheet" href={ assets.Style }/>
-			for _, script := range preload {
+			<link rel="stylesheet" href={ h.Style }/>
+			for _, script := range h.Scripts {
 				<link rel="preload" as="script" href={ script }/>
 			}
 		</head>
@@ -43,7 +43,7 @@ templ document(c Copy, assets Assets, title string, preload []string, share *Sha
 }
 
 templ payLayout(c Copy, assets Assets, s Summary, body templ.Attributes) {
-	@document(c, assets, c.F("pay_merchant", map[string]string{"merchant": s.Merchant}), nil, shareOf(c, s), body) {
+	@document(c, head{Title: c.F("pay_merchant", map[string]string{"merchant": s.Merchant}), Style: assets.Style, Fonts: assets.ArabicFonts(), Share: shareOf(c, s)}, body) {
 		<div class="app">
 			<aside class="overview">
 				<div class="business">
@@ -65,14 +65,18 @@ templ payLayout(c Copy, assets Assets, s Summary, body templ.Attributes) {
 			<main class="main">
 				{ children... }
 			</main>
-			@footer(c, s.OtherLanguage)
+			@footer(c, s.Legal, s.OtherLanguage)
 		</div>
 	}
 }
 
-templ footer(c Copy, otherLanguage string) {
+templ footer(c Copy, legal Legal, otherLanguage string) {
 	<footer class="footer">
 		<span>{ c.T("footer") }</span>
+		if legal.Shown() {
+			<a class="legal" href={ templ.SafeURL(legal.Terms) } target="_blank" rel="noopener">{ c.T("terms") }</a>
+			<a class="legal" href={ templ.SafeURL(legal.Privacy) } target="_blank" rel="noopener">{ c.T("privacy") }</a>
+		}
 		if otherLanguage != "" {
 			<a class="language" href={ templ.SafeURL(otherLanguage) } hreflang={ otherHreflang(c) } lang={ otherHreflang(c) }>{ c.T("other_language") }</a>
 		}

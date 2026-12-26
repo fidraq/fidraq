@@ -19,6 +19,7 @@
   const ROLES = ["number", "expiryMonth", "expiryYear", "securityCode"]
   const ERROR_KEY = { number: "number", expiryMonth: "expiry", expiryYear: "expiry", securityCode: "cvc" }
   const ERROR_TEXT = { number: "invalid_card_number", expiry: "invalid_expiry_date", cvc: "invalid_security_code" }
+  const CUSTOMER_FIELDS = ["customer.name", "customer.email", "customer.phone"]
   const INPUTS = { number: "card-number", expiryMonth: "expiry-month", expiryYear: "expiry-year", securityCode: "security-code" }
   const APPEARANCE = {
     colorPrimary: "--fidraq-color-primary",
@@ -153,19 +154,30 @@
   function settle(result) {
     const pending = state.confirming
     state.confirming = null
+    if (result.type !== "success") {
+      busy(false)
+    }
     if (pending) {
       post({ type: "result", id: pending, result })
     }
   }
 
+  const scripts = new Map()
+
   function loadScript(src) {
-    return new Promise((resolve, reject) => {
-      const script = document.createElement("script")
-      script.src = src
-      script.onload = () => resolve()
-      script.onerror = () => reject(new Error("the card form script did not load"))
-      document.head.append(script)
-    })
+    if (!scripts.has(src)) {
+      scripts.set(
+        src,
+        new Promise((resolve, reject) => {
+          const script = document.createElement("script")
+          script.src = src
+          script.onload = () => resolve()
+          script.onerror = () => reject(new Error("the card form script did not load"))
+          document.head.append(script)
+        }),
+      )
+    }
+    return scripts.get(src)
   }
 
   function watchLoading() {
@@ -358,7 +370,7 @@
       } else if (!result.pending && state.awaiting.delete(role)) {
         ui.settled(role, result)
       }
-      post({ type: "complete", complete: ROLES.every((r) => state.validity[r]?.valid) })
+      postComplete()
     },
     brand(id) {
       state.brand = id
@@ -384,6 +396,160 @@
         slot.dataset.shown = ""
       }
     },
+  }
+
+  const ATOM = "[\\p{L}\\p{M}\\p{N}!#$%&'*+/=?^_`{|}~-]+"
+  const LABEL = "[\\p{L}\\p{M}\\p{N}-]+"
+  const EMAIL = new RegExp(`^${ATOM}(\\.${ATOM})*@${LABEL}(\\.${LABEL})+$`, "u")
+  const INTERNATIONAL = /^\+[1-9][0-9]{6,14}$/
+  const LOCAL = /^[0-9]{6,15}$/
+  const NEEDED = { name: "need_name", email: "need_email", phone: "need_phone" }
+
+  function plainPhone(value) {
+    return value
+      .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+      .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+      .replace(/[\s\-().؜‎‏‪-‮⁦-⁩]/g, "")
+      .replace(/^00/, "+")
+  }
+
+  function countrySelect() {
+    return $('select[name="phone_country"]')
+  }
+
+  function withCountryCode(value) {
+    const option = countrySelect()?.selectedOptions[0]
+    if (!option || plainPhone(value).startsWith("+")) {
+      return value
+    }
+    return `+${option.dataset.dial} ${value}`
+  }
+
+  function phoneLooksRight(value) {
+    const phone = plainPhone(withCountryCode(value))
+    return phone.startsWith("+") ? INTERNATIONAL.test(phone) : LOCAL.test(phone)
+  }
+
+  function contactInputs() {
+    return $$(".field input[name]:not([data-locked])")
+  }
+
+  function problemOf(input) {
+    const value = input.value.trim()
+    if (value === "") {
+      return input.required ? NEEDED[input.name] : ""
+    }
+    if (input.name === "email" && (!EMAIL.test(value) || value.length > 320)) {
+      return "bad_email"
+    }
+    if (input.name === "phone" && !phoneLooksRight(value)) {
+      return "bad_phone"
+    }
+    return ""
+  }
+
+  function say(input, message) {
+    const slot = $(`[data-error-for="${input.name}"]`)
+    if (!slot) {
+      return
+    }
+    slot.textContent = message
+    slot.hidden = !message
+    input.setAttribute("aria-invalid", message ? "true" : "false")
+    input.closest(".cell").toggleAttribute("data-invalid", Boolean(message))
+  }
+
+  function contactComplete() {
+    return contactInputs().every((input) => problemOf(input) === "")
+  }
+
+  function postComplete() {
+    post({ type: "complete", complete: ROLES.every((r) => state.validity[r]?.valid) && contactComplete() })
+  }
+
+  function checkContact() {
+    let first = null
+    for (const input of contactInputs()) {
+      const key = problemOf(input)
+      say(input, key ? t(key) : "")
+      if (key && !first) {
+        first = input
+      }
+    }
+    return first
+  }
+
+  function contactDetails() {
+    const out = {}
+    for (const input of contactInputs()) {
+      const value = input.value.trim()
+      if (value !== "") {
+        out[input.name] = input.name === "phone" ? withCountryCode(value) : value
+      }
+    }
+    return out
+  }
+
+  function busy(on) {
+    document.body.toggleAttribute("data-busy", on)
+    for (const input of contactInputs()) {
+      input.readOnly = on
+    }
+    const country = countrySelect()
+    if (country && !$('input[name="phone"][data-locked]')) {
+      country.disabled = on
+    }
+  }
+
+  function watchContact() {
+    for (const input of contactInputs()) {
+      input.addEventListener("blur", () => {
+        post({ type: "blur" })
+        if (input.value.trim() !== "" && input.dataset.refused !== input.value) {
+          const key = problemOf(input)
+          say(input, key ? t(key) : "")
+        }
+      })
+      input.addEventListener("input", () => {
+        if (input.getAttribute("aria-invalid") === "true" && (input.value.trim() === "" || problemOf(input) === "")) {
+          say(input, "")
+        }
+        postComplete()
+      })
+      input.addEventListener("focus", () => post({ type: "focus" }))
+    }
+    const name = $('input[name="name"]:not([data-locked])')
+    name?.addEventListener("keydown", (event) => {
+      if (event.key === "Backspace" && name.value === "" && !event.repeat) {
+        event.preventDefault()
+        state.card?.focus("securityCode")
+      }
+    })
+  }
+
+  let phonePicker = false
+
+  function loadPhonePicker() {
+    if (phonePicker || !data.phoneScript) {
+      return
+    }
+    phonePicker = true
+    loadScript(data.phoneScript).catch(() => {})
+  }
+
+  function watchPhonePicker() {
+    if (!data.phoneScript) {
+      return
+    }
+    if (document.readyState === "complete") {
+      loadPhonePicker()
+      return
+    }
+    window.addEventListener("load", loadPhonePicker, { once: true })
+    for (const name of ["pointerdown", "focus", "keydown"]) {
+      countrySelect()?.addEventListener(name, loadPhonePicker, { once: true })
+    }
+    $('input[name="phone"]:not([data-locked])')?.addEventListener("input", loadPhonePicker, { once: true })
   }
 
   const shownErrors = {}
@@ -483,7 +649,7 @@
     return call("PrepareMethod", { checkoutSessionId: data.sessionId, method: "PAYMENT_METHOD_CARD" })
   }
 
-  async function openCard(prepared) {
+  async function openCard(prepared, checked) {
     if (state.card) {
       return
     }
@@ -497,17 +663,19 @@
     window.addEventListener("blur", () => {
       state.wanted = null
     })
-    let config
-    try {
-      config = await (prepared ?? prepareCard())
-    } catch (error) {
-      if (SESSION_ENDED.has(error.reason)) {
+    const [prepare] = await Promise.allSettled([prepared, checked])
+    if (state.checkout?.state !== "STATE_OPEN") {
+      return
+    }
+    if (prepare.status === "rejected") {
+      if (SESSION_ENDED.has(prepare.reason.reason)) {
         await refreshCheckout()
         return
       }
-      cardUnavailable(error.message)
+      cardUnavailable(prepare.reason.message)
       return
     }
+    const config = prepare.value
     const [name, form] = Object.entries(config.card ?? {}).find(([key]) => Object.hasOwn(drivers, key)) ?? []
     if (!form) {
       cardUnavailable()
@@ -529,7 +697,6 @@
     }
     state.wanted = null
     cycleBrands()
-    emit("open")
   }
 
   function browser() {
@@ -564,13 +731,20 @@
       settle({ type: "error", error: errorOf("card_form_unavailable", t("card_unavailable")) })
       return
     }
+    const wrong = checkContact()
+    if (wrong) {
+      wrong.focus()
+      settle({ type: "error", error: errorOf("customer_invalid", t(problemOf(wrong)), wrong.name) })
+      return
+    }
     if (options?.takeOver && state.attempt && state.watching) {
       state.takeover = state.attempt.id
       state.watching = false
       state.attempt = null
       stopPolling()
     }
-    state.customer = cleanCustomer(options?.customer)
+    state.customer = { ...cleanCustomer(options?.customer), ...contactDetails() }
+    busy(true)
     clearErrors()
     const tokenized = await state.card.tokenize()
     if (!tokenized.ok) {
@@ -626,6 +800,21 @@
   async function refused(error) {
     if (error.code === "invalid_argument" || error.reason === "IDEMPOTENCY_KEY_REUSED") {
       state.pending = null
+    }
+    const violation = error.detail("google.rpc.BadRequest")?.fieldViolations?.find((v) => CUSTOMER_FIELDS.includes(v.field))
+    if (violation) {
+      const field = violation.field.slice("customer.".length)
+      const message = violation.localizedMessage?.message ?? error.message
+      const input = $(`.field input[name="${field}"]:not([data-locked])`)
+      const failure = errorOf("customer_invalid", message, field)
+      emit("open", input ? {} : { error: failure })
+      settle({ type: "error", error: failure })
+      if (input) {
+        say(input, message)
+        input.dataset.refused = input.value
+        input.focus()
+      }
+      return
     }
     const active = error.detail("fidraq.checkout.v1.ActiveAttempt")?.attempt
     if (active) {
@@ -1033,12 +1222,11 @@
     compact(message.compact)
     watchSize()
     const prepared = prepareCard()
-    prepared.catch(() => {})
-    const open = await refreshCheckout()
-    if (state.checkout?.state === "STATE_OPEN") {
-      await openCard(prepared)
-    }
-    post({ type: "ready" })
+    const checked = refreshCheckout()
+    const card = openCard(prepared, checked)
+    const open = await checked
+    await card
+    post({ type: "ready", fields: data.fields })
     if (open && state.cardReady) {
       emit("open")
     }
@@ -1070,13 +1258,24 @@
         onReturned(message.attemptId)
         break
       case "focus":
-        state.card?.focus(ROLES.includes(message.role) ? message.role : undefined)
+        if (ROLES.includes(message.role)) {
+          state.card?.focus(message.role)
+        } else if (contactInputs()[0]) {
+          contactInputs()[0].focus()
+        } else {
+          state.card?.focus()
+        }
         break
       case "compact":
         compact(message.compact)
         break
     }
   })
+  for (const src of data.scripts) {
+    loadScript(src).catch(() => {})
+  }
+  watchContact()
+  watchPhonePicker()
   const hello = () => window.parent.postMessage({ fidraq: CHANNEL, type: "hello" }, "*")
   let hellos = 0
   state.hello = setInterval(() => (state.parent || ++hellos > HELLO_LIMIT ? clearInterval(state.hello) : hello()), HELLO_MS)

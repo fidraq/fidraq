@@ -1,8 +1,6 @@
 package payments
 
 import (
-	"strings"
-
 	"github.com/fidraq/fidraq/khazina/internal/payments/store"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
 )
@@ -31,10 +29,9 @@ const (
 )
 
 type CustomerForm struct {
-	Name         Ask
-	Email        Ask
-	Phone        Ask
-	EmailOrPhone bool
+	Name  Ask
+	Email Ask
+	Phone Ask
 }
 
 func (r Requirement) valid() bool {
@@ -62,28 +59,18 @@ func (r Requirement) ask(otherwise Ask) Ask {
 }
 
 func (f CustomerFields) Form() CustomerForm {
-	form := CustomerForm{Name: f.Name.ask(AskRequired), Email: f.Email.ask(AskOff), Phone: f.Phone.ask(AskOff)}
-	if f.Email == RequirementDefault && f.Phone == RequirementDefault {
-		form.EmailOrPhone = true
-	}
-	return form
+	return CustomerForm{Name: f.Name.ask(AskRequired), Email: f.Email.ask(AskRequired), Phone: f.Phone.ask(AskOff)}
 }
 
 func (f CustomerForm) check(c CustomerDetails) error {
 	if f.Name == AskRequired && c.Name == "" {
-		return invalid(reason.CustomerNameRequired)
-	}
-	if f.EmailOrPhone {
-		if c.Email == "" && c.Phone == "" {
-			return invalid(reason.CustomerContactRequired)
-		}
-		return nil
+		return invalidField(reason.CustomerNameRequired, nil, "customer.name")
 	}
 	if f.Email == AskRequired && c.Email == "" {
-		return invalid(reason.CustomerEmailRequired)
+		return invalidField(reason.CustomerEmailRequired, nil, "customer.email")
 	}
 	if f.Phone == AskRequired && c.Phone == "" {
-		return invalid(reason.CustomerPhoneRequired)
+		return invalidField(reason.CustomerPhoneRequired, nil, "customer.phone")
 	}
 	return nil
 }
@@ -109,12 +96,4 @@ func requirementOf(c *store.CustomerField) Requirement {
 
 func fieldsOf(name, email, phone *store.CustomerField) CustomerFields {
 	return CustomerFields{Name: requirementOf(name), Email: requirementOf(email), Phone: requirementOf(phone)}
-}
-
-func SplitContact(value string) (email, phone string) {
-	value = strings.TrimSpace(value)
-	if strings.Contains(value, "@") {
-		return value, ""
-	}
-	return "", value
 }
