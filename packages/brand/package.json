@@ -8,6 +8,8 @@
     "./fonts.css": "./fonts.css",
     "./wordmark": "./wordmark.ts",
     "./card": "./card.ts",
+    "./stray": "./stray.ts",
+    "./stray.css": "./stray.css",
     "./mark.svg": "./mark.svg",
     "./package.json": "./package.json"
   },

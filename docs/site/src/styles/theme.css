@@ -269,13 +269,13 @@ starlight-toc nav a[aria-current='true'] {
   --sl-content-width: 76rem;
 }
 
-:root:has(.fd-home) .content-panel {
+:root:has(.fd-splash) .content-panel {
   padding-inline: 0;
   padding-top: 0;
   border: 0;
 }
 
-:root:has(.fd-home) .content-panel:first-of-type {
+:root:has(.fd-splash) .content-panel:first-of-type {
   display: none;
 }
 

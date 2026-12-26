@@ -66,6 +66,42 @@ func TestEachHostServesOnlyItsOwnSide(t *testing.T) {
 	require.Equal(t, http.StatusOK, status(t, h, http.MethodGet, "10.0.0.7:8080", "/health"))
 }
 
+func TestCheckoutHostShowsItsOwnNotFoundPage(t *testing.T) {
+	a := newAPI(t, 100)
+	page := func(h http.Handler, host, path, language string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.Host = host
+		req.Header.Set("Accept-Language", language)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+
+	english := page(a.split(), "checkout.fidraq.test", "/pay/nothing-here", "en")
+	require.Equal(t, http.StatusNotFound, english.Code)
+	require.Equal(t, "text/html; charset=utf-8", english.Header().Get("Content-Type"))
+	require.Contains(t, english.Body.String(), `<html lang="en" dir="ltr">`)
+	require.Contains(t, english.Body.String(), `class="fd-stray"`)
+
+	arabic := page(a.split(), "checkout.fidraq.test", "/pay/nothing-here", "ar")
+	require.Equal(t, http.StatusNotFound, arabic.Code)
+	require.Contains(t, arabic.Body.String(), `<html lang="ar" dir="rtl">`)
+
+	api := page(a.split(), "api.fidraq.test", "/pay/nothing-here", "en")
+	require.Equal(t, http.StatusNotFound, api.Code)
+	require.NotContains(t, api.Body.String(), "fd-stray", "the API host answers machines, so it keeps the plain not found")
+
+	withDashboard := *a.deps
+	withDashboard.hosts = config.Hosts{API: "api.fidraq.test", Checkout: "pay.fidraq.test", Dashboard: "pay.fidraq.test", DashboardOrigin: "https://pay.fidraq.test"}
+	dashboardPage := page(BuildRouter(&withDashboard), "pay.fidraq.test", "/pay/nothing-here", "en")
+	require.Equal(t, http.StatusNotFound, dashboardPage.Code)
+	require.NotContains(t, dashboardPage.Body.String(), "fd-stray", "a host shared with the dashboard is not the checkout's alone")
+
+	shared := page(BuildRouter(a.deps), "localhost:8080", "/pay/nothing-here", "en")
+	require.Equal(t, http.StatusNotFound, shared.Code)
+	require.NotContains(t, shared.Body.String(), "fd-stray", "when the API and the checkout share a host, a page for people would answer API calls too")
+}
+
 func TestOneHostServesBothSides(t *testing.T) {
 	a := newAPI(t, 100)
 	h := BuildRouter(a.deps)

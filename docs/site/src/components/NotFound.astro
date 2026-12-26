@@ -1,0 +1,116 @@
+---
+import '@fidraq/brand/stray.css';
+import { strayMarkup } from '@fidraq/brand/stray';
+---
+
+<section class="fd-lost fd-splash">
+  <div class="fd-lost-art" data-stray set:html={strayMarkup('en', { label: 'Nudge the dot home' })} />
+  <div class="fd-lost-text">
+    <p class="fd-lost-kicker">Error 404</p>
+    <h1>This page isn't in the docs.</h1>
+    <p class="fd-lost-line" aria-live="polite" data-stray-line data-found="The dot is home. The page is still missing, sorry.">Even our dot rolled off to look for it. Nudge it home, or search the docs from the top bar.</p>
+    <div class="fd-lost-actions">
+      <a class="fd-lost-primary" href="/quickstart/">Start with the quickstart</a>
+      <a class="fd-lost-secondary" href="/api/">Open the API reference</a>
+    </div>
+  </div>
+</section>
+
+<script>
+  import { attachStray } from '@fidraq/brand/stray';
+
+  const line = document.querySelector<HTMLElement>('[data-stray-line]');
+  const stage = document.querySelector('[data-stray]');
+  if (stage) {
+    attachStray(stage, 'en', () => {
+      if (line?.dataset.found) line.textContent = line.dataset.found;
+    });
+  }
+</script>
+
+<style>
+  .fd-lost {
+    display: grid;
+    gap: 2.5rem;
+    align-items: center;
+    max-width: 64rem;
+    margin: 0 auto;
+    padding-block: clamp(2rem, 8vw, 6rem);
+  }
+
+  .fd-lost-art {
+    width: 100%;
+    max-width: 26rem;
+  }
+
+  .fd-lost-kicker {
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--sl-color-gray-3);
+  }
+
+  .fd-lost h1 {
+    margin-top: 0.5rem;
+    font-size: clamp(1.75rem, 1.2rem + 2.4vw, 2.75rem);
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    color: var(--sl-color-white);
+  }
+
+  .fd-lost-line {
+    max-width: 30rem;
+    margin-top: 0.875rem;
+    color: var(--sl-color-gray-2);
+  }
+
+  .fd-lost-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-top: 1.75rem;
+  }
+
+  .fd-lost-actions a {
+    display: inline-flex;
+    align-items: center;
+    box-sizing: border-box;
+    block-size: var(--fd-button-height);
+    padding: 0 1.125rem;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    line-height: 1;
+    text-decoration: none;
+  }
+
+  .fd-lost-primary {
+    background: var(--fd-primary);
+    color: var(--fd-primary-foreground);
+  }
+
+  .fd-lost-primary:hover {
+    background: var(--fd-primary-hover);
+  }
+
+  .fd-lost-secondary {
+    border-color: var(--fd-input) !important;
+    color: var(--sl-color-white);
+  }
+
+  .fd-lost-secondary:hover {
+    border-color: var(--sl-color-gray-3) !important;
+  }
+
+  @media (min-width: 50rem) {
+    .fd-lost {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+      gap: 4rem;
+    }
+
+    .fd-lost-art {
+      order: 1;
+      justify-self: end;
+    }
+  }
+</style>

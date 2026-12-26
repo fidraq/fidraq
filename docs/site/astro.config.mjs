@@ -13,6 +13,7 @@ export default defineConfig({
       title: { en: 'Fidraq docs', ar: 'وثائق فِضْرَق' },
       description: 'Take card payments with Fidraq: hosted checkout, a REST API and signed webhooks.',
       favicon: '/favicon.svg',
+      disable404Route: true,
       defaultLocale: 'root',
       locales: {
         root: { label: 'English', lang: 'en' },

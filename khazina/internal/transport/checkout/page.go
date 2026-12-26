@@ -188,7 +188,7 @@ func (p *Pages) refuse(w http.ResponseWriter, ctx context.Context, c pages.Copy,
 		}
 		return
 	}
-	status, title, body := http.StatusNotFound, c.T("not_found_title"), c.T("not_found_body")
+	status, title, body := http.StatusNotFound, c.T("not_found_title"), c.T("not_found_framed_body")
 	switch reason {
 	case refusedTooMany:
 		status, title, body = http.StatusTooManyRequests, c.T("too_many_requests"), ""
@@ -585,8 +585,13 @@ func (p *Pages) failed(w http.ResponseWriter, ctx context.Context, c pages.Copy,
 	p.messageText(w, ctx, c, statusOf(code), c.T("error_generic"), message)
 }
 
+func (p *Pages) NotFound(w http.ResponseWriter, r *http.Request) {
+	ctx, c := p.language(r)
+	p.notFound(w, ctx, c)
+}
+
 func (p *Pages) notFound(w http.ResponseWriter, ctx context.Context, c pages.Copy) {
-	p.message(w, ctx, c, http.StatusNotFound, "not_found_title", "not_found_body")
+	p.render(w, ctx, http.StatusNotFound, nil, "'none'", pages.MessagePage(pages.Message{Copy: c, Assets: p.assets.Paths, Title: c.T("not_found_title"), Body: c.T("not_found_body"), NotFound: true}))
 }
 
 func (p *Pages) tooMany(w http.ResponseWriter, ctx context.Context, c pages.Copy) {

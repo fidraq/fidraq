@@ -249,7 +249,8 @@ func TestAMissingOrBrokenSessionIsNotFound(t *testing.T) {
 	for _, path := range []string{"/c/cs_short", "/c/" + publicid.Encode(publicid.Session, a.account.ID), "/c/pi_0000000000000000000000"} {
 		got := a.visit(http.MethodGet, path, nil, nil)
 		require.Equal(t, http.StatusNotFound, got.status, path)
-		require.Contains(t, got.body, "This payment page doesn&#39;t exist", path)
+		require.Contains(t, got.body, "This payment page isn&#39;t available", path)
+		require.Contains(t, got.body, `class="fd-stray"`, path)
 	}
 }
 

@@ -17,9 +17,8 @@ const rules = JSON.stringify({
   ],
 });
 
-const route = Astro.locals.starlightRoute;
 const share = await shareCard(Astro.url.pathname);
-if (!share && route.id !== '404') throw new Error(`The docs page ${Astro.url.pathname} has no share card. Add it to shareCards in docs/site/src/lib/cards.ts.`);
+if (!share && Astro.response.status !== 404) throw new Error(`The docs page ${Astro.url.pathname} has no share card. Add it to shareCards in docs/site/src/lib/cards.ts.`);
 const image = share && new URL(share.image, Astro.site).href;
 ---
 

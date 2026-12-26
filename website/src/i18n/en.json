@@ -106,8 +106,11 @@
   "foot.guide": "Self-host guide",
   "foot.licence": "Licence (AGPL-3.0)",
   "foot.line": "Fidraq. Made with ❤️ in Riyadh.",
-  "404.title": "This page doesn't exist.",
-  "404.text": "The address may be mistyped, or the page has moved.",
+  "404.kicker": "Error 404",
+  "404.title": "This page isn't here.",
+  "404.text": "Even our dot rolled off to look for it. Nudge it home while you're here.",
+  "404.found": "The dot is home. The page is still missing, sorry.",
+  "404.nudge": "Nudge the dot home",
   "404.home": "Go to the home page",
   "404.docs": "Open the docs"
 }
