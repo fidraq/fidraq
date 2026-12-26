@@ -201,13 +201,20 @@
   const ATOM = "[\\p{L}\\p{M}\\p{N}!#$%&'*+/=?^_`{|}~-]+"
   const LABEL = "[\\p{L}\\p{M}\\p{N}-]+"
   const EMAIL = new RegExp(`^${ATOM}(\\.${ATOM})*@${LABEL}(\\.${LABEL})+$`, "u")
-  const PHONE = /^\+?[0-9]{6,15}$/
+  const INTERNATIONAL = /^\+[1-9][0-9]{6,14}$/
+  const LOCAL = /^[0-9]{6,15}$/
 
   function plainPhone(value) {
     return value
       .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
       .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
-      .replace(/[\s\-().]/g, "")
+      .replace(/[\s\-().\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "")
+      .replace(/^00/, "+")
+  }
+
+  function phoneLooksRight(value) {
+    const phone = plainPhone(value)
+    return phone.startsWith("+") ? INTERNATIONAL.test(phone) : LOCAL.test(phone)
   }
   const NEEDED = { name: "need_name", contact: "need_contact", email: "need_email", phone: "need_phone" }
 
@@ -220,21 +227,30 @@
     if (kind === "email" && (!EMAIL.test(value) || value.length > 320)) {
       return "bad_email"
     }
-    if (kind === "phone" && !PHONE.test(plainPhone(value))) {
+    if (kind === "phone" && !phoneLooksRight(value)) {
       return "bad_phone"
     }
     return ""
   }
 
   function showProblem(input, key) {
+    say(input, key ? t(key) : "")
+  }
+
+  function say(input, message) {
     const slot = $(`[data-error-for="${input.name}"]`)
     if (!slot) {
       return
     }
-    slot.textContent = key ? t(key) : ""
-    slot.hidden = !key
-    input.setAttribute("aria-invalid", key ? "true" : "false")
-    input.closest(".cell").toggleAttribute("data-invalid", Boolean(key))
+    slot.textContent = message
+    slot.hidden = !message
+    input.setAttribute("aria-invalid", message ? "true" : "false")
+    input.closest(".cell").toggleAttribute("data-invalid", Boolean(message))
+  }
+
+  function inputFor(field) {
+    const names = field === "name" ? ["name"] : [field, "contact"]
+    return names.map((name) => $(`[data-pay-form] input[name="${name}"]:not([data-locked])`)).find(Boolean)
   }
 
   function ownInputs() {
@@ -244,7 +260,7 @@
   function watchOwnInputs() {
     for (const input of ownInputs()) {
       input.addEventListener("blur", () => {
-        if (input.value.trim() !== "") {
+        if (input.value.trim() !== "" && input.dataset.refused !== input.value) {
           showProblem(input, problemOf(input))
         }
       })
@@ -302,7 +318,17 @@
     if (result.type === "success") {
       return
     }
-    const quiet = ["card_invalid", "card_declined", "payment_in_progress", "attempts_exhausted", "session_ended", "payment_canceled"]
+    if (result.error.code === "customer_invalid") {
+      const input = inputFor(result.error.field)
+      if (input) {
+        say(input, result.error.message)
+        input.dataset.refused = input.value
+        input.focus()
+      } else {
+        banner(result.error.message)
+      }
+    }
+    const quiet = ["customer_invalid", "card_invalid", "card_declined", "payment_in_progress", "attempts_exhausted", "session_ended", "payment_canceled"]
     if (!quiet.includes(result.error.code)) {
       banner(result.error.message)
     }

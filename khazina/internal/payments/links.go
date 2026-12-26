@@ -296,7 +296,7 @@ func (l *Links) Open(ctx context.Context, r OpenPaymentLinkRequest) (*CheckoutSe
 	if err != nil {
 		return nil, err
 	}
-	customer, err := r.Customer.clean()
+	customer, err := r.Customer.clean(shown.Currency)
 	if err != nil {
 		return nil, err
 	}

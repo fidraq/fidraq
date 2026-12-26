@@ -19,6 +19,7 @@
   const ROLES = ["number", "expiryMonth", "expiryYear", "securityCode"]
   const ERROR_KEY = { number: "number", expiryMonth: "expiry", expiryYear: "expiry", securityCode: "cvc" }
   const ERROR_TEXT = { number: "invalid_card_number", expiry: "invalid_expiry_date", cvc: "invalid_security_code" }
+  const CUSTOMER_FIELDS = ["customer.name", "customer.email", "customer.phone"]
   const INPUTS = { number: "card-number", expiryMonth: "expiry-month", expiryYear: "expiry-year", securityCode: "security-code" }
   const APPEARANCE = {
     colorPrimary: "--fidraq-color-primary",
@@ -635,6 +636,12 @@
   async function refused(error) {
     if (error.code === "invalid_argument" || error.reason === "IDEMPOTENCY_KEY_REUSED") {
       state.pending = null
+    }
+    const violation = error.detail("google.rpc.BadRequest")?.fieldViolations?.find((v) => CUSTOMER_FIELDS.includes(v.field))
+    if (violation) {
+      emit("open")
+      settle({ type: "error", error: errorOf("customer_invalid", violation.localizedMessage?.message ?? error.message, violation.field.slice("customer.".length)) })
+      return
     }
     const active = error.detail("fidraq.checkout.v1.ActiveAttempt")?.attempt
     if (active) {

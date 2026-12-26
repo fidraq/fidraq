@@ -60,6 +60,7 @@ export type FidraqErrorCode =
   | "card_declined"
   | "card_form_unavailable"
   | "card_form_failed"
+  | "customer_invalid"
   | "payment_in_progress"
   | "payment_canceled"
   | "attempts_exhausted"
@@ -88,7 +89,7 @@ export interface FidraqUsageError extends Error {
 export interface FidraqError {
   code: FidraqErrorCode;
   message: string;
-  field?: "number" | "expiry" | "cvc";
+  field?: "number" | "expiry" | "cvc" | "name" | "email" | "phone";
 }
 
 export interface CheckoutChange {

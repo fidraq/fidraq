@@ -33,7 +33,7 @@ need_contact = "Enter an email or a phone number."
 need_email = "Enter your email."
 need_phone = "Enter your phone number."
 bad_email = "Check the email, like faisal@example.com."
-bad_phone = "Check the number: digits only, like +966 50 123 4567."
+bad_phone = "Check the number and its country code, like +966\u00a050\u00a0123\u00a04567."
 optional = "Optional"
 
 pay = "Pay {amount}"

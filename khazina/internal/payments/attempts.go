@@ -145,7 +145,7 @@ func fillField(field, locked, given string) (string, error) {
 	case locked == "":
 		return given, nil
 	case given != "" && given != locked:
-		return "", invalid(reason.FieldLocked, reason.Params{"field": field})
+		return "", invalidField(reason.FieldLocked, reason.Params{"field": field}, field)
 	}
 	return "", nil
 }

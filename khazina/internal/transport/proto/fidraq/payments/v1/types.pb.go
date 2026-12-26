@@ -749,7 +749,9 @@ type CustomerDetails struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The customer's full name.
 	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	// The customer's phone number: 6 to 15 digits, optionally starting with +.
+	// The customer's phone number, kept in E.164 form like +966501234567. A number
+	// typed without its country code belongs to the country of the currency, or
+	// to Saudi Arabia when several countries share that currency.
 	Phone string `protobuf:"bytes,2,opt,name=phone,proto3" json:"phone,omitempty"`
 	// The customer's email address.
 	Email         string `protobuf:"bytes,3,opt,name=email,proto3" json:"email,omitempty"`

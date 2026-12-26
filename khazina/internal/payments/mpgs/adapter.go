@@ -321,7 +321,7 @@ func OrderID(attemptID uuid.UUID) string {
 }
 
 func customerOf(p gateway.Payer) *mpgs.Customer {
-	c := mpgs.Customer{Email: p.Email, MobilePhone: phoneOf(p.Phone)}
+	c := mpgs.Customer{Email: p.Email, MobilePhone: p.Phone}
 	if c == (mpgs.Customer{}) {
 		return nil
 	}
@@ -333,11 +333,4 @@ func nameOf(p gateway.Payer) *mpgs.NamedFunds {
 		return nil
 	}
 	return &mpgs.NamedFunds{Provided: mpgs.NamedProvided{Card: mpgs.NamedCard{NameOnCard: p.Name}}}
-}
-
-func phoneOf(phone string) string {
-	if !strings.HasPrefix(phone, "+") {
-		return ""
-	}
-	return phone
 }

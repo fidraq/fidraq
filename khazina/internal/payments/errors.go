@@ -31,6 +31,7 @@ type Error struct {
 	Kind   error
 	Reason reason.Reason
 	Params reason.Params
+	Fields []string
 	Cause  error
 }
 
@@ -44,6 +45,20 @@ func newError(kind error, r reason.Reason, params ...reason.Params) *Error {
 
 func invalid(r reason.Reason, params ...reason.Params) *Error {
 	return newError(ErrInvalid, r, params...)
+}
+
+func invalidField(r reason.Reason, params reason.Params, fields ...string) *Error {
+	e := newError(ErrInvalid, r, params)
+	e.Fields = fields
+	return e
+}
+
+func onField(err error, field string) error {
+	var problem *Error
+	if errors.As(err, &problem) {
+		problem.Fields = []string{field}
+	}
+	return err
 }
 
 func conflict(r reason.Reason, params ...reason.Params) *Error {

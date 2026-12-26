@@ -506,7 +506,7 @@ func TestABadLinkFormSaysWhatIsWrongInTheCustomersLanguage(t *testing.T) {
 	got := a.visit(http.MethodPost, "/l/"+link.Id, map[string]string{"Accept-Language": "ar"}, url.Values{"name": {"Faisal"}, "phone": {"call me"}})
 
 	require.Equal(t, http.StatusUnprocessableEntity, got.status)
-	require.Contains(t, got.body, "يجب أن يتكون رقم الهاتف")
+	require.Contains(t, got.body, "رقم الهاتف غير صحيح")
 	require.Contains(t, got.body, `name="name" value="Faisal"`, "what they typed stays in the form")
 }
 
@@ -706,10 +706,39 @@ func TestTheMerchantChoosesWhichDetailsTheCheckoutAsksFor(t *testing.T) {
 		_, err := a.checkout.CreateAttempt(a.asCustomer(a.secretOf(cs)), r)
 		return err
 	}
-	require.Equal(t, "CUSTOMER_CONTACT_REQUIRED", explain(t, pay(lean, &checkoutpbv1.CustomerDetails{Name: "Faisal Alqahtani"})).reason)
+	noContact := explain(t, pay(lean, &checkoutpbv1.CustomerDetails{Name: "Faisal Alqahtani"}))
+	require.Equal(t, "CUSTOMER_CONTACT_REQUIRED", noContact.reason)
+	require.Len(t, noContact.violations, 2, "either box would do, so the error names both")
+	require.Equal(t, "customer.email", noContact.violations[0].GetField())
+	require.Equal(t, "customer.phone", noContact.violations[1].GetField())
+	twoLines := explain(t, pay(lean, &checkoutpbv1.CustomerDetails{Name: "Faisal\nAlqahtani", Phone: "+966501234567"}))
+	require.Equal(t, "TEXT_NOT_ONE_LINE", twoLines.reason)
+	require.Len(t, twoLines.violations, 1)
+	require.Equal(t, "customer.name", twoLines.violations[0].GetField(), "a name on two lines is refused on the name box, like any other name problem")
 	require.Equal(t, "CUSTOMER_NAME_REQUIRED", explain(t, pay(lean, &checkoutpbv1.CustomerDetails{Phone: "+966501234567"})).reason)
 	require.Equal(t, "CUSTOMER_PHONE_REQUIRED", explain(t, pay(delivery, &checkoutpbv1.CustomerDetails{Name: "Faisal Alqahtani", Email: "faisal@example.com"})).reason)
 	require.NoError(t, pay(delivery, &checkoutpbv1.CustomerDetails{Name: "Faisal Alqahtani", Phone: "+966501234567"}))
+
+	short := attemptRequest(lean.PaymentIntent.Id, "tok-fields-short")
+	short.Customer = &checkoutpbv1.CustomerDetails{Name: "Faisal Alqahtani", Phone: "05012"}
+	_, err := a.checkout.CreateAttempt(a.asArabicCustomer(a.secretOf(lean)), short)
+	refused := explain(t, err)
+	require.Equal(t, "PHONE_INVALID", refused.reason)
+	require.Equal(t, "ar", refused.locale)
+	require.Len(t, refused.violations, 1, "the error names the box to fix")
+	require.Equal(t, "customer.phone", refused.violations[0].GetField())
+	require.Equal(t, "PHONE_INVALID", refused.violations[0].GetReason())
+	require.Equal(t, refused.localized, refused.violations[0].GetLocalizedMessage().GetMessage())
+	require.Contains(t, refused.violations[0].GetDescription(), "country code")
+
+	local := attemptRequest(lean.PaymentIntent.Id, "tok-fields-local")
+	local.Customer = &checkoutpbv1.CustomerDetails{Name: "Faisal Alqahtani", Phone: "3600 1234"}
+	a.fake.WillForToken("tok-fields-local", gatewaytest.Approve)
+	_, err = a.checkout.CreateAttempt(a.asCustomer(a.secretOf(lean)), local)
+	require.NoError(t, err)
+	paid, err := a.sessions.GetCheckoutSession(a.asMerchant(), &paymentspbv1.GetCheckoutSessionRequest{CheckoutSessionId: lean.Id})
+	require.NoError(t, err)
+	require.Equal(t, "+97336001234", paid.PaymentIntent.Payer.GetPhone(), "a Bahraini dinar checkout reads a local number as Bahraini and keeps the full number")
 }
 
 func TestASharedPaymentLinkShowsAPictureOfWhatItAsksFor(t *testing.T) {

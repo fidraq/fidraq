@@ -71,19 +71,19 @@ func (f CustomerFields) Form() CustomerForm {
 
 func (f CustomerForm) check(c CustomerDetails) error {
 	if f.Name == AskRequired && c.Name == "" {
-		return invalid(reason.CustomerNameRequired)
+		return invalidField(reason.CustomerNameRequired, nil, "customer.name")
 	}
 	if f.EmailOrPhone {
 		if c.Email == "" && c.Phone == "" {
-			return invalid(reason.CustomerContactRequired)
+			return invalidField(reason.CustomerContactRequired, nil, "customer.email", "customer.phone")
 		}
 		return nil
 	}
 	if f.Email == AskRequired && c.Email == "" {
-		return invalid(reason.CustomerEmailRequired)
+		return invalidField(reason.CustomerEmailRequired, nil, "customer.email")
 	}
 	if f.Phone == AskRequired && c.Phone == "" {
-		return invalid(reason.CustomerPhoneRequired)
+		return invalidField(reason.CustomerPhoneRequired, nil, "customer.phone")
 	}
 	return nil
 }

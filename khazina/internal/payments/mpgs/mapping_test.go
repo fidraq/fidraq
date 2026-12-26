@@ -303,8 +303,8 @@ func TestRedactionHidesTheSessionKey(t *testing.T) {
 	require.Nil(t, Redaction.RequestBody)
 }
 
-func TestAPhoneWithoutACountryCodeIsLeftOut(t *testing.T) {
-	require.Nil(t, customerOf(gateway.Payer{Phone: "0501234567"}))
+func TestTheCustomerIsSentOnlyWhenThereIsSomethingToSend(t *testing.T) {
+	require.Nil(t, customerOf(gateway.Payer{Name: "Faisal"}))
 	require.Equal(t, &mpgs.Customer{MobilePhone: "+966501234567"}, customerOf(gateway.Payer{Phone: "+966501234567"}))
 	require.Nil(t, nameOf(gateway.Payer{}))
 }

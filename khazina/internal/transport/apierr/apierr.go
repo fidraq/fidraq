@@ -53,7 +53,31 @@ func From(ctx context.Context, err error) *connect.Error {
 	if code == connect.CodeUnavailable {
 		log.Ctx(ctx).Warn().Err(err).Msg("the payment gateway failed")
 	}
-	return New(ctx, code, why, params).WithCause(err)
+	out := New(ctx, code, why, params)
+	var problem *payments.Error
+	if errors.As(err, &problem) && len(problem.Fields) > 0 {
+		out = withViolations(ctx, out, problem.Fields, why, params)
+	}
+	return out.WithCause(err)
+}
+
+func withViolations(ctx context.Context, out *connect.Error, fields []string, why reason.Reason, params reason.Params) *connect.Error {
+	locale, message := localized(ctx, why, params)
+	description := Localize(i18n.WithLanguage(ctx, language.English), why, params)
+	violations := make([]*errdetails.BadRequest_FieldViolation, 0, len(fields))
+	for _, field := range fields {
+		violations = append(violations, &errdetails.BadRequest_FieldViolation{
+			Field:            field,
+			Description:      description,
+			Reason:           string(why),
+			LocalizedMessage: &errdetails.LocalizedMessage{Locale: locale.String(), Message: message},
+		})
+	}
+	detail, err := connectproto.NewErrorDetail(&errdetails.BadRequest{FieldViolations: violations})
+	if err != nil {
+		return out
+	}
+	return out.WithDetail(detail)
 }
 
 func classify(ctx context.Context, err error) (connect.Code, reason.Reason, reason.Params) {

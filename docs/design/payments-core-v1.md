@@ -914,7 +914,7 @@ Authentication is [Initiate Authentication](https://credimax.gateway.mastercard.
 3. Authenticate Payer runs next: at once when there is no device check, otherwise in `Continue`. The page calls it when the check finishes. If the page never does, a job scheduled 5 seconds after the wait limit calls it, so a closed tab does not strand the attempt.
 4. Every later `Continue` reads the `auth` transaction with Retrieve Transaction.
 
-Authenticate Payer also carries what the bank's risk engine asks for: the customer's email, their phone when it has a country code, and their name as the name on the card. An `INVALID_REQUEST` from it fails the attempt with `processing_error`, so the customer can try again.
+Authenticate Payer also carries what the bank's risk engine asks for: the customer's email, their phone (always stored in E.164), and their name as the name on the card. An `INVALID_REQUEST` from it fails the attempt with `processing_error`, so the customer can try again.
 
 **Reading an answer.** The adapter first checks the answer is ours: order id, transaction `auth`, type `AUTHENTICATION`, currency, and the amount once it has been sent. A mismatch is an error and alerts (`gateway_mismatch`), so nothing is decided on it. Then the authentication status is read before the recommendation, and the first row that matches wins. The order matters: on the sandbox a failed challenge returns `AUTHENTICATION_FAILED` together with `DO_NOT_PROCEED`, and read the other way every failed OTP would tell the customer "Card declined".
 
@@ -1016,7 +1016,7 @@ Every error carries:
 - an `ErrorInfo` with a stable reason in UPPER_SNAKE_CASE (`AMOUNT_TOO_PRECISE`, `SESSION_CANCELED`), the domain `fidraq.com`, and the values the message needs (`{"currency": "BHD"}`). Clients decide on the reason, never on the text. Reasons are only ever added. They are Go constants in `internal/pkg/reason`.
 - a `LocalizedMessage` in the caller's language, chosen from `Accept-Language`: Arabic or English for now, and anything else gets English.
 - the plain `message`, always in English, for developers and logs.
-- for a request that breaks its proto rules, a `BadRequest` naming every bad field, each with its own reason (`FIELD_REQUIRED`, `FIELD_PATTERN`, ...) and localized message.
+- for a request with bad fields, a `BadRequest` naming every bad field, each with its own reason and localized message. Proto rules give reasons like `FIELD_REQUIRED` and `FIELD_PATTERN`; checks in the service name the fields they refuse too, such as `customer.phone` with `PHONE_INVALID`, or both `customer.email` and `customer.phone` with `CUSTOMER_CONTACT_REQUIRED`.
 
 Two errors carry a detail, so a client acts without another call. When `CreateAttempt` is refused because another attempt is active, the error carries that attempt. A failed gateway check carries the saved gateway and the reason to show.
 

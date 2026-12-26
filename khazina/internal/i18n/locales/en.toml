@@ -64,7 +64,7 @@ METADATA_KEY_INVALID = "Each metadata key must be 1 to 40 characters of plain te
 METADATA_VALUE_INVALID = "Each metadata value must be at most 500 characters of plain text on one line."
 ENVIRONMENT_UNKNOWN = "Unknown environment \"{environment}\"."
 EMAIL_INVALID = "This is not a valid email address."
-PHONE_INVALID = "The phone number must be 6 to 15 digits, optionally starting with +."
+PHONE_INVALID = "This phone number is not right. Enter it with its country code, like +966\u00a050\u00a0123\u00a04567."
 
 INTENT_PAID = "This payment is already paid."
 INTENT_CANCELED = "This payment was canceled."

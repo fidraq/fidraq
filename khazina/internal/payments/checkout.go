@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"net/mail"
 	"net/url"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -21,6 +20,7 @@ import (
 	"github.com/fidraq/fidraq/khazina/internal/payments/store"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/metadata"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/money"
+	phonepkg "github.com/fidraq/fidraq/khazina/internal/pkg/phone"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
 )
 
@@ -37,8 +37,6 @@ const (
 	maxCustomerEmail   = 320
 	maxReturnURL       = 2048
 )
-
-var phoneNumber = regexp.MustCompile(`^\+?[0-9]{6,15}$`)
 
 type Money struct {
 	Amount   string
@@ -142,19 +140,25 @@ func fingerprint(request any) ([]byte, error) {
 	return sum[:], nil
 }
 
-func validText(name, value string, limit int) (string, error) {
+func validText(field, value string, limit int) (string, error) {
+	value, err := oneLine(field, value, limit)
+	return value, onField(err, field)
+}
+
+func oneLine(name, value string, limit int) (string, error) {
 	if !plainText(value, false) {
 		return "", invalid(reason.TextNotOneLine, reason.Params{"field": name})
 	}
 	return trimmedWithin(name, value, limit)
 }
 
-func validLines(name, value string, limit int) (string, error) {
+func validLines(field, value string, limit int) (string, error) {
 	value = strings.ReplaceAll(value, "\r\n", "\n")
 	if !plainText(value, true) {
-		return "", invalid(reason.TextNotPlain, reason.Params{"field": name})
+		return "", invalidField(reason.TextNotPlain, reason.Params{"field": field}, field)
 	}
-	return trimmedWithin(name, value, limit)
+	value, err := trimmedWithin(field, value, limit)
+	return value, onField(err, field)
 }
 
 func plainText(value string, lines bool) bool {
@@ -184,38 +188,24 @@ func validEnvironment(env store.Environment) error {
 	return nil
 }
 
-var phoneMarks = strings.NewReplacer("-", "", "(", "", ")", "", ".", "")
-
-func PlainPhone(phone string) string {
-	digits := strings.Map(func(r rune) rune {
-		switch {
-		case r >= '٠' && r <= '٩':
-			return '0' + r - '٠'
-		case r >= '۰' && r <= '۹':
-			return '0' + r - '۰'
-		}
-		return r
-	}, phone)
-	return phoneMarks.Replace(strings.Join(strings.Fields(digits), ""))
-}
-
-func (d CustomerDetails) clean() (CustomerDetails, error) {
+func (d CustomerDetails) clean(currency money.Currency) (CustomerDetails, error) {
 	var err error
 	if d.Name, err = validText("customer.name", d.Name, maxCustomerName); err != nil {
 		return d, err
 	}
-	d.Phone = PlainPhone(d.Phone)
-	if !plainText(d.Email, false) {
-		return d, invalid(reason.EmailInvalid)
+	phone, ok := phonepkg.E164(d.Phone, phonepkg.RegionFor(string(currency)))
+	if !ok {
+		return d, invalidField(reason.PhoneInvalid, nil, "customer.phone")
 	}
-	if d.Phone != "" && !phoneNumber.MatchString(d.Phone) {
-		return d, invalid(reason.PhoneInvalid)
+	d.Phone = phone
+	if !plainText(d.Email, false) {
+		return d, invalidField(reason.EmailInvalid, nil, "customer.email")
 	}
 	d.Email = strings.TrimSpace(d.Email)
 	if d.Email != "" {
 		addr, parseErr := mail.ParseAddress(d.Email)
 		if parseErr != nil || addr.Address != d.Email || len(d.Email) > maxCustomerEmail {
-			return d, invalid(reason.EmailInvalid)
+			return d, invalidField(reason.EmailInvalid, nil, "customer.email")
 		}
 	}
 	return d, nil

@@ -52,7 +52,9 @@ message CustomerDetails {
       example: {yaml: "Abdullah Al-Qahtani"}
     }
   ];
-  // The customer's phone number: 6 to 15 digits, optionally starting with +.
+  // The customer's phone number, kept in E.164 form like +966501234567. A number
+  // typed without its country code belongs to the country of the currency, or
+  // to Saudi Arabia when several countries share that currency.
   string phone = 2 [
     (google.api.field_behavior) = OPTIONAL,
     (gnostic.openapi.v3.property) = {
