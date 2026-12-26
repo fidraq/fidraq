@@ -1,6 +1,8 @@
 {
   "brand.name": "Fidraq",
   "header.docs": "Docs",
+  "header.sections": "Docs sections",
+  "header.website": "Fidraq website",
   "header.guides": "Guides",
   "header.reference": "API reference",
   "header.dashboard": "Dashboard",
