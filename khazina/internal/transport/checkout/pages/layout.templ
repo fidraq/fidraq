@@ -1,6 +1,6 @@
 package pages
 
-templ document(c Copy, assets Assets, title string, preload []string, share *Share, body templ.Attributes) {
+templ document(c Copy, assets Assets, title string, preload []string, fonts bool, share *Share, body templ.Attributes) {
 	<!DOCTYPE html>
 	<html lang={ c.Lang.String() } dir={ c.Dir() }>
 		<head>
@@ -26,7 +26,7 @@ templ document(c Copy, assets Assets, title string, preload []string, share *Sha
 					<meta name="twitter:card" content="summary"/>
 				}
 			}
-			if c.Arabic() {
+			if fonts && c.Arabic() {
 				for _, font := range assets.ArabicFonts() {
 					<link rel="preload" as="font" type="font/woff2" href={ font } crossorigin="anonymous"/>
 				}
@@ -43,7 +43,7 @@ templ document(c Copy, assets Assets, title string, preload []string, share *Sha
 }
 
 templ payLayout(c Copy, assets Assets, s Summary, body templ.Attributes) {
-	@document(c, assets, c.F("pay_merchant", map[string]string{"merchant": s.Merchant}), nil, shareOf(c, s), body) {
+	@document(c, assets, c.F("pay_merchant", map[string]string{"merchant": s.Merchant}), nil, true, shareOf(c, s), body) {
 		<div class="app">
 			<aside class="overview">
 				<div class="business">

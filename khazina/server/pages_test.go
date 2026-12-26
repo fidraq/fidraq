@@ -124,6 +124,7 @@ func TestEveryCheckoutPageIsLockedDown(t *testing.T) {
 	require.Contains(t, csp, "frame-ancestors 'self'", "a hosted session's element sits only inside our own page")
 	require.Equal(t, "SAMEORIGIN", element.header.Get("X-Frame-Options"))
 	require.Contains(t, element.body, `<link rel="preload" as="script" href="https://gateway.fidraq.test/hosted-fields.js">`, "the element starts fetching the gateway's card script with its own first response")
+	require.Contains(t, element.body, `"scripts":["https://gateway.fidraq.test/hosted-fields.js"]`, "the element runs the gateway's script as soon as it arrives, without waiting for its own calls")
 	require.NotContains(t, checkout.body, `rel="preload"`, "the page itself never asks for gateway code")
 
 	for name, got := range map[string]page{
@@ -179,6 +180,11 @@ func TestTheCheckoutSpeaksTheCustomersLanguage(t *testing.T) {
 	font := a.visit(http.MethodGet, "/assets/v1/plex-arabic-600.woff2", nil, nil)
 	require.Equal(t, http.StatusOK, font.status)
 	require.Equal(t, "font/woff2", font.header.Get("Content-Type"))
+	for _, frame := range []string{"/element", "/challenge"} {
+		framed := a.visit(http.MethodGet, "/c/"+cs.Id+frame+"?lang=ar", nil, nil)
+		require.Contains(t, framed.body, `lang="ar" dir="rtl"`, frame)
+		require.NotContains(t, framed.body, `as="font"`, "%s: a frame inside the page leaves the line to the card fields; the page already fetches the font", frame)
+	}
 	english := a.visit(http.MethodGet, "/c/"+cs.Id+"?lang=en", nil, nil)
 	require.NotContains(t, english.body, "plex-arabic", "English pages never pay for the Arabic font")
 	require.Contains(t, arabic.body, `href="/c/`+cs.Id+`?lang=en"`, "the switch offers the other language")

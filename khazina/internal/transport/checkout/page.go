@@ -142,6 +142,7 @@ type elementData struct {
 	IntentID     string            `json:"intentId"`
 	Lang         string            `json:"lang"`
 	AcceptHeader string            `json:"acceptHeader"`
+	Scripts      []string          `json:"scripts"`
 	Text         map[string]string `json:"text"`
 }
 
@@ -306,6 +307,7 @@ func (p *Pages) element(w http.ResponseWriter, r *http.Request) {
 			IntentID:     publicid.Encode(publicid.Intent, view.IntentID),
 			Lang:         c.Lang.String(),
 			AcceptHeader: acceptHeader(r),
+			Scripts:      append([]string{}, view.ClientScripts...),
 			Text:         c.Texts(),
 		},
 	}))

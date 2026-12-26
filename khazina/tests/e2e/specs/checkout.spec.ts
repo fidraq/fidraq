@@ -157,6 +157,8 @@ test('a second tab sees the payment in progress and takes over after the first c
 
   await second.goto(session.url);
   await expect(second.locator('[data-screen="in_progress"]')).toBeVisible({ timeout: 30000 });
+  await expect(paymentElement(second).locator('body[data-card-ready]')).toBeAttached({ timeout: 30000 });
+  await expect(second.locator('[data-screen="in_progress"]'), 'the card form finishing behind the notice does not pull the second tab back to paying').toBeVisible();
 
   await first.getByRole('dialog').getByRole('button').click();
   await expect(first.getByRole('dialog')).toBeHidden();

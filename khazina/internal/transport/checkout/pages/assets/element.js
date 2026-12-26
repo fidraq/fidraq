@@ -158,14 +158,22 @@
     }
   }
 
+  const scripts = new Map()
+
   function loadScript(src) {
-    return new Promise((resolve, reject) => {
-      const script = document.createElement("script")
-      script.src = src
-      script.onload = () => resolve()
-      script.onerror = () => reject(new Error("the card form script did not load"))
-      document.head.append(script)
-    })
+    if (!scripts.has(src)) {
+      scripts.set(
+        src,
+        new Promise((resolve, reject) => {
+          const script = document.createElement("script")
+          script.src = src
+          script.onload = () => resolve()
+          script.onerror = () => reject(new Error("the card form script did not load"))
+          document.head.append(script)
+        }),
+      )
+    }
+    return scripts.get(src)
   }
 
   function watchLoading() {
@@ -483,7 +491,7 @@
     return call("PrepareMethod", { checkoutSessionId: data.sessionId, method: "PAYMENT_METHOD_CARD" })
   }
 
-  async function openCard(prepared) {
+  async function openCard(prepared, checked) {
     if (state.card) {
       return
     }
@@ -497,17 +505,19 @@
     window.addEventListener("blur", () => {
       state.wanted = null
     })
-    let config
-    try {
-      config = await (prepared ?? prepareCard())
-    } catch (error) {
-      if (SESSION_ENDED.has(error.reason)) {
+    const [prepare] = await Promise.allSettled([prepared, checked])
+    if (state.checkout?.state !== "STATE_OPEN") {
+      return
+    }
+    if (prepare.status === "rejected") {
+      if (SESSION_ENDED.has(prepare.reason.reason)) {
         await refreshCheckout()
         return
       }
-      cardUnavailable(error.message)
+      cardUnavailable(prepare.reason.message)
       return
     }
+    const config = prepare.value
     const [name, form] = Object.entries(config.card ?? {}).find(([key]) => Object.hasOwn(drivers, key)) ?? []
     if (!form) {
       cardUnavailable()
@@ -529,7 +539,6 @@
     }
     state.wanted = null
     cycleBrands()
-    emit("open")
   }
 
   function browser() {
@@ -1033,11 +1042,10 @@
     compact(message.compact)
     watchSize()
     const prepared = prepareCard()
-    prepared.catch(() => {})
-    const open = await refreshCheckout()
-    if (state.checkout?.state === "STATE_OPEN") {
-      await openCard(prepared)
-    }
+    const checked = refreshCheckout()
+    const card = openCard(prepared, checked)
+    const open = await checked
+    await card
     post({ type: "ready" })
     if (open && state.cardReady) {
       emit("open")
@@ -1077,6 +1085,9 @@
         break
     }
   })
+  for (const src of data.scripts) {
+    loadScript(src).catch(() => {})
+  }
   const hello = () => window.parent.postMessage({ fidraq: CHANNEL, type: "hello" }, "*")
   let hellos = 0
   state.hello = setInterval(() => (state.parent || ++hellos > HELLO_LIMIT ? clearInterval(state.hello) : hello()), HELLO_MS)
