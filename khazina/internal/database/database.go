@@ -161,6 +161,7 @@ const migrateLock int64 = 4_736_120_955_817
 
 const (
 	databaseWait     = 2 * time.Minute
+	connectAttempt   = 5 * time.Second
 	writerWait       = 20 * time.Second
 	writerRetryFirst = 50 * time.Millisecond
 	writerRetryLast  = 500 * time.Millisecond
@@ -184,7 +185,9 @@ func connectWhenUp(ctx context.Context, dsn string) (*pgx.Conn, error) {
 	ctx, cancel := context.WithTimeout(ctx, databaseWait)
 	defer cancel()
 	for {
-		conn, err := pgx.Connect(ctx, dsn)
+		attempt, cancelAttempt := context.WithTimeout(ctx, connectAttempt)
+		conn, err := pgx.Connect(attempt, dsn)
+		cancelAttempt()
 		if err == nil {
 			return conn, nil
 		}

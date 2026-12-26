@@ -18,6 +18,7 @@ const (
 	WriterServing WriterState = iota
 	WriterShuttingDown
 	WriterGone
+	WriterSilent
 )
 
 type MovingWriter struct {
@@ -56,10 +57,14 @@ func (w *MovingWriter) accept() {
 		}
 		w.mu.Lock()
 		state := w.state
-		if state == WriterServing {
+		switch state {
+		case WriterServing:
 			w.open[client] = struct{}{}
 			w.logins++
-		} else {
+		case WriterSilent:
+			w.open[client] = struct{}{}
+			w.turned++
+		default:
 			w.turned++
 		}
 		w.mu.Unlock()
@@ -70,6 +75,7 @@ func (w *MovingWriter) accept() {
 			w.work.Go(func() { w.refuse(client) })
 		case WriterGone:
 			_ = client.Close()
+		case WriterSilent:
 		}
 	}
 }
