@@ -9,7 +9,7 @@ const inReference = path.startsWith('/api/');
 const notFound = Astro.response.status === 404;
 const home = '/';
 const atHome = path === home;
-const inGuides = !inReference && !atHome && Astro.locals.starlightRoute.entry.id !== '404';
+const inGuides = !inReference && !atHome && !notFound;
 ---
 
 <div class="fd-header">
