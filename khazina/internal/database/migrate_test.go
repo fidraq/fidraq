@@ -46,6 +46,23 @@ func TestAServerWhoseDatabaseNeverComesUpStopsWithAPlainReason(t *testing.T) {
 	require.ErrorContains(t, err, "the database did not accept connections")
 }
 
+func TestAServerWhoseFirstTryHangsConnectsOnceTheDatabaseAnswers(t *testing.T) {
+	writer, dsn := testutil.StartMovingWriter(t, testutil.EmptyDB(t))
+	writer.Become(testutil.WriterSilent)
+	done := make(chan error, 1)
+	start := time.Now()
+	go func() { done <- database.Migrate(context.Background(), dsn) }()
+	writer.WaitForTurnedAway(t, 1)
+	writer.Become(testutil.WriterServing)
+	select {
+	case err := <-done:
+		require.NoError(t, err)
+		require.Less(t, time.Since(start), 15*time.Second)
+	case <-time.After(30 * time.Second):
+		t.Fatal("the server kept waiting on a connection that never answered")
+	}
+}
+
 var oneTransaction = regexp.MustCompile(`(?im)^\s*(begin|commit|rollback|start\s+transaction|vacuum|create\s+(unique\s+)?index\s+concurrently|drop\s+index\s+concurrently|alter\s+system|reindex\s+.*concurrently)\b`)
 
 func TestEveryMigrationRunsInOneTransactionSoAStoppedOneLeavesNothingBehind(t *testing.T) {
