@@ -45,6 +45,24 @@ Change it in `fidraq.yaml` and run `helm upgrade` as above.
 
 Join more servers to the cluster; with k3s, as [agents](https://docs.k3s.io/quick-start#install-script). API and dashboard pods spread across them at the next upgrade, or now with `kubectl rollout restart deployment fidraq-khazina fidraq-diwan`. Postgres pods prefer separate servers, and each one keeps its disk where it was created, so put Postgres on network storage (`postgres.storageClass`) if pods should be able to move.
 
+## Rate limits
+
+Fidraq slows down anyone who calls too often. The main limits, each counted per minute:
+
+| Limit | Default | Setting |
+| --- | --- | --- |
+| Checkout calls, per customer IP address and per checkout session | 30 | `CHECKOUT_CALLS_PER_MINUTE` |
+| Payment link opens, per customer IP address | 10 | `LINK_OPENS_PER_MINUTE` |
+| Sign-in emails asked for, per IP address | 10 | `SIGN_IN_EMAILS_PER_MINUTE` |
+| API calls, per API key | 1,500 | `API_KEY_CALLS_PER_MINUTE` |
+| API calls with a wrong key, per IP address | 20 | `API_KEY_FAILURES_PER_MINUTE` |
+
+Change one through `khazina.extraEnv`. An IPv6 caller counts as their whole `/64` network, so they can't get a fresh allowance by changing address inside it.
+
+**Each API pod counts on its own, in memory.** With two pods a caller can get up to twice each limit, depending on how your ingress spreads their requests, and a pod that restarts starts counting from zero. For each limit a pod remembers the 100,000 callers it saw most recently; when more than that arrive within a minute it forgets the one it saw longest ago instead of turning new visitors away, so a flood of addresses never locks your customers out. The limits take the pressure off Fidraq and your gateway; they are not a firewall. Put a CDN or your ingress controller's own limits in front for anything stricter.
+
+The limits read the customer's address from your proxy, so they only work when [`trustedProxies`](/self-host/kubernetes/#settings) is right. Too narrow, and every customer looks like your ingress and shares one allowance. Too wide, and a caller can claim any address in a header and get a fresh allowance each time.
+
 ## Uninstall
 
 `helm uninstall fidraq` removes the API, the dashboard, the Ingress, the network policies and the backup settings. It keeps the database, `fidraq-db`, with its disks and its Secrets, so a mistaken uninstall loses no payments. Until you install again, nothing backs the database up and no network policy guards it.

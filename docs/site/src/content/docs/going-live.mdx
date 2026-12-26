@@ -9,9 +9,7 @@ import { Steps } from '@astrojs/starlight/components';
 
 1. **Connect your gateway.** Switch the dashboard to live mode, open Settings, then Gateways, and add your Mastercard Gateway (MPGS) merchant: the merchant id and API password your bank gave you. Fidraq checks them with the gateway before saving.
 
-2. **Turn on payment updates.** MPGS then tells Fidraq about a payment within seconds; without updates, Fidraq checks every unfinished payment itself, only more slowly. On the gateway's card, choose Set up. In Merchant Administration open Admin, then Webhook Notifications, tick Enabled, keep the format JSON/REST, leave Notification URL empty, and paste the Notification Secret into Fidraq. The card shows "Receiving" after the first update arrives.
-
-   MPGS delivers updates only to an address that offers an RSA certificate. If yours offers only ECDSA, the card never shows "Receiving", but payments still finish: Fidraq asks MPGS about any payment it hasn't heard back on, about two minutes later. To check yours, run `openssl s_client -connect api.example.com:443 -tls1_2 -cipher ECDHE-RSA-AES128-GCM-SHA256 </dev/null`: it must connect.
+2. **Turn on payment updates.** MPGS then tells Fidraq about a payment within seconds; without updates, Fidraq checks every unfinished payment itself, only more slowly. On the gateway's card, choose Set up. In Merchant Administration open Admin, then Webhook Notifications, tick Enabled, keep the format JSON/REST, leave Notification URL empty, and paste the Notification Secret into Fidraq. The card shows "Receiving" after the first update arrives. If it never does and you host Fidraq yourself, [check the API's certificate](/self-host/kubernetes/#install).
 
 3. **Add your domains** if you use an embedded page or elements: Settings, then Domains, in live mode.
 

@@ -1,6 +1,9 @@
 import fs from 'fs';
+import http from 'http';
+import type { AddressInfo } from 'net';
 import path from 'path';
 import { test, expect, tunnelHeaders } from '../fixtures/test';
+import { watchForPolicyViolations } from '../fixtures/fidraq';
 import { askForCode, copy, dashboard, emailCode, enterCode, expectHome, newEmail, onboard, signInThroughDashboard, type Lang } from '../fixtures/dashboard';
 
 function reasonText(lang: Lang, reason: string): string {
@@ -81,4 +84,73 @@ test('signing out in one tab signs out the other', async ({ page, context }) => 
   await other.waitForURL('**/sign-in');
   await expect(other.getByRole('heading', { name: t('sign_in_title') }), 'switching back to the other tab shows it signed out').toBeVisible();
   expect(new URL(other.url()).origin).toBe(new URL(dashboard()).origin);
+});
+
+test('the dashboard runs only its own scripts, calls only its own API and frames only the checkout preview', async ({ page, baseURL }) => {
+  const violations = await watchForPolicyViolations(page);
+  const t = copy('en');
+  await page.emulateMedia({ colorScheme: 'dark' });
+
+  const first = await page.goto(`${dashboard()}/sign-in`);
+  const headers = first!.headers();
+  expect(headers['content-security-policy']).toContain("default-src 'none'");
+  expect(headers['content-security-policy'], 'the only frame is the payment link preview from the checkout').toContain(`frame-src ${new URL(baseURL!).origin};`);
+  expect(headers['x-content-type-options']).toBe('nosniff');
+  expect(headers['referrer-policy'], 'account and payment ids in the address never reach another site').toBe('same-origin');
+  expect(headers['cross-origin-opener-policy']).toBe('same-origin');
+  expect(headers['strict-transport-security']).toBe('max-age=31536000');
+  await expect(page.locator('html'), 'the theme script still runs before the first paint').toHaveClass(/dark/);
+
+  await signInThroughDashboard(page, 'en', newEmail('saud'));
+  await onboard(page, 'en', 'Saud Al-Harbi', 'Saud Books');
+  await expectHome(page, 'en');
+  const account = new URL(page.url()).pathname.split('/')[1];
+
+  const call = await page.evaluate(async () => {
+    const res = await fetch('/api/fidraq.dashboard.workspace.v1.WorkspaceService/GetWorkspace', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    return { status: res.status, policy: res.headers.get('content-security-policy'), sniff: res.headers.get('x-content-type-options') };
+  });
+  expect(call, 'an API answer through the dashboard carries the API\'s own headers once, not the page\'s on top').toEqual({ status: 200, policy: "default-src 'none'; frame-ancestors 'none'", sniff: 'nosniff' });
+
+  await page.goto(`${dashboard()}/${account}/test/links/new`);
+  await page.getByLabel(t('link_what')).fill('Najdi dates, 1 kg');
+  const preview = page.frameLocator(`iframe[title="${t('preview_title')}"]`);
+  await expect(preview.getByText('Najdi dates, 1 kg'), 'the checkout preview loads inside the dashboard and follows the form').toBeVisible();
+
+  await page.goto(`${dashboard()}/${account}/nothing-here`);
+  await expect(page.getByRole('heading', { name: t('not_found_title') })).toBeVisible();
+  await expect(page.getByRole('button', { name: t('not_found_nudge') })).toBeVisible();
+
+  const sent = await page.evaluate(async () => {
+    const script = document.createElement('script');
+    script.textContent = 'window.ranInline = true';
+    document.head.append(script);
+    const frame = document.createElement('iframe');
+    frame.src = 'https://shop.example/';
+    document.body.append(frame);
+    return fetch('https://shop.example/collect', { method: 'POST', body: document.cookie }).then(() => 'sent', () => 'refused');
+  });
+  expect(sent, 'a script that got in cannot send anything to another site').toBe('refused');
+  const here = `${new URL(dashboard()).origin}/${account}/nothing-here`;
+  await expect
+    .poll(() => [...violations].sort(), 'up to here nothing the dashboard does itself broke its policy, and the three things tried above are all it refused')
+    .toEqual([`connect-src blocked https://shop.example/collect on ${here}`, `frame-src blocked https://shop.example on ${here}`, `script-src-elem blocked inline on ${here}`]);
+  expect(await page.evaluate(() => (window as unknown as { ranInline?: boolean }).ranInline)).toBeUndefined();
+  await expect(page.getByRole('heading', { name: t('not_found_title') })).toBeVisible();
+});
+
+test('no other site can show the dashboard inside its own page', async ({ page }) => {
+  const refusals: string[] = [];
+  page.on('console', (m) => {
+    if (m.text().includes('frame-ancestors')) refusals.push(m.text());
+  });
+  const shop = http.createServer((_, res) => res.writeHead(200, { 'Content-Type': 'text/html' }).end(`<!doctype html><iframe src="${dashboard()}/sign-in"></iframe>`));
+  await new Promise<void>((listening) => shop.listen(0, '127.0.0.1', listening));
+  try {
+    await page.goto(`http://127.0.0.1:${(shop.address() as AddressInfo).port}/`);
+    await expect.poll(() => refusals.length, { timeout: 30000 }).toBeGreaterThan(0);
+    await expect(page.frameLocator('iframe').getByRole('heading', { name: copy('en')('sign_in_title') })).not.toBeAttached();
+  } finally {
+    shop.close();
+  }
 });

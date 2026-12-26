@@ -211,7 +211,6 @@ func imageError(w http.ResponseWriter, status int) {
 	h := w.Header()
 	h.Set("Content-Type", "text/plain; charset=utf-8")
 	h.Set("Cache-Control", "no-store")
-	h.Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(status)
 	_, _ = io.WriteString(w, http.StatusText(status)+"\n")
 }
@@ -286,6 +285,5 @@ func (p *Pages) sendImage(w http.ResponseWriter, r *http.Request, ctx context.Co
 	h.Set("Content-Type", "image/png")
 	h.Set("ETag", `"`+key+`"`)
 	h.Set("Cache-Control", "public, max-age=300")
-	h.Set("X-Content-Type-Options", "nosniff")
 	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(body))
 }

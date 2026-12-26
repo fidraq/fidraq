@@ -213,7 +213,6 @@ func (s *AssetServer) serve(w http.ResponseWriter, r *http.Request, name string)
 	if a.immutable {
 		h.Set("Cache-Control", "public, max-age=31536000, immutable")
 	}
-	h.Set("X-Content-Type-Options", "nosniff")
 	body, etag := a.body, `"`+a.etag+`"`
 	if a.gzipped != nil {
 		h.Add("Vary", "Accept-Encoding")
