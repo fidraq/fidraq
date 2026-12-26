@@ -7,6 +7,7 @@ import { pipeline } from 'stream';
 export const payerIP = '8.8.8.8';
 
 const keyHeader = 'x-fidraq-e2e-key';
+export const edgeAnswerHeader = 'x-fidraq-e2e-edge';
 
 export function tunnelHeaders(): Record<string, string> {
   const key = process.env.KHAZINA_TEST_EDGE_KEY;
@@ -43,13 +44,13 @@ export async function startEdge(key: string): Promise<{ server: http.Server; por
     if (!holdsKey(req.headers[keyHeader], expected) && !fromTheGateway(req)) {
       note(`deny ${label}`);
       req.resume();
-      res.writeHead(404).end();
+      res.writeHead(404, { [edgeAnswerHeader]: 'no key' }).end();
       return;
     }
     if (!upstreams) {
       note(`wait ${label}`);
       req.resume();
-      res.writeHead(503).end();
+      res.writeHead(503, { [edgeAnswerHeader]: 'khazina is not up yet' }).end();
       return;
     }
     const { [keyHeader]: _, ...headers } = req.headers;
@@ -77,9 +78,12 @@ export async function startEdge(key: string): Promise<{ server: http.Server; por
       if (!res.writableFinished) upstream.destroy();
     });
     upstream.on('error', (err) => {
-      note(`fail ${label} upstream: ${err.message}`);
-      if (res.destroyed) return;
-      if (!res.headersSent) res.writeHead(502);
+      if (res.destroyed) {
+        note(`gone ${label} the client left before the answer`);
+        return;
+      }
+      note(`fail ${label} upstream: ${err.message} after ${Date.now() - started}ms`);
+      if (!res.headersSent) res.writeHead(502, { [edgeAnswerHeader]: `no answer from behind the edge, ${(err as NodeJS.ErrnoException).code ?? 'no error code'}` });
       res.end();
     });
     pipeline(req, upstream, (err) => err && note(`fail ${label} request: ${err.message}`));

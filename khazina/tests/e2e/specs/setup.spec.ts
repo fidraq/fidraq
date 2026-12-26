@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { edgeAnswerHeader } from '../fixtures/edge';
 import { test, expect, payerIP, tunnelHeaders } from '../fixtures/test';
 import { ApiKeyService } from '@fidraq/proto/fidraq/dashboard/developer/v1/api_keys_pb';
 import { apiKey, checkoutSession, dashboard, logSince, logSize, sandboxMerchant, watchForPolicyViolations } from '../fixtures/fidraq';
@@ -85,7 +86,9 @@ test('a stranger who knows the tunnel address reaches nothing', async () => {
   for (const key of [undefined, 'not-the-key']) {
     const headers: Record<string, string> = {};
     if (key) headers['x-fidraq-e2e-key'] = key;
-    expect((await fetch(`${base}/health`, { headers })).status).toBe(404);
+    const health = await fetch(`${base}/health`, { headers });
+    expect(health.status).toBe(404);
+    expect(health.headers.get(edgeAnswerHeader), 'the edge marks the answers it makes itself, so a failed test can tell them from khazina and Cloudflare').toBe('no key');
     const login = await fetch(`${base}/api/fidraq.dashboard.auth.v1.AuthService/StartEmailSignIn`, {
       method: 'POST',
       headers: { ...headers, 'Content-Type': 'application/json' },

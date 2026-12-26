@@ -17,6 +17,12 @@ export async function startTunnel(edgePort: number, name: string): Promise<Tunne
   return { process: { kill: tunnel.close }, publicUrl: tunnel.url };
 }
 
+export function warnAboutQuickTunnels() {
+  console.warn(
+    '⚠️  KHAZINA_TEST_TUNNEL_TOKEN is not set, so this run opens two Cloudflare quick tunnels. Cloudflare gives quick tunnels no uptime guarantee, and in our runs it started refusing new ones with 429 after a few runs from one address. Run mise run setup:tunnels once to get a tunnel of your own; every later run uses it.',
+  );
+}
+
 export interface FixedTunnelSettings {
   token: string;
   checkoutHost: string;

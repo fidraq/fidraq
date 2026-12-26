@@ -17,10 +17,8 @@ export const dashboard = () => {
   return url;
 };
 
-let people = 0;
 export function newEmail(name: string): string {
-  people += 1;
-  return `${name}.${Date.now().toString(36)}${people}@example.com`;
+  return `${name}.${crypto.randomUUID()}@example.com`;
 }
 
 export async function emailCode(box: Inbox): Promise<string> {

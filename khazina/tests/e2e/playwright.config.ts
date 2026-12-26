@@ -15,7 +15,7 @@ export default defineConfig({
     timezoneId: 'Asia/Riyadh',
 
     screenshot: 'only-on-failure',
-    video: 'retain-on-failure',
+    video: process.env.CI ? 'off' : 'retain-on-failure',
     trace: process.env.CI ? 'off' : 'retain-on-failure',
   },
 
