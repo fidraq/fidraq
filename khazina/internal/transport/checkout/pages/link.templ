@@ -7,11 +7,12 @@ templ LinkPage(v Link) {
 				<fieldset class="preview-fields" disabled>
 					<h2 class="section-title">{ v.Copy.T("details_heading") }</h2>
 					<p class="intro">{ v.Copy.T("link_intro") }</p>
-					@previewFields(v.Copy)
+					@previewFields(v.Copy, v.Assets, v.Customer.Country)
 					<button class="button" type="button">{ v.Copy.T("link_continue") }</button>
 				</fieldset>
 			</form>
 			<script src={ v.Assets.Preview } defer></script>
+			<script src={ v.Assets.Phone } defer></script>
 		} else if v.Available {
 			<form class="pay" method="post" action={ templ.SafeURL(v.Action) }>
 				if v.Customer.AsksAnything() {
@@ -21,10 +22,13 @@ templ LinkPage(v Link) {
 				if v.Error != "" {
 					<p class="banner" role="alert">{ v.Error }</p>
 				}
-				@contactFields(v.Copy, v.Customer)
+				@contactFields(v.Copy, v.Assets, v.Customer)
 				@nameField(v.Copy, v.Customer.Name)
 				<button class="button" type="submit">{ v.Copy.T("link_continue") }</button>
 			</form>
+			if v.Customer.Phone.Shown() {
+				<script src={ v.Assets.Phone } defer></script>
+			}
 		} else {
 			@message(v.Copy.T("link_unavailable_title"), v.Copy.F("link_unavailable_body", map[string]string{"merchant": v.Summary.Merchant}))
 		}

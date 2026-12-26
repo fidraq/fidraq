@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -22,6 +23,7 @@ import (
 	"github.com/fidraq/fidraq/khazina/internal/payments"
 	"github.com/fidraq/fidraq/khazina/internal/payments/store"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/money"
+	"github.com/fidraq/fidraq/khazina/internal/pkg/phone"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/publicid"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
 	"github.com/fidraq/fidraq/khazina/internal/transport/apierr"
@@ -137,6 +139,7 @@ type pageData struct {
 	ReturnURL    string            `json:"returnUrl,omitempty"`
 	Lang         string            `json:"lang"`
 	Screen       pages.Screen      `json:"screen"`
+	PhoneScript  string            `json:"phoneScript"`
 	Text         map[string]string `json:"text"`
 }
 
@@ -253,12 +256,13 @@ func (p *Pages) page(w http.ResponseWriter, r *http.Request, ctx context.Context
 		back = returnURL
 	}
 	data := pageData{
-		SessionID: publicid.Encode(publicid.Session, view.SessionID),
-		Embedded:  embedded,
-		ReturnURL: returnURL,
-		Lang:      c.Lang.String(),
-		Screen:    screen,
-		Text:      c.Texts(pages.HostedTexts),
+		SessionID:   publicid.Encode(publicid.Session, view.SessionID),
+		Embedded:    embedded,
+		ReturnURL:   returnURL,
+		Lang:        c.Lang.String(),
+		Screen:      screen,
+		PhoneScript: p.assets.Paths.Phone,
+		Text:        c.Texts(pages.HostedTexts),
 	}
 	if !embedded {
 		data.ClientSecret = view.ClientSecret
@@ -276,7 +280,7 @@ func (p *Pages) page(w http.ResponseWriter, r *http.Request, ctx context.Context
 			ShareImage:    share,
 		},
 		Screen:   screen,
-		Customer: customerFields(view.Customer, view.Entered, view.Form),
+		Customer: customerFields(view.Customer, view.Entered, view.Form, view.Currency, ""),
 		Embedded: embedded,
 		Element:  elementSource(screen, data.SessionID, c.Lang.String(), !embedded),
 		Data:     data,
@@ -372,7 +376,7 @@ func sources(hosts []string) string {
 	return strings.Join(out, " ")
 }
 
-func customerFields(locked, entered payments.CustomerDetails, form payments.CustomerForm) pages.Customer {
+func customerFields(locked, entered payments.CustomerDetails, form payments.CustomerForm, currency money.Currency, chosen string) pages.Customer {
 	field := func(lockedValue, enteredValue string, ask payments.Ask) pages.Field {
 		if lockedValue != "" {
 			return pages.Field{Value: lockedValue, Locked: true}
@@ -387,7 +391,19 @@ func customerFields(locked, entered payments.CustomerDetails, form payments.Cust
 	if form.EmailOrPhone && locked.Email == "" && locked.Phone == "" {
 		c.Contact = pages.Field{Value: cmp.Or(entered.Email, entered.Phone), Ask: string(payments.AskRequired)}
 	}
+	region := phone.RegionFor(string(currency))
+	if phone.DialCode(chosen) != 0 {
+		region = strings.ToUpper(chosen)
+	}
+	if numbered, national, ok := phone.Split(c.Phone.Value); ok {
+		region, c.Phone.Value = numbered, national
+	}
+	c.Country = phoneCountry(region)
 	return c
+}
+
+func phoneCountry(region string) pages.PhoneCountry {
+	return pages.PhoneCountry{Region: region, Dial: strconv.Itoa(phone.DialCode(region))}
 }
 
 func (p *Pages) returned(w http.ResponseWriter, r *http.Request) {
@@ -460,6 +476,7 @@ func (p *Pages) linkPreview(w http.ResponseWriter, r *http.Request) {
 		Copy:          c,
 		Assets:        p.assets.Paths,
 		Summary:       pages.Summary{Preview: true},
+		Customer:      pages.Customer{Country: phoneCountry(phone.HomeRegion)},
 		PreviewOrigin: p.dashboard,
 		CurrencyNames: string(names),
 	}))
@@ -481,10 +498,11 @@ func (p *Pages) openLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	form := pages.LinkForm{
-		Name:    r.PostForm.Get("name"),
-		Phone:   r.PostForm.Get("phone"),
-		Email:   r.PostForm.Get("email"),
-		Contact: r.PostForm.Get("contact"),
+		Name:         r.PostForm.Get("name"),
+		Phone:        r.PostForm.Get("phone"),
+		PhoneCountry: r.PostForm.Get("phone_country"),
+		Email:        r.PostForm.Get("email"),
+		Contact:      r.PostForm.Get("contact"),
 	}
 	ip, err := rpc.PeerIP(r.Context())
 	if err != nil {
@@ -495,9 +513,11 @@ func (p *Pages) openLink(w http.ResponseWriter, r *http.Request) {
 		p.renderLink(w, r, ctx, c, http.StatusTooManyRequests, page, linkID, form, c.T("too_many_requests"))
 		return
 	}
+	customer := linkDetails(form)
+	customer.Phone = phone.InCountry(customer.Phone, form.PhoneCountry)
 	session, err := p.links.Open(payments.WithCaller(ctx, payments.Visitor{}), payments.OpenPaymentLinkRequest{
 		ID:       linkID,
-		Customer: linkDetails(form),
+		Customer: customer,
 	})
 	if perr := (*payments.Error)(nil); errors.As(err, &perr) && (perr.Reason == reason.NoActiveGateway || perr.Reason == reason.CurrencyNotAccepted) {
 		p.renderLink(w, r, ctx, c, http.StatusConflict, page, linkID, form, c.F("unavailable_body", map[string]string{"merchant": page.MerchantName}))
@@ -556,7 +576,7 @@ func (p *Pages) renderLink(w http.ResponseWriter, r *http.Request, ctx context.C
 			ShareImage:    p.imageURL(c, "/l/"+publicid.Encode(publicid.Link, linkID), card),
 		},
 		Available: page.Available,
-		Customer:  customerFields(payments.CustomerDetails{}, linkDetails(form), page.Form),
+		Customer:  customerFields(payments.CustomerDetails{}, linkDetails(form), page.Form, page.Currency, form.PhoneCountry),
 		Error:     problem,
 		Action:    action.String(),
 	}))

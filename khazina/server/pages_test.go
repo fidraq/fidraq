@@ -464,7 +464,8 @@ func TestOpeningALinkGoesToANewCheckout(t *testing.T) {
 	require.Equal(t, "ar", location.Query().Get("lang"), "the language the customer chose follows them")
 	checkout := a.visit(http.MethodGet, location.Path, nil, nil)
 	require.Regexp(t, `name="name" value="Faisal" readonly data-locked`, checkout.body, "what they typed on the link page is fixed on the checkout")
-	require.Regexp(t, `name="phone" value="\+966550000000" readonly data-locked`, checkout.body)
+	require.Regexp(t, `name="phone" value="55 000 0000" readonly data-locked`, checkout.body)
+	require.Regexp(t, `name="phone_country" aria-label="Country code" dir="ltr" autocomplete="tel-country-code" disabled [^>]*><option value="SA" data-dial="966" selected>\+966</option>`, checkout.body, "a fixed number shows its own country, locked like the number")
 }
 
 func TestTheLinkPagesOneContactBoxTakesAnEmailOrAPhone(t *testing.T) {
@@ -472,7 +473,7 @@ func TestTheLinkPagesOneContactBoxTakesAnEmailOrAPhone(t *testing.T) {
 	link := a.link(true)
 	for typed, want := range map[string]string{
 		"faisal@example.com": `name="email" value="faisal@example.com" readonly data-locked`,
-		"+966 55 000 0000":   `name="phone" value="\+966550000000" readonly data-locked`,
+		"+966 55 000 0000":   `name="phone" value="55 000 0000" readonly data-locked`,
 	} {
 		got := a.visit(http.MethodPost, "/l/"+link.Id, nil, url.Values{"name": {"Faisal"}, "contact": {typed}})
 		require.Equal(t, http.StatusSeeOther, got.status, typed)
@@ -484,6 +485,46 @@ func TestTheLinkPagesOneContactBoxTakesAnEmailOrAPhone(t *testing.T) {
 	empty := a.visit(http.MethodPost, "/l/"+link.Id, nil, url.Values{"name": {"Faisal"}, "contact": {""}})
 	require.Equal(t, http.StatusUnprocessableEntity, empty.status)
 	require.Contains(t, empty.body, "Enter an email or a phone number")
+}
+
+func TestALinkPhoneBoxStartsAtTheCurrencysCountryAndReadsTheNumberInTheChosenOne(t *testing.T) {
+	a := newAPI(t, 30)
+	link, err := a.links.CreatePaymentLink(a.asMerchant(), &paymentspbv1.CreatePaymentLinkRequest{
+		AccountId: a.accountID(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST, Amount: "5", CurrencyCode: "BHD", Description: "Gym month",
+		CustomerFields: &paymentspbv1.CustomerFields{Name: paymentspbv1.CustomerFields_REQUIREMENT_REQUIRED, Phone: paymentspbv1.CustomerFields_REQUIREMENT_REQUIRED},
+	})
+	require.NoError(t, err)
+
+	page := a.visit(http.MethodGet, "/l/"+link.Id, nil, nil)
+	require.Regexp(t, `<option value="BH" data-dial="973" selected>\+973</option>`, page.body, "a dinar link starts at Bahrain")
+	require.Contains(t, page.body, `<span class="dial" aria-hidden="true" data-code>+973</span>`)
+	require.Regexp(t, `<script src="/assets/v1/phone.js" defer>`, page.body)
+
+	refused := a.visit(http.MethodPost, "/l/"+link.Id, nil, url.Values{"name": {"Faisal"}, "phone": {"3600 1234"}, "phone_country": {"SA"}})
+	require.Equal(t, http.StatusUnprocessableEntity, refused.status, "a Bahraini number under a chosen Saudi code is wrong, not quietly read as Bahraini")
+	require.Regexp(t, `<option value="SA" data-dial="966" selected>\+966</option>`, refused.body, "the country they chose stays chosen")
+	require.Contains(t, refused.body, `name="phone" value="3600 1234"`, "and what they typed stays as typed")
+
+	opened := a.visit(http.MethodPost, "/l/"+link.Id, nil, url.Values{"name": {"Faisal"}, "phone": {"050 123 4567"}, "phone_country": {"SA"}})
+	require.Equal(t, http.StatusSeeOther, opened.status)
+	checkout := a.visit(http.MethodGet, opened.header.Get("Location"), nil, nil)
+	require.Regexp(t, `name="phone" value="50 123 4567" readonly data-locked`, checkout.body)
+	require.Regexp(t, `<option value="SA" data-dial="966" selected>`, checkout.body)
+
+	written := a.visit(http.MethodPost, "/l/"+link.Id, nil, url.Values{"name": {"Faisal"}, "phone": {"+1 416 555 0123"}, "phone_country": {"SA"}})
+	require.Equal(t, http.StatusSeeOther, written.status, "a number written with its own code wins over the picker")
+	require.Regexp(t, `<option value="CA" data-dial="1" selected>`, a.visit(http.MethodGet, written.header.Get("Location"), nil, nil).body)
+
+	withoutScript := a.visit(http.MethodPost, "/l/"+link.Id, nil, url.Values{"name": {"Faisal"}, "phone": {"3600 1234"}, "phone_country": {"BH"}})
+	require.Equal(t, http.StatusSeeOther, withoutScript.status, "without scripts the box still sends the one country the server drew")
+	require.Regexp(t, `name="phone" value="3600 1234" readonly data-locked`, a.visit(http.MethodGet, withoutScript.header.Get("Location"), nil, nil).body)
+
+	unknown := a.visit(http.MethodPost, "/l/"+link.Id, nil, url.Values{"name": {"Faisal"}, "phone": {"3600 1234"}, "phone_country": {"XX"}})
+	require.Equal(t, http.StatusSeeOther, unknown.status, "a country we do not know is ignored, and the number is read as the currency's country")
+
+	freephone := a.visit(http.MethodPost, "/l/"+link.Id, nil, url.Values{"name": {"Faisal"}, "phone": {"+800 1234 5678"}, "phone_country": {"SA"}})
+	require.Equal(t, http.StatusSeeOther, freephone.status)
+	require.Regexp(t, `name="phone" value="\+80012345678" readonly data-locked`, a.visit(http.MethodGet, freephone.header.Get("Location"), nil, nil).body, "a number that belongs to no country stays whole in the box rather than losing its code")
 }
 
 func TestALinkWithNoGatewayTellsThePayerNotTheMerchant(t *testing.T) {

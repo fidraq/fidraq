@@ -25,6 +25,7 @@ card_request_failed = "The card service couldn't take your card details just now
 details_heading = "Contact information"
 name = "Name"
 phone = "Phone number"
+phone_country = "Country code"
 email = "Email"
 email_or_phone = "Email or phone"
 name_on_card = "Name on card"

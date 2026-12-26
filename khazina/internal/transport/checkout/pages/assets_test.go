@@ -3,9 +3,11 @@ package pages
 import (
 	"bytes"
 	"compress/gzip"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -55,4 +57,33 @@ func TestAssetsAreSentCompressedToBrowsersThatAcceptIt(t *testing.T) {
 	font := fetchAsset(t, s, s.Paths.Fonts["plex-arabic-400.woff2"], map[string]string{"Accept-Encoding": "gzip"})
 	require.Empty(t, font.Header().Get("Content-Encoding"))
 	require.Empty(t, font.Header().Get("Vary"))
+}
+
+func TestEachFlagIsItsOwnFileCachedForAYearAndTheTableNamesEveryCountry(t *testing.T) {
+	s, err := LoadAssets()
+	require.NoError(t, err)
+	require.Regexp(t, `^/assets/flags/[0-9a-f]{12}/$`, s.Paths.Flags)
+
+	flag := fetchAsset(t, s, s.Paths.Flags+"sa.png", map[string]string{"Accept-Encoding": "gzip"})
+	require.Equal(t, http.StatusOK, flag.Code)
+	require.Equal(t, "image/png", flag.Header().Get("Content-Type"))
+	require.Equal(t, "public, max-age=31536000, immutable", flag.Header().Get("Cache-Control"), "a flag's address changes with its bytes, so browsers keep it")
+	require.Empty(t, flag.Header().Get("Content-Encoding"), "a PNG is already compressed")
+	require.Less(t, flag.Body.Len(), 2048)
+	require.Equal(t, http.StatusNotFound, fetchAsset(t, s, "/assets/flags/000000000000/sa.png", nil).Code)
+
+	table := fetchAsset(t, s, s.Paths.Phones, nil)
+	require.Equal(t, http.StatusOK, table.Code)
+	require.Equal(t, "no-cache", table.Header().Get("Cache-Control"))
+	var got struct {
+		Regions map[string]int      `json:"regions"`
+		Shared  map[string][]string `json:"shared"`
+		Leading map[string]string   `json:"leading"`
+	}
+	require.NoError(t, json.Unmarshal(table.Body.Bytes(), &got))
+	require.Equal(t, 966, got.Regions["SA"])
+	require.Equal(t, "US", got.Shared["1"][0])
+	for region := range got.Regions {
+		require.Equal(t, http.StatusOK, fetchAsset(t, s, s.Paths.Flags+strings.ToLower(region)+".png", nil).Code, region)
+	}
 }

@@ -52,6 +52,9 @@ type Assets struct {
 	Return    string
 	Preview   string
 	Refused   string
+	Phone     string
+	Phones    string
+	Flags     string
 	Fonts     map[string]string
 }
 
@@ -74,6 +77,12 @@ type Customer struct {
 	Phone   Field
 	Email   Field
 	Contact Field
+	Country PhoneCountry
+}
+
+type PhoneCountry struct {
+	Region string
+	Dial   string
 }
 
 func (c Customer) AsksAnything() bool {
@@ -149,10 +158,11 @@ func (c Checkout) shows(s Screen) bool {
 }
 
 type LinkForm struct {
-	Name    string
-	Phone   string
-	Email   string
-	Contact string
+	Name         string
+	Phone        string
+	PhoneCountry string
+	Email        string
+	Contact      string
 }
 
 type Link struct {

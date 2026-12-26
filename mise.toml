@@ -285,9 +285,15 @@ run = [
   "gofmt -w khazina/internal/pkg/brand/brand_gen.go",
 ]
 
+[tasks."gen:flags"]
+description = "Draw the checkout's phone country flags as small PNGs from flag-icons (the version diwan pins), one for each country the phone library knows"
+depends = ["install"]
+dir = "khazina"
+run = "go run ./internal/pkg/phone/regions | bun ../packages/brand/flags.ts internal/transport/checkout/pages/assets/flags ../diwan"
+
 [tasks.gen]
 description = "Run all code generation"
-depends = ["gen:sql", "gen:templ", "gen:proto", "gen:i18n", "gen:currencies", "gen:brand", "gen:stray"]
+depends = ["gen:sql", "gen:templ", "gen:proto", "gen:i18n", "gen:currencies", "gen:brand", "gen:stray", "gen:flags"]
 
 # ---------------------------------------------------------------------------
 # lint

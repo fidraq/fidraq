@@ -38,3 +38,60 @@ func TestNumbersNoCountryUsesAreRefused(t *testing.T) {
 	require.True(t, ok, "no number is fine; whether one is needed is the form's call")
 	require.Empty(t, got)
 }
+
+func TestTheChosenCountryReadsANumberWithoutItsCode(t *testing.T) {
+	cases := map[[2]string]string{
+		{"0501234567", "SA"}:         "+966501234567",
+		{"50 123 4567", "SA"}:        "+966501234567",
+		{"٠٥٠١٢٣٤٥٦٧", "SA"}:         "+966501234567",
+		{"3600 1234", "BH"}:          "+97336001234",
+		{"+973 3600 1234", "SA"}:     "+97336001234",
+		{"00973 3600 1234", "SA"}:    "+97336001234",
+		{"٠٠٩٧٣٣٦٠٠١٢٣٤", "SA"}:      "+97336001234",
+		{"(416) 555-0123", "CA"}:     "+14165550123",
+		{"3600 1234", "SA"}:          "+966 3600 1234",
+		{"call me", "SA"}:            "call me",
+		{"0501234567", "ZZ"}:         "0501234567",
+		{"", "SA"}:                   "",
+		{"\u200e050 123 4567", "SA"}: "+966501234567",
+	}
+	for in, want := range cases {
+		require.Equal(t, want, InCountry(in[0], in[1]), in)
+	}
+	got, ok := E164(InCountry("3600 1234", "SA"), RegionFor("BHD"))
+	require.False(t, ok, "a Bahraini local number under a chosen Saudi code is refused, not read as Bahraini because the price is in dinars: %s", got)
+}
+
+func TestAStoredNumberSplitsIntoItsCountryAndTheRest(t *testing.T) {
+	for e164, want := range map[string][2]string{
+		"+966501234567": {"SA", "50 123 4567"},
+		"+97336001234":  {"BH", "3600 1234"},
+		"+14165550123":  {"CA", "416-555-0123"},
+		"+12125550123":  {"US", "212-555-0123"},
+		"+77012345678":  {"KZ", "701 234 5678"},
+	} {
+		region, national, ok := Split(e164)
+		require.True(t, ok, e164)
+		require.Equal(t, want, [2]string{region, national}, e164)
+	}
+	_, _, ok := Split("0501234567")
+	require.False(t, ok)
+	_, _, ok = Split("+80012345678")
+	require.False(t, ok, "a freephone number belongs to no country, so it stays whole in the box")
+}
+
+func TestThePagesTableNamesEveryCountryAndHowToTellSharedCodesApart(t *testing.T) {
+	table, err := ClientTable()
+	require.NoError(t, err)
+	require.Len(t, table.Regions, len(Regions()))
+	require.Equal(t, "US", table.Shared["1"][0], "the main country comes first")
+	require.Contains(t, table.Shared["1"], "CA")
+	require.Equal(t, "GB", table.Shared["44"][0])
+	require.Equal(t, "RU", table.Shared["7"][0])
+	require.Equal(t, "242", table.Leading["BS"])
+	require.Equal(t, "7", table.Leading["KZ"])
+	require.NotContains(t, table.Shared, "966")
+	for region, digits := range table.Leading {
+		require.Regexp(t, `^[0-9|()\[\]\-?:]+$`, digits, "%s: browsers read this pattern as is, so it may use only digits, classes and alternatives", region)
+	}
+}

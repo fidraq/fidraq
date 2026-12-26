@@ -25,6 +25,7 @@ card_request_failed = "تعذّر على خدمة البطاقات استلام 
 details_heading = "بيانات التواصل"
 name = "الاسم"
 phone = "رقم الهاتف"
+phone_country = "رمز الدولة"
 email = "البريد الإلكتروني"
 email_or_phone = "البريد الإلكتروني أو الجوال"
 name_on_card = "الاسم على البطاقة"

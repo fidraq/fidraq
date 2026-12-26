@@ -47,6 +47,22 @@
     for (const input of ownInputs()) {
       input.readOnly = on
     }
+    const country = countrySelect()
+    if (country && !$('[data-pay-form] input[name="phone"][data-locked]')) {
+      country.disabled = on
+    }
+  }
+
+  function countrySelect() {
+    return $('[data-pay-form] select[name="phone_country"]')
+  }
+
+  function withCountryCode(value) {
+    const option = countrySelect()?.selectedOptions[0]
+    if (!option || plainPhone(value).startsWith("+")) {
+      return value
+    }
+    return `+${option.dataset.dial} ${value}`
   }
 
   function readyToPay() {
@@ -65,6 +81,9 @@
       if (input && !input.hasAttribute("data-locked") && input.value.trim() !== "") {
         out[name] = input.value.trim()
       }
+    }
+    if (out.phone) {
+      out.phone = withCountryCode(out.phone)
     }
     if (out.contact) {
       out[out.contact.includes("@") ? "email" : "phone"] = out.contact
@@ -216,6 +235,11 @@
     const phone = plainPhone(value)
     return phone.startsWith("+") ? INTERNATIONAL.test(phone) : LOCAL.test(phone)
   }
+
+  function problemOfPhone(input, value) {
+    const full = input.name === "phone" ? withCountryCode(value) : value
+    return phoneLooksRight(full) ? "" : "bad_phone"
+  }
   const NEEDED = { name: "need_name", contact: "need_contact", email: "need_email", phone: "need_phone" }
 
   function problemOf(input) {
@@ -227,8 +251,8 @@
     if (kind === "email" && (!EMAIL.test(value) || value.length > 320)) {
       return "bad_email"
     }
-    if (kind === "phone" && !phoneLooksRight(value)) {
-      return "bad_phone"
+    if (kind === "phone") {
+      return problemOfPhone(input, value)
     }
     return ""
   }
@@ -421,6 +445,28 @@
       window.addEventListener("message", onMessage)
       toParent({ type: "hello" })
     })
+  }
+
+  let phonePicker = false
+
+  function loadPhonePicker() {
+    if (phonePicker || !data.phoneScript || !countrySelect()) {
+      return
+    }
+    phonePicker = true
+    const script = document.createElement("script")
+    script.src = data.phoneScript
+    document.head.append(script)
+  }
+
+  if (document.readyState === "complete") {
+    loadPhonePicker()
+  } else {
+    window.addEventListener("load", loadPhonePicker, { once: true })
+    for (const name of ["pointerdown", "focus", "keydown"]) {
+      countrySelect()?.addEventListener(name, loadPhonePicker, { once: true })
+    }
+    $('[data-pay-form] input[name="phone"]:not([data-locked])')?.addEventListener("input", loadPhonePicker, { once: true })
   }
 
   const reportSize = watchSize()
