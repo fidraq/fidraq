@@ -1,4 +1,5 @@
 import { CheckoutSession_State, PaymentIntent_State, UiMode } from '@fidraq/proto/fidraq/payments/v1/types_pb';
+import { Notifications_State } from '@fidraq/proto/fidraq/dashboard/gateway/v1/gateway_pb';
 import { test, expect } from '../fixtures/test';
 import {
   cardField,
@@ -13,6 +14,7 @@ import {
   fillCard,
   fillDetails,
   frictionlessCard,
+  gatewayUpdates,
   passChallenge,
   paymentElement,
   paymentLink,
@@ -60,6 +62,9 @@ test('a customer pays a checkout with a 3-D Secure card through the MPGS sandbox
   const paid = await checkoutStatus(merchant, session.id);
   expect(paid.state).toBe(CheckoutSession_State.COMPLETE);
   expect(paid.paymentIntent?.state).toBe(PaymentIntent_State.SUCCEEDED);
+  const paidAt = Date.now();
+  await expect.poll(() => gatewayUpdates(merchant), { message: 'MPGS sends its payment updates to the public API address', timeout: 240000, intervals: [2000] }).toBe(Notifications_State.RECEIVING);
+  info.annotations.push({ type: 'mpgs-update-delay', description: `${Math.round((Date.now() - paidAt) / 1000)}s after the payment page showed paid` });
 
   await page.reload();
   await expect(page.locator('[data-screen="paid"]')).toBeVisible();
