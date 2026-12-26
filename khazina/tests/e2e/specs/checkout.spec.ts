@@ -4,6 +4,7 @@ import { Notifications_State } from '@fidraq/proto/fidraq/dashboard/gateway/v1/g
 import { test, expect } from '../fixtures/test';
 import { tunnelHeaders } from '../fixtures/edge';
 import {
+  attemptCount,
   cardField,
   cardFormReady,
   challengeCard,
@@ -137,6 +138,10 @@ test('a declined card says why and lets the customer try again', async ({ page }
   await expect(page.locator('[data-pay]')).toBeEnabled();
   const open = await checkoutStatus(merchant, session.id);
   expect(open.state).toBe(CheckoutSession_State.OPEN);
+
+  await page.locator('[data-pay]').click();
+  await expect(page.locator('[data-screen="failed"]'), 'the card still on the page goes to the bank again, security code included').toBeVisible({ timeout: 60000 });
+  expect(await attemptCount(merchant, session.id)).toBe(2);
   expect(violations).toEqual([]);
 });
 
@@ -360,6 +365,41 @@ test('the details boxes speak up only on leave or pay, and the card moves on by 
   expect((await checkoutStatus(merchant, session.id)).state).toBe(CheckoutSession_State.OPEN);
 });
 
+test('Pay without the security code asks for it at the field in both languages and starts no payment', async ({ page }) => {
+  const merchant = await sandboxMerchant();
+  const session = await checkoutSession(merchant, '1.250', 'Order 1030');
+  const join = session.url.includes('?') ? '&' : '?';
+  const started: string[] = [];
+  page.on('request', (req) => {
+    if (req.url().endsWith('/CreateAttempt')) started.push(req.url());
+  });
+  const element = paymentElement(page);
+  const error = element.locator('[data-error-for="cvc"]');
+
+  for (const [lang, message] of [['ar', 'أدخل رمز الأمان المكوّن من 3 أو 4 أرقام على بطاقتك.'], ['en', 'Enter the 3 or 4 digit security code from your card.']]) {
+    await page.goto(`${session.url}${join}lang=${lang}`);
+    await cardFormReady(page);
+    await fillDetails(page);
+    await fillCard(element, { ...frictionlessCard, cvc: '' });
+    await page.locator('[data-pay]').click();
+
+    await expect(error, `the ${lang} page says what is missing under the card`).toHaveText(message);
+    await expect(element.locator('[data-cell~="securityCode"][data-invalid]'), 'the security code box is marked').toBeAttached();
+    await expect(element.locator('[data-cell~="securityCode"][data-focus="securityCode"]'), 'the cursor moves into the security code').toBeAttached();
+    await expect(page.locator('[data-pay]'), 'Pay is ready for the next press').toBeEnabled();
+    await expect(page.locator('[data-screen="pay"]')).toBeVisible();
+  }
+  expect(started, 'nothing was sent to pay while the code was missing').toEqual([]);
+  expect(await attemptCount(merchant, session.id), 'and the payment has no attempt').toBe(0);
+
+  await page.keyboard.type(frictionlessCard.cvc, { delay: 40 });
+  await expect(cardField(element, 'security-code'), 'typing lands in the security code without another click').toHaveValue(frictionlessCard.cvc);
+  await expect(error, 'the message goes once a code is typed').toBeHidden();
+  await page.locator('[data-pay]').click();
+  await expectPaid(page);
+  expect(await attemptCount(merchant, session.id)).toBe(1);
+});
+
 test("one tap on the card number fills the saved card into the gateway's fields and the name on card into ours, and it pays", async ({ baseURL }) => {
   const browser = await chromium.launch({ channel: 'chromium' });
   try {
@@ -389,6 +429,7 @@ test("one tap on the card number fills the saved card into the gateway's fields 
 
     await expect(paymentElement(page).locator('input[name="name"]'), 'the name on card is in our element, a different origin from the card number, and still fills').toHaveValue('Faisal Alqahtani');
     await expect(number).toHaveValue(/^[\d ]+$/);
+    await expect(cardField(paymentElement(page), 'security-code'), 'the security code sits in its own gateway frame and fills a moment after the number').toHaveValue(frictionlessCard.cvc);
     await paymentElement(page).locator('input[name="email"]').fill('faisal@example.com');
     await page.locator('[data-pay]').click();
     await expectPaid(page);
