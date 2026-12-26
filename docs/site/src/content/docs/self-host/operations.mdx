@@ -1,0 +1,44 @@
+---
+title: Upgrades and scaling
+description: Upgrade Fidraq without dropping payments, choose how many Postgres pods to run, and grow to more servers.
+---
+
+## Upgrade Fidraq
+
+1. Read the [release notes](https://github.com/fidraq/fidraq/releases) for every version you skip over.
+2. [Take a backup](/self-host/backups/#take-a-backup-now).
+3. Upgrade with your settings file, which stays the one place your settings live:
+
+   ```sh
+   helm upgrade fidraq oci://ghcr.io/fidraq/charts/fidraq --values fidraq.yaml
+   ```
+
+   That installs the newest release. Add `--version` with a release number to choose one.
+
+What happens while it runs:
+
+- API and dashboard pods are replaced one at a time. A stopping pod finishes its requests first, and every pod serves every version's pages, so customers in the middle of paying are not interrupted.
+- The first new API pod updates the database tables while the others wait their turn.
+- When a release changes the database's settings or its Postgres minor version, CloudNativePG updates the replica first, then moves the writer to it, which takes seconds. With one Postgres pod it restarts the database in place instead, and payments fail until it is back. A new Postgres major version stops the database while it upgrades.
+
+Check the result with `kubectl get pods` and `kubectl get cluster`, as after the [install](/self-host/kubernetes/).
+
+## Upgrade the operators
+
+cert-manager, CloudNativePG and its Barman Cloud plugin are yours to upgrade. Read each one's upgrade notes, upgrade one at a time with `helm upgrade` and the flags you installed it with, and check backups still run afterwards. A new CloudNativePG restarts the Postgres pods one at a time and ends with a switchover; see its [upgrade guide](https://cloudnative-pg.io/docs/current/installation_upgrade).
+
+## Postgres instances
+
+`postgres.instances` sets how many Postgres pods run. One is the writer; the others are replicas that follow it.
+
+| Instances | What you get |
+| --- | --- |
+| 2, the default | Releases that change the database switch over in seconds. If the writer fails, CloudNativePG promotes the replica. On one server both pods live on its disk, so this doesn't protect against losing the server: backups do. |
+| 3 | On three servers, losing one still leaves a writer and a replica. |
+| 1 | Half the memory and disk. Some releases stop the database while it restarts. |
+
+Change it in `fidraq.yaml` and run `helm upgrade` as above.
+
+## More servers
+
+Join more servers to the cluster; with k3s, as [agents](https://docs.k3s.io/quick-start#install-script). API and dashboard pods spread across them at the next upgrade, or now with `kubectl rollout restart deployment fidraq-khazina fidraq-diwan`. Postgres pods prefer separate servers, and each one keeps its disk where it was created, so put Postgres on network storage (`postgres.storageClass`) if pods should be able to move.

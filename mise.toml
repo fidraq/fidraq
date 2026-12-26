@@ -359,7 +359,7 @@ run = [
 ]
 
 [tasks."lint:versions"]
-description = "Fail if the Go versions (go.work, which mise reads, khazina/go.mod and its Dockerfile) or the Postgres versions (the Helm chart, the e2e tests and dev) disagree, or the self-host guide names another Postgres image than the Helm chart"
+description = "Fail if the Go versions (go.work, which mise reads, khazina/go.mod and its Dockerfile) or the Postgres versions (the Helm chart, the e2e tests and dev) disagree, or the self-host backups page restores with another Postgres image than the Helm chart"
 run = '''
 work=$(awk '$1 == "go" { print $2 }' go.work)
 mod=$(awk '$1 == "go" { print $2 }' khazina/go.mod)
@@ -370,7 +370,7 @@ e2e=$(sed -nE "s/.*PostgreSqlContainer\('postgres:([0-9.]+)'\).*/\1/p" khazina/t
 dev=$(sed -nE 's/^    image: postgres:([0-9.]+)$/\1/p' compose.yaml | sort -u)
 [ -n "$chart" ] && [ "$chart" = "$e2e" ] && [ "$chart" = "$dev" ] || { echo "Postgres in the Helm chart $chart, the e2e tests $e2e and compose.yaml $dev must match" >&2; exit 1; }
 image=$(sed -nE 's|^  imageName: (ghcr.io/cloudnative-pg/postgresql:.+)$|\1|p' deploy/helm/fidraq/values.yaml)
-guide=docs/site/src/content/docs/self-host/kubernetes.mdx
+guide=docs/site/src/content/docs/self-host/backups.mdx
 shown=$(sed -nE 's|^  imageName: (.+)$|\1|p' "$guide" | sort -u)
 [ -n "$image" ] && [ "$shown" = "$image" ] || { echo "$guide restores with the Postgres image ${shown:-(none found)}, but the Helm chart runs $image: they must match" >&2; exit 1; }
 '''

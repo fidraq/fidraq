@@ -5,7 +5,7 @@ export const guides: { key: Key; slugs: string[] }[] = [
   { key: 'sidebar.start', slugs: ['quickstart', 'ai-agents', 'api-keys'] },
   { key: 'sidebar.accept', slugs: ['checkout-modes', 'idempotency'] },
   { key: 'sidebar.after', slugs: ['webhooks', 'errors', 'going-live'] },
-  { key: 'sidebar.selfhost', slugs: ['self-host/kubernetes'] },
+  { key: 'sidebar.selfhost', slugs: ['self-host/kubernetes', 'self-host/backups', 'self-host/monitoring', 'self-host/operations'] },
 ];
 
 export const referenceKey: Key = 'header.reference';

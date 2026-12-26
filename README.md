@@ -19,7 +19,7 @@ Docs, guides and the API reference: [docs.fidraq.com](https://docs.fidraq.com).
 
 ## Self-hosting
 
-[Run on your own server](docs/site/src/content/docs/self-host/kubernetes.mdx): the Helm chart with CloudNativePG, on one server with k3s or on any Kubernetes cluster.
+[Install Fidraq on your server](https://docs.fidraq.com/self-host/kubernetes/): the Helm chart with CloudNativePG, on one server with k3s or on any Kubernetes cluster. Then [backups and restores](https://docs.fidraq.com/self-host/backups/), [monitoring and alerts](https://docs.fidraq.com/self-host/monitoring/), and [upgrades and scaling](https://docs.fidraq.com/self-host/operations/).
 
 Each release publishes the images `ghcr.io/fidraq/fidraq/khazina` and `ghcr.io/fidraq/fidraq/diwan`, and the chart at `oci://ghcr.io/fidraq/charts/fidraq`, all with the same version.
 
