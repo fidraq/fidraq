@@ -1,8 +1,7 @@
 ---
-import { routeLang, translator } from '../lib/i18n';
+import { t } from '../lib/i18n';
 import AgentPrompt from './AgentPrompt.astro';
 
-const t = translator(routeLang(Astro.url));
 ---
 
 <fd-prompt-dialog>

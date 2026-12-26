@@ -120,15 +120,14 @@ body {
   background: var(--fd-chip);
   color: var(--sl-color-white);
   border: 1px solid var(--sl-color-hairline);
-  unicode-bidi: isolate;
-  direction: ltr;
   white-space: nowrap;
 }
 
-.expressive-code,
-.expressive-code pre {
-  direction: ltr;
-  unicode-bidi: isolate;
+@media (max-width: 50rem) {
+  .sl-markdown-content :not(pre) > code {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }
 
 .sl-markdown-content table {

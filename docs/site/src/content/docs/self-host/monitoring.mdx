@@ -1,0 +1,328 @@
+---
+title: Monitoring and alerts
+description: Collect Fidraq's metrics, logs and traces with Grafana Alloy, and page someone when a payment or a backup goes wrong.
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+The chart brings what to watch and when to wake someone: metrics, alert rules and Grafana dashboards. You bring a collector and somewhere to send pages. This page sets up [Grafana Alloy](https://grafana.com/docs/alloy/latest/) sending to any Prometheus, Loki and OpenTelemetry endpoint, such as Grafana Cloud's, then loads the alert rules where they can page.
+
+## Turn on metrics and alerts
+
+The chart describes what to scrape and when to alert with the Prometheus Operator's PodMonitor and PrometheusRule. Install their definitions once per cluster; you don't need the operator itself:
+
+```sh
+helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+helm install prometheus-operator-crds prometheus-community/prometheus-operator-crds --version 34.0.0 --namespace monitoring --create-namespace
+```
+
+Then add to `fidraq.yaml` and run `helm upgrade` with it. The pages here assume Fidraq runs in the namespace `fidraq`, as in the [install](/self-host/kubernetes/):
+
+```yaml
+metrics:
+  podMonitor:
+    enabled: true
+  prometheusRule:
+    enabled: true
+  grafanaDashboards:
+    enabled: true
+networkPolicy:
+  metricsFrom:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: monitoring
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/name: alloy
+```
+
+`metricsFrom` lets only Alloy read the API's admin port, 9464, and Postgres's metrics port, 9187. Name your collector as narrowly as you can: port 9464 also serves the API's profiles.
+
+## Collect with Alloy
+
+<Steps>
+
+1. **Put your backend's token in a Secret.** On Grafana Cloud, make a Cloud access policy token with `metrics:write`, `logs:write` and `traces:write`.
+
+   ```sh
+   kubectl create secret generic alloy-backend --namespace monitoring --from-literal=token='your token'
+   ```
+
+2. **Write Alloy's settings** to `alloy.yaml`. Your stack's Prometheus, Loki and OpenTelemetry pages in the Grafana Cloud portal show each address and user.
+
+   ```yaml
+   controller:
+     type: deployment
+     replicas: 1
+
+   alloy:
+     extraEnv:
+       - name: PROMETHEUS_URL
+         value: https://prometheus.example.com/api/prom/push
+       - name: PROMETHEUS_USER
+         value: "123456"
+       - name: LOKI_URL
+         value: https://logs.example.com/loki/api/v1/push
+       - name: LOKI_USER
+         value: "123456"
+       - name: OTLP_URL
+         value: https://otlp.example.com/otlp
+       - name: OTLP_USER
+         value: "123456"
+       - name: BACKEND_TOKEN
+         valueFrom:
+           secretKeyRef:
+             name: alloy-backend
+             key: token
+     extraPorts:
+       - name: otlp-http
+         port: 4318
+         targetPort: 4318
+         protocol: TCP
+
+   rbac:
+     rules:
+       - apiGroups: [""]
+         resources: [pods, namespaces]
+         verbs: [get, list, watch]
+       - apiGroups: [""]
+         resources: [pods/log]
+         verbs: [get]
+       - apiGroups: [monitoring.coreos.com]
+         resources: [podmonitors]
+         verbs: [get, list, watch]
+
+   networkPolicy:
+     enabled: true
+     policyTypes: [Ingress]
+     ingress:
+       - from:
+           - namespaceSelector:
+               matchLabels:
+                 kubernetes.io/metadata.name: fidraq
+             podSelector:
+               matchLabels:
+                 app.kubernetes.io/name: khazina
+         ports:
+           - port: 4318
+     egress: null
+   ```
+
+   **`rbac.rules` matters.** The `grafana/alloy` chart's default lets Alloy read every Secret and ConfigMap in the cluster, and Fidraq's encryption key lives in a Secret. These rules replace it with only what this setup reads. The network policy lets only Fidraq's API send traces to Alloy. One Alloy pod reads the whole cluster, so nothing is collected twice.
+
+3. **Write what Alloy collects** to `config.alloy`: every PodMonitor's metrics, every pod's logs, and the traces the API sends.
+
+   ```hcl
+   prometheus.operator.podmonitors "all" {
+     forward_to = [prometheus.remote_write.default.receiver]
+   }
+
+   prometheus.remote_write "default" {
+     endpoint {
+       url = sys.env("PROMETHEUS_URL")
+
+       basic_auth {
+         username = sys.env("PROMETHEUS_USER")
+         password = sys.env("BACKEND_TOKEN")
+       }
+     }
+   }
+
+   discovery.kubernetes "pods" {
+     role = "pod"
+   }
+
+   discovery.relabel "logs" {
+     targets = discovery.kubernetes.pods.targets
+
+     rule {
+       source_labels = ["__meta_kubernetes_namespace"]
+       target_label  = "namespace"
+     }
+
+     rule {
+       source_labels = ["__meta_kubernetes_pod_name"]
+       target_label  = "pod"
+     }
+
+     rule {
+       source_labels = ["__meta_kubernetes_pod_container_name"]
+       target_label  = "container"
+     }
+
+     rule {
+       source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_name"]
+       target_label  = "app"
+     }
+   }
+
+   loki.source.kubernetes "pods" {
+     targets    = discovery.relabel.logs.output
+     forward_to = [loki.write.default.receiver]
+   }
+
+   loki.write "default" {
+     endpoint {
+       url = sys.env("LOKI_URL")
+
+       basic_auth {
+         username = sys.env("LOKI_USER")
+         password = sys.env("BACKEND_TOKEN")
+       }
+     }
+   }
+
+   otelcol.receiver.otlp "default" {
+     http {
+       endpoint = "0.0.0.0:4318"
+     }
+
+     output {
+       traces = [otelcol.processor.batch.default.input]
+     }
+   }
+
+   otelcol.processor.batch "default" {
+     output {
+       traces = [otelcol.exporter.otlphttp.default.input]
+     }
+   }
+
+   otelcol.auth.basic "default" {
+     username = sys.env("OTLP_USER")
+     password = sys.env("BACKEND_TOKEN")
+   }
+
+   otelcol.exporter.otlphttp "default" {
+     client {
+       endpoint = sys.env("OTLP_URL")
+       auth     = otelcol.auth.basic.default.handler
+     }
+   }
+   ```
+
+   For a backend without passwords, drop the `basic_auth` blocks, the `otelcol.auth.basic` block and the `auth` line.
+
+4. **Install Alloy:**
+
+   ```sh
+   helm repo add grafana https://grafana.github.io/helm-charts
+   helm install alloy grafana/alloy --version 1.17.0 --namespace monitoring --values alloy.yaml --set-file alloy.configMap.content=config.alloy
+   ```
+
+5. **Check that it can't read secrets.** Both commands must print `no`:
+
+   ```sh
+   kubectl auth can-i get secrets --all-namespaces --as=system:serviceaccount:monitoring:alloy
+   kubectl auth can-i get configmaps --all-namespaces --as=system:serviceaccount:monitoring:alloy
+   ```
+
+</Steps>
+
+To send traces, set the [tracing variables](#traces) with `OTEL_EXPORTER_OTLP_ENDPOINT` as `http://alloy.monitoring:4318`.
+
+**kube-state-metrics** reads every Secret and ConfigMap by default too. Fidraq's alerts don't need it; if you run it for pod and deployment alerts of your own, install it with only the collectors you use:
+
+```yaml
+collectors:
+  - daemonsets
+  - deployments
+  - jobs
+  - nodes
+  - persistentvolumeclaims
+  - pods
+  - statefulsets
+```
+
+## Page someone
+
+### On Grafana Cloud
+
+Grafana Cloud stacks created since April 2026 [can't run data source-managed alert rules](https://grafana.com/whats-new/2026-04-09-data-source-managed-alerts-deprecation/) on their Prometheus, so Alloy's `mimir.rules.kubernetes` can't make the chart's rules page there. Load the chart's PrometheusRules as Grafana-managed rules instead, through Grafana's [import API](https://grafana.com/docs/grafana/latest/alerting/alerting-rules/alerting-migration/), with `kubectl`, `jq` and [`mimirtool`](https://grafana.com/docs/mimir/latest/manage/tools/mimirtool/) (tested with 3.2.7):
+
+<Steps>
+
+1. In Grafana, make a folder for the rules, and a service account with the Editor role and a token for it. The folder's UID is the last part of its address, after `/dashboards/f/`.
+
+2. Run this after every `helm upgrade` of Fidraq:
+
+   ```sh
+   rm -rf rules && mkdir rules
+   kubectl get prometheusrules --namespace fidraq --output json \
+     | jq --compact-output '.items[] | {namespace: .metadata.name, groups: .spec.groups}' \
+     | while IFS= read -r rule; do
+         printf '%s\n' "$rule" > "rules/$(printf '%s' "$rule" | jq --raw-output .namespace).yaml"
+       done
+   MIMIR_ADDRESS="https://your-stack.grafana.net/api/convert/" MIMIR_AUTH_TOKEN="$GRAFANA_TOKEN" MIMIR_TENANT_ID=1 \
+     mimirtool rules sync rules/*.yaml \
+     --extra-headers "X-Grafana-Alerting-Datasource-UID=grafanacloud-prom" \
+     --extra-headers "X-Grafana-Alerting-Folder-UID=$FOLDER_UID" \
+     --extra-headers "X-Grafana-Alerting-Exec-Err-State=Error" \
+     --concurrency 1
+   ```
+
+   `grafanacloud-prom` is the UID of Grafana Cloud's own Prometheus data source; on your own Grafana, use your Prometheus data source's UID. `Exec-Err-State=Error` makes a rule whose query fails raise an error instead of staying quiet. `--concurrency 1` is required by the import API.
+
+3. Point Grafana's default notification policy at whoever is on call, such as Grafana IRM, PagerDuty or Slack.
+
+</Steps>
+
+`rules sync` makes the folder hold exactly the chart's rules, with one subfolder per PrometheusRule. The rules are locked in Grafana's interface: change them in the chart, and the next sync puts them back.
+
+### With Prometheus and Alertmanager
+
+The Prometheus Operator evaluates PrometheusRules and scrapes PodMonitors by itself. With `kube-prometheus-stack`, set `prometheus.prometheusSpec.ruleSelectorNilUsesHelmValues=false` and `prometheus.prometheusSpec.podMonitorSelectorNilUsesHelmValues=false`, or it only reads its own release's rules and PodMonitors. Or leave those as they are and label Fidraq's objects the way it looks for them, with `metrics.podMonitor.labels.release` and `metrics.prometheusRule.labels.release` set to its release name. Either way, let its Prometheus pods in through `networkPolicy.metricsFrom`.
+
+## What the alerts mean
+
+`FidraqAlert` fires when the API raises an alert, one page per kind. The API's log line with the same `alert` field names the payment, attempt or gateway and says what to do.
+
+| `alert` | Means |
+| --- | --- |
+| `capture_after_end` | A payment went through for an attempt Fidraq had already ended. Refund it. |
+| `capture_unresolved` | An attempt has waited over an hour for its gateway to confirm the capture. |
+| `paid_before_capture` | A gateway reported a payment before Fidraq captured it. |
+| `gateway_mismatch` | A gateway's answer did not match the request it answered. |
+| `gateway_rejected` | The gateway refused a capture without processing it. |
+| `gateway_unexpected` | A gateway sent an error or an answer Fidraq does not know. |
+| `gateway_check_failed` | A gateway that payments are routed to failed its check. |
+| `gateway_currency_lost` | An active gateway stopped taking a currency. Payments in it stop unless another active gateway takes it. |
+| `internal_error` | A request failed with an unexpected error. |
+| `untranslatable_error` | An error's message could not be filled in, so the caller got a generic one. |
+
+With backups on, four more rules page when Postgres can't copy its changes to the bucket or falls behind, or a nightly backup fails or goes missing. Their descriptions say what to run.
+
+The rules read the series the PodMonitors scrape. If you scrape the API another way, keep its `namespace` label.
+
+## Logs
+
+Every pod logs one JSON object per line to standard output. Requests are logged with their route, like `/c/{session}`, never the address with its ids, and with the trace they belong to when tracing is on.
+
+## Traces
+
+The API speaks OpenTelemetry (OTLP) and reads the standard [`OTEL_*` variables](https://opentelemetry.io/docs/specs/otel/configuration/sdk-environment-variables/). Set them in `khazina.extraEnv`:
+
+```yaml
+khazina:
+  extraEnv:
+    - name: OTEL_EXPORTER_OTLP_ENDPOINT
+      value: http://alloy.monitoring:4318
+    - name: OTEL_METRICS_EXPORTER
+      value: none
+    - name: OTEL_TRACES_SAMPLER
+      value: parentbased_traceidratio
+    - name: OTEL_TRACES_SAMPLER_ARG
+      value: "0.1"
+    - name: OTEL_RESOURCE_ATTRIBUTES
+      value: deployment.environment.name=production
+```
+
+This keeps one trace in ten. `OTEL_METRICS_EXPORTER` is `none` because Alloy already scrapes `/metrics`. To send straight to a backend that needs a key, add `OTEL_EXPORTER_OTLP_HEADERS` from a Secret with `valueFrom.secretKeyRef`. The chart adds the namespace, pod and node to `OTEL_RESOURCE_ATTRIBUTES`, so a pod's traces, metrics and logs line up; for that reason it must be a plain value. The API refuses to start on a protocol, sampler or ratio it would otherwise ignore, and says which.
+
+## Profiles
+
+The API serves Go's profiles on port 9464 at `/debug/pprof/`. Point a profiling collector at it, such as Alloy's [`pyroscope.scrape`](https://grafana.com/docs/alloy/latest/reference/components/pyroscope/pyroscope.scrape/), to see where its time and memory go.
+
+## Dashboards
+
+`metrics.grafanaDashboards.enabled=true` adds Fidraq's payments and system dashboards as a ConfigMap labelled `grafana_dashboard`, which Grafana's sidecar loads. For a Grafana elsewhere, such as Grafana Cloud, import the JSON from the chart's [`dashboards` folder](https://github.com/fidraq/fidraq/tree/main/deploy/helm/fidraq/dashboards).

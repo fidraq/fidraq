@@ -14,7 +14,7 @@ const { table, code = [] } = Astro.props;
   </thead>
   <tbody>
     {table.rows.map((row) => (
-      <tr>{row.map((cell, i) => <td>{code.includes(i) ? <code dir="ltr">{cell}</code> : cell}</td>)}</tr>
+      <tr>{row.map((cell, i) => <td>{code.includes(i) ? <code>{cell}</code> : cell}</td>)}</tr>
     ))}
   </tbody>
 </table>

@@ -450,7 +450,6 @@
   "api_keys_agent_body": "Give your coding agent this prompt. It explains the right flow and the rules that matter for money, and contains no key. Keep the key out of the chat: put a test key in the FIDRAQ_SECRET_KEY environment variable. The agent can still read it, so never give it a live key.",
   "api_keys_agent_copy": "Copy prompt",
   "api_keys_agent_docs": "Read the guide",
-  "api_keys_agent_docs_url": "https://docs.fidraq.com/ai-agents/",
   "api_keys_members_title": "Only owners and admins can see API keys",
   "api_keys_members_body": "Ask an owner or admin of this organization for a key.",
   "api_key_create": "Create key",

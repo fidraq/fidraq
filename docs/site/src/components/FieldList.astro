@@ -1,5 +1,5 @@
 ---
-import { routeLang, translator } from '../lib/i18n';
+import { t } from '../lib/i18n';
 import type { Field } from '../lib/openapi';
 
 interface Props {
@@ -7,7 +7,6 @@ interface Props {
   nested?: boolean;
 }
 const { fields, nested } = Astro.props;
-const t = translator(routeLang(Astro.url));
 ---
 
 <ul class:list={['fd-fields', { nested }]}>

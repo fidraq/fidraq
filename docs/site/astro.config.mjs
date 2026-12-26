@@ -10,15 +10,10 @@ export default defineConfig({
   prefetch: { prefetchAll: true, defaultStrategy: 'hover' },
   integrations: [
     starlight({
-      title: { en: 'Fidraq docs', ar: 'وثائق فِضْرَق' },
+      title: 'Fidraq docs',
       description: 'Take card payments with Fidraq: hosted checkout, a REST API and signed webhooks.',
       favicon: '/favicon.svg',
       disable404Route: true,
-      defaultLocale: 'root',
-      locales: {
-        root: { label: 'English', lang: 'en' },
-        ar: { label: 'العربية', lang: 'ar', dir: 'rtl' },
-      },
       customCss: ['@fidraq/brand/fonts.css', '@fidraq/brand/tokens.css', './src/styles/theme.css'],
       components: {
         Head: './src/components/Head.astro',
@@ -64,11 +59,9 @@ export default defineConfig({
           projectName: 'Fidraq',
           description:
             'Fidraq is an open-source payments server. Merchants create checkout sessions over a REST API with a secret key, send customers to a hosted page, and confirm payments with signed webhooks. The API is described in OpenAPI at https://docs.fidraq.com/openapi/payments-v1.yaml, and every page is also served as Markdown by adding .md to its address.',
-          exclude: ['ar/**'],
         }),
       ],
       sidebar: sidebar(),
-      routeMiddleware: './src/routeData.ts',
     }),
     linkCheck(),
   ],

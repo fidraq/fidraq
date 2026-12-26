@@ -200,7 +200,7 @@ dir = "docs/site"
 run = "bun run dev"
 
 [tasks."lint:docs"]
-description = "Build the docs site, drawing its share cards with khazina/cmd/sharecard: fails on a broken link, a bad OpenAPI file or a reason with no Arabic message"
+description = "Build the docs site, drawing its share cards with khazina/cmd/sharecard: fails on a broken link, a bad OpenAPI file, a reason with no message or a page with no share card"
 depends = ["install"]
 dir = "docs/site"
 run = "bun run build"
@@ -359,7 +359,7 @@ run = [
 ]
 
 [tasks."lint:versions"]
-description = "Fail if the Go versions (go.work, which mise reads, khazina/go.mod and its Dockerfile) or the Postgres versions (the Helm chart, the e2e tests and dev) disagree, or the self-host guide names another Postgres image than the Helm chart"
+description = "Fail if the Go versions (go.work, which mise reads, khazina/go.mod and its Dockerfile) or the Postgres versions (the Helm chart, the e2e tests and dev) disagree, or the self-host backups page restores with another Postgres image than the Helm chart"
 run = '''
 work=$(awk '$1 == "go" { print $2 }' go.work)
 mod=$(awk '$1 == "go" { print $2 }' khazina/go.mod)
@@ -370,14 +370,13 @@ e2e=$(sed -nE "s/.*PostgreSqlContainer\('postgres:([0-9.]+)'\).*/\1/p" khazina/t
 dev=$(sed -nE 's/^    image: postgres:([0-9.]+)$/\1/p' compose.yaml | sort -u)
 [ -n "$chart" ] && [ "$chart" = "$e2e" ] && [ "$chart" = "$dev" ] || { echo "Postgres in the Helm chart $chart, the e2e tests $e2e and compose.yaml $dev must match" >&2; exit 1; }
 image=$(sed -nE 's|^  imageName: (ghcr.io/cloudnative-pg/postgresql:.+)$|\1|p' deploy/helm/fidraq/values.yaml)
-for guide in docs/site/src/content/docs/self-host/kubernetes.mdx docs/site/src/content/docs/ar/self-host/kubernetes.mdx; do
-  shown=$(sed -nE 's|^  imageName: (.+)$|\1|p' "$guide" | sort -u)
-  [ -n "$image" ] && [ "$shown" = "$image" ] || { echo "$guide restores with the Postgres image ${shown:-(none found)}, but the Helm chart runs $image: they must match" >&2; exit 1; }
-done
+guide=docs/site/src/content/docs/self-host/backups.mdx
+shown=$(sed -nE 's|^  imageName: (.+)$|\1|p' "$guide" | sort -u)
+[ -n "$image" ] && [ "$shown" = "$image" ] || { echo "$guide restores with the Postgres image ${shown:-(none found)}, but the Helm chart runs $image: they must match" >&2; exit 1; }
 '''
 
 [tasks."lint:helm"]
-description = "Lint the Helm chart, check every resource it renders against the schemas kept in deploy/helm/schemas, check extra monitoring labels never replace its own, check it merges OTEL_RESOURCE_ATTRIBUTES, check that new backup sidecar settings restart the database, test the FidraqAlert rule with promtool, check that values.schema.json accepts every yaml values example in the self-host guide and refuses wrong values with a clear message, with no network"
+description = "Lint the Helm chart, check every values example in the self-host guide, check every resource it renders against the schemas kept in deploy/helm/schemas, check extra monitoring labels never replace its own, check it merges OTEL_RESOURCE_ATTRIBUTES, check that new backup sidecar settings restart the database, test the FidraqAlert rule with promtool, check that values.schema.json accepts every yaml values example in the self-host guide and refuses wrong values with a clear message, with no network"
 dir = "deploy/helm/fidraq"
 shell = "bash -c"
 run = '''
@@ -404,14 +403,20 @@ helm template fidraq . --set secrets.existingSecret=fidraq --set smtp.from='Fidr
   | awk 'BEGIN { RS = "---\n" } /name: fidraq-alerts/' | awk 'found { sub(/^  /, ""); print } /^spec:/ { found = 1 }' > "$rules/fidraq-alerts.yaml"
 cp ../tests/fidraq-alert.test.yaml "$rules/"
 promtool test rules "$rules/fidraq-alert.test.yaml"
-for guide in ../../../docs/site/src/content/docs/self-host/kubernetes.mdx ../../../docs/site/src/content/docs/ar/self-host/kubernetes.mdx; do
-  examples=$(mktemp -d "$rules/examples.XXXXXX")
-  awk -v dir="$examples" '/^ *```yaml$/ { match($0, /^ */); indent = RLENGTH; out = sprintf("%s/%02d.yaml", dir, ++n); next } out && /^ *```$/ { close(out); out = ""; next } out { print substr($0, indent + 1) > out }' "$guide"
-  [ "$(ls "$examples" | wc -l)" -ge 4 ] || { echo "found no values examples in $guide; the check that the chart accepts them reads the yaml code blocks" >&2; exit 1; }
-  for example in "$examples"/*.yaml; do
-    out=$(helm lint --strict . --values "$examples/01.yaml" --values "$example" 2>&1) || { echo "the chart refuses this values example in $guide on top of the first one: $(cat "$example") $out" >&2; exit 1; }
-  done
+examples=$(mktemp -d "$rules/examples.XXXXXX")
+for guide in ../../../docs/site/src/content/docs/self-host/kubernetes.mdx ../../../docs/site/src/content/docs/self-host/*.mdx; do
+  awk -v dir="$examples" -v page="$(basename "$guide" .mdx)" '/^ *```yaml$/ { match($0, /^ */); indent = RLENGTH; out = sprintf("%s/%s-%02d.yaml", dir, page, ++n); next } out && /^ *```$/ { close(out); out = ""; next } out { print substr($0, indent + 1) > out }' "$guide"
 done
+keys=$(sed -nE 's/^([A-Za-z]+):.*/\1/p' values.yaml | sort -u)
+base=$(ls "$examples"/kubernetes-*.yaml | head -1)
+checked=0
+for example in "$examples"/*.yaml; do
+  top=$(sed -nE 's/^([A-Za-z]+):.*/\1/p' "$example" | sort -u)
+  [ -n "$top" ] && [ -z "$(comm -23 <(printf '%s\n' "$top") <(printf '%s\n' "$keys"))" ] || continue
+  checked=$((checked + 1))
+  out=$(helm lint --strict . --values "$base" --values "$example" 2>&1) || { echo "the chart refuses this values example from the self-host guide on top of the install page's fidraq.yaml: $(cat "$example") $out" >&2; exit 1; }
+done
+[ "$checked" -ge 4 ] || { echo "found only $checked values examples in the self-host guide; the check that the chart accepts them reads the yaml code blocks whose top-level keys are all chart values" >&2; exit 1; }
 refused() {
   local want=$1; shift
   if out=$(helm template fidraq . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.enabled=false "$@" 2>&1); then

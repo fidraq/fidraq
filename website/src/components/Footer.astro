@@ -21,8 +21,8 @@ const columns = [
   {
     title: t('foot.developers'),
     links: [
-      { label: t('nav.docs'), href: docs(lang) },
-      { label: t('dev.quickstart'), href: docs(lang, 'quickstart') },
+      { label: t('nav.docs'), href: docs(), hreflang: 'en' },
+      { label: t('dev.quickstart'), href: docs('quickstart'), hreflang: 'en' },
       { label: t('dev.reference'), href: apiReference, hreflang: 'en' },
       { label: t('dev.openapi'), href: openapiFile },
     ],
@@ -30,7 +30,7 @@ const columns = [
   {
     title: t('foot.selfhost'),
     links: [
-      { label: t('foot.guide'), href: docs(lang, 'self-host/kubernetes') },
+      { label: t('foot.guide'), href: docs('self-host/kubernetes'), hreflang: 'en' },
       { label: t('nav.github'), href: github },
       { label: t('foot.licence'), href: licence },
     ],

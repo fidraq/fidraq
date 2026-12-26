@@ -26,7 +26,7 @@ Pass the session's `clientSecret` to the browser. It opens only that one session
 ```html
 <script src="https://checkout.fidraq.com/v1/fidraq.js"></script>
 <div id="checkout"></div>
-<script>
+<script type="module">
   const fidraq = Fidraq({ locale: 'ar' });
   const checkout = await fidraq.initEmbeddedCheckout({ clientSecret });
   checkout.mount('#checkout');

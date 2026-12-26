@@ -1,40 +1,29 @@
 ---
 import Search from 'virtual:starlight/components/Search';
 import ThemeSelect from 'virtual:starlight/components/ThemeSelect';
-import { langs, localPath, pathIn, routeLang, selfName, translator } from '../lib/i18n';
+import { t } from '../lib/i18n';
 import Wordmark from './Wordmark.astro';
 
-const lang = routeLang(Astro.url);
-const t = translator(lang);
 const path = Astro.url.pathname;
 const inReference = path.startsWith('/api/');
 const notFound = Astro.response.status === 404;
-const home = localPath(lang, '/');
+const home = '/';
+const atHome = path === home;
+const inGuides = !inReference && !atHome && !notFound;
 ---
 
 <div class="fd-header">
-  <a class="fd-brand" href={home}>
-    <Wordmark />
-    <span class="fd-brand-docs">{t('header.docs')}</span>
-  </a>
-  <nav class="fd-tabs" aria-label={t('header.docs')}>
-    <a href={localPath(lang, '/quickstart/')} aria-current={!inReference && path !== home ? 'page' : undefined}>{t('header.guides')}</a>
-    <a href="/api/" hreflang="en" aria-current={inReference ? 'page' : undefined}>
-      {t('header.reference')}
-      {lang !== 'en' && <span class="fd-only-en">{t('header.referenceLanguage')}</span>}
-    </a>
+  <div class="fd-brand">
+    <a class="fd-brand-site" href="https://fidraq.com/" aria-label={t('header.website')}><Wordmark /></a>
+    <span class="fd-brand-rule" aria-hidden="true"></span>
+    <a class="fd-brand-docs" href={home} aria-current={atHome ? 'page' : undefined}>{t('header.docs')}</a>
+  </div>
+  <nav class="fd-tabs" aria-label={t('header.sections')}>
+    <a href="/quickstart/" aria-current={path === '/quickstart/' ? 'page' : inGuides ? 'true' : undefined}>{t('header.guides')}</a>
+    <a href="/api/" aria-current={path === '/api/' ? 'page' : inReference ? 'true' : undefined}>{t('header.reference')}</a>
   </nav>
   <div class="fd-search"><Search /></div>
   <div class="fd-end">
-    <nav class="fd-lang" aria-label={t('header.language')}>
-      {langs.map((other) =>
-        inReference && other !== 'en' ? (
-          <span lang={other} aria-disabled="true" title={translator(other)('header.referenceOnlyEnglish')}>{selfName(other)}</span>
-        ) : (
-          <a href={notFound ? localPath(other, '/') : other === lang ? path : pathIn(path, lang, other)} lang={other} aria-current={other === lang ? 'true' : undefined}>{selfName(other)}</a>
-        ),
-      )}
-    </nav>
     <ThemeSelect />
     <a class="fd-dashboard" href="https://dashboard.fidraq.com">{t('header.dashboard')}</a>
   </div>
@@ -51,10 +40,13 @@ const home = localPath(lang, '/');
   .fd-brand {
     display: flex;
     align-items: center;
-    gap: 0.625rem;
-    color: var(--sl-color-white);
-    text-decoration: none;
     flex-shrink: 0;
+    height: 100%;
+  }
+
+  .fd-brand-site {
+    display: flex;
+    color: var(--sl-color-white);
   }
 
   .fd-brand :global(.fd-wordmark) {
@@ -62,13 +54,32 @@ const home = localPath(lang, '/');
     width: auto;
   }
 
+  .fd-brand-rule {
+    inline-size: 1px;
+    block-size: 1.125rem;
+    margin-inline: 0.625rem 0.125rem;
+    background: var(--sl-color-gray-5);
+  }
+
   .fd-brand-docs {
+    display: flex;
+    align-items: center;
+    height: 100%;
+    padding-inline: 0.5rem;
     font-size: 0.9375rem;
     font-weight: 500;
     color: var(--sl-color-gray-3);
-    padding-inline-start: 0.625rem;
-    border-inline-start: 1px solid var(--sl-color-gray-5);
-    line-height: 1.1;
+    text-decoration: none;
+    box-shadow: inset 0 -2px 0 transparent;
+  }
+
+  .fd-brand-docs:hover,
+  .fd-brand-docs[aria-current='page'] {
+    color: var(--sl-color-white);
+  }
+
+  .fd-brand-docs[aria-current='page'] {
+    box-shadow: inset 0 -2px 0 var(--sl-color-accent);
   }
 
   .fd-tabs {
@@ -92,7 +103,7 @@ const home = localPath(lang, '/');
     color: var(--sl-color-white);
   }
 
-  .fd-tabs a[aria-current='page'] {
+  .fd-tabs a[aria-current] {
     color: var(--sl-color-white);
     box-shadow: inset 0 -2px 0 var(--sl-color-accent);
   }
@@ -107,47 +118,6 @@ const home = localPath(lang, '/');
     display: none;
     align-items: center;
     gap: 1rem;
-  }
-
-  .fd-lang {
-    display: flex;
-    padding: 2px;
-    border-radius: 8px;
-    background: var(--fd-chip);
-    border: 1px solid var(--sl-color-hairline);
-  }
-
-  .fd-lang span[aria-disabled] {
-    padding: 0.2rem 0.6rem;
-    font-size: 0.8125rem;
-    font-weight: 500;
-    color: var(--sl-color-gray-4);
-    cursor: not-allowed;
-  }
-
-  .fd-only-en {
-    margin-inline-start: 0.375rem;
-    padding: 0.05rem 0.375rem;
-    border-radius: 4px;
-    background: var(--sl-color-gray-6);
-    font-size: 0.6875rem;
-    font-weight: 500;
-    color: var(--sl-color-gray-3);
-  }
-
-  .fd-lang a {
-    padding: 0.2rem 0.6rem;
-    border-radius: 6px;
-    font-size: 0.8125rem;
-    font-weight: 500;
-    color: var(--sl-color-gray-3);
-    text-decoration: none;
-  }
-
-  .fd-lang a[aria-current='true'] {
-    background: var(--sl-color-black);
-    color: var(--sl-color-white);
-    box-shadow: 0 1px 2px rgb(19 32 58 / 0.12);
   }
 
   .fd-dashboard {

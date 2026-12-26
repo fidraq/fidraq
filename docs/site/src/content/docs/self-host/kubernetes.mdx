@@ -1,24 +1,24 @@
 ---
-title: Run on your own server
-description: Run Fidraq on one Linux server or a Kubernetes cluster with its Helm chart, with backups to your own bucket.
+title: Install Fidraq on your server
+description: Run Fidraq on one Linux server with k3s, or on any Kubernetes cluster, with its Helm chart and backups to your own bucket.
 ---
 
 import { Steps } from '@astrojs/starlight/components';
 
-Fidraq runs on Kubernetes with its Helm chart, the same way on one server or many. One Linux server with [k3s](https://k3s.io) is enough to start. The chart starts two copies of the API and two of the dashboard, spreads them across servers when there are several, and keeps one of each running while a server is drained. Updates roll one pod at a time, and each pod waits a few seconds before stopping so no request is dropped.
+Fidraq ships as one Helm chart: the API and checkout pages, the dashboard, and a Postgres database run by CloudNativePG, backed up to your bucket. One Linux server with [k3s](https://k3s.io) is enough; the same chart runs on a bigger cluster.
 
 ## What you need
 
-- A Linux server with at least 4 GB of memory and ports 80 and 443 open, or a Kubernetes cluster at version 1.32 or newer.
+- A Linux server with at least 4 GB of memory and ports 80 and 443 open, or a Kubernetes cluster at version 1.32 or newer with an ingress controller. k3s comes with Traefik.
 - Three DNS names pointing at it: one for the dashboard, one for the API and one for checkout pages.
 - An S3 bucket at another provider, for the backups.
-- An email provider that can send from your domain, since sign-in works by email code.
+- An SMTP provider that sends from your domain with STARTTLS. Sign-in works by email code. The chart defaults to [Resend](https://resend.com).
 
-On a cluster you already have, you also need an ingress controller (k3s ships Traefik). HTTPS comes from your ingress: cert-manager, or a certificate you put in a Secret yourself. The chart serves every address over HTTPS, sends `http://` visitors there, and Fidraq tells browsers to stay on HTTPS. The redirect uses a Traefik Middleware; with another ingress controller, set `ingress.redirectToHTTPS=false` and turn on its own redirect.
+## Install
 
 <Steps>
 
-1. **Start k3s and Helm** on your server, if you don't have a cluster yet. Run these as root:
+1. **Start k3s and Helm.** Skip this on a cluster you already have. Run as root on the server:
 
    ```sh
    curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION='v1.37.4+k3s1' sh -s - server
@@ -27,9 +27,9 @@ On a cluster you already have, you also need an ingress controller (k3s ships Tr
    . ~/.profile
    ```
 
-   k3s writes its cluster settings to `/etc/rancher/k3s/k3s.yaml`, and Helm and kubectl read them through `KUBECONFIG`, which `~/.profile` now sets in every new shell. Read a script before you pipe it to a shell, as you would anything from the internet.
+   Read a script before you pipe it to a shell. kubectl and Helm find the cluster through `KUBECONFIG`.
 
-2. **Install cert-manager, CloudNativePG and the Barman Cloud plugin** once per cluster. [CloudNativePG](https://cloudnative-pg.io) runs Postgres for you, its [Barman Cloud plugin](https://cloudnative-pg.io/plugin-barman-cloud/) backs it up, and [cert-manager](https://cert-manager.io) is what the plugin needs. The plugin goes in the same namespace as the operator:
+2. **Install the operators**, once per cluster: [CloudNativePG](https://cloudnative-pg.io), which runs Postgres, its [Barman Cloud plugin](https://cloudnative-pg.io/plugin-barman-cloud/), which backs it up, and [cert-manager](https://cert-manager.io), which the plugin needs even if you bring your own certificate.
 
    ```sh
    helm repo add jetstack https://charts.jetstack.io
@@ -39,19 +39,21 @@ On a cluster you already have, you also need an ingress controller (k3s ships Tr
    helm install plugin-barman-cloud cnpg/plugin-barman-cloud --version 0.9.0 --namespace cnpg-system --wait
    ```
 
-   These are the versions Fidraq is tested with, so an upgrade stays your choice.
+   These are the versions Fidraq is tested with.
 
-3. **Make the secrets.** The chart never makes secrets for you. Put the encryption key and the SMTP password in one Secret, in the namespace you install into:
+3. **Create Fidraq's namespace and secret.** The chart never creates secrets. Make the namespace `fidraq`, make it the one kubectl uses from now on, and put the encryption key and your SMTP password in a Secret named `fidraq`:
 
    ```sh
+   kubectl create namespace fidraq
+   kubectl config set-context --current --namespace=fidraq
    kubectl create secret generic fidraq \
      --from-literal=ENCRYPTION_KEY="$(openssl rand -base64 32)" \
-     --from-literal=SMTP_PASSWORD='your Resend API key'
+     --from-literal=SMTP_PASSWORD='your SMTP password'
    ```
 
-   Keep a copy of the encryption key somewhere safe: the gateway credentials in the database can't be read without it.
+   Save the encryption key in your password manager: gateway credentials in the database can't be read without it.
 
-4. **Make a bucket for the backups** at a storage provider other than your server's, with a key that can read and write only that bucket, and put the key in a second Secret. Amazon S3 with Object Lock is the safest choice; see [Backups nobody can delete](#backups-nobody-can-delete). On an S3 bucket made since April 2026, also allow customer-provided keys, which the `ENCRYPTION_KEY` below uses: set the bucket's default encryption to block no encryption types (`BlockedEncryptionTypes` set to `NONE`), or every backup is refused.
+4. **Create the backup bucket and its secret.** Use a storage provider other than your server's, with a key that can read and write only that bucket. Amazon S3 with Object Lock is the safest choice: see [backups nobody can delete](/self-host/backups/#backups-nobody-can-delete).
 
    ```sh
    kubectl create secret generic fidraq-backups \
@@ -60,9 +62,9 @@ On a cluster you already have, you also need an ingress controller (k3s ships Tr
      --from-literal=ENCRYPTION_KEY="$(openssl rand 32 | base64)"
    ```
 
-   `ENCRYPTION_KEY` here is optional, and different from Fidraq's own. With it, your provider stores the backups encrypted with a key only you hold, so the bucket's keys alone can't read them. Keep it in your password manager: **without it, the backups cannot be restored.**
+   `ENCRYPTION_KEY` is optional and separate from Fidraq's own. With it, the provider stores the backups encrypted with a key only you hold. Save it too: **without it, the backups can't be restored.** On an Amazon S3 bucket made since April 2026, allow customer-provided keys first: set the bucket's default encryption to block no encryption types (`BlockedEncryptionTypes` set to `NONE`), or every backup is refused.
 
-5. **Install the chart.** Put your settings in a file, `fidraq.yaml`:
+5. **Write your settings** to `fidraq.yaml`:
 
    ```yaml
    secrets:
@@ -78,230 +80,69 @@ On a cluster you already have, you also need an ingress controller (k3s ships Tr
      endpoint: https://s3.eu-central-1.amazonaws.com
      credentialsSecret: fidraq-backups
      encryptionKeySecret: fidraq-backups
-   ```
-
-   and install with it:
-
-   ```sh
-   helm install fidraq oci://ghcr.io/fidraq/charts/fidraq --values fidraq.yaml
-   ```
-
-   The endpoint is the address of your bucket's region, or of your own server if you run the store yourself, like [RustFS](https://github.com/rustfs/rustfs). Backups are tested on Amazon S3 and RustFS.
-
-   The sender must be on a domain you have verified with your SMTP provider. For certificates from cert-manager, add your issuer's name to `fidraq.yaml`:
-
-   ```yaml
    ingress:
      annotations:
        cert-manager.io/cluster-issuer: letsencrypt
    ```
 
-   The first pod creates the database tables; pods that start at the same time wait their turn.
+   The sender must be on a domain your SMTP provider has verified. The endpoint is your bucket region's address, or your own store's, like [RustFS](https://github.com/rustfs/rustfs); backups are tested on Amazon S3 and RustFS.
+
+6. **Let cert-manager get certificates** from Let's Encrypt, with your email for expiry notices. This is cert-manager's standard [ACME issuer](https://cert-manager.io/docs/configuration/acme/) for Traefik; to bring your own certificate instead, skip it, leave the annotation out of `fidraq.yaml` and put the certificate in a TLS Secret named `fidraq-tls`.
+
+   ```sh
+   kubectl apply -f - <<'EOF'
+   apiVersion: cert-manager.io/v1
+   kind: ClusterIssuer
+   metadata:
+     name: letsencrypt
+   spec:
+     acme:
+       server: https://acme-v02.api.letsencrypt.org/directory
+       email: you@example.com
+       privateKeySecretRef:
+         name: letsencrypt
+       solvers:
+         - http01:
+             ingress:
+               ingressClassName: traefik
+   EOF
+   ```
+
+7. **Install the chart:**
+
+   ```sh
+   helm install fidraq oci://ghcr.io/fidraq/charts/fidraq --values fidraq.yaml
+   ```
+
+   The chart refuses to install until it knows where backups go. The first API pod creates the database tables while the others wait.
+
+8. **Check it runs.** `kubectl get pods` shows two `fidraq-khazina` pods (the API and checkout pages), two `fidraq-diwan` pods (the dashboard) and two Postgres pods, `fidraq-db-1` and `fidraq-db-2`, all `Running`. `kubectl get cluster` says `Cluster in healthy state`. Open your dashboard address and sign in with your email.
 
 </Steps>
 
-## Backups
+Next: [check your backups](/self-host/backups/), [turn on monitoring and alerts](/self-host/monitoring/), and read [upgrades and scaling](/self-host/operations/) before your first upgrade.
 
-Backups are on by default, and the chart refuses to install until it knows where they go. Postgres copies every change to the bucket as it happens, at least once a minute, and the whole database once a night at 03:00 UTC. Both are compressed. After 30 days old backups are deleted, so you can restore to any second of the last 30 days.
+## What the chart does for you
 
-What you can lose: changes from the last minute, and only if the server's disk is lost before they were copied. Put Postgres on storage that outlives the server, such as your cloud's block volumes (`postgres.storageClass`), and losing a server loses nothing. Running `postgres.instances=3` keeps two more copies on other nodes as well.
+- **Two of everything.** Two API pods, two dashboard pods and two Postgres pods, spread across servers when there are several. Updates roll one pod at a time, and a stopping pod keeps serving for 10 seconds (`drainSeconds`) while it is taken out of rotation, so no request is dropped.
+- **HTTPS only.** Every address is served over HTTPS from your ingress, `http://` visitors are sent there, and Fidraq tells browsers to stay on HTTPS. The redirect uses a Traefik Middleware; with another ingress controller, set `ingress.redirectToHTTPS=false` and turn on its own.
+- **Locked-down network.** Network policies let only your ingress controller reach the dashboard, only it and the dashboard reach the API, and only the API and CloudNativePG reach Postgres. k3s enforces them; check that your cluster's network plugin does.
+- **Backups from the first minute**, to your bucket, kept 30 days. See [backups and restores](/self-host/backups/).
 
-To check: `kubectl get cluster` shows `Continuous Archiving` as `True` and `kubectl get backups` lists the nightly ones. With the Prometheus operator, `metrics.podMonitor.enabled=true` and `metrics.prometheusRule.enabled=true` raise an alert when copying the changes fails or falls behind, or a nightly backup fails or is missing.
+## Settings
 
-A backup you have never restored is a hope, not a backup. Once a month, [check a restore on the side](#check-a-restore-without-touching-anything). It changes nothing that is live.
-
-## Take a backup now
-
-The nightly backup runs by itself. To take a full one right now, before an upgrade for example:
-
-```sh
-kubectl apply -f - <<'EOF'
-apiVersion: postgresql.cnpg.io/v1
-kind: Backup
-metadata:
-  name: fidraq-before-upgrade
-spec:
-  cluster:
-    name: fidraq-db
-  method: plugin
-  pluginConfiguration:
-    name: barman-cloud.cloudnative-pg.io
-EOF
-kubectl get backup fidraq-before-upgrade -w
-```
-
-Wait until the phase says `completed`, then stop watching with Ctrl+C. `fidraq-db` is your database's name, the one `kubectl get cluster` shows. Give every backup you take a new name.
-
-## Backups nobody can delete
-
-Someone who breaks into the server also has the bucket's key, and could delete the backups along with everything else. To stop that, use a store with versioning and Object Lock, such as Amazon S3 or RustFS, and turn both on for the bucket, in compliance mode for a few days longer than backups are kept, like 35 days. Then no file can be changed or deleted until its lock runs out: not with the server's key, not by you, not even by the account's root user. Old backups still leave on time: a delete only hides a file's newest version, so add a lifecycle rule that removes a version 40 days after it stops being the newest, once its lock is over, and removes the delete markers left behind. Object Lock can't be turned off once it is on.
-
-Barman writes one small file of every full backup twice, so a lock only works where an overwrite keeps the old version. Cloudflare R2 has no versioning, so a lock there refuses the second write and every full backup fails.
-
-## Check a restore without touching anything
-
-This makes a second, small database from the backups, next to the live one. The API never sees it. It has no backup settings of its own, so it never writes to the real backups. Pick a time to restore to and start it:
-
-```sh
-kubectl apply -f - <<'EOF'
-apiVersion: postgresql.cnpg.io/v1
-kind: Cluster
-metadata:
-  name: fidraq-restore-test
-spec:
-  imageName: ghcr.io/cloudnative-pg/postgresql:19.0-minimal-trixie
-  instances: 1
-  bootstrap:
-    recovery:
-      source: fidraq-db
-      recoveryTarget:
-        targetTime: "2026-12-22 10:41:07+00"
-  externalClusters:
-    - name: fidraq-db
-      plugin:
-        name: barman-cloud.cloudnative-pg.io
-        parameters:
-          barmanObjectName: fidraq-backups
-          serverName: fidraq-db
-  storage:
-    size: 5Gi
-EOF
-kubectl get cluster fidraq-restore-test -w
-```
-
-The time is in UTC: the `+00` at the end says so. A restore needs a full backup from before that time, plus the changes after it, so pick a time after the oldest backup `kubectl get backups` lists.
-
-`serverName` is the database whose backups you read: the name `kubectl get cluster` shows, which is `fidraq-db` until you restore and `fidraq-db-2` after. `imageName` is the Postgres your database runs; `kubectl get cluster fidraq-db -o jsonpath='{.spec.imageName}'` prints it. Give it more storage than `5Gi` if your database is bigger.
-
-Wait until the status says `Cluster in healthy state`, which takes a few minutes, then stop watching with Ctrl+C and look inside:
-
-```sh
-kubectl exec fidraq-restore-test-1 -c postgres -- psql -d fidraq -c "select max(created_at) from payments.payment_intents"
-```
-
-That prints the time of the last payment in the restore, which should be just before the time you picked. Then delete the test database and its disk:
-
-```sh
-kubectl delete cluster fidraq-restore-test
-```
-
-## Undo a mistake
-
-When something was deleted or changed by mistake, never roll the live database back: that would also erase every payment made after the mistake. Bring back only what was lost:
-
-1. Restore on the side to just before the mistake, [as above](#check-a-restore-without-touching-anything), with the time set a minute before it happened.
-2. Read what was lost from the side database, with `psql` as above.
-3. Put only that back into the live database.
-4. Delete the side database.
-
-The live database keeps running the whole time, and customers keep paying.
-
-## Restore after losing the live database
-
-Use this only when the live database is lost or can no longer be trusted: **it makes a new database and switches the API to it.** To check your backups or to undo a mistake, use the two sections above.
-
-A restore makes a new database from the backups; the old one is never changed. Give the new one its own name, and say which one to restore from:
-
-```sh
-helm upgrade fidraq oci://ghcr.io/fidraq/charts/fidraq --reuse-values \
-  --set postgres.name=fidraq-db-2 \
-  --set postgres.restore.from=fidraq-db
-```
-
-That restores to the latest change the bucket holds. To stop at an earlier moment instead, add the time in UTC: `--set postgres.restore.to=2026-12-22T10:41:07Z`. Everything after that moment is left out of the new database.
-
-The new database starts backing itself up under its own name, so it never writes over the backups it came from. The API switches to it by itself. The old database is kept until you delete it with `kubectl delete cluster fidraq-db`, once you are happy with the new one. For the next restore, restore from `fidraq-db-2` into `fidraq-db-3`.
-
-## Monitoring and alerts
-
-Fidraq brings what to watch and when to wake someone: metrics, alert rules and dashboards. You bring the system that collects them, such as Prometheus with Alertmanager, or [Grafana Alloy](https://grafana.com/docs/alloy/latest/) sending to Grafana Cloud or your own Grafana.
-
-**Metrics.** The API serves them on its admin port, 9464, at `/metrics`, and Postgres on port 9187. With the [Prometheus Operator CRDs](https://github.com/prometheus-community/helm-charts/tree/main/charts/prometheus-operator-crds) in your cluster, `metrics.podMonitor.enabled=true` adds a PodMonitor for each, which Prometheus and Alloy read. Let your collector in with `networkPolicy.metricsFrom`, naming its pods as narrowly as you can, since port 9464 also serves the API's profiles:
-
-```yaml
-metrics:
-  podMonitor:
-    enabled: true
-  prometheusRule:
-    enabled: true
-networkPolicy:
-  metricsFrom:
-    - namespaceSelector:
-        matchLabels:
-          kubernetes.io/metadata.name: monitoring
-      podSelector:
-        matchLabels:
-          app.kubernetes.io/name: alloy
-```
-
-**Alerts.** `metrics.prometheusRule.enabled=true` adds PrometheusRules that your system evaluates and routes to whoever is on call, by phone, Slack, email or PagerDuty. The rules read the series the PodMonitors scrape, so turn on `metrics.podMonitor.enabled` too, or scrape the API yourself and keep its `namespace` label. `FidraqAlert` fires when the API raises an alert, one page per kind; the API's log line with the same `alert` field names the payment, attempt or gateway and says what to do:
-
-| `alert` | Means |
-| --- | --- |
-| `capture_after_end` | A payment went through for an attempt Fidraq had already ended. Refund it. |
-| `capture_unresolved` | An attempt has waited over an hour for its gateway to confirm the capture. |
-| `paid_before_capture` | A gateway reported a payment before Fidraq captured it. |
-| `gateway_mismatch` | A gateway's answer did not match the request it answered. |
-| `gateway_rejected` | The gateway refused a capture without processing it. |
-| `gateway_unexpected` | A gateway sent an error or an answer Fidraq does not know. |
-| `gateway_check_failed` | A gateway that payments are routed to failed its check. |
-| `gateway_currency_lost` | An active gateway stopped taking a currency. Payments in it stop unless another active gateway takes it. |
-| `internal_error` | A request failed with an unexpected error. |
-| `untranslatable_error` | An error's message could not be filled in, so the caller got a generic one. |
-
-With backups on, four more rules fire when Postgres cannot copy its changes to the bucket or falls behind, or a nightly backup fails or is missing. Grafana Cloud reads PrometheusRules too, when Alloy copies them in with [`mimir.rules.kubernetes`](https://grafana.com/docs/alloy/latest/reference/components/mimir/mimir.rules.kubernetes/).
-
-**Give the collector only what it reads.** A collector needs to list pods, services and endpoints, read pod logs and scrape metrics, never to read Secrets: your encryption key lives in one. Check what a chart grants before you install it, for example with `kubectl auth can-i --list --as=system:serviceaccount:monitoring:alloy`.
-
-**Logs.** Each pod logs one JSON object per line to standard output, so any log collector picks them up. Requests are logged with their route, like `/c/{session}`, never the address with its ids, and, with tracing on, with the trace they belong to.
-
-**Traces.** The API speaks OpenTelemetry (OTLP) and reads the standard `OTEL_*` variables, like any OpenTelemetry program, so it works with any collector. Set them in `khazina.extraEnv`, a list of environment variables in the usual Kubernetes form:
-
-```yaml
-khazina:
-  extraEnv:
-    - name: OTEL_EXPORTER_OTLP_ENDPOINT
-      value: http://alloy.monitoring:4318
-    - name: OTEL_EXPORTER_OTLP_HEADERS
-      valueFrom:
-        secretKeyRef:
-          name: otel
-          key: headers
-    - name: OTEL_METRICS_EXPORTER
-      value: none
-    - name: OTEL_TRACES_SAMPLER
-      value: parentbased_traceidratio
-    - name: OTEL_TRACES_SAMPLER_ARG
-      value: "0.1"
-    - name: OTEL_RESOURCE_ATTRIBUTES
-      value: deployment.environment.name=production
-```
-
-This sends traces to Alloy, keeps one in ten, and takes the collector's key from a Secret named `otel`. `OTEL_METRICS_EXPORTER` is `none` because your collector already reads `/metrics`; leave it out to push metrics too. Every [OpenTelemetry variable](https://opentelemetry.io/docs/specs/otel/configuration/sdk-environment-variables/) works the same way. The chart adds the namespace, pod and node to `OTEL_RESOURCE_ATTRIBUTES`, joined with yours, so traces, metrics and logs of one pod line up. The API refuses to start on a protocol, sampler or ratio it would otherwise ignore, and says which.
-
-**Profiles.** The API serves Go's profiles on port 9464 at `/debug/pprof/`. Point a profiling collector at it, such as Alloy's [`pyroscope.scrape`](https://grafana.com/docs/alloy/latest/reference/components/pyroscope/pyroscope.scrape/), to see where its time and memory go.
-
-**Dashboards.** `metrics.grafanaDashboards.enabled=true` adds Fidraq's payments and system dashboards as a ConfigMap labelled `grafana_dashboard`, which Grafana's sidecar loads. For a Grafana elsewhere, import the same JSON from the chart's `dashboards` folder.
-
-## Growing to more nodes
-
-Add nodes to the cluster, and pods spread across them as they are next scheduled, at the next update or with `kubectl rollout restart`. To keep Postgres running when a node fails, raise `postgres.instances` to 3: CloudNativePG adds two replicas on other nodes and switches over by itself.
-
-## Settings worth knowing
+Everything else has a safe default. These are the ones people change:
 
 | Setting | What it does |
 | --- | --- |
-| `khazina.replicaCount`, `diwan.replicaCount` | How many copies of the API and the dashboard run. Two or more keeps them up through an update or a node drain. |
-| `postgres.instances` | How many Postgres servers CloudNativePG runs. Two by default, so a release that changes the database moves to the replica in seconds instead of restarting it. Three on separate nodes for failover. One saves memory and disk, but some releases then stop the database while it restarts. |
-| `trustedProxies` | The addresses Fidraq accepts a forwarded customer address from. The default is k3s's pod network. The network policies let only pods in `networkPolicy.ingressFrom` and the dashboard reach the API, so other pods cannot pretend to be a customer, as long as your cluster's network plugin enforces network policies (k3s's does). Kubernetes keeps a customer's own address only for a service with `externalTrafficPolicy: Local`, so set that on your ingress controller's service, or use the PROXY protocol behind a cloud load balancer. |
-| `networkPolicy.ingressFrom` | Where your ingress controller runs. Only pods there can reach the API and the dashboard. The default is the `kube-system` namespace, where k3s runs Traefik; with ingress-nginx, point it at that namespace instead. |
-| `backups.checksums` | `when_supported`, the default, sends a checksum with every upload, which a bucket with Object Lock requires. `when_required` sends one only where the store asks for it, for a store that rejects them. Changing it restarts Postgres, one instance at a time. |
-| `backups.retention`, `backups.schedule` | How long backups are kept (`30d`; also `w` for weeks and `m` for months) and when the nightly one runs, as six-field cron with seconds first (`0 0 3 * * *`). |
-| `backups.enabled` | Set to `false` to run without backups. Never do this with real payments. |
-| `smtp.addr`, `smtp.username` | Your SMTP server. It must support STARTTLS. |
-| `signIn.allowedEmails`, `signIn.contact` | Who may sign in to the dashboard: addresses and whole domains, separated by commas (`salam@fidraq.com, @fidraq.com`). Anyone else is told it is invite-only, with `signIn.contact` as the address to ask. Empty, the default, lets anyone sign in. |
-| `networkPolicy.metricsFrom` | Who may read metrics: the API's on port 9464 and Postgres's on 9187. Nobody outside the cluster can. |
-| `metrics.podMonitor.enabled`, `metrics.prometheusRule.enabled` | Add the PodMonitors and the alert rules described in [Monitoring and alerts](#monitoring-and-alerts). |
-| `khazina.extraEnv` | Extra environment variables for the API, such as the `OTEL_*` ones in [Monitoring and alerts](#monitoring-and-alerts). Empty, the default, sends no traces. |
-| `metrics.grafanaDashboards.enabled` | Adds Fidraq's Grafana dashboards as a ConfigMap for Grafana's sidecar to load. |
-| `metrics.podMonitor.labels`, `metrics.prometheusRule.labels`, `metrics.grafanaDashboards.labels` | Extra labels for those objects. kube-prometheus-stack only picks up PodMonitors and PrometheusRules that carry `release: <its release name>`, so set that here. The chart's own labels always win. |
+| `signIn.allowedEmails`, `signIn.contact` | Who may sign in to the dashboard: addresses and whole domains, separated by commas (`salam@example.com, @example.com`). Anyone else is told it's invite-only, with `signIn.contact` as the address to ask. Empty, the default, lets anyone sign in. |
+| `smtp.addr`, `smtp.username` | Your SMTP server, `smtp.resend.com:587` and `resend` by default. It must support STARTTLS. |
+| `networkPolicy.ingressFrom` | Where your ingress controller runs; only pods there can reach the API and the dashboard. The default is the `kube-system` namespace, where k3s runs Traefik. Point it at your controller's namespace for ingress-nginx, or at a tunnel's namespace. |
+| `ingress.enabled` | Set to `false` when something else routes traffic, such as a tunnel. Send the dashboard's address to the `fidraq-diwan` Service and the API and checkout addresses to `fidraq-khazina`, both on port `http`. |
+| `trustedProxies` | The addresses Fidraq accepts a forwarded customer address from. The default is k3s's pod network, `10.42.0.0/16`. Kubernetes keeps a customer's own address only for a Service with `externalTrafficPolicy: Local`, so set that on your ingress controller's Service, or use the PROXY protocol behind a cloud load balancer. |
+| `khazina.replicaCount`, `diwan.replicaCount` | How many API and dashboard pods run. Two or more keeps them up through an update or a node drain. |
+| `postgres.instances` | How many Postgres pods run. See [upgrades and scaling](/self-host/operations/#postgres-instances). |
+| `postgres.storage`, `postgres.storageClass` | Each Postgres pod's disk, `10Gi` by default, and its storage class. |
+| `khazina.extraEnv` | Extra environment variables for the API, such as the [tracing settings](/self-host/monitoring/#traces). |
+| `backups.*` | Where backups go and how long they're kept. See [backup settings](/self-host/backups/#settings). |
+| `metrics.*` | Metrics, alert rules and dashboards, and extra labels on them for kube-prometheus-stack. See [monitoring](/self-host/monitoring/). |

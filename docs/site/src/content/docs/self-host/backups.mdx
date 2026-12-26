@@ -1,0 +1,139 @@
+---
+title: Backups and restores
+description: How Fidraq backs up its database, how to check a restore, undo a mistake, and recover a lost database.
+---
+
+Backups are on from the first minute. Postgres copies every change to your bucket as it happens, at least once a minute, and the whole database every night at 03:00 UTC, both compressed. Backups are kept 30 days, so you can restore to any second in the last 30 days.
+
+**What you can lose:** changes from the last minute, and only if the disk is lost before they were copied. Put Postgres on storage that outlives the server, such as your cloud's block volumes (`postgres.storageClass`), and losing a server loses nothing.
+
+## Check that backups run
+
+```sh
+kubectl get cluster fidraq-db -o jsonpath='{.status.conditions[?(@.type=="ContinuousArchiving")].status}'
+kubectl get backups
+```
+
+The first prints `True`, and the list has a `completed` backup from last night. With [alerts](/self-host/monitoring/) on, you are paged when copying changes fails or falls behind, or a nightly backup fails or goes missing.
+
+A backup you have never restored is a hope, not a backup. [Check a restore](#check-a-restore) once a month.
+
+## Take a backup now
+
+Before an upgrade, for example:
+
+```sh
+kubectl apply -f - <<'EOF'
+apiVersion: postgresql.cnpg.io/v1
+kind: Backup
+metadata:
+  name: fidraq-before-upgrade
+spec:
+  cluster:
+    name: fidraq-db
+  method: plugin
+  pluginConfiguration:
+    name: barman-cloud.cloudnative-pg.io
+EOF
+kubectl get backup fidraq-before-upgrade -w
+```
+
+Stop watching with Ctrl+C once the phase is `completed`. Give every backup a new name. `fidraq-db` is your database's name, as `kubectl get cluster` shows it.
+
+## Backups nobody can delete
+
+Whoever breaks into the server also holds the bucket's key, and could delete the backups too. Stop that with a store that has versioning and Object Lock, such as Amazon S3 or RustFS:
+
+1. Turn on versioning and Object Lock for the bucket, in compliance mode, for a few days longer than backups are kept: 35 days. No file can then be changed or deleted before its lock runs out, not with the server's key, not by you, not by the account's root user.
+2. Add a lifecycle rule that removes a version 40 days after it stops being the newest, and removes leftover delete markers. Old backups still leave on time: a delete only hides the newest version.
+
+Object Lock can't be turned off once it is on. Cloudflare R2 doesn't work here: Barman writes one small file of every full backup twice, a lock there refuses the second write since R2 has no versioning, and every full backup fails.
+
+## Check a restore
+
+This builds a second, small database from the backups, next to the live one. The API never sees it, and it has no backup settings, so it never writes to your backups. Pick a time to restore to, in UTC:
+
+```sh
+kubectl apply -f - <<'EOF'
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: fidraq-restore-test
+spec:
+  imageName: ghcr.io/cloudnative-pg/postgresql:19.0-minimal-trixie
+  instances: 1
+  bootstrap:
+    recovery:
+      source: fidraq-db
+      recoveryTarget:
+        targetTime: "2026-12-22 10:41:07+00"
+  externalClusters:
+    - name: fidraq-db
+      plugin:
+        name: barman-cloud.cloudnative-pg.io
+        parameters:
+          barmanObjectName: fidraq-backups
+          serverName: fidraq-db
+  storage:
+    size: 5Gi
+EOF
+kubectl get cluster fidraq-restore-test -w
+```
+
+- `targetTime` must be after the oldest backup `kubectl get backups` lists.
+- `serverName` is the database whose backups you read: `fidraq-db` until your first [recovery](#recover-a-lost-database), then `fidraq-db-2`.
+- `imageName` must be the Postgres your database runs: `kubectl get cluster fidraq-db -o jsonpath='{.spec.imageName}'`.
+- Raise `size` if your database is bigger than 5 GB.
+
+When the status says `Cluster in healthy state`, after a few minutes, look inside:
+
+```sh
+kubectl exec fidraq-restore-test-1 -c postgres -- psql -d fidraq -c "select max(created_at) from payments.payment_intents"
+```
+
+The last payment should be just before the time you picked. Then delete the test database and its disk:
+
+```sh
+kubectl delete cluster fidraq-restore-test
+```
+
+## Undo a mistake
+
+When rows were deleted or changed by mistake, never roll the live database back: that also erases every payment made since. Bring back only what was lost, while customers keep paying:
+
+1. [Restore on the side](#check-a-restore) to a minute before the mistake.
+2. Read what was lost from the side database with `psql`.
+3. Write only that back into the live database.
+4. Delete the side database.
+
+## Recover a lost database
+
+Only when the live database is gone or can't be trusted: **this makes a new database from the backups and switches the API to it.** The old one is never changed. Give the new one its own name and say where to restore from, in `fidraq.yaml`, where it stays for every later upgrade:
+
+```yaml
+postgres:
+  name: fidraq-db-2
+  restore:
+    from: fidraq-db
+```
+
+```sh
+helm upgrade fidraq oci://ghcr.io/fidraq/charts/fidraq --values fidraq.yaml
+```
+
+That restores up to the newest change in the bucket. To stop earlier, add a time in UTC under `restore`: `to: "2026-12-22T10:41:07Z"`.
+
+The API switches to the new database by itself. The new database backs up under its own name, so it never overwrites the backups it came from. Its pods are `fidraq-db-2-1` and `fidraq-db-2-2`. Delete the old database with `kubectl delete cluster fidraq-db` once you trust the new one. Next time, restore from `fidraq-db-2` into `fidraq-db-3`.
+
+## Settings
+
+| Setting | What it does |
+| --- | --- |
+| `backups.destination`, `backups.endpoint` | The bucket path, like `s3://fidraq-backups/`, and the address of its S3 service. |
+| `backups.credentialsSecret` | The Secret with `ACCESS_KEY_ID` and `ACCESS_SECRET_KEY`. |
+| `backups.encryptionKeySecret` | The Secret with `ENCRYPTION_KEY`, for backups encrypted with your own key. Optional. |
+| `backups.retention` | How long backups are kept: `30d`. Also `w` for weeks and `m` for months. |
+| `backups.schedule` | When the nightly backup runs, as six-field cron with seconds first: `0 0 3 * * *`. |
+| `backups.archiveTimeout` | The longest a change waits before it is copied: `60s`. |
+| `backups.checksums` | `when_supported`, the default, sends a checksum with every upload, which Object Lock requires. `when_required` sends one only when the store asks, for stores that reject them. Changing it restarts Postgres, one pod at a time. |
+| `backups.enabled` | `false` runs without backups. Never do this with real payments. |
