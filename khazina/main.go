@@ -15,6 +15,7 @@ import (
 	"github.com/fidraq/fidraq/khazina/internal/alerts"
 	"github.com/fidraq/fidraq/khazina/internal/config"
 	"github.com/fidraq/fidraq/khazina/internal/database"
+	"github.com/fidraq/fidraq/khazina/internal/payments"
 	"github.com/fidraq/fidraq/khazina/internal/telemetry"
 	"github.com/fidraq/fidraq/khazina/server"
 )
@@ -65,6 +66,7 @@ func serve() {
 	}
 	log.Logger = log.Logger.Output(tel.LogOutput(os.Stderr))
 	alerts.CountFromZero(ctx)
+	payments.CountFromZero(ctx)
 	deps, err := server.InitDependencies(ctx, cfg)
 	if err != nil {
 		log.Fatal().Err(err).Msg("failed to initialize dependencies")

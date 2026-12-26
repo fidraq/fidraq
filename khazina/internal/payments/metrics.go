@@ -9,6 +9,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 
+	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
 	"github.com/fidraq/fidraq/khazina/internal/payments/store"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/ptr"
 )
@@ -42,6 +43,34 @@ func histogram(name, description, unit string) metric.Float64Histogram {
 		otel.Handle(err)
 	}
 	return h
+}
+
+func CountFromZero(ctx context.Context) {
+	for _, env := range store.AllEnvironmentValues() {
+		for _, method := range store.AllPaymentMethodTypeValues() {
+			countFromZero(ctx, attribute.String("environment", string(env)), attribute.String("payment_method", string(method)))
+		}
+	}
+}
+
+func countFromZero(ctx context.Context, base ...attribute.KeyValue) {
+	for _, status := range store.AllPaymentAttemptStatusValues() {
+		if isEnded(status) || status == succeeded {
+			attemptOutcomes.Add(ctx, 0, metric.WithAttributes(append(base, attribute.String("outcome", string(status)))...))
+		}
+	}
+	for _, code := range gateway.FailureCodes() {
+		attemptFailures.Add(ctx, 0, metric.WithAttributes(append(base, attribute.String("code", string(code)))...))
+	}
+	results := []string{"abandoned"}
+	for _, r := range store.AllAuthenticationStatusValues() {
+		results = append(results, string(r))
+	}
+	for _, method := range store.AllAuthenticationMethodValues() {
+		for _, result := range results {
+			authentications.Add(ctx, 0, metric.WithAttributes(append(base, attribute.String("method", string(method)), attribute.String("result", result))...))
+		}
+	}
 }
 
 type statusChange struct{ from, to store.PaymentAttempt }
