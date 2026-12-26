@@ -75,7 +75,7 @@
       "id": 1,
       "type": "stat",
       "title": "Success rate",
-      "description": "Share of attempts that ended paid. Declines count as failures, so a normal rate depends on your customers.",
+      "description": "Share of attempts in the selected time range that ended paid. Declines count as failures, so a normal rate depends on your customers. With no attempts in the range it says so instead of showing a rate.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -89,7 +89,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(rate(fidraq_payments_attempts_total{outcome=\"succeeded\",environment=\"$environment\",job=~\"$job\"}[$__rate_interval])) / sum(rate(fidraq_payments_attempts_total{environment=\"$environment\",job=~\"$job\"}[$__rate_interval]))",
+          "expr": "sum(increase(fidraq_payments_attempts_total{outcome=\"succeeded\",environment=\"$environment\",job=~\"$job\"}[$__range])) / sum(increase(fidraq_payments_attempts_total{environment=\"$environment\",job=~\"$job\"}[$__range]))",
           "legendFormat": "",
           "exemplar": false,
           "datasource": {
@@ -120,7 +120,31 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "No payments",
+                  "color": "text",
+                  "index": 0
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "No payments",
+                  "color": "text",
+                  "index": 1
+                }
+              }
+            }
+          ]
         },
         "overrides": []
       },

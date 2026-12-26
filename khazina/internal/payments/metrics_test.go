@@ -13,6 +13,7 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
+	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway/gatewaytest"
 	"github.com/fidraq/fidraq/khazina/internal/payments/store"
 )
@@ -166,4 +167,46 @@ func TestAuthenticationEndsAsPassedFailedOrAbandoned(t *testing.T) {
 			require.Equal(t, c.result, result)
 		})
 	}
+}
+
+func pointsOf(rm metricdata.ResourceMetrics, name string, want ...attribute.KeyValue) int {
+	n := 0
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			if d, ok := m.Data.(metricdata.Sum[int64]); ok && m.Name == name {
+				for _, p := range d.DataPoints {
+					if has(p.Attributes, want) {
+						n++
+					}
+				}
+			}
+		}
+	}
+	return n
+}
+
+func TestEveryPaymentCounterIsExportedFromZeroSoTheFirstPaymentAfterAStartIsCounted(t *testing.T) {
+	reader := globalMetrics()
+
+	CountFromZero(context.Background())
+
+	rm := collect(t, reader)
+	for _, env := range store.AllEnvironmentValues() {
+		for _, method := range store.AllPaymentMethodTypeValues() {
+			base := []attribute.KeyValue{attribute.String("environment", string(env)), attribute.String("payment_method", string(method))}
+			for _, outcome := range []store.PaymentAttemptStatus{succeeded, failed, expired, canceled} {
+				require.Equal(t, 1, pointsOf(rm, "fidraq.payments.attempts", append(base, attribute.String("outcome", string(outcome)))...), "%s %s %s", env, method, outcome)
+			}
+			for _, code := range gateway.FailureCodes() {
+				require.Equal(t, 1, pointsOf(rm, "fidraq.payments.failures", append(base, attribute.String("code", string(code)))...), "%s %s %s", env, method, code)
+			}
+			for _, auth := range store.AllAuthenticationMethodValues() {
+				require.Equal(t, 1, pointsOf(rm, "fidraq.payments.authentications", append(base, attribute.String("method", string(auth)), attribute.String("result", "abandoned"))...), "%s %s %s", env, method, auth)
+				for _, result := range store.AllAuthenticationStatusValues() {
+					require.Equal(t, 1, pointsOf(rm, "fidraq.payments.authentications", append(base, attribute.String("method", string(auth)), attribute.String("result", string(result)))...), "%s %s %s %s", env, method, auth, result)
+				}
+			}
+		}
+	}
+	require.Equal(t, 0, pointsOf(rm, "fidraq.payments.attempts", attribute.String("outcome", string(capturing))), "only outcomes the counter records are started")
 }
