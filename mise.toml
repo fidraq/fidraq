@@ -365,7 +365,7 @@ done
 '''
 
 [tasks."lint:helm"]
-description = "Lint the Helm chart, check every resource it renders against the schemas kept in deploy/helm/schemas, check it merges OTEL_RESOURCE_ATTRIBUTES, check that new backup sidecar settings restart the database, test the FidraqAlert rule with promtool, check that values.schema.json accepts every values example in the self-host guide and refuses wrong values with a clear message, with no network"
+description = "Lint the Helm chart, check every resource it renders against the schemas kept in deploy/helm/schemas, check it merges OTEL_RESOURCE_ATTRIBUTES, check that new backup sidecar settings restart the database, test the FidraqAlert rule with promtool, check that values.schema.json accepts every yaml values example in the self-host guide and refuses wrong values with a clear message, with no network"
 dir = "deploy/helm/fidraq"
 shell = "bash -c"
 run = '''
@@ -395,10 +395,10 @@ promtool test rules "$rules/fidraq-alert.test.yaml"
 for guide in ../../../docs/site/src/content/docs/self-host/kubernetes.mdx ../../../docs/site/src/content/docs/ar/self-host/kubernetes.mdx; do
   examples=$(mktemp -d "$rules/examples.XXXXXX")
   awk -v dir="$examples" '/^ *```yaml$/ { match($0, /^ */); indent = RLENGTH; out = sprintf("%s/%02d.yaml", dir, ++n); next } out && /^ *```$/ { close(out); out = ""; next } out { print substr($0, indent + 1) > out }' "$guide"
-  values=()
-  for example in "$examples"/*.yaml; do values+=(--values "$example"); done
   [ "$(ls "$examples" | wc -l)" -ge 4 ] || { echo "found no values examples in $guide; the check that the chart accepts them reads the yaml code blocks" >&2; exit 1; }
-  out=$(helm lint --strict . "${values[@]}" 2>&1) || { echo "the chart refuses the values examples in $guide: $out" >&2; exit 1; }
+  for example in "$examples"/*.yaml; do
+    out=$(helm lint --strict . --values "$examples/01.yaml" --values "$example" 2>&1) || { echo "the chart refuses this values example in $guide on top of the first one: $(cat "$example") $out" >&2; exit 1; }
+  done
 done
 refused() {
   local want=$1; shift
@@ -415,6 +415,9 @@ refused "at '/hosts/api': 'https://api.example.com' does not match pattern" --se
 refused "at '/backups/checksums': value must be one of 'when_supported', 'when_required'" --set backups.checksums=always
 refused "at '/backups/destination': 'gs://fidraq-backups/' does not match pattern" --set backups.destination=gs://fidraq-backups/
 refused "at '/postgres/restore/to': '22/12/2026 10:00' does not match pattern" --set 'postgres.restore.to=22/12/2026 10:00'
+refused "at '/postgres/name': '2db' does not match pattern" --set postgres.name=2db
+refused "at '/khazina/extraEnv/0': 'not' failed" --set 'khazina.extraEnv[0].name=MODE' --set 'khazina.extraEnv[0].value=live' --set 'khazina.extraEnv[0].valueFrom.secretKeyRef.name=mode'
+refused "so set postgres.restore.from too" --set postgres.restore.to=2026-12-22T10:00:00Z
 '''
 
 [tasks."lint:tidy"]

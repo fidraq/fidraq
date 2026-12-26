@@ -4,6 +4,9 @@
 {{- if and $restore.from (not .Values.backups.enabled) }}
 {{- fail "postgres.restore.from reads the backups, so backups.destination, backups.endpoint and backups.credentialsSecret must be set" }}
 {{- end }}
+{{- if and $restore.to (not $restore.from) }}
+{{- fail "postgres.restore.to is a moment in the backups of postgres.restore.from, so set postgres.restore.from too, like fidraq-db" }}
+{{- end }}
 {{- if eq $restore.from $db }}
 {{- fail (printf "postgres.restore.from is %s, the database being created; give the new database its own postgres.name, like %s-2, so its backups never overwrite the ones it restores from" $db $restore.from) }}
 {{- end }}

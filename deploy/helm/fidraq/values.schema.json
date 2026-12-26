@@ -49,8 +49,7 @@
     "secrets": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["existingSecret"],
-      "properties": {
+            "properties": {
         "existingSecret": {
           "description": "The Secret, in the release's namespace, that holds ENCRYPTION_KEY and SMTP_PASSWORD. The chart never makes secrets for you, and refuses to install without it.",
           "$ref": "#/$defs/optionalResourceName"
@@ -61,8 +60,7 @@
       "description": "The SMTP server that sends sign-in codes. Its password is SMTP_PASSWORD in secrets.existingSecret.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["from", "addr", "username"],
-      "properties": {
+            "properties": {
         "from": {
           "description": "The sender of sign-in codes, like Fidraq <no-reply@example.com>, on a domain your SMTP provider has verified. Required.",
           "type": "string"
@@ -87,8 +85,7 @@
       "description": "Who may sign in to the dashboard.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["allowedEmails", "contact"],
-      "properties": {
+            "properties": {
         "allowedEmails": {
           "description": "Addresses and whole domains, separated by commas, like salam@fidraq.com, @fidraq.com. Empty lets anyone sign in.",
           "type": "string"
@@ -103,7 +100,7 @@
       "description": "The API, which also serves the checkout pages.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["image", "replicaCount", "extraEnv", "resources"],
+      "required": ["image", "replicaCount"],
       "properties": {
         "image": {"$ref": "#/$defs/image"},
         "replicaCount": {"$ref": "#/$defs/replicaCount"},
@@ -114,6 +111,7 @@
             "type": "object",
             "additionalProperties": false,
             "required": ["name"],
+            "not": {"required": ["value", "valueFrom"]},
             "properties": {
               "name": {
                 "type": "string",
@@ -137,7 +135,7 @@
       "description": "The dashboard.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["image", "replicaCount", "resources"],
+      "required": ["image", "replicaCount"],
       "properties": {
         "image": {"$ref": "#/$defs/image"},
         "replicaCount": {"$ref": "#/$defs/replicaCount"},
@@ -147,14 +145,13 @@
     "drainSeconds": {
       "description": "How long a pod keeps serving after it is told to stop, so the ingress stops sending it requests first.",
       "type": "integer",
-      "minimum": 0,
-      "maximum": 300
+      "minimum": 0
     },
     "postgres": {
       "description": "The Postgres database, run by CloudNativePG.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["imageName", "name", "instances", "storage", "storageClass", "existingCluster", "restore"],
+      "required": ["imageName", "instances", "storage", "restore"],
       "properties": {
         "imageName": {
           "description": "The Postgres image, with its tag, like ghcr.io/cloudnative-pg/postgresql:19.0-minimal-trixie.",
@@ -162,8 +159,10 @@
           "pattern": "^\\S+:\\S+$"
         },
         "name": {
-          "description": "The database's name, which its backups are filed under. Empty means the release name followed by -db. Give a restored database a new one, like fidraq-db-2.",
-          "$ref": "#/$defs/optionalLabel"
+          "description": "The database's name, which its backups are filed under: up to 50 lowercase letters, digits and dashes, starting with a letter. Empty means the release name followed by -db. Give a restored database a new one, like fidraq-db-2.",
+          "type": "string",
+          "maxLength": 50,
+          "pattern": "^([a-z]([-a-z0-9]*[a-z0-9])?)?$"
         },
         "instances": {
           "description": "How many Postgres servers run: the primary and its replicas on other nodes.",
@@ -206,7 +205,7 @@
       "description": "Backups of the database to an S3 bucket. The chart refuses to install until it knows where they go.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["enabled", "destination", "endpoint", "credentialsSecret", "encryptionKeySecret", "retention", "schedule", "archiveTimeout", "checksums"],
+      "required": ["enabled", "destination", "endpoint", "credentialsSecret", "retention", "schedule", "archiveTimeout", "checksums"],
       "properties": {
         "enabled": {
           "description": "Set to false to run without backups. Never do this with real payments.",
@@ -253,7 +252,7 @@
     "ingress": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["enabled", "className", "annotations", "tls", "redirectToHTTPS"],
+      "required": ["enabled", "tls", "redirectToHTTPS"],
       "properties": {
         "enabled": {
           "description": "Make the Ingress that sends the three hosts to Fidraq.",
@@ -292,10 +291,10 @@
     "networkPolicy": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["enabled", "ingressFrom", "operatorNamespace", "metricsFrom"],
+      "required": ["enabled"],
       "properties": {
         "enabled": {
-          "description": "Let only the ingress controller reach the API and the dashboard, and only the API reach the database.",
+          "description": "Let only the ingress controller reach the dashboard, only the ingress controller and the dashboard reach the API, only the API and the CloudNativePG operator reach the database, and only networkPolicy.metricsFrom read metrics.",
           "type": "boolean"
         },
         "ingressFrom": {
