@@ -123,6 +123,13 @@ body {
   white-space: nowrap;
 }
 
+@media (max-width: 50rem) {
+  .sl-markdown-content :not(pre) > code {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
 .sl-markdown-content table {
   display: table;
   width: 100%;
