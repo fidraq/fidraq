@@ -1,9 +1,10 @@
-package linkimage
+package lawh
 
 import (
 	"cmp"
 	"image"
 	"image/color"
+	"math"
 	"slices"
 )
 
@@ -12,7 +13,7 @@ const paletteSize = 256
 func indexed(img *image.RGBA, inks []color.RGBA) *image.Paletted {
 	counts := map[color.RGBA]int{}
 	for i := 0; i < len(img.Pix); i += 4 {
-		counts[color.RGBA{img.Pix[i], img.Pix[i+1], img.Pix[i+2], 0xff}]++
+		counts[color.RGBA{img.Pix[i], img.Pix[i+1], img.Pix[i+2], img.Pix[i+3]}]++
 	}
 	colours := make([]color.RGBA, 0, len(counts))
 	for c := range counts {
@@ -36,6 +37,11 @@ func indexed(img *image.RGBA, inks []color.RGBA) *image.Paletted {
 	for _, ink := range inks {
 		keep(ink)
 	}
+	if len(colours) > paletteSize && len(kept) > 1 {
+		for _, c := range ramps(kept, paletteSize/2) {
+			keep(c)
+		}
+	}
 	for _, c := range colours {
 		keep(c)
 	}
@@ -50,7 +56,21 @@ func indexed(img *image.RGBA, inks []color.RGBA) *image.Paletted {
 	}
 	out := image.NewPaletted(img.Bounds(), palette)
 	for i, j := 0, 0; i < len(img.Pix); i, j = i+4, j+1 {
-		out.Pix[j] = index[color.RGBA{img.Pix[i], img.Pix[i+1], img.Pix[i+2], 0xff}]
+		out.Pix[j] = index[color.RGBA{img.Pix[i], img.Pix[i+1], img.Pix[i+2], img.Pix[i+3]}]
+	}
+	return out
+}
+
+func ramps(inks []color.RGBA, room int) []color.RGBA {
+	background, others := inks[0], inks[1:]
+	steps := room / len(others)
+	var out []color.RGBA
+	for step := 1; step <= steps; step++ {
+		alpha := float64(step) / float64(steps+1)
+		for _, ink := range others {
+			mix := func(a, b uint8) uint8 { return uint8(math.Round(float64(a)*alpha + float64(b)*(1-alpha))) }
+			out = append(out, color.RGBA{mix(ink.R, background.R), mix(ink.G, background.G), mix(ink.B, background.B), mix(ink.A, background.A)})
+		}
 	}
 	return out
 }
