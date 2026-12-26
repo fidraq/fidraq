@@ -565,7 +565,7 @@
   "gateway_updates_off_body": "تعمل المدفوعات دونها: يتحقق فِضْرَق بنفسه من كل دفعة لم تكتمل قبل انتهاء صلاحيتها. وعند تشغيلها، تُبلغ MPGS فِضْرَق لحظة تغيّر الدفعة، فتكتمل خلال ثوانٍ بدل دقائق.",
   "gateway_updates_unreachable_body": "ليس لفِضْرَق هذا عنوان https عام، لذا لا تستطيع MPGS إرسال التحديثات. اضبط API_URL على عنوان https عام أولًا.",
   "gateway_updates_waiting_test": "أجرِ دفعة تجريبية لإكمال الإعداد. تتحول الحالة إلى «تعمل» عند وصول أول تحديث.",
-  "gateway_updates_waiting_live": "تُكمل دفعتك القادمة الإعداد. تتحول الحالة إلى «تعمل» عند وصول أول تحديث.",
+  "gateway_updates_waiting_live": "تبدأ التحديثات مع دفعتك الحقيقية القادمة، وتعمل المدفوعات حتى ذلك الحين.",
   "gateway_updates_last": "وصل آخر تحديث {at}.",
   "gateway_updates_refused_body": "ترسل MPGS التحديثات لكن برمز مختلف. انسخ الرمز من Merchant Administration مرة أخرى واحفظه هنا.",
   "gateway_updates_missing_body": "لم يصل تحديث عن إحدى الدفعات. في Merchant Administration، تحقق من تفعيل Enabled ضمن Webhook Notifications، ثم انسخ الرمز مرة أخرى واحفظه هنا.",
@@ -586,5 +586,5 @@
   "gateway_updates_secret": "رمز الإشعارات",
   "gateway_updates_save": "حفظ الرمز",
   "gateway_updates_saving": "جارٍ الحفظ…",
-  "gateway_updates_saved": "حُفظ الرمز. ستُكمل الدفعة القادمة الإعداد."
+  "gateway_updates_saved": "حُفظ الرمز. تبدأ التحديثات مع الدفعة القادمة."
 }

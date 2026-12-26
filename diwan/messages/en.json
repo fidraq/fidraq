@@ -565,7 +565,7 @@
   "gateway_updates_off_body": "Payments work without them: Fidraq checks every unfinished payment itself before it expires. With updates on, MPGS tells Fidraq the moment a payment changes, so it finishes in seconds instead of minutes.",
   "gateway_updates_unreachable_body": "This Fidraq has no public https address, so MPGS can't send updates. Set API_URL to a public https address first.",
   "gateway_updates_waiting_test": "Make a test payment to finish setting up. This turns to Receiving when the first update arrives.",
-  "gateway_updates_waiting_live": "Your next payment finishes setting up. This turns to Receiving when the first update arrives.",
+  "gateway_updates_waiting_live": "Updates turn on with your next live payment. Payments work in the meantime.",
   "gateway_updates_last": "Last update arrived {at}.",
   "gateway_updates_refused_body": "MPGS is sending updates, but with a different secret. Copy the secret from Merchant Administration again and save it here.",
   "gateway_updates_missing_body": "A payment brought no update. In Merchant Administration, check that Enabled is ticked under Webhook Notifications, then copy the secret again and save it here.",
@@ -586,5 +586,5 @@
   "gateway_updates_secret": "Notification secret",
   "gateway_updates_save": "Save secret",
   "gateway_updates_saving": "Saving…",
-  "gateway_updates_saved": "Secret saved. The next payment confirms the setup."
+  "gateway_updates_saved": "Secret saved. Updates turn on with the next payment."
 }
