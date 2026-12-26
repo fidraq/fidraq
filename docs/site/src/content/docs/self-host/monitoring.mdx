@@ -20,10 +20,12 @@ Then add to `fidraq.yaml` and run `helm upgrade` with it. The pages here assume 
 
 ```yaml
 metrics:
-  podMonitor: true
-  alerts: true
-dashboards:
-  enabled: true
+  podMonitor:
+    enabled: true
+  prometheusRule:
+    enabled: true
+  grafanaDashboards:
+    enabled: true
 networkPolicy:
   metricsFrom:
     - namespaceSelector:
@@ -269,7 +271,7 @@ Grafana Cloud stacks created since April 2026 [can't run data source-managed ale
 
 ### With Prometheus and Alertmanager
 
-The Prometheus Operator evaluates PrometheusRules and scrapes PodMonitors by itself. With `kube-prometheus-stack`, set `prometheus.prometheusSpec.ruleSelectorNilUsesHelmValues=false` and `prometheus.prometheusSpec.podMonitorSelectorNilUsesHelmValues=false`, or it only reads its own release's rules and PodMonitors, and let its Prometheus pods in through `networkPolicy.metricsFrom`.
+The Prometheus Operator evaluates PrometheusRules and scrapes PodMonitors by itself. With `kube-prometheus-stack`, set `prometheus.prometheusSpec.ruleSelectorNilUsesHelmValues=false` and `prometheus.prometheusSpec.podMonitorSelectorNilUsesHelmValues=false`, or it only reads its own release's rules and PodMonitors. Or leave those as they are and label Fidraq's objects the way it looks for them, with `metrics.podMonitor.labels.release` and `metrics.prometheusRule.labels.release` set to its release name. Either way, let its Prometheus pods in through `networkPolicy.metricsFrom`.
 
 ## What the alerts mean
 
@@ -298,11 +300,11 @@ Every pod logs one JSON object per line to standard output. Requests are logged 
 
 ## Traces
 
-The API speaks OpenTelemetry (OTLP) and reads the standard [`OTEL_*` variables](https://opentelemetry.io/docs/specs/otel/configuration/sdk-environment-variables/). Set them in `khazina.env`:
+The API speaks OpenTelemetry (OTLP) and reads the standard [`OTEL_*` variables](https://opentelemetry.io/docs/specs/otel/configuration/sdk-environment-variables/). Set them in `khazina.extraEnv`:
 
 ```yaml
 khazina:
-  env:
+  extraEnv:
     - name: OTEL_EXPORTER_OTLP_ENDPOINT
       value: http://alloy.monitoring:4318
     - name: OTEL_METRICS_EXPORTER
@@ -323,4 +325,4 @@ The API serves Go's profiles on port 9464 at `/debug/pprof/`. Point a profiling 
 
 ## Dashboards
 
-`dashboards.enabled=true` adds Fidraq's payments and system dashboards as a ConfigMap labelled `grafana_dashboard`, which Grafana's sidecar loads. For a Grafana elsewhere, such as Grafana Cloud, import the JSON from the chart's [`dashboards` folder](https://github.com/fidraq/fidraq/tree/main/deploy/helm/fidraq/dashboards).
+`metrics.grafanaDashboards.enabled=true` adds Fidraq's payments and system dashboards as a ConfigMap labelled `grafana_dashboard`, which Grafana's sidecar loads. For a Grafana elsewhere, such as Grafana Cloud, import the JSON from the chart's [`dashboards` folder](https://github.com/fidraq/fidraq/tree/main/deploy/helm/fidraq/dashboards).

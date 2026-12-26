@@ -140,9 +140,9 @@ Everything else has a safe default. These are the ones people change:
 | `networkPolicy.ingressFrom` | Where your ingress controller runs; only pods there can reach the API and the dashboard. The default is the `kube-system` namespace, where k3s runs Traefik. Point it at your controller's namespace for ingress-nginx, or at a tunnel's namespace. |
 | `ingress.enabled` | Set to `false` when something else routes traffic, such as a tunnel. Send the dashboard's address to the `fidraq-diwan` Service and the API and checkout addresses to `fidraq-khazina`, both on port `http`. |
 | `trustedProxies` | The addresses Fidraq accepts a forwarded customer address from. The default is k3s's pod network, `10.42.0.0/16`. Kubernetes keeps a customer's own address only for a Service with `externalTrafficPolicy: Local`, so set that on your ingress controller's Service, or use the PROXY protocol behind a cloud load balancer. |
-| `khazina.replicas`, `diwan.replicas` | How many API and dashboard pods run. Two or more keeps them up through an update or a node drain. |
+| `khazina.replicaCount`, `diwan.replicaCount` | How many API and dashboard pods run. Two or more keeps them up through an update or a node drain. |
 | `postgres.instances` | How many Postgres pods run. See [upgrades and scaling](/self-host/operations/#postgres-instances). |
 | `postgres.storage`, `postgres.storageClass` | Each Postgres pod's disk, `10Gi` by default, and its storage class. |
-| `khazina.env` | Extra environment variables for the API, such as the [tracing settings](/self-host/monitoring/#traces). |
+| `khazina.extraEnv` | Extra environment variables for the API, such as the [tracing settings](/self-host/monitoring/#traces). |
 | `backups.*` | Where backups go and how long they're kept. See [backup settings](/self-host/backups/#settings). |
-| `metrics.*`, `dashboards.enabled` | Metrics, alert rules and dashboards. See [monitoring](/self-host/monitoring/). |
+| `metrics.*` | Metrics, alert rules and dashboards, and extra labels on them for kube-prometheus-stack. See [monitoring](/self-host/monitoring/). |

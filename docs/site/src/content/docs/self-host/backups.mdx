@@ -134,6 +134,6 @@ The API switches to the new database by itself. The new database backs up under 
 | `backups.encryptionKeySecret` | The Secret with `ENCRYPTION_KEY`, for backups encrypted with your own key. Optional. |
 | `backups.retention` | How long backups are kept: `30d`. Also `w` for weeks and `m` for months. |
 | `backups.schedule` | When the nightly backup runs, as six-field cron with seconds first: `0 0 3 * * *`. |
-| `backups.walEvery` | The longest a change waits before it is copied: `60s`. |
+| `backups.archiveTimeout` | The longest a change waits before it is copied: `60s`. |
 | `backups.checksums` | `when_supported`, the default, sends a checksum with every upload, which Object Lock requires. `when_required` sends one only when the store asks, for stores that reject them. Changing it restarts Postgres, one pod at a time. |
 | `backups.enabled` | `false` runs without backups. Never do this with real payments. |
