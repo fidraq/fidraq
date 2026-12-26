@@ -1,0 +1,12 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "required": ["roleRef"],
+  "properties": {
+    "roleRef": {
+      "type": "object",
+      "required": ["kind"],
+      "properties": { "kind": { "const": "Role" } }
+    }
+  }
+}
