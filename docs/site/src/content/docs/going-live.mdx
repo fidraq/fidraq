@@ -11,7 +11,7 @@ import { Steps } from '@astrojs/starlight/components';
 
 2. **Turn on payment updates.** MPGS then tells Fidraq about a payment within seconds; without updates, Fidraq checks every unfinished payment itself, only more slowly. On the gateway's card, choose Set up. In Merchant Administration open Admin, then Webhook Notifications, tick Enabled, keep the format JSON/REST, leave Notification URL empty, and paste the Notification Secret into Fidraq. The card shows "Receiving" after the first update arrives.
 
-   In our testing MPGS never delivers updates to an address that offers only an ECDSA certificate, which is all Cloudflare's Free plan serves. Behind it, the card never shows "Receiving", but payments still finish: Fidraq asks MPGS about any payment it hasn't heard back on, about two minutes later. To get updates, offer an RSA certificate, for example with Cloudflare's Advanced Certificate Manager or a paid plan.
+   MPGS delivers updates only to an address that offers an RSA certificate. If yours offers only ECDSA, the card never shows "Receiving", but payments still finish: Fidraq asks MPGS about any payment it hasn't heard back on, about two minutes later. To check yours, run `openssl s_client -connect api.example.com:443 -tls1_2 -cipher ECDHE-RSA-AES128-GCM-SHA256 </dev/null`: it must connect.
 
 3. **Add your domains** if you use an embedded page or elements: Settings, then Domains, in live mode.
 
