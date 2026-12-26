@@ -321,15 +321,15 @@
       "properties": {
         "podMonitor": {
           "description": "Add PodMonitors for the API and Postgres.",
-          "$ref": "#/$defs/toggle"
+          "$ref": "#/$defs/monitor"
         },
         "prometheusRule": {
           "description": "Add the alert rules. They read what the PodMonitors scrape.",
-          "$ref": "#/$defs/toggle"
+          "$ref": "#/$defs/monitor"
         },
         "grafanaDashboards": {
           "description": "Add Fidraq's Grafana dashboards as a ConfigMap labelled grafana_dashboard.",
-          "$ref": "#/$defs/toggle"
+          "$ref": "#/$defs/monitor"
         }
       }
     }
@@ -396,12 +396,18 @@
         "ipBlock": {"type": "object"}
       }
     },
-    "toggle": {
+    "monitor": {
       "type": "object",
       "additionalProperties": false,
       "required": ["enabled"],
       "properties": {
-        "enabled": {"type": "boolean"}
+        "enabled": {"type": "boolean"},
+        "labels": {
+          "description": "Extra labels for these objects, such as release: kube-prometheus-stack, which kube-prometheus-stack needs before it picks them up. The chart's own labels win over these.",
+          "type": ["object", "null"],
+          "propertyNames": {"maxLength": 316, "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?[A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?$"},
+          "additionalProperties": {"type": "string", "maxLength": 63, "pattern": "^([A-Za-z0-9]([-A-Za-z0-9_.]*[A-Za-z0-9])?)?$"}
+        }
       }
     }
   }

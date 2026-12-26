@@ -10,6 +10,10 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
 {{- end -}}
 
+{{- define "fidraq.monitorLabels" -}}
+{{- mustMerge (fromYaml (include "fidraq.labels" .root)) (.extra | default dict) | toYaml -}}
+{{- end -}}
+
 {{- define "fidraq.selector" -}}
 app.kubernetes.io/instance: {{ .root.Release.Name }}
 app.kubernetes.io/name: {{ .name }}

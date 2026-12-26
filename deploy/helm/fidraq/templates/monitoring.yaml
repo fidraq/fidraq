@@ -4,7 +4,7 @@ kind: PodMonitor
 metadata:
   name: {{ include "fidraq.name" . }}-khazina
   labels:
-    {{- include "fidraq.labels" . | nindent 4 }}
+    {{- include "fidraq.monitorLabels" (dict "root" . "extra" .Values.metrics.podMonitor.labels) | nindent 4 }}
 spec:
   selector:
     matchLabels:
@@ -19,7 +19,7 @@ kind: PodMonitor
 metadata:
   name: {{ include "fidraq.name" . }}-db
   labels:
-    {{- include "fidraq.labels" . | nindent 4 }}
+    {{- include "fidraq.monitorLabels" (dict "root" . "extra" .Values.metrics.podMonitor.labels) | nindent 4 }}
 spec:
   selector:
     matchLabels:
@@ -35,7 +35,7 @@ kind: PrometheusRule
 metadata:
   name: {{ include "fidraq.name" . }}-alerts
   labels:
-    {{- include "fidraq.labels" . | nindent 4 }}
+    {{- include "fidraq.monitorLabels" (dict "root" . "extra" .Values.metrics.prometheusRule.labels) | nindent 4 }}
 spec:
   groups:
     - name: fidraq-alerts
@@ -60,7 +60,7 @@ kind: PrometheusRule
 metadata:
   name: {{ include "fidraq.name" . }}-backups
   labels:
-    {{- include "fidraq.labels" . | nindent 4 }}
+    {{- include "fidraq.monitorLabels" (dict "root" . "extra" .Values.metrics.prometheusRule.labels) | nindent 4 }}
 spec:
   groups:
     - name: fidraq-backups
@@ -112,8 +112,7 @@ kind: ConfigMap
 metadata:
   name: {{ include "fidraq.name" . }}-dashboards
   labels:
-    {{- include "fidraq.labels" . | nindent 4 }}
-    grafana_dashboard: "1"
+    {{- include "fidraq.monitorLabels" (dict "root" . "extra" (mustMerge (dict "grafana_dashboard" "1") (.Values.metrics.grafanaDashboards.labels | default dict))) | nindent 4 }}
 data:
   {{- range $path, $_ := .Files.Glob "dashboards/*.json" }}
   {{ base $path }}: |-

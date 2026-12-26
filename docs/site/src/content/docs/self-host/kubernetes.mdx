@@ -304,3 +304,4 @@ Add nodes to the cluster, and pods spread across them as they are next scheduled
 | `metrics.podMonitor.enabled`, `metrics.prometheusRule.enabled` | Add the PodMonitors and the alert rules described in [Monitoring and alerts](#monitoring-and-alerts). |
 | `khazina.extraEnv` | Extra environment variables for the API, such as the `OTEL_*` ones in [Monitoring and alerts](#monitoring-and-alerts). Empty, the default, sends no traces. |
 | `metrics.grafanaDashboards.enabled` | Adds Fidraq's Grafana dashboards as a ConfigMap for Grafana's sidecar to load. |
+| `metrics.podMonitor.labels`, `metrics.prometheusRule.labels`, `metrics.grafanaDashboards.labels` | Extra labels for those objects. kube-prometheus-stack only picks up PodMonitors and PrometheusRules that carry `release: <its release name>`, so set that here. The chart's own labels always win. |

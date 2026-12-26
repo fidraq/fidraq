@@ -304,3 +304,4 @@ khazina:
 | `metrics.podMonitor.enabled` و`metrics.prometheusRule.enabled` | تضيف كائنات PodMonitor وقواعد التنبيه الموصوفة في [المراقبة والتنبيهات](#المراقبة-والتنبيهات). |
 | `khazina.extraEnv` | متغيرات بيئة إضافية للواجهة البرمجية، مثل متغيرات `OTEL_*` في [المراقبة والتنبيهات](#المراقبة-والتنبيهات). القيمة الفارغة، وهي الافتراضية، لا ترسل أي تتبع. |
 | `metrics.grafanaDashboards.enabled` | يضيف لوحات Grafana الخاصة بفِضْرَق في ConfigMap يحمّلها مُلحق Grafana. |
+| `metrics.podMonitor.labels` و`metrics.prometheusRule.labels` و`metrics.grafanaDashboards.labels` | وسوم إضافية لهذه الكائنات. لا يلتقط kube-prometheus-stack كائنات PodMonitor وPrometheusRule إلا إن حملت الوسم `release: <اسم إصداره>`، فضعه هنا. وتبقى وسوم المخطط نفسه هي الغالبة. |

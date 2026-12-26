@@ -91,7 +91,10 @@ networkPolicy:
 metrics:
   podMonitor:
     enabled: false
+    labels: {}
   prometheusRule:
     enabled: false
+    labels: {}
   grafanaDashboards:
     enabled: false
+    labels: {}

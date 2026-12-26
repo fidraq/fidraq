@@ -12,7 +12,7 @@ The full guide, with backups, restores, monitoring and every setting worth knowi
 - An ingress controller. The redirect to HTTPS uses a Traefik Middleware, which k3s ships; with another controller, set `ingress.redirectToHTTPS=false`.
 - A TLS certificate for the three hosts, from cert-manager or in a Secret you make.
 - An S3 bucket at another provider for the backups, and an SMTP provider that sends from your domain.
-- For `metrics.*`, the Prometheus Operator CRDs, and a Grafana sidecar for the dashboards.
+- For `metrics.*`, the Prometheus Operator CRDs, and a Grafana sidecar for the dashboards. With kube-prometheus-stack, set `metrics.podMonitor.labels.release` and `metrics.prometheusRule.labels.release` to its release name, or it ignores them.
 
 ## Install
 
