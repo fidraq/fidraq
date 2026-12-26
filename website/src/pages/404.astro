@@ -1,10 +1,13 @@
 ---
+import '@fidraq/brand/stray.css';
+import { strayMarkup } from '@fidraq/brand/stray';
 import Wordmark from '../components/Wordmark.astro';
 import Base from '../layouts/Base.astro';
 import { dirs, langs, localPath, translator } from '../lib/i18n';
 import { docs } from '../lib/links';
 
 const choose = `document.documentElement.dataset.lost=location.pathname.startsWith('/ar/')?'ar':'en'`;
+const button = 'inline-flex min-h-[2.875rem] items-center justify-center rounded-ui px-5 text-16 leading-[1.2] font-medium no-underline transition-[background-color,border-color,scale] duration-[140ms] [transition-timing-function:ease-out] active:scale-[0.98]';
 ---
 
 <Base lang="en" path="/404/" title={translator('en')('404.title')} listed={false} bare>
@@ -13,18 +16,39 @@ const choose = `document.documentElement.dataset.lost=location.pathname.startsWi
     langs.map((lang) => {
       const t = translator(lang);
       return (
-        <section class="fd-wrap pt-[1.125rem] pb-[clamp(3rem,8vw,6rem)] rtl:leading-[1.9]" lang={lang} dir={dirs[lang]} data-lang={lang}>
-          <a class="block w-fit text-foreground" href={localPath(lang, '/')} aria-label={t('a11y.home')}>
-            <Wordmark lang={lang} />
-          </a>
-          <h1 class="mt-[clamp(4rem,14vw,10rem)] text-[length:clamp(2rem,1.2rem_+_3.5vw,3.5rem)] leading-[1.15] tracking-[-0.02em] rtl:leading-[1.45] rtl:font-bold rtl:tracking-normal">{t('404.title')}</h1>
-          <p class="mt-4">{t('404.text')}</p>
-          <p class="mt-7 flex flex-wrap gap-x-7 gap-y-3">
-            <a class="fd-link" href={localPath(lang, '/')}>{t('404.home')}</a>
-            <a class="fd-link" href={docs(lang)}>{t('404.docs')}</a>
-          </p>
+        <section lang={lang} dir={dirs[lang]} data-lang={lang}>
+          <div class="fd-wrap flex min-h-svh flex-col pt-[1.125rem] pb-[clamp(3rem,8vw,6rem)]">
+            <a class="block w-fit text-foreground" href={localPath(lang, '/')} aria-label={t('a11y.home')}>
+              <Wordmark lang={lang} />
+            </a>
+            <div class="my-auto grid items-center gap-x-16 gap-y-10 pt-[clamp(3rem,10vw,6rem)] desk:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+              <div class="fd-stray-stage w-full max-w-[28rem] desk:order-last desk:justify-self-end" data-stray={lang} set:html={strayMarkup(lang, { label: t('404.nudge') })} />
+              <div>
+                <p class="text-15 font-medium text-muted-foreground">{t('404.kicker')}</p>
+                <h1 class="mt-2 text-[length:clamp(2rem,1.2rem_+_3.5vw,3.5rem)] leading-[1.15] tracking-[-0.02em] rtl:leading-[1.45] rtl:tracking-normal">{t('404.title')}</h1>
+                <p class="mt-4 max-w-[30rem] text-foreground" aria-live="polite" data-stray-line data-found={t('404.found')}>{t('404.text')}</p>
+                <p class="mt-8 flex flex-wrap gap-3">
+                  <a class:list={[button, 'bg-primary text-primary-foreground shadow-[inset_0_1px_0_rgb(255_255_255/0.16),0_1px_2px_rgb(19_32_58/0.2)] hover:bg-primary-hover']} href={localPath(lang, '/')}>{t('404.home')}</a>
+                  <a class:list={[button, 'border border-input bg-background text-foreground hover:border-muted-foreground']} href={docs(lang)}>{t('404.docs')}</a>
+                </p>
+              </div>
+            </div>
+          </div>
         </section>
       );
     })
   }
 </Base>
+
+<script>
+  import { attachStray } from '@fidraq/brand/stray';
+
+  const lang = document.documentElement.dataset.lost === 'ar' ? 'ar' : 'en';
+  const stage = document.querySelector<HTMLElement>(`[data-stray="${lang}"]`);
+  const line = stage?.parentElement?.querySelector<HTMLElement>('[data-stray-line]');
+  if (stage) {
+    attachStray(stage, lang, () => {
+      if (line?.dataset.found) line.textContent = line.dataset.found;
+    });
+  }
+</script>
