@@ -7,6 +7,7 @@ The full guide, with backups, restores, monitoring and every setting worth knowi
 ## What you need
 
 - Kubernetes 1.32 or newer, such as [k3s](https://k3s.io) on one server.
+- Helm 4.
 - The [CloudNativePG](https://cloudnative-pg.io) operator, and for backups its [Barman Cloud plugin](https://cloudnative-pg.io/plugin-barman-cloud/), which needs [cert-manager](https://cert-manager.io).
 - An ingress controller. The redirect to HTTPS uses a Traefik Middleware, which k3s ships; with another controller, set `ingress.redirectToHTTPS=false`.
 - A TLS certificate for the three hosts, from cert-manager or in a Secret you make.
