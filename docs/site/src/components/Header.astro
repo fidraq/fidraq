@@ -8,7 +8,7 @@ const lang = routeLang(Astro.url);
 const t = translator(lang);
 const path = Astro.url.pathname;
 const inReference = path.startsWith('/api/');
-const notFound = Astro.locals.starlightRoute.entry.id === '404';
+const notFound = Astro.response.status === 404;
 const home = localPath(lang, '/');
 ---
 
