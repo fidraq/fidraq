@@ -8,7 +8,7 @@ import { GenericContainer, Network, Wait } from 'testcontainers';
 import { DB_CONFIG, generateTestEncryptionKey } from './fixtures/config';
 import { connectSandboxGateway } from './fixtures/sandbox';
 import { startEdge } from './fixtures/edge';
-import { fixedTunnelSettings, startFixedTunnel, startTunnel } from './fixtures/tunnel';
+import { fixedTunnelSettings, startFixedTunnel, startTunnel, warnAboutQuickTunnels } from './fixtures/tunnel';
 import { mailCertificates } from './fixtures/mail';
 
 
@@ -65,7 +65,7 @@ async function globalSetup() {
   console.log('💰 Starting khazina...');
   const payPort = 8080;
 
-  console.log('🚇 Starting ephemeral tunnel...');
+  console.log('🚇 Starting the tunnel...');
   const edgeKey = randomBytes(32).toString('base64url');
   process.env.KHAZINA_TEST_EDGE_KEY = edgeKey;
   const fixed = fixedTunnelSettings();
@@ -80,6 +80,7 @@ async function globalSetup() {
     baseUrl = tunnel.checkoutUrl;
     apiUrl = tunnel.apiUrl;
   } else {
+    warnAboutQuickTunnels();
     const [checkoutTunnel, apiTunnel] = await Promise.all([startTunnel(edge.port, 'checkout'), startTunnel(edge.port, 'api')]);
     globalThis.tunnels = [checkoutTunnel.process, apiTunnel.process];
     baseUrl = checkoutTunnel.publicUrl;
