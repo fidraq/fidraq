@@ -163,7 +163,7 @@ func ElementPage(v Element) templ.Component {
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = document(v.Copy, v.Assets, v.Copy.T("card_information"), v.Preload, false, nil, elementBody(v.Device)).Render(templ.WithChildren(ctx, templ_7745c5c3_Var2), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = document(v.Copy, head{Title: v.Copy.T("card_information"), Style: v.Assets.CardStyle, Scripts: v.Preload}, elementBody(v.Device)).Render(templ.WithChildren(ctx, templ_7745c5c3_Var2), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -219,7 +219,7 @@ func ChallengePage(v Challenge) templ.Component {
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = document(v.Copy, v.Assets, v.Copy.T("challenge_title"), nil, false, nil, templ.Attributes{"class": "lone frame"}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var7), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = document(v.Copy, head{Title: v.Copy.T("challenge_title"), Style: v.Assets.Style}, templ.Attributes{"class": "lone frame"}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var7), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

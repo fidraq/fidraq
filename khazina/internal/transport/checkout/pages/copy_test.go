@@ -154,3 +154,35 @@ func TestValuesInASentenceKeepTheirOwnDirection(t *testing.T) {
 
 	require.Equal(t, "ادفع \u20685.000 BHD\u2069", got, "a Latin amount inside Arabic is isolated, so it never reads as BHD 5.000")
 }
+
+var (
+	textTables = regexp.MustCompile(`const (?:ERROR_TEXT|NEEDED) = \{([^}]*)\}`)
+	quotedKey  = regexp.MustCompile(`"([a-z_]+)"`)
+)
+
+func TestEachScriptGetsEveryTextItAsksForAndNoMore(t *testing.T) {
+	en := catalog(t)[language.English]
+	for script, words := range map[string]Words{"assets/element.js": ElementTexts, "assets/hosted.js": HostedTexts} {
+		raw, err := os.ReadFile(script)
+		require.NoError(t, err)
+		asked := map[string]bool{}
+		for _, m := range scriptTexts.FindAllStringSubmatch(string(raw), -1) {
+			asked[m[1]] = true
+		}
+		for _, table := range textTables.FindAllStringSubmatch(string(raw), -1) {
+			for _, m := range quotedKey.FindAllStringSubmatch(table[1], -1) {
+				if en.Has(m[1]) {
+					asked[m[1]] = true
+				}
+			}
+		}
+		sent := en.Texts(words)
+		for key := range asked {
+			require.Contains(t, sent, key, "%s asks for %q but its page does not send it", script, key)
+		}
+		for _, key := range words.Keys {
+			require.True(t, asked[key] || strings.Contains(string(raw), `"`+key+`"`), "%s is sent %q but never shows it", script, key)
+		}
+	}
+	require.Len(t, en.Texts(ElementTexts), len(ElementTexts.Keys)+len(gateway.FailureCodes()), "the card frame gets one text per gateway failure")
+}

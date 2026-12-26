@@ -1,7 +1,7 @@
 package pages
 
 templ ElementPage(v Element) {
-	@document(v.Copy, v.Assets, v.Copy.T("card_information"), v.Preload, false, nil, elementBody(v.Device)) {
+	@document(v.Copy, head{Title: v.Copy.T("card_information"), Style: v.Assets.CardStyle, Scripts: v.Preload}, elementBody(v.Device)) {
 		<div class="field">
 			<span class="label" id="card-label">{ v.Copy.T("card_information") }</span>
 			<div class="cells" role="group" aria-labelledby="card-label" data-loading>
@@ -34,7 +34,7 @@ templ ElementPage(v Element) {
 }
 
 templ ChallengePage(v Challenge) {
-	@document(v.Copy, v.Assets, v.Copy.T("challenge_title"), nil, false, nil, templ.Attributes{"class": "lone frame"}) {
+	@document(v.Copy, head{Title: v.Copy.T("challenge_title"), Style: v.Assets.Style}, templ.Attributes{"class": "lone frame"}) {
 		<div class="spinner" aria-hidden="true"></div>
 		<script src={ v.Assets.Challenge } defer></script>
 	}

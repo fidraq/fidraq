@@ -120,6 +120,9 @@ func (p *Pages) Mount(r chi.Router) {
 	r.Get("/l/{link}/image.png", p.linkImage)
 	r.Head("/l/{link}/image.png", p.linkImage)
 	r.Post("/l/{link}", p.openLink)
+}
+
+func (p *Pages) MountAssets(r chi.Router) {
 	r.Method(http.MethodGet, "/v1/fidraq.js", p.assets.SDK())
 	r.Method(http.MethodHead, "/v1/fidraq.js", p.assets.SDK())
 	r.Method(http.MethodGet, "/v1/fidraq.d.ts", p.assets.SDKTypes())
@@ -255,7 +258,7 @@ func (p *Pages) page(w http.ResponseWriter, r *http.Request, ctx context.Context
 		ReturnURL: returnURL,
 		Lang:      c.Lang.String(),
 		Screen:    screen,
-		Text:      c.Texts(),
+		Text:      c.Texts(pages.HostedTexts),
 	}
 	if !embedded {
 		data.ClientSecret = view.ClientSecret
@@ -308,7 +311,7 @@ func (p *Pages) element(w http.ResponseWriter, r *http.Request) {
 			Lang:         c.Lang.String(),
 			AcceptHeader: acceptHeader(r),
 			Scripts:      append([]string{}, view.ClientScripts...),
-			Text:         c.Texts(),
+			Text:         c.Texts(pages.ElementTexts),
 		},
 	}))
 }

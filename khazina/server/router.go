@@ -27,7 +27,6 @@ func BuildRouter(deps *dependencies) *chi.Mux {
 	r.Use(fidraqmiddleware.ClientIP(deps.trustedProxies))
 	r.Use(fidraqmiddleware.ZeroLogger)
 	r.Use(fidraqmiddleware.Recover)
-	r.Use(fidraqmiddleware.Language)
 
 	r.Get("/health", func(w http.ResponseWriter, r *http.Request) {
 		if err := deps.dbPool.Ping(r.Context()); err != nil {
@@ -66,17 +65,25 @@ func servicesOf(pay *payments.Payments) paymentsapi.Services {
 }
 
 func mountAPI(r chi.Router, deps *dependencies) {
-	deps.paymentsAPI.Mount(r)
-	r.Handle(gatewayapi.Pattern, deps.gatewayNotices)
+	r.Group(func(r chi.Router) {
+		r.Use(fidraqmiddleware.Language)
+		deps.paymentsAPI.Mount(r)
+		r.Handle(gatewayapi.Pattern, deps.gatewayNotices)
+	})
 }
 
 func mountCheckout(r chi.Router, deps *dependencies) {
-	checkout.Mount(r, deps.rpcTracing, deps.payments.Sessions, deps.payments.Intents, deps.checkoutLimits)
-	deps.checkoutPages.Mount(r)
+	deps.checkoutPages.MountAssets(r)
+	r.Group(func(r chi.Router) {
+		r.Use(fidraqmiddleware.Language)
+		checkout.Mount(r, deps.rpcTracing, deps.payments.Sessions, deps.payments.Intents, deps.checkoutLimits)
+		deps.checkoutPages.Mount(r)
+	})
 }
 
 func mountDashboard(r chi.Router, deps *dependencies) {
 	api := chi.NewRouter()
+	api.Use(fidraqmiddleware.Language)
 	dashboard.Mount(api, deps.rpcTracing, deps.dashboard, func(server *connect.Server) []string {
 		return paymentsapi.Register(server, servicesOf(deps.payments))
 	})

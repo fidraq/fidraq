@@ -33,8 +33,17 @@ func (a Assets) ArabicFonts() []string {
 	return out
 }
 
+type head struct {
+	Title   string
+	Style   string
+	Scripts []string
+	Fonts   []string
+	Share   *Share
+}
+
 type Assets struct {
 	Style     string
+	CardStyle string
 	Fidraq    string
 	Types     string
 	Hosted    string

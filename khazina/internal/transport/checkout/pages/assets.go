@@ -60,7 +60,6 @@ type AssetServer struct {
 func LoadAssets() (*AssetServer, error) {
 	s := &AssetServer{byPath: map[string]asset{}}
 	names := map[string]*string{
-		"checkout.css": &s.Paths.Style,
 		"fidraq.js":    &s.Paths.Fidraq,
 		"fidraq.d.ts":  &s.Paths.Types,
 		"hosted.js":    &s.Paths.Hosted,
@@ -80,6 +79,28 @@ func LoadAssets() (*AssetServer, error) {
 			return nil, fmt.Errorf("compress the checkout asset %s: %w", name, err)
 		}
 		*slot = served
+	}
+	for name, bundle := range map[string]struct {
+		slot  *string
+		parts []string
+	}{
+		"checkout.css": {&s.Paths.Style, []string{"base.css", "page.css"}},
+		"element.css":  {&s.Paths.CardStyle, []string{"base.css", "card.css"}},
+	} {
+		var body []byte
+		for _, part := range bundle.parts {
+			raw, err := assetFiles.ReadFile("assets/" + part)
+			if err != nil {
+				return nil, fmt.Errorf("read the checkout style %s: %w", part, err)
+			}
+			body = append(append(body, raw...), '\n')
+		}
+		served := AssetPrefix + AssetVersion + "/" + name
+		var err error
+		if s.byPath[served], err = newAsset(name, body); err != nil {
+			return nil, fmt.Errorf("compress the checkout style %s: %w", name, err)
+		}
+		*bundle.slot = served
 	}
 	s.Paths.Fonts = map[string]string{}
 	for _, name := range []string{"plex-arabic-400.woff2", "plex-arabic-600.woff2"} {

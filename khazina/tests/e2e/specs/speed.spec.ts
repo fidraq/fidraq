@@ -5,7 +5,7 @@ import { tunnelHeaders } from '../fixtures/edge';
 
 const loads = 3;
 const readyBudgetMs = 12000;
-const ourKbBudget = 37;
+const ourKbBudget = 33;
 const ourRequestBudget = 10;
 
 const edgeHeaders = new Set(['nel', 'report-to', 'cf-ray', 'cf-cache-status', 'alt-svc', 'server']);

@@ -107,8 +107,34 @@ func (c Copy) Dir() string {
 	return "ltr"
 }
 
-func (c Copy) Texts() map[string]string {
-	return c.texts
+var (
+	ElementTexts = Words{
+		Keys:     []string{"card_request_failed", "card_request_timeout", "card_unavailable", "challenge_close", "challenge_title", "ended_body", "error_generic", "error_offline", "in_progress_body", "invalid_card_number", "invalid_expiry_date", "invalid_security_code"},
+		Prefixes: []string{"failure_"},
+	}
+	HostedTexts = Words{
+		Keys: []string{"bad_email", "bad_phone", "error_generic", "need_contact", "need_email", "need_name", "need_phone", "paid_title", "paying"},
+	}
+)
+
+type Words struct {
+	Keys     []string
+	Prefixes []string
+}
+
+func (c Copy) Texts(w Words) map[string]string {
+	out := map[string]string{}
+	for _, key := range w.Keys {
+		out[key] = c.T(key)
+	}
+	for key, text := range c.texts {
+		for _, prefix := range w.Prefixes {
+			if strings.HasPrefix(key, prefix) {
+				out[key] = text
+			}
+		}
+	}
+	return out
 }
 
 func (c Copy) Other() language.Tag {
