@@ -6,8 +6,9 @@ import Wordmark from './Wordmark.astro';
 
 interface Props {
   lang: Lang;
+  path: string;
 }
-const { lang } = Astro.props;
+const { lang, path } = Astro.props;
 const t = translator(lang);
 const home = localPath(lang, '/');
 const to = other(lang);
@@ -27,7 +28,7 @@ const links = [
       {links.map((link) => <a class="text-15 leading-[1.3] font-medium text-muted-foreground no-underline hover:text-foreground" href={link.href} hreflang={link.hreflang}>{link.label}</a>)}
     </nav>
     <div class="ms-auto flex items-center gap-5">
-      <a class="text-15 leading-[1.3] font-medium text-muted-foreground no-underline hover:text-foreground" href={localPath(to, '/')} lang={to} hreflang={to}>{translator(to)('lang.self')}</a>
+      <a class="text-15 leading-[1.3] font-medium text-muted-foreground no-underline hover:text-foreground" href={localPath(to, path)} lang={to} hreflang={to}>{translator(to)('lang.self')}</a>
       <Theme lang={lang} />
       <details class="group relative desk:hidden" data-menu>
         <summary class="-me-2 grid size-9 cursor-pointer list-none place-items-center rounded-lg text-foreground group-open:bg-accent [&::-webkit-details-marker]:hidden" aria-label={t('a11y.menu')}>
