@@ -118,9 +118,9 @@ export async function paidAttempt(m: Merchant, checkoutSessionId: string): Promi
 
 export async function watchForPolicyViolations(page: Page): Promise<string[]> {
   const violations: string[] = [];
-  const ours = new URL(process.env.KHAZINA_TEST_BASE_URL ?? '').origin;
+  const ours = [process.env.KHAZINA_TEST_BASE_URL, process.env.KHAZINA_TEST_DASHBOARD_URL].map((url) => new URL(url ?? '').origin);
   await page.exposeBinding('reportPolicyViolation', ({ frame }, violation: string) => {
-    if (new URL(frame.url()).origin === ours) {
+    if (ours.includes(new URL(frame.url()).origin)) {
       violations.push(violation);
     }
   });
@@ -128,7 +128,7 @@ export async function watchForPolicyViolations(page: Page): Promise<string[]> {
     document.addEventListener('securitypolicyviolation', (event) => {
       if (event.disposition === 'enforce') {
         const report = (window as unknown as { reportPolicyViolation: (violation: string) => void }).reportPolicyViolation;
-        report(`${event.effectiveDirective} blocked ${event.blockedURI} on ${event.documentURI}`);
+        report(`${event.effectiveDirective} blocked ${event.blockedURI} on ${location.origin}${location.pathname}`);
       }
     });
   });

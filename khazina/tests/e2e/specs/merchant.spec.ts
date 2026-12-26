@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures/test';
-import { cardFormReady, expectPaid, fillCard, fillDetails, frictionlessCard, paidAttempt, paymentElement, sandboxMerchant } from '../fixtures/fidraq';
+import { cardFormReady, expectPaid, fillCard, fillDetails, frictionlessCard, paidAttempt, paymentElement, sandboxMerchant, watchForPolicyViolations } from '../fixtures/fidraq';
 import { copy, dashboard, expectHome, signInThroughDashboard } from '../fixtures/dashboard';
 
 const sandboxMerchantEmail = 'sandbox-merchant@example.com';
@@ -14,6 +14,7 @@ async function box(page: Page, selector: string) {
 test('a merchant sells through a payment link and sees the payment in the dashboard, in English and Arabic', async ({ page, context }) => {
   const merchant = await sandboxMerchant();
   const t = copy('en');
+  const violations = await watchForPolicyViolations(page);
   await signInThroughDashboard(page, 'en', sandboxMerchantEmail);
   await expectHome(page, 'en');
   const testMode = `${dashboard()}/${merchant.accountId}/test`;
@@ -102,4 +103,7 @@ test('a merchant sells through a payment link and sees the payment in the dashbo
   expect(rows.length, 'the dialog lists the events').toBeGreaterThan(3);
   const far = rows.filter(({ gap }) => gap < 0 || gap >= 24);
   expect(far, 'in Arabic every event name sits just left of its checkbox').toEqual([]);
+  await page.evaluate(() => fetch('https://shop.example/collect').catch(() => undefined));
+  await expect.poll(() => violations, 'every dashboard screen on the way worked inside its content security policy: the only thing refused is the call made just now').toHaveLength(1);
+  expect(violations[0]).toContain('connect-src blocked https://shop.example/collect');
 });
