@@ -283,7 +283,7 @@
         }
       })
       input.addEventListener("input", () => {
-        if (input.getAttribute("aria-invalid") === "true" && problemOf(input) === "") {
+        if (input.getAttribute("aria-invalid") === "true" && (input.value.trim() === "" || problemOf(input) === "")) {
           showProblem(input, "")
         }
       })

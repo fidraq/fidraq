@@ -71,7 +71,7 @@ test("the phone box starts at the currency's country, names every country in the
   expect(violations).toEqual([]);
 });
 
-test('typing or pasting a number with its country code moves the picker to that country, shared codes included', async ({ page }) => {
+test('a country code typed or pasted into the number moves into the picker and leaves the national number, shared codes included', async ({ page }) => {
   const merchant = await sandboxMerchant();
   const session = await phoneSession(merchant, 'Order 5002');
   await page.goto(session.url);
@@ -80,37 +80,89 @@ test('typing or pasting a number with its country code moves the picker to that 
   await number(page).pressSequentially('+966 50 123 4567');
   await expect(country(page)).toHaveValue('SA');
   await expect(dial(page)).toHaveText('+966');
+  await expect(number(page), 'typed digit by digit, the code leaves the box as soon as it is whole').toHaveValue('50 123 4567');
   await flagShows(page, 'SA');
 
-  const cases: [string, string, string][] = [
-    ['‎+971 50 123 4567', 'AE', 'a number copied with direction marks'],
-    ['٠٠٩٦٨ ٩٢١٢ ٣٤٥٦', 'OM', 'Arabic digits and 00 instead of +'],
-    ['+1 242 555 0123', 'BS', 'the Bahamas share +1 and are told apart by their area code'],
-    ['+1 416 555 0123', 'US', '+1 with nothing to tell the countries apart goes to its main country'],
-    ['+7 701 234 5678', 'KZ', 'Kazakhstan shares +7 with Russia and starts with 7'],
-    ['+7 912 345 6789', 'RU', 'the rest of +7 is Russia'],
-    ['+44 1481 123456', 'GB', 'Guernsey cannot be told from Britain by its first digits, so +44 goes to Britain'],
-    ['+800 1234 5678', 'GB', 'a code no country uses leaves the picker where it was'],
+  const cases: [string, string, string, string][] = [
+    ['‎+971 50 123 4567', 'AE', '50 123 4567', 'a number copied with direction marks'],
+    ['٠٠٩٦٨ ٩٢١٢ ٣٤٥٦', 'OM', '٩٢١٢ ٣٤٥٦', 'Arabic digits and 00 instead of +'],
+    ['+1 242 555 0123', 'BS', '242 555 0123', 'the Bahamas share +1 and are told apart by their area code'],
+    ['+1 416 555 0123', 'CA', '416 555 0123', 'a Toronto number is Canadian, as the server reads it'],
+    ['+1 212 555 0123', 'US', '212 555 0123', 'a New York number is American'],
+    ['+7 701 234 5678', 'KZ', '701 234 5678', 'Kazakhstan shares +7 with Russia and starts with 7'],
+    ['+7 912 345 6789', 'RU', '912 345 6789', 'the rest of +7 is Russia'],
+    ['+44 1481 256789', 'GG', '1481 256789', 'a Guernsey number is told from a British one the way the server tells them'],
+    ['+7 800 123 4567', 'RU', '800 123 4567', 'a Russian freephone keeps its leading 8, as the server reads it'],
+    ['+44 20 7123 4567', 'GB', '20 7123 4567', 'a London number is British'],
+    ['+800 1234 5678', 'GB', '+800 1234 5678', 'a code no country uses stays in the box and leaves the picker where it was'],
   ];
-  for (const [typed, region, why] of cases) {
+  for (const [typed, region, left, why] of cases) {
     await number(page).fill(typed);
     await expect(country(page), why).toHaveValue(region);
+    await expect(number(page), why).toHaveValue(left);
   }
 
-  await country(page).focus();
+  await number(page).fill('');
   await country(page).selectOption('CA');
-  await expect(dial(page)).toHaveText('+1');
-  await number(page).fill('+1 416 555 0123');
-  await expect(country(page), 'a country the customer picked themselves stays when the code they type is the same').toHaveValue('CA');
-  await number(page).fill('+1 242 555 0123');
-  await expect(country(page), 'unless the digits say which country it is').toHaveValue('BS');
+  await number(page).fill('+1 2');
+  await expect(country(page), 'while the number is still being typed, the country the customer picked stays').toHaveValue('CA');
+  await number(page).pressSequentially('12 555 0123');
+  await expect(country(page), 'once the number is whole, the picker shows the country the server will read').toHaveValue('US');
+  await country(page).selectOption('CA');
+  await expect(country(page), 'picking another country for a whole number goes back to the one the number belongs to').toHaveValue('US');
+  await number(page).fill('');
+  await country(page).selectOption('CA');
+  await number(page).pressSequentially('416 555 0123');
+  await expect(country(page), 'a local number typed under a shared code moves to its own country too').toHaveValue('CA');
 
-  await number(page).fill('+1 212 555 0123');
+  await number(page).fill('');
+  await country(page).selectOption('GB');
+  await number(page).pressSequentially('01481 256789');
+  await expect(country(page), 'a number written with its trunk 0 is read without it, as the server reads it').toHaveValue('GG');
+
+  await number(page).fill('');
+  await country(page).selectOption('SA');
+  await number(page).pressSequentially('501234567');
+  await number(page).evaluate((input: HTMLInputElement) => input.setSelectionRange(0, 0));
+  await number(page).press('+');
+  await expect(number(page), 'a + typed in front of a number already there does not eat its first digits as a country code').toHaveValue('+501234567');
+  await expect(country(page)).toHaveValue('SA');
+
+  await number(page).fill('');
   await country(page).evaluate((select: HTMLSelectElement) => {
     select.value = 'AS';
     select.dispatchEvent(new Event('change', { bubbles: true }));
   });
-  await expect(country(page), 'a browser filling the code box with the first +1 it finds does not beat the number').toHaveValue('US');
+  await number(page).evaluate((input: HTMLInputElement) => {
+    input.value = '+12125550123';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await expect(country(page), 'autofill: a browser filling the code box with the first +1 it finds and the number in full lands on the number\'s country').toHaveValue('US');
+  await expect(number(page)).toHaveValue('2125550123');
+});
+
+test('the country the customer saw is the country the server stores', async ({ page }) => {
+  const merchant = await sandboxMerchant();
+  const session = await phoneSession(merchant, 'Order 5007');
+  await page.goto(session.url);
+  await cardFormReady(page);
+  await pickerReady(page);
+
+  await number(page).fill('+1 416 555 0123');
+  await expect(country(page)).toHaveValue('CA');
+  await page.locator('input[name="name"]').fill('Faisal Alqahtani');
+  await fillCard(paymentElement(page), frictionlessCard);
+  await page.locator('[data-pay]').click();
+  await expectPaid(page);
+
+  const paid = await checkoutStatus(merchant, session.id);
+  const intent = await api(PaymentIntentService, merchant).getPaymentIntent({ paymentIntentId: paid.paymentIntent!.id });
+  expect(intent.payer?.phone).toBe('+14165550123');
+
+  const again = await phoneSession(merchant, 'Order 5008', intent.payer!.phone);
+  await page.goto(again.url);
+  await expect(country(page), 'the server, reading the stored number on its own, names the same country the customer saw').toHaveValue('CA');
+  await expect(number(page), 'shown the way Canada writes it').toHaveValue('416-555-0123');
 });
 
 test('a local number is sent with the chosen country code, and the server reads it in that country', async ({ page }) => {

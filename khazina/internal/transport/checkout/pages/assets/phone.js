@@ -2,12 +2,13 @@
   "use strict"
 
   const tables = new Map()
+  const SEPARATORS = /^[\s\-().\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]+/
 
   function loadTable(url) {
     if (!tables.has(url)) {
       tables.set(
         url,
-        fetch(url, { credentials: "same-origin" })
+        fetch(url)
           .then((res) => (res.ok ? res.json() : null))
           .catch(() => null),
       )
@@ -15,12 +16,38 @@
     return tables.get(url)
   }
 
+  function digitOf(char) {
+    const code = char.charCodeAt(0)
+    if (code >= 0x30 && code <= 0x39) {
+      return char
+    }
+    if (code >= 0x660 && code <= 0x669) {
+      return String(code - 0x660)
+    }
+    if (code >= 0x6f0 && code <= 0x6f9) {
+      return String(code - 0x6f0)
+    }
+    return ""
+  }
+
   function digitsOf(value) {
-    return value
-      .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
-      .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
-      .replace(/[^0-9+]/g, "")
-      .replace(/^00/, "+")
+    return Array.from(value, digitOf).join("")
+  }
+
+  function international(value) {
+    const chars = Array.from(value)
+    const first = chars.findIndex((char) => char === "+" || digitOf(char) !== "")
+    if (first < 0) {
+      return null
+    }
+    if (chars[first] === "+") {
+      return { start: first + 1, chars }
+    }
+    const next = chars.findIndex((char, i) => i > first && digitOf(char) !== "")
+    if (digitOf(chars[first]) === "0" && next > first && digitOf(chars[next]) === "0") {
+      return { start: next + 1, chars }
+    }
+    return null
   }
 
   function names(lang) {
@@ -31,13 +58,40 @@
     return (region) => display.of(region) ?? region
   }
 
-  function regionsByCode(table) {
-    const out = new Map()
-    for (const [region, code] of Object.entries(table.regions)) {
-      const key = String(code)
-      out.set(key, table.shared[key] ?? [region])
+  function trunkCutter(table) {
+    return (code, digits) => {
+      const trunk = table.trunk[code]
+      if (!trunk) {
+        return digits
+      }
+      const found = new RegExp(`^(?:${trunk.prefix})`).exec(digits)
+      if (!found || found[0] === "") {
+        return digits
+      }
+      const general = new RegExp(`^(?:${trunk.general})$`)
+      const rest = digits.slice(found[0].length)
+      return general.test(digits) && !general.test(rest) ? digits : rest
     }
-    return out
+  }
+
+  function matcher(table) {
+    const cache = new Map()
+    const regex = (source) => {
+      if (!cache.has(source)) {
+        cache.set(source, new RegExp(source))
+      }
+      return cache.get(source)
+    }
+    const fits = (pattern, national) => (!pattern.lengths || pattern.lengths.includes(national.length)) && regex(`^(?:${pattern.pattern})$`).test(national)
+    return (regions, national) =>
+      regions.find((region) => {
+        const leading = table.leading[region]
+        if (leading) {
+          return regex(`^(?:${leading})`).test(national)
+        }
+        const numbers = table.numbers[region]
+        return numbers !== undefined && fits(numbers.general, national) && numbers.kinds.some((kind) => fits(kind, national))
+      })
   }
 
   function startPicker(select) {
@@ -45,9 +99,10 @@
     const input = select.closest(".cell").querySelector('input[name="phone"]')
     const flag = box.querySelector("[data-flag]")
     const dial = box.querySelector("[data-code]")
-    const trusted = new Set([select.value])
-    let byCode = null
-    let leading = {}
+    let table = null
+    let byCode = new Map()
+    let named = () => undefined
+    let withoutTrunk = (code, digits) => digits
 
     flag.addEventListener("load", () => {
       flag.dataset.shown = ""
@@ -68,41 +123,92 @@
       }
     }
 
-    function regionOf(number) {
-      if (!byCode || !number.startsWith("+")) {
+    function choose(code, digits) {
+      const regions = byCode.get(code)
+      if (!regions) {
         return null
       }
-      const digits = number.slice(1)
-      for (let length = 1; length <= 3; length++) {
-        const regions = byCode.get(digits.slice(0, length))
-        if (!regions) {
-          continue
-        }
-        const rest = digits.slice(length)
-        const named = regions.find((region) => leading[region] && new RegExp(`^(?:${leading[region]})`).test(rest))
-        if (named) {
-          return named
-        }
-        if (regions.includes(select.value) && trusted.has(select.value)) {
-          return select.value
-        }
+      if (regions.length === 1) {
         return regions[0]
       }
-      return null
+      return named(regions, withoutTrunk(code, digits)) ?? (regions.includes(select.value) ? select.value : regions[0])
     }
 
-    function follow() {
-      const region = input ? regionOf(digitsOf(input.value)) : null
-      if (region && region !== select.value) {
-        select.value = region
+    function codeOf(value) {
+      const found = international(value)
+      if (!found) {
+        return null
       }
-      show()
+      const { start, chars } = found
+      let code = ""
+      for (let i = start; i < chars.length && code.length < 3; i++) {
+        const digit = digitOf(chars[i])
+        if (!digit) {
+          continue
+        }
+        code += digit
+        if (byCode.has(code)) {
+          return { code, end: chars.slice(0, i + 1).join("").length, rest: chars.slice(i + 1).join("").replace(SEPARATORS, "") }
+        }
+      }
+      return { code: null, rest: chars.slice(start).join("") }
     }
 
-    function fill(table) {
-      if (!table) {
+    function moveCodeIntoPicker() {
+      const value = input.value
+      const found = codeOf(value)
+      if (!found?.code) {
+        return false
+      }
+      select.value = choose(found.code, digitsOf(found.rest))
+      const removed = value.length - found.rest.length
+      const caret = document.activeElement === input ? input.selectionStart : null
+      input.value = found.rest
+      if (caret !== null) {
+        const at = Math.max(0, caret - removed)
+        input.setSelectionRange(at, at)
+      }
+      return true
+    }
+
+    let echoing = false
+
+    function follow(event) {
+      if (echoing) {
         return
       }
+      if (!table || !input || select.disabled) {
+        show()
+        return
+      }
+      const before = [input.value, select.value]
+      if (input.value.replace(SEPARATORS, "") === "") {
+        input.value = ""
+      }
+      const typed = event?.type === "input" && /^(insert|delete)/.test(event.inputType ?? "") && !/^insert(FromPaste|FromDrop|ReplacementText)/.test(event.inputType)
+      const found = codeOf(input.value)
+      const beforeTheCode = typed && found?.code && document.activeElement === input && input.selectionStart < found.end
+      if (!beforeTheCode && !moveCodeIntoPicker()) {
+        const code = String(table.regions[select.value])
+        const regions = byCode.get(code)
+        const region = regions && regions.length > 1 ? named(regions, withoutTrunk(code, digitsOf(input.value))) : undefined
+        if (region) {
+          select.value = region
+        }
+      }
+      show()
+      if (event?.type === "change" || before[0] !== input.value || before[1] !== select.value) {
+        echoing = true
+        input.dispatchEvent(new Event("input", { bubbles: true }))
+        echoing = false
+      }
+    }
+
+    function fill(loaded) {
+      if (!loaded) {
+        return
+      }
+      table = loaded
       const nameOf = names(select.dataset.lang)
       const collator = new Intl.Collator(select.dataset.lang)
       const current = select.value
@@ -110,14 +216,18 @@
         .map(([region, code]) => ({ region, code: String(code), name: nameOf(region) }))
         .sort((a, b) => collator.compare(a.name, b.name))
         .map(({ region, code, name }) => {
-          const option = new Option(`${name} (⁦+${code}⁩)`, region, false, region === current)
+          const option = new Option(`${name} (\u2066+${code}\u2069)`, region, false, region === current)
           option.dataset.dial = code
           return option
         })
       select.replaceChildren(...options)
       select.value = current
-      byCode = regionsByCode(table)
-      leading = table.leading ?? {}
+      byCode = new Map()
+      for (const [region, code] of Object.entries(table.regions)) {
+        byCode.set(String(code), table.shared[String(code)] ?? [region])
+      }
+      named = matcher(table)
+      withoutTrunk = trunkCutter(table)
       follow()
     }
 
@@ -127,14 +237,7 @@
       return
     }
     input.addEventListener("input", follow)
-    select.addEventListener("change", () => {
-      if (document.activeElement === select) {
-        trusted.add(select.value)
-        show()
-      } else {
-        follow()
-      }
-    })
+    select.addEventListener("change", follow)
   }
 
   for (const select of document.querySelectorAll("[data-phone-country] select")) {

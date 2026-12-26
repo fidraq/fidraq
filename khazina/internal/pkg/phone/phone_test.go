@@ -1,7 +1,12 @@
 package phone
 
 import (
+	"regexp"
+	"slices"
+	"strconv"
 	"testing"
+
+	"github.com/nyaruka/phonenumbers/v2"
 
 	"github.com/stretchr/testify/require"
 )
@@ -94,4 +99,84 @@ func TestThePagesTableNamesEveryCountryAndHowToTellSharedCodesApart(t *testing.T
 	for region, digits := range table.Leading {
 		require.Regexp(t, `^[0-9|()\[\]\-?:]+$`, digits, "%s: browsers read this pattern as is, so it may use only digits, classes and alternatives", region)
 	}
+}
+
+func withoutTrunk(t Table, code int, digits string) string {
+	trunk, ok := t.Trunk[strconv.Itoa(code)]
+	if !ok {
+		return digits
+	}
+	found := regexp.MustCompile("^(?:" + trunk.Prefix + ")").FindString(digits)
+	if found == "" {
+		return digits
+	}
+	general := regexp.MustCompile("^(?:" + trunk.General + ")$")
+	if general.MatchString(digits) && !general.MatchString(digits[len(found):]) {
+		return digits
+	}
+	return digits[len(found):]
+}
+
+func regionOf(t Table, code int, typed string) string {
+	national := withoutTrunk(t, code, typed)
+	for _, region := range t.Shared[strconv.Itoa(code)] {
+		if digits, ok := t.Leading[region]; ok {
+			if regexp.MustCompile("^(?:" + digits + ")").MatchString(national) {
+				return region
+			}
+			continue
+		}
+		numbers := t.Numbers[region]
+		if fits(numbers.General, national) && slices.ContainsFunc(numbers.Kinds, func(p Pattern) bool { return fits(p, national) }) {
+			return region
+		}
+	}
+	return ""
+}
+
+func fits(p Pattern, national string) bool {
+	if len(p.Lengths) > 0 && !slices.Contains(p.Lengths, int32(len(national))) {
+		return false
+	}
+	return regexp.MustCompile("^(?:" + p.Digits + ")$").MatchString(national)
+}
+
+func TestThePagesTableTellsSharedCodesApartExactlyAsTheServerDoes(t *testing.T) {
+	table, err := ClientTable()
+	require.NoError(t, err)
+	numbers := []string{"+14165550123", "+12125550123", "+16135550123", "+18005550123", "+12425550123", "+441481256789", "+447781123456", "+441534456789", "+441624756789", "+442071234567", "+77012345678", "+79123456789", "+61891621234", "+61412345678", "+262269612345", "+262639123456"}
+	for _, regions := range table.Shared {
+		for _, region := range regions {
+			for kind := phonenumbers.FIXED_LINE; kind <= phonenumbers.VOICEMAIL; kind++ {
+				if example := phonenumbers.GetExampleNumberForTypeInRegion(region, kind); example != nil {
+					numbers = append(numbers, phonenumbers.Format(example, phonenumbers.E164))
+				}
+			}
+		}
+	}
+	checked := 0
+	for _, e164 := range numbers {
+		number, err := phonenumbers.Parse(e164, "")
+		require.NoError(t, err, e164)
+		require.NotEmpty(t, table.Shared[strconv.Itoa(int(number.GetCountryCode()))], e164)
+		want := phonenumbers.GetRegionCodeForNumber(number)
+		require.Equal(t, want, regionOf(table, int(number.GetCountryCode()), phonenumbers.GetNationalSignificantNumber(number)), e164)
+		require.Equal(t, want, regionOf(table, int(number.GetCountryCode()), regexp.MustCompile(`\D`).ReplaceAllString(phonenumbers.Format(number, phonenumbers.NATIONAL), "")), "%s written the way its country writes it, trunk prefix and all", e164)
+		checked++
+	}
+	require.Greater(t, checked, 200)
+	require.Equal(t, "RU", regionOf(table, 7, "8001234567"), "a Russian freephone starts with 8 and keeps it")
+	collection, err := phonenumbers.MetadataCollection()
+	require.NoError(t, err)
+	mains := map[string]bool{}
+	for _, regions := range table.Shared {
+		mains[regions[0]] = true
+	}
+	for _, m := range collection.GetMetadata() {
+		if mains[m.GetId()] {
+			require.Empty(t, m.GetNationalPrefixTransformRule(), "%s: the page strips the trunk prefix and never rewrites it, so no shared code may need a rewrite", m.GetId())
+		}
+	}
+	require.Equal(t, "CA", regionOf(table, 1, "4165550123"))
+	require.Empty(t, regionOf(table, 1, "416"), "a number still being typed names no country until it is whole")
 }
