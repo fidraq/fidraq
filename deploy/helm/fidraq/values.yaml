@@ -1,5 +1,4 @@
 image:
-  registry: ghcr.io/fidraq/fidraq
   tag: ""
   pullPolicy: IfNotPresent
 
@@ -23,8 +22,10 @@ signIn:
   contact: ""
 
 khazina:
-  replicas: 2
-  env: []
+  image:
+    repository: ghcr.io/fidraq/fidraq/khazina
+  replicaCount: 2
+  extraEnv: []
   resources:
     requests:
       cpu: 100m
@@ -33,7 +34,9 @@ khazina:
       memory: 512Mi
 
 diwan:
-  replicas: 2
+  image:
+    repository: ghcr.io/fidraq/fidraq/diwan
+  replicaCount: 2
   resources:
     requests:
       cpu: 20m
@@ -44,7 +47,7 @@ diwan:
 drainSeconds: 10
 
 postgres:
-  image: ghcr.io/cloudnative-pg/postgresql:19.0-minimal-trixie
+  imageName: ghcr.io/cloudnative-pg/postgresql:19.0-minimal-trixie
   name: ""
   instances: 2
   storage: 10Gi
@@ -62,7 +65,7 @@ backups:
   encryptionKeySecret: ""
   retention: 30d
   schedule: "0 0 3 * * *"
-  walEvery: 60s
+  archiveTimeout: 60s
   checksums: when_supported
 
 ingress:
@@ -86,8 +89,12 @@ networkPolicy:
   metricsFrom: []
 
 metrics:
-  podMonitor: false
-  alerts: false
-
-dashboards:
-  enabled: false
+  podMonitor:
+    enabled: false
+    labels: {}
+  prometheusRule:
+    enabled: false
+    labels: {}
+  grafanaDashboards:
+    enabled: false
+    labels: {}

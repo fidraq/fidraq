@@ -1,5 +1,5 @@
 khazina:
-  env:
+  extraEnv:
     - name: OTEL_EXPORTER_OTLP_ENDPOINT
       value: http://alloy.monitoring:4318
     - name: OTEL_EXPORTER_OTLP_HEADERS

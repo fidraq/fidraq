@@ -10,6 +10,10 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
 {{- end -}}
 
+{{- define "fidraq.monitorLabels" -}}
+{{- mustMerge (fromYaml (include "fidraq.labels" .root)) (.extra | default dict) | toYaml -}}
+{{- end -}}
+
 {{- define "fidraq.selector" -}}
 app.kubernetes.io/instance: {{ .root.Release.Name }}
 app.kubernetes.io/name: {{ .name }}
@@ -20,7 +24,7 @@ app.kubernetes.io/name: {{ .name }}
 {{- end -}}
 
 {{- define "fidraq.image" -}}
-{{ .root.Values.image.registry }}/{{ .name }}:{{ include "fidraq.tag" .root }}
+{{ (index .root.Values .name).image.repository }}:{{ include "fidraq.tag" .root }}
 {{- end -}}
 
 {{- define "fidraq.database" -}}
@@ -68,10 +72,10 @@ topologySpreadConstraints:
 {{- define "fidraq.khazinaEnv" -}}
 {{- $attributes := list "k8s.namespace.name=$(OTEL_K8S_NAMESPACE)" "k8s.pod.name=$(OTEL_K8S_POD_NAME)" "k8s.node.name=$(OTEL_K8S_NODE_NAME)" "k8s.container.name=khazina" -}}
 {{- $rest := list -}}
-{{- range .Values.khazina.env -}}
+{{- range .Values.khazina.extraEnv -}}
 {{- if eq .name "OTEL_RESOURCE_ATTRIBUTES" -}}
 {{- if or .valueFrom (not .value) -}}
-{{- fail "khazina.env sets OTEL_RESOURCE_ATTRIBUTES without a plain value; give it one, like deployment.environment.name=production, so the chart can add the pod's namespace, name and node to it" -}}
+{{- fail "khazina.extraEnv sets OTEL_RESOURCE_ATTRIBUTES without a plain value; give it one, like deployment.environment.name=production, so the chart can add the pod's namespace, name and node to it" -}}
 {{- end -}}
 {{- $attributes = append $attributes .value -}}
 {{- else -}}

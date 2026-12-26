@@ -4,12 +4,6 @@
 {{- if or (not $b.destination) (not $b.endpoint) (not $b.credentialsSecret) }}
 {{- fail $need }}
 {{- end }}
-{{- if not (hasPrefix "s3://" $b.destination) }}
-{{- fail "backups.destination must be a bucket path like s3://fidraq-backups/" }}
-{{- end }}
-{{- if not (has $b.checksums (list "when_supported" "when_required")) }}
-{{- fail "backups.checksums must be when_supported, which sends a checksum with every upload and is what a bucket with Object Lock needs, or when_required, for a store that rejects checksums" }}
-{{- end }}
 apiVersion: barmancloud.cnpg.io/v1
 kind: ObjectStore
 metadata:
