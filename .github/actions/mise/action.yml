@@ -1,0 +1,22 @@
+name: Set up mise
+description: Install the tools pinned in mise.toml, from a cache keyed on those tools alone so a task change keeps it
+
+inputs:
+  install_args:
+    description: The tools to install, every tool in mise.toml when empty
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Hash the pinned tools
+      id: tools
+      shell: bash
+      run: echo "hash=$({ awk '/^\[/ { keep = /^\[(settings|tools)[].]/ } keep' mise.toml; cat go.work; } | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+    - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+      with:
+        install_args: ${{ inputs.install_args }}
+        cache_key: '{{cache_key_prefix}}-{{platform}}{{#if install_args_hash}}-{{install_args_hash}}{{/if}}-p{{cache_period}}-${{ steps.tools.outputs.hash }}'
+        cache_save: ${{ github.ref == 'refs/heads/main' }}
