@@ -34,6 +34,8 @@ type Config struct {
 	APIKeyFailures int    `mapstructure:"API_KEY_FAILURES_PER_MINUTE"`
 	SignInAllowed  string `mapstructure:"SIGN_IN_ALLOWED_EMAILS"`
 	SignInContact  string `mapstructure:"SIGN_IN_CONTACT"`
+	TermsURL       string `mapstructure:"LEGAL_TERMS_URL"`
+	PrivacyURL     string `mapstructure:"LEGAL_PRIVACY_URL"`
 }
 
 const (
@@ -112,6 +114,9 @@ func (c *Config) Validate() error {
 		return errors.New("PORT is required")
 	}
 	if err := c.validSignIn(); err != nil {
+		return err
+	}
+	if err := c.validLegal(); err != nil {
 		return err
 	}
 	if _, port, err := net.SplitHostPort(c.AdminAddr); err != nil || port == "" {
@@ -242,6 +247,23 @@ func (c Config) validSignIn() error {
 	contact := strings.TrimSpace(c.SignInContact)
 	if local, domain, ok := strings.Cut(contact, "@"); !ok || local == "" || !strings.Contains(domain, ".") || strings.ContainsAny(contact, " \t,") {
 		return errors.New("SIGN_IN_ALLOWED_EMAILS is set, so set SIGN_IN_CONTACT too: the address people write to for an invite, like salam@fidraq.com")
+	}
+	return nil
+}
+
+func (c Config) validLegal() error {
+	terms, privacy := c.TermsURL, c.PrivacyURL
+	if (terms == "") != (privacy == "") {
+		return errors.New("set both LEGAL_TERMS_URL and LEGAL_PRIVACY_URL, or neither: the checkout shows the two links together")
+	}
+	for _, u := range []struct{ name, value string }{{"LEGAL_TERMS_URL", terms}, {"LEGAL_PRIVACY_URL", privacy}} {
+		if u.value == "" {
+			continue
+		}
+		parsed, err := url.Parse(u.value)
+		if err != nil || parsed.Scheme != "https" || parsed.Host == "" || parsed.String() != u.value {
+			return fmt.Errorf("%s must be a whole https address with nothing that needs escaping, like https://example.com/legal/terms/, not %q", u.name, u.value)
+		}
 	}
 	return nil
 }

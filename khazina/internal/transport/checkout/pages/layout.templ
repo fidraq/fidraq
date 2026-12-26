@@ -65,16 +65,18 @@ templ payLayout(c Copy, assets Assets, s Summary, body templ.Attributes) {
 			<main class="main">
 				{ children... }
 			</main>
-			@footer(c, s.OtherLanguage)
+			@footer(c, s.Legal, s.OtherLanguage)
 		</div>
 	}
 }
 
-templ footer(c Copy, otherLanguage string) {
+templ footer(c Copy, legal Legal, otherLanguage string) {
 	<footer class="footer">
 		<span>{ c.T("footer") }</span>
-		<a class="legal" href={ templ.SafeURL(c.T("terms_url")) } target="_blank" rel="noopener">{ c.T("terms") }</a>
-		<a class="legal" href={ templ.SafeURL(c.T("privacy_url")) } target="_blank" rel="noopener">{ c.T("privacy") }</a>
+		if legal.Shown() {
+			<a class="legal" href={ templ.SafeURL(legal.Terms) } target="_blank" rel="noopener">{ c.T("terms") }</a>
+			<a class="legal" href={ templ.SafeURL(legal.Privacy) } target="_blank" rel="noopener">{ c.T("privacy") }</a>
+		}
 		if otherLanguage != "" {
 			<a class="language" href={ templ.SafeURL(otherLanguage) } hreflang={ otherHreflang(c) } lang={ otherHreflang(c) }>{ c.T("other_language") }</a>
 		}

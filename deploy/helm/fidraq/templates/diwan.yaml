@@ -43,6 +43,14 @@ spec:
               value: http://{{ include "fidraq.name" . }}-khazina:8080
             - name: CHECKOUT_URL
               value: https://{{ .Values.hosts.checkout }}
+            {{- with .Values.legal.termsUrl }}
+            - name: TERMS_URL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.legal.privacyUrl }}
+            - name: PRIVACY_URL
+              value: {{ . | quote }}
+            {{- end }}
           volumeMounts:
             - name: tmp
               mountPath: /tmp

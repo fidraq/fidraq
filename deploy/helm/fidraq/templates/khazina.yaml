@@ -1,5 +1,6 @@
 {{- $name := printf "%s-khazina" (include "fidraq.name" .) -}}
 {{- $ctx := dict "root" . "name" "khazina" -}}
+{{- include "fidraq.legal" . -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -84,6 +85,14 @@ spec:
             {{- end }}
             {{- with .Values.signIn.contact }}
             - name: SIGN_IN_CONTACT
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.legal.termsUrl }}
+            - name: LEGAL_TERMS_URL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.legal.privacyUrl }}
+            - name: LEGAL_PRIVACY_URL
               value: {{ . | quote }}
             {{- end }}
             {{- include "fidraq.khazinaEnv" . | nindent 12 }}

@@ -9,7 +9,7 @@ templ MessagePage(v Message) {
 				}
 			}
 		</main>
-		@footer(v.Copy, "")
+		@footer(v.Copy, v.Legal, "")
 		if v.Refused != "" {
 			<script src={ v.Assets.Refused } defer></script>
 		}

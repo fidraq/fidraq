@@ -127,6 +127,7 @@ type Summary struct {
 	Amount        string
 	TestMode      bool
 	OtherLanguage string
+	Legal         Legal
 	Preview       bool
 	BackURL       string
 }
@@ -188,6 +189,7 @@ type Message struct {
 	Body     string
 	Refused  string
 	NotFound bool
+	Legal    Legal
 }
 
 func direction(kind string) string {
@@ -225,4 +227,13 @@ func elementBody(device bool) templ.Attributes {
 		return templ.Attributes{"class": "element", "data-theme": deviceTheme}
 	}
 	return templ.Attributes{"class": "element"}
+}
+
+type Legal struct {
+	Terms   string
+	Privacy string
+}
+
+func (l Legal) Shown() bool {
+	return l.Terms != "" && l.Privacy != ""
 }

@@ -116,6 +116,8 @@ func InitDependencies(ctx context.Context, cfg *config.Config) (*dependencies, e
 		LinkOpensPerMinute: cfg.LinkOpenLimit,
 		CheckoutURL:        cfg.CheckoutURL,
 		DashboardURL:       cfg.DashboardURL,
+		TermsURL:           cfg.TermsURL,
+		PrivacyURL:         cfg.PrivacyURL,
 		Now:                time.Now,
 	})
 	if err != nil {

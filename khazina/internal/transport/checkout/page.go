@@ -44,6 +44,8 @@ type PagesConfig struct {
 	LinkOpensPerMinute int
 	CheckoutURL        string
 	DashboardURL       string
+	TermsURL           string
+	PrivacyURL         string
 	Now                func() time.Time
 	Lookup             pages.Lookup
 }
@@ -60,6 +62,7 @@ type Pages struct {
 	dashboard   string
 	origin      string
 	images      *images
+	legal       pages.Legal
 }
 
 func NewPages(cfg PagesConfig) (*Pages, error) {
@@ -103,6 +106,7 @@ func NewPages(cfg PagesConfig) (*Pages, error) {
 		dashboard:   dashboard.Scheme + "://" + dashboard.Host,
 		origin:      strings.TrimSuffix(base.String(), "/"),
 		images:      drawn,
+		legal:       pages.Legal{Terms: cfg.TermsURL, Privacy: cfg.PrivacyURL},
 	}, nil
 }
 
@@ -206,7 +210,7 @@ func (p *Pages) refuse(w http.ResponseWriter, ctx context.Context, c pages.Copy,
 			status, title, body = statusOf(code), c.T("error_generic"), message
 		}
 	}
-	p.render(w, ctx, status, nil, "*", pages.MessagePage(pages.Message{Copy: c, Assets: p.assets.Paths, Title: title, Body: body, Refused: reason}))
+	p.render(w, ctx, status, nil, "*", pages.MessagePage(pages.Message{Copy: c, Legal: p.legal, Assets: p.assets.Paths, Title: title, Body: body, Refused: reason}))
 }
 
 func (p *Pages) hosted(w http.ResponseWriter, r *http.Request) {
@@ -269,6 +273,7 @@ func (p *Pages) page(w http.ResponseWriter, r *http.Request, ctx context.Context
 		Copy:   c,
 		Assets: p.assets.Paths,
 		Summary: pages.Summary{
+			Legal:         p.legal,
 			Merchant:      view.MerchantName,
 			Description:   view.Description,
 			Amount:        amount,
@@ -473,7 +478,7 @@ func (p *Pages) linkPreview(w http.ResponseWriter, r *http.Request) {
 	p.render(w, ctx, http.StatusOK, nil, p.dashboard, pages.LinkPage(pages.Link{
 		Copy:          c,
 		Assets:        p.assets.Paths,
-		Summary:       pages.Summary{Preview: true},
+		Summary:       pages.Summary{Preview: true, Legal: p.legal},
 		PreviewOrigin: p.dashboard,
 		CurrencyNames: string(names),
 	}))
@@ -548,6 +553,7 @@ func (p *Pages) renderLink(w http.ResponseWriter, r *http.Request, ctx context.C
 		Copy:   c,
 		Assets: p.assets.Paths,
 		Summary: pages.Summary{
+			Legal:         p.legal,
 			Merchant:      page.MerchantName,
 			Description:   page.Description,
 			Amount:        amount,
@@ -595,7 +601,7 @@ func (p *Pages) NotFound(w http.ResponseWriter, r *http.Request) {
 }
 
 func (p *Pages) notFound(w http.ResponseWriter, ctx context.Context, c pages.Copy) {
-	p.render(w, ctx, http.StatusNotFound, nil, "'none'", pages.MessagePage(pages.Message{Copy: c, Assets: p.assets.Paths, Title: c.T("not_found_title"), Body: c.T("not_found_body"), NotFound: true}))
+	p.render(w, ctx, http.StatusNotFound, nil, "'none'", pages.MessagePage(pages.Message{Copy: c, Legal: p.legal, Assets: p.assets.Paths, Title: c.T("not_found_title"), Body: c.T("not_found_body"), NotFound: true}))
 }
 
 func (p *Pages) tooMany(w http.ResponseWriter, ctx context.Context, c pages.Copy) {
@@ -611,7 +617,7 @@ func (p *Pages) message(w http.ResponseWriter, ctx context.Context, c pages.Copy
 }
 
 func (p *Pages) messageText(w http.ResponseWriter, ctx context.Context, c pages.Copy, status int, title, body string) {
-	p.render(w, ctx, status, nil, "'none'", pages.MessagePage(pages.Message{Copy: c, Assets: p.assets.Paths, Title: title, Body: body}))
+	p.render(w, ctx, status, nil, "'none'", pages.MessagePage(pages.Message{Copy: c, Legal: p.legal, Assets: p.assets.Paths, Title: title, Body: body}))
 }
 
 func (p *Pages) render(w http.ResponseWriter, ctx context.Context, status int, origins []string, frameAncestors string, page templ.Component) {

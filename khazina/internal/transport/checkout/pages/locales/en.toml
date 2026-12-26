@@ -11,8 +11,6 @@ noscript = "Turn on JavaScript in your browser, then reload this page. It's need
 footer = "Powered by Fidraq"
 terms = "Terms"
 privacy = "Privacy"
-terms_url = "https://fidraq.com/legal/terms/"
-privacy_url = "https://fidraq.com/legal/privacy/"
 
 card_information = "Card information"
 placeholder_month = "MM"

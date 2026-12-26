@@ -11,8 +11,6 @@ noscript = "فعّل JavaScript في متصفحك ثم أعد تحميل الص�
 footer = "بدعم من Fidraq"
 terms = "الشروط"
 privacy = "الخصوصية"
-terms_url = "https://fidraq.com/ar/legal/terms/"
-privacy_url = "https://fidraq.com/ar/legal/privacy/"
 
 card_information = "بيانات البطاقة"
 placeholder_month = "شهر"

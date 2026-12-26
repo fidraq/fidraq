@@ -443,6 +443,14 @@ refused "at '/postgres/name': '2db' does not match pattern" --set postgres.name=
 refused "at '/khazina/extraEnv/0': 'not' failed" --set 'khazina.extraEnv[0].name=MODE' --set 'khazina.extraEnv[0].value=live' --set 'khazina.extraEnv[0].valueFrom.secretKeyRef.name=mode'
 refused "so set postgres.restore.from too" --set postgres.restore.to=2026-12-22T10:00:00Z
 refused "at '/metrics/podMonitor/labels/release': got number, want string" --set metrics.podMonitor.labels.release=1
+refused "set both legal.termsUrl and legal.privacyUrl, or neither" --set legal.termsUrl=https://example.com/legal/terms/
+refused "at '/legal/privacyUrl': 'http://example.com/legal/privacy/' does not match pattern" --set legal.termsUrl=https://example.com/legal/terms/ --set legal.privacyUrl=http://example.com/legal/privacy/
+refused "at '/legal/termsUrl': 'https://example.com/a" --set 'legal.termsUrl=https://example.com/a"b' --set legal.privacyUrl=https://example.com/legal/privacy/
+legal=$(helm template fidraq . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.enabled=false --set legal.termsUrl=https://example.com/legal/terms/ --set legal.privacyUrl=https://example.com/legal/privacy/)
+for name in LEGAL_TERMS_URL LEGAL_PRIVACY_URL TERMS_URL PRIVACY_URL; do
+  grep -qx "            - name: $name" <<<"$legal" || { echo "legal.termsUrl and legal.privacyUrl must reach khazina as LEGAL_TERMS_URL and LEGAL_PRIVACY_URL and the dashboard as TERMS_URL and PRIVACY_URL, and $name is missing" >&2; exit 1; }
+done
+! grep -q "TERMS_URL" <<<"$(helm template fidraq . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.enabled=false)" || { echo "with legal.termsUrl and legal.privacyUrl empty, nothing should set TERMS_URL" >&2; exit 1; }
 labelled=$(helm template fidraq . --set secrets.existingSecret=fidraq --set smtp.from='Fidraq <no-reply@example.com>' --set backups.destination=s3://fidraq-backups/ --set backups.endpoint=https://s3.eu-central-1.amazonaws.com --set backups.credentialsSecret=fidraq-backups --set metrics.podMonitor.enabled=true --set metrics.prometheusRule.enabled=true --set metrics.grafanaDashboards.enabled=true --set metrics.podMonitor.labels.release=prometheus --set metrics.prometheusRule.labels.release=prometheus --set metrics.grafanaDashboards.labels.team=payments --set-string metrics.grafanaDashboards.labels.grafana_dashboard=0 --set metrics.podMonitor.labels.app\\.kubernetes\\.io/part-of=other --show-only templates/monitoring.yaml)
 [ "$(grep -c '^    release: prometheus$' <<<"$labelled")" = 4 ] || { echo "metrics.podMonitor.labels and metrics.prometheusRule.labels must reach both PodMonitors and both PrometheusRules" >&2; exit 1; }
 grep -q '^    team: payments$' <<<"$labelled" || { echo "metrics.grafanaDashboards.labels must reach the dashboards ConfigMap" >&2; exit 1; }

@@ -3,7 +3,7 @@
   "title": "Fidraq Helm chart values",
   "type": "object",
   "additionalProperties": false,
-  "required": ["image", "hosts", "secrets", "smtp", "trustedProxies", "signIn", "khazina", "diwan", "drainSeconds", "postgres", "backups", "ingress", "networkPolicy", "metrics"],
+  "required": ["image", "hosts", "secrets", "smtp", "trustedProxies", "signIn", "legal", "khazina", "diwan", "drainSeconds", "postgres", "backups", "ingress", "networkPolicy", "metrics"],
   "properties": {
     "global": {
       "description": "Values a parent chart shares with every chart it includes. Fidraq reads none of them.",
@@ -93,6 +93,23 @@
         "contact": {
           "description": "The address people who may not sign in are told to ask.",
           "type": "string"
+        }
+      }
+    },
+    "legal": {
+      "description": "Your own terms and privacy pages, linked from the checkout footer and the dashboard sign-in. Set both or neither; empty hides the links.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "termsUrl": {
+          "description": "Your terms page, like https://example.com/legal/terms/.",
+          "type": "string",
+          "pattern": "^(|https://[^\\s\"'<>\\\\`/][^\\s\"'<>\\\\`]*)$"
+        },
+        "privacyUrl": {
+          "description": "Your privacy page, like https://example.com/legal/privacy/.",
+          "type": "string",
+          "pattern": "^(|https://[^\\s\"'<>\\\\`/][^\\s\"'<>\\\\`]*)$"
         }
       }
     },

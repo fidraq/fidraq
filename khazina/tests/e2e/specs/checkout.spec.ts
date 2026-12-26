@@ -96,6 +96,29 @@ test('a customer opens a payment link in Arabic and lands on its checkout', asyn
   expect(violations).toEqual([]);
 });
 
+test("the checkout footer links the operator's own terms and privacy pages, in the page's language", async ({ page, request }) => {
+  const merchant = await sandboxMerchant();
+  const session = await checkoutSession(merchant, '1.000', 'Order 1010');
+
+  for (const [lang, terms, privacy] of [['en', 'Terms', 'Privacy'], ['ar', 'الشروط', 'الخصوصية']]) {
+    await page.goto(`${session.url}?lang=${lang}`);
+    const footer = page.locator('footer');
+    await expect(footer.getByRole('link', { name: terms })).toHaveAttribute('href', 'https://shop.example/legal/terms/');
+    await expect(footer.getByRole('link', { name: privacy })).toHaveAttribute('href', 'https://shop.example/legal/privacy/');
+    await expect(footer.locator('a[href*="fidraq.com"]'), "a self-hosted checkout never shows Fidraq's own terms").toHaveCount(0);
+  }
+
+  const link = await paymentLink(merchant, '2', 'Order 1011');
+  for (const url of [link.url, new URL('/c/cs_0000000000000000000000', session.url).href]) {
+    await page.goto(url);
+    await expect(page.locator('footer a.legal'), url).toHaveCount(2);
+    await expect(page.locator('footer').getByRole('link', { name: 'Terms' })).toHaveAttribute('href', 'https://shop.example/legal/terms/');
+  }
+
+  const config = await request.get(`${process.env.KHAZINA_TEST_DASHBOARD_URL}/config.js`, { headers: tunnelHeaders() });
+  expect(await config.text(), 'the dashboard gets the same links for its sign-in page').toContain('termsUrl: "https://shop.example/legal/terms/", privacyUrl: "https://shop.example/legal/privacy/"');
+});
+
 test('a declined card says why and lets the customer try again', async ({ page }) => {
   const merchant = await sandboxMerchant();
   const session = await checkoutSession(merchant, '2.000', 'Order 1002');

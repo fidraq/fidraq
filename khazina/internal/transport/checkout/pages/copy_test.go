@@ -69,7 +69,7 @@ func sorted(keys []string) []string {
 
 func everyPage(c Copy) []templ.Component {
 	customer := Customer{Name: Field{Value: "Faisal", Locked: true}}
-	summary := Summary{Merchant: "Gym", Amount: "5.000 BHD", Description: "Gym month", TestMode: true, OtherLanguage: "?lang=ar"}
+	summary := Summary{Merchant: "Gym", Amount: "5.000 BHD", Description: "Gym month", TestMode: true, OtherLanguage: "?lang=ar", Legal: Legal{Terms: "https://shop.example/terms", Privacy: "https://shop.example/privacy"}}
 	out := []templ.Component{
 		ReturnPage(Return{Copy: c, Target: "/c/cs_x?attempt=att_x", AttemptID: "att_x"}),
 		MessagePage(Message{Copy: c, Title: "title", Body: "body"}),
