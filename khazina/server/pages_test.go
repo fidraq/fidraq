@@ -6,6 +6,7 @@ import (
 	"image/png"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"regexp"
 	"strings"
@@ -22,9 +23,12 @@ import (
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway/gatewaytest"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/publicid"
 	checkoutpbv1 "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/checkout/v1"
+	"github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/checkout/v1/checkoutv1connect"
 	activitypbv1 "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/activity/v1"
 	gatewaypbv1 "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/gateway/v1"
+	"github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/workspace/v1/workspacev1connect"
 	paymentspbv1 "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/payments/v1"
+	"github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/payments/v1/paymentsv1connect"
 )
 
 var checkoutData = regexp.MustCompile(`(?s)<script id="checkout-data" type="application/json">(.*?)</script>`)
@@ -788,4 +792,63 @@ func TestASharedPaymentLinkShowsAPictureOfWhatItAsksFor(t *testing.T) {
 	endedImage := regexp.MustCompile(`<meta property="og:image" content="([^"]+)">`).FindStringSubmatch(endedPage.body)
 	require.Len(t, endedImage, 2, "a link that ended still has a picture, saying so")
 	require.NotEqual(t, image.Query().Get("v"), html.UnescapeString(endedImage[1]))
+}
+
+func TestAnswersThatAreDataCanNeverBeShownAsAPage(t *testing.T) {
+	a := newAPI(t, 30)
+	session := a.hostedSession()
+	const (
+		api       = "api.fidraq.test"
+		checkout  = "checkout.fidraq.test"
+		dashboard = "dashboard.fidraq.test"
+	)
+	type call struct{ name, method, host, path string }
+	data := []call{
+		{"the public API", http.MethodPost, api, paymentsv1connect.PaymentIntentServiceListPaymentIntentsProcedure},
+		{"the public REST API", http.MethodGet, api, "/v1/paymentIntents"},
+		{"a payment update", http.MethodPost, api, "/v1/gateways/gw_unknown/notifications"},
+		{"the dashboard API", http.MethodPost, dashboard, dashboardAPIPath + workspacev1connect.WorkspaceServiceGetWorkspaceProcedure},
+		{"the checkout API", http.MethodPost, checkout, checkoutv1connect.CheckoutServiceGetCheckoutProcedure},
+	}
+	files := []call{
+		{"a stylesheet", http.MethodGet, checkout, "/assets/v1/checkout.css"},
+		{"fidraq.js", http.MethodGet, checkout, "/v1/fidraq.js"},
+		{"a link preview picture", http.MethodGet, checkout, "/c/" + session.Id + "/image.png"},
+		{"the health check", http.MethodGet, api, "/health"},
+		{"an unknown address on the API", http.MethodGet, api, "/nothing-here"},
+		{"an unknown address on the dashboard", http.MethodGet, dashboard, "/nothing-here"},
+	}
+	for layout, router := range map[string]http.Handler{"one host": BuildRouter(a.deps), "three hosts": a.split()} {
+		answer := func(c call) http.Header {
+			req := httptest.NewRequest(c.method, c.path, strings.NewReader("{}"))
+			req.Host = c.host
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("X-Forwarded-For", "212.26.0.1")
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+			return rec.Header()
+		}
+		for _, c := range data {
+			h, name := answer(c), layout+", "+c.name
+			require.Contains(t, h.Get("Content-Type"), "json", name)
+			require.Equal(t, "default-src 'none'; frame-ancestors 'none'", h.Get("Content-Security-Policy"), "%s: a browser that opens the answer runs and loads nothing", name)
+			require.Equal(t, "DENY", h.Get("X-Frame-Options"), name)
+			require.Equal(t, "nosniff", h.Get("X-Content-Type-Options"), name)
+			require.Equal(t, "no-referrer", h.Get("Referrer-Policy"), name)
+			require.Equal(t, "same-origin", h.Get("Cross-Origin-Resource-Policy"), "%s: another site cannot pull the answer in as a script or a picture", name)
+			require.Equal(t, "no-store", h.Get("Cache-Control"), "%s: no browser or proxy keeps payment data", name)
+			require.Equal(t, "max-age=31536000", h.Get("Strict-Transport-Security"), name)
+		}
+		for _, c := range files {
+			h, name := answer(c), layout+", "+c.name
+			require.Equal(t, "nosniff", h.Get("X-Content-Type-Options"), "%s: a browser never guesses another type for it", name)
+			require.NotEqual(t, "no-store", h.Get("Cache-Control"), "%s: the rule for data never reaches files a browser may keep", name)
+			require.NotEqual(t, "same-origin", h.Get("Cross-Origin-Resource-Policy"), "%s: shops and link previews load it from other sites", name)
+		}
+		outside := httptest.NewRequest(http.MethodGet, "/v1/paymentIntents", nil)
+		outside.Host = "elsewhere.test"
+		rec := httptest.NewRecorder()
+		a.split().ServeHTTP(rec, outside)
+		require.Equal(t, "nosniff", rec.Header().Get("X-Content-Type-Options"), "%s: an unknown host", layout)
+	}
 }

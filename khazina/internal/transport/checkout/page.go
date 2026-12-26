@@ -626,7 +626,6 @@ func (p *Pages) render(w http.ResponseWriter, ctx context.Context, status int, o
 	h.Set("Content-Security-Policy", contentSecurityPolicy(origins, frameAncestors))
 	h.Set("Referrer-Policy", "same-origin")
 	h.Set("Cache-Control", "no-store")
-	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
 	switch frameAncestors {
 	case "'none'":
