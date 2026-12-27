@@ -181,6 +181,7 @@ type Card struct {
 	Number            string `json:"number"`
 	IssuerCountryCode string `json:"issuerCountryCode"`
 	Expiry            Expiry `json:"expiry"`
+	SecurityCode      string `json:"securityCode"`
 }
 
 type Expiry struct {

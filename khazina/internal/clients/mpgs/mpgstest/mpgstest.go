@@ -67,14 +67,25 @@ func Config(t *testing.T) mpgs.Config {
 }
 
 func FillCard(ctx context.Context, cfg mpgs.Config, sessionID, number string, expiry Expiry) error {
+	return fillCard(ctx, cfg, sessionID, map[string]any{
+		"number":       number,
+		"expiry":       map[string]string{"month": expiry.Month, "year": expiry.Year},
+		"securityCode": "100",
+	})
+}
+
+func FillCardWithoutSecurityCode(ctx context.Context, cfg mpgs.Config, sessionID, number string, expiry Expiry) error {
+	return fillCard(ctx, cfg, sessionID, map[string]any{
+		"number": number,
+		"expiry": map[string]string{"month": expiry.Month, "year": expiry.Year},
+	})
+}
+
+func fillCard(ctx context.Context, cfg mpgs.Config, sessionID string, card map[string]any) error {
 	body, err := json.Marshal(map[string]any{
 		"sourceOfFunds": map[string]any{
-			"type": "CARD",
-			"provided": map[string]any{"card": map[string]any{
-				"number":       number,
-				"expiry":       map[string]string{"month": expiry.Month, "year": expiry.Year},
-				"securityCode": "100",
-			}},
+			"type":     "CARD",
+			"provided": map[string]any{"card": card},
 		},
 	})
 	if err != nil {

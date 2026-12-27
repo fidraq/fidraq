@@ -107,6 +107,13 @@ export async function checkoutStatus(m: Merchant, checkoutSessionId: string): Pr
   return api(CheckoutSessionService, m).getCheckoutSession({ checkoutSessionId });
 }
 
+export async function attemptCount(m: Merchant, checkoutSessionId: string): Promise<number> {
+  const paymentIntentId = (await checkoutStatus(m, checkoutSessionId)).paymentIntent?.id;
+  if (!paymentIntentId) throw new Error(`checkout ${checkoutSessionId} has no payment`);
+  const { attempts } = await api(PaymentIntentService, m).listAttempts({ paymentIntentId });
+  return attempts.length;
+}
+
 export async function paidAttempt(m: Merchant, checkoutSessionId: string): Promise<{ paymentIntentId: string; gatewayReference: string }> {
   const paymentIntentId = (await checkoutStatus(m, checkoutSessionId)).paymentIntent?.id;
   if (!paymentIntentId) throw new Error(`checkout ${checkoutSessionId} has no payment`);
@@ -172,9 +179,11 @@ export async function fillCard(element: FrameLocator, card: typeof challengeCard
     ['security-code', card.cvc],
   ];
   for (const [id, value] of fields) {
+    if (value === '') continue;
     const input = cardField(element, id);
     await input.click();
     await input.pressSequentially(value, { delay: 20 });
+    await expect(input, `the ${id} box holds exactly what was typed`).toHaveValue(new RegExp(`^${value.split('').join(' ?')}$`));
   }
 }
 

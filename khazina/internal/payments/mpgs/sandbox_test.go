@@ -102,6 +102,9 @@ func TestSandboxScenarios(t *testing.T) {
 				a:       adapter.New(client, ""),
 				attempt: newAttempt(uuid.New(), sc.payerIP),
 				fill: func(session string) error {
+					if sc.noCode {
+						return mpgstest.FillCardWithoutSecurityCode(ctx, cfg, session, sc.card, sc.expiry)
+					}
 					return mpgstest.FillCard(ctx, cfg, session, sc.card, sc.expiry)
 				},
 				solve: func(step gateway.Step, result mpgstest.ChallengeResult) error {

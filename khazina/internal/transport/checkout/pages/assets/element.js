@@ -268,6 +268,10 @@
                   return
                 }
                 if (response.status === "ok") {
+                  if (!response.sourceOfFunds?.provided?.card?.securityCode) {
+                    done({ ok: false, fields: ["securityCode"] })
+                    return
+                  }
                   done({ ok: true, token: session })
                   return
                 }
@@ -312,6 +316,11 @@
           }
           if (next[role] && !(role === "number" && longNumbers.has(state.brand))) {
             gateway.setFocus(next[role])
+          }
+        })
+        gateway.onEmptinessChange(["card.securityCode"], (_, result) => {
+          if (!result.isEmpty) {
+            ui.typed("securityCode")
           }
         })
         gateway.onCardTypeChange((_, result) => {
@@ -371,6 +380,9 @@
         ui.settled(role, result)
       }
       postComplete()
+    },
+    typed(role) {
+      showError(role, false)
     },
     brand(id) {
       state.brand = id
@@ -754,6 +766,7 @@
       const first = tokenized.fields[0]
       if (first) {
         settle({ type: "error", error: errorOf("card_invalid", t(ERROR_TEXT[ERROR_KEY[first]]), ERROR_KEY[first]) })
+        state.card.focus(first)
       } else {
         settle({ type: "error", error: errorOf("card_form_failed", tokenized.message) })
       }

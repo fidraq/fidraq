@@ -74,6 +74,9 @@ func (a *Adapter) Inspect(ctx context.Context, _ gateway.Intent, token string) (
 	if s.SourceOfFunds.Provided.Card == nil {
 		return gateway.PaymentMethodDetails{}, fmt.Errorf("%w: session %s holds no card", gateway.ErrInvalidToken, token)
 	}
+	if s.SourceOfFunds.Provided.Card.SecurityCode == "" {
+		return gateway.PaymentMethodDetails{}, fmt.Errorf("%w: session %s holds a card without a security code", gateway.ErrInvalidToken, token)
+	}
 	card, err := cardDetails(s.SourceOfFunds.Provided.Card)
 	if err != nil {
 		return gateway.PaymentMethodDetails{}, err

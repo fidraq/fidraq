@@ -56,8 +56,14 @@ func (s *sandbox) initiate(order, session string) (mpgs.TransactionResponse, err
 
 func (s *sandbox) authenticate(card string, expiry mpgstest.Expiry) (string, string, mpgs.TransactionResponse) {
 	s.t.Helper()
-	order := uuid.NewString()
 	session := s.session(card, expiry)
+	order, payer := s.authenticateSession(session)
+	return order, session, payer
+}
+
+func (s *sandbox) authenticateSession(session string) (string, mpgs.TransactionResponse) {
+	s.t.Helper()
+	order := uuid.NewString()
 	init, err := s.initiate(order, session)
 	require.NoError(s.t, err)
 	require.Equal(s.t, "SUCCESS", init.Result)
@@ -78,7 +84,7 @@ func (s *sandbox) authenticate(card string, expiry mpgstest.Expiry) (string, str
 		Session: mpgs.SessionRef{ID: session},
 	})
 	require.NoError(s.t, err)
-	return order, session, payer
+	return order, payer
 }
 
 func (s *sandbox) pay(order, session, transaction, ip string) (mpgs.TransactionResponse, error) {
@@ -131,6 +137,27 @@ func TestSandboxSessionHoldsTheCardDetails(t *testing.T) {
 	require.Equal(t, "512345xxxxxx2346", card.Number)
 	require.Equal(t, mpgs.Expiry{Month: "1", Year: "39"}, card.Expiry)
 	require.Equal(t, "DEBIT", card.FundingMethod)
+	require.Equal(t, "xxx", card.SecurityCode, "the code itself never comes back, only that the session holds one")
+}
+
+func TestSandboxSessionShowsAMissingOrSpentSecurityCode(t *testing.T) {
+	s := newSandbox(t)
+	created, err := s.c.CreateSession(s.ctx)
+	require.NoError(t, err)
+	require.NoError(t, mpgstest.FillCardWithoutSecurityCode(s.ctx, s.cfg, created.Session.ID, mpgstest.FrictionlessCard, mpgstest.Approved))
+	without, err := s.c.RetrieveSession(s.ctx, created.Session.ID)
+	require.NoError(t, err)
+	require.NotNil(t, without.SourceOfFunds.Provided.Card)
+	require.Empty(t, without.SourceOfFunds.Provided.Card.SecurityCode)
+
+	order, session, _ := s.authenticate(mpgstest.FrictionlessCard, mpgstest.Approved)
+	paid, err := s.pay(order, session, "capture", mpgstest.PublicIP)
+	require.NoError(t, err)
+	require.Equal(t, "SUCCESS", paid.Result)
+	spent, err := s.c.RetrieveSession(s.ctx, session)
+	require.NoError(t, err)
+	require.NotNil(t, spent.SourceOfFunds.Provided.Card)
+	require.Empty(t, spent.SourceOfFunds.Provided.Card.SecurityCode, "a session that already paid keeps the card but not its code")
 }
 
 func TestSandboxEmptyAndUnknownSessions(t *testing.T) {
@@ -250,6 +277,25 @@ func TestSandboxPayWithoutAPublicIPIsBlocked(t *testing.T) {
 	require.Equal(t, "FAILURE", paid.Result)
 	require.Equal(t, "BLOCKED", paid.Response.GatewayCode)
 	require.Zero(t, minor(t, paid.Order.TotalCapturedAmount))
+}
+
+func TestSandboxPayWithoutASecurityCodeIsRefusedUnprocessed(t *testing.T) {
+	s := newSandbox(t)
+	created, err := s.c.CreateSession(s.ctx)
+	require.NoError(t, err)
+	session := created.Session.ID
+	require.NoError(t, mpgstest.FillCardWithoutSecurityCode(s.ctx, s.cfg, session, mpgstest.FrictionlessCard, mpgstest.Approved))
+	order, _ := s.authenticateSession(session)
+
+	_, err = s.pay(order, session, "capture", mpgstest.PublicIP)
+
+	apiErr := apiError(t, err)
+	require.Equal(t, http.StatusBadRequest, apiErr.HTTPStatus)
+	require.True(t, apiErr.InvalidRequest())
+	require.Equal(t, "sourceOfFunds.provided.card.securityCode", apiErr.Field)
+	require.Equal(t, "MISSING", apiErr.ValidationType)
+	_, err = s.c.RetrieveTransaction(s.ctx, order, "capture")
+	require.True(t, apiError(t, err).InvalidRequest(), "nothing was processed, so there is no capture to read")
 }
 
 func TestSandboxMissingCaptureIsNotFound(t *testing.T) {

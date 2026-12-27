@@ -54,6 +54,7 @@ type scenario struct {
 	expiry        mpgstest.Expiry
 	payerIP       string
 	wrongPassword bool
+	noCode        bool
 	calls         []call
 }
 
@@ -200,6 +201,14 @@ var scenarios = []scenario{
 		{do: start, want: wantDeviceCheck},
 		{do: resume, want: wantAuthenticated},
 		{do: capture, want: wantStatus(gateway.StatusSucceeded)},
+	}},
+	{name: "pay_without_security_code", card: mpgstest.FrictionlessCard, expiry: mpgstest.Approved, noCode: true, calls: []call{
+		{do: prepare, want: wantSession},
+		{do: inspect, want: wantErr(gateway.ErrInvalidToken)},
+		{do: start, want: wantDeviceCheck},
+		{do: resume, want: wantAuthenticated},
+		{do: capture, want: wantFailure(gateway.FailureProcessingError, "INVALID_REQUEST")},
+		{do: status, want: wantErr(gateway.ErrTransactionNotFound)},
 	}},
 	{name: "capture_not_found", card: mpgstest.FrictionlessCard, expiry: mpgstest.Approved, calls: []call{
 		{do: prepare, want: wantSession},
