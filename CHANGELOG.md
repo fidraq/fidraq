@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.1.0-rc.5](https://github.com/fidraq/fidraq/compare/v0.1.0-rc.4...v0.1.0-rc.5) (2026-12-27)
+
+
+### ⚠ BREAKING CHANGES
+
+* **chart:** safer Postgres defaults, a locked-down restore check, and a chart that refuses broken values ([#40](https://github.com/fidraq/fidraq/issues/40))
+
+### Features
+
+* **chart:** safer Postgres defaults, a locked-down restore check, and a chart that refuses broken values ([#40](https://github.com/fidraq/fidraq/issues/40)) ([7cbfedd](https://github.com/fidraq/fidraq/commit/7cbfedd91c3049d8de306efc57651d5f0bae530d))
+
+
+### Fixes
+
+* **checkout:** never start a payment without the card's security code ([#45](https://github.com/fidraq/fidraq/issues/45)) ([64e0b15](https://github.com/fidraq/fidraq/commit/64e0b15b3d7bf0f52674f0fe5d64a4a949bf5844))
+* security headers on the dashboard and API, a rate limiter that never locks payers out, and copy fixes ([#44](https://github.com/fidraq/fidraq/issues/44)) ([d11274a](https://github.com/fidraq/fidraq/commit/d11274a7f5ba1d3ea79073cf750a5070ce755258))
+* wait for the database writer during switchovers; 503 and one alert if it stays away ([#38](https://github.com/fidraq/fidraq/issues/38)) ([0b4a991](https://github.com/fidraq/fidraq/commit/0b4a99152ebc06de211ef8cd0614162c9efb8041))
+
 ## [0.1.0-rc.4](https://github.com/fidraq/fidraq/compare/v0.1.0-rc.3...v0.1.0-rc.4) (2026-12-26)
 
 
