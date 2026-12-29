@@ -154,6 +154,7 @@ func InitDependencies(ctx context.Context, cfg *config.Config) (*dependencies, e
 			Auth:      authv1.New(id.Auth, cfg.SignInLimit, time.Now),
 			Workspace: workspacev1.New(id.Organizations),
 			Gateway:   gatewayv1.New(pay.Gateways),
+			Requests:  gatewayv1.NewRequests(pay.Intents),
 			Activity:  activityv1.New(pay.Activity),
 			Developer: developerv1.New(id.APIKeys),
 			Webhooks:  developerv1.NewWebhooks(pay.Webhooks),

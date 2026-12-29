@@ -75,7 +75,7 @@ func TestSandboxAPaymentThroughTheAPI(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, paymentspbv1.PaymentIntent_SUCCEEDED, intent.State)
 
-	requests, err := a.intents.ListGatewayRequests(a.asMerchant(), &paymentspbv1.ListGatewayRequestsRequest{PaymentIntentId: cs.PaymentIntent.Id, PageSize: 2})
+	requests, err := a.requests.ListGatewayRequests(a.asMerchant(), &gatewaypbv1.ListGatewayRequestsRequest{PaymentIntentId: cs.PaymentIntent.Id, PageSize: 2})
 	require.NoError(t, err)
 	require.Len(t, requests.GatewayRequests, 2)
 	require.NotEmpty(t, requests.NextPageToken)

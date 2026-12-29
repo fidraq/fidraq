@@ -6,6 +6,7 @@ import (
 	"connectrpc.com/connect/v2"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/genproto/googleapis/api/annotations"
+	"google.golang.org/genproto/googleapis/api/visibility"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/reflect/protoregistry"
@@ -26,6 +27,34 @@ func TestEveryPublicMethodHasARESTRoute(t *testing.T) {
 			require.True(t, ok && rule.GetPattern() != nil, "%s has no google.api.http route, so REST clients and the OpenAPI file cannot reach it", m.FullName())
 		}
 	}
+}
+
+func TestTheFieldsOnlyTheDashboardSendsAreKnown(t *testing.T) {
+	var marked []string
+	seen := map[protoreflect.FullName]bool{}
+	for _, name := range Register(connect.NewServer(), Services{}) {
+		d, err := protoregistry.GlobalFiles.FindDescriptorByName(protoreflect.FullName(name))
+		require.NoError(t, err, name)
+		methods := d.(protoreflect.ServiceDescriptor).Methods()
+		for i := range methods.Len() {
+			request := methods.Get(i).Input()
+			if seen[request.FullName()] {
+				continue
+			}
+			seen[request.FullName()] = true
+			fields := request.Fields()
+			for j := range fields.Len() {
+				f := fields.Get(j)
+				rule, _ := proto.GetExtension(f.Options(), visibility.E_FieldVisibility).(*visibility.VisibilityRule)
+				if rule.GetRestriction() == "" || f.Name() == "account_id" || f.Name() == "environment" {
+					continue
+				}
+				require.Equal(t, "DASHBOARD", rule.GetRestriction(), f.FullName())
+				marked = append(marked, string(f.FullName()))
+			}
+		}
+	}
+	require.Equal(t, []string{"fidraq.payments.v1.ListPaymentIntentsRequest.needs_attention"}, marked, "a field hidden from the public reference is still read from an API key unless its handler refuses it: refuse the new one with dashboardField, test that, then add it here")
 }
 
 func TestEveryPublicMethodDocumentsTheErrorBody(t *testing.T) {

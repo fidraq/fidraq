@@ -101,6 +101,9 @@ func (h *intents) ListPaymentIntents(ctx context.Context, r *paymentspbv1.ListPa
 	if err != nil {
 		return nil, err
 	}
+	if err := dashboardField(ctx, r.NeedsAttention, "needs_attention"); err != nil {
+		return nil, err
+	}
 	in := payments.ListPaymentIntentsRequest{AccountID: accountID, Environment: env, ExternalID: r.ExternalId, PayerEmail: r.CustomerEmail, Amount: r.Amount, Currency: r.CurrencyCode, NeedsAttention: r.NeedsAttention, Page: page}
 	for _, state := range r.States {
 		status, err := rpc.Reverse(ctx, intentStates, state, "states")
@@ -154,26 +157,6 @@ func (h *intents) ListAttempts(ctx context.Context, r *paymentspbv1.ListAttempts
 		return nil, apierr.From(ctx, err)
 	}
 	return &paymentspbv1.ListAttemptsResponse{Attempts: items, NextPageToken: rpc.TokenOf(list.Next)}, nil
-}
-
-func (h *intents) ListGatewayRequests(ctx context.Context, r *paymentspbv1.ListGatewayRequestsRequest) (*paymentspbv1.ListGatewayRequestsResponse, error) {
-	id, err := rpc.Decode(ctx, publicid.Intent, r.PaymentIntentId)
-	if err != nil {
-		return nil, err
-	}
-	page, err := rpc.PageOf(ctx, r.PageSize, r.PageToken)
-	if err != nil {
-		return nil, err
-	}
-	list, err := h.s.ListGatewayRequests(ctx, payments.ListGatewayRequestsRequest{IntentID: id, Page: page})
-	if err != nil {
-		return nil, apierr.From(ctx, err)
-	}
-	items := make([]*paymentspbv1.GatewayRequest, 0, len(list.Items))
-	for _, item := range list.Items {
-		items = append(items, toGatewayRequest(item))
-	}
-	return &paymentspbv1.ListGatewayRequestsResponse{GatewayRequests: items, NextPageToken: rpc.TokenOf(list.Next)}, nil
 }
 
 type sessions struct {

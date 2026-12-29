@@ -169,8 +169,8 @@ func TestAKeyDecidesItsAccountAndMode(t *testing.T) {
 	_, err = srv.intents.GetPaymentIntent(as, &paymentspbv1.GetPaymentIntentRequest{PaymentIntentId: publicid.Encode(publicid.Intent, theirs.ID)})
 	require.Equal(t, "NOT_FOUND", explain(t, err).reason, "another account's payment doesn't exist for the key")
 
-	_, err = srv.intents.ListGatewayRequests(as, &paymentspbv1.ListGatewayRequestsRequest{PaymentIntentId: cs.PaymentIntent.Id})
-	require.Equal(t, "DASHBOARD_ONLY", explain(t, err).reason, "raw bank requests stay in the dashboard")
+	_, err = srv.settings.UpdatePaymentSettings(as, &paymentspbv1.UpdatePaymentSettingsRequest{PaymentSettings: &paymentspbv1.PaymentSettings{DefaultCurrencyCode: "BHD"}})
+	require.Equal(t, "DASHBOARD_ONLY", explain(t, err).reason, "the default currency is set in the dashboard")
 }
 
 func TestTheDashboardStillSendsAccountAndMode(t *testing.T) {

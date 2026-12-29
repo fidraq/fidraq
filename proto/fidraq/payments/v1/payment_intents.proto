@@ -143,38 +143,6 @@ service PaymentIntentService {
       }
     };
   }
-
-  // Lists the calls made to the gateway for an intent, newest first.
-  rpc ListGatewayRequests(ListGatewayRequestsRequest) returns (ListGatewayRequestsResponse) {
-    option (google.api.http) = {get: "/v1/paymentIntents/{payment_intent_id}/gatewayRequests"};
-    option (gnostic.openapi.v3.operation) = {
-      summary: "List the gateway requests of a payment"
-      responses: {
-        response_or_reference: [
-          {
-            name: "default"
-            value: {
-              response: {
-                description: "The request was refused or failed. The HTTP status says how, and the body says why."
-                content: {
-                  additional_properties: [
-                    {
-                      name: "application/json"
-                      value: {
-                        schema: {
-                          reference: {_ref: "#/components/schemas/fidraq.payments.v1.ErrorResponse"}
-                        }
-                      }
-                    }
-                  ]
-                }
-              }
-            }
-          }
-        ]
-      }
-    };
-  }
 }
 
 // The request for GetPaymentIntent.
@@ -245,7 +213,10 @@ message ListPaymentIntentsRequest {
   // on the bank for more than 30 minutes. A payment whose checkout has run
   // out is left out, because it is about to be canceled. The same payments
   // the dashboard's Home counts.
-  bool needs_attention = 10 [(google.api.field_behavior) = OPTIONAL];
+  bool needs_attention = 10 [
+    (google.api.field_visibility).restriction = "DASHBOARD",
+    (google.api.field_behavior) = OPTIONAL
+  ];
 }
 
 // The response for ListPaymentIntents.
@@ -282,27 +253,6 @@ message ListAttemptsRequest {
 message ListAttemptsResponse {
   // One page of attempts.
   repeated Attempt attempts = 1;
-  // Pass as page_token for the next page. Empty on the last page.
-  string next_page_token = 2;
-}
-
-// The request for ListGatewayRequests.
-message ListGatewayRequestsRequest {
-  // The intent's id, starting with pi_.
-  string payment_intent_id = 1 [
-    (google.api.field_behavior) = REQUIRED,
-    (buf.validate.field).string.pattern = "^pi_[0-9A-Za-z]{22}$"
-  ];
-  // The most requests to return, 1 to 100. Unset returns 25.
-  int32 page_size = 2 [(google.api.field_behavior) = OPTIONAL];
-  // The next_page_token of the previous page.
-  string page_token = 3 [(google.api.field_behavior) = OPTIONAL];
-}
-
-// The response for ListGatewayRequests.
-message ListGatewayRequestsResponse {
-  // One page of gateway requests.
-  repeated GatewayRequest gateway_requests = 1;
   // Pass as page_token for the next page. Empty on the last page.
   string next_page_token = 2;
 }

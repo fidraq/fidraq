@@ -92,6 +92,7 @@ type api struct {
 	links    paymentsv1connect.PaymentLinkServiceClient
 	domains  paymentsv1connect.PaymentMethodDomainServiceClient
 	gateways gatewayv1connect.GatewayServiceClient
+	requests gatewayv1connect.GatewayRequestServiceClient
 	activity activityv1connect.ActivityServiceClient
 	auth     authv1connect.AuthServiceClient
 	work     workspacev1connect.WorkspaceServiceClient
@@ -176,6 +177,7 @@ func buildOn(t *testing.T, db testutil.TestDB, perMinute int, options ...payment
 			Auth:      authv1.New(id.Auth, 1000, time.Now),
 			Workspace: workspacev1.New(id.Organizations),
 			Gateway:   gatewayv1.New(pay.Gateways),
+			Requests:  gatewayv1.NewRequests(pay.Intents),
 			Activity:  activityv1.New(pay.Activity),
 			Developer: developerv1.New(id.APIKeys),
 			Webhooks:  developerv1.NewWebhooks(pay.Webhooks),
@@ -204,6 +206,7 @@ func buildOn(t *testing.T, db testutil.TestDB, perMinute int, options ...payment
 		links:    paymentsv1connect.NewPaymentLinkServiceClient(dash),
 		domains:  paymentsv1connect.NewPaymentMethodDomainServiceClient(dash),
 		gateways: gatewayv1connect.NewGatewayServiceClient(dash),
+		requests: gatewayv1connect.NewGatewayRequestServiceClient(dash),
 		activity: activityv1connect.NewActivityServiceClient(dash),
 		auth:     authv1connect.NewAuthServiceClient(dash),
 		work:     workspacev1connect.NewWorkspaceServiceClient(dash),

@@ -748,73 +748,6 @@ components:
          it happened, so a late delivery never shows newer state.
 
         At most one of `paymentIntent`, `checkoutSession` may be set.
-    fidraq.payments.v1.GatewayRequest:
-      type: object
-      properties:
-        id:
-          type: string
-          title: id
-          description: The request's id, starting with greq_.
-          readOnly: true
-        attemptId:
-          type: string
-          title: attempt_id
-          description: The attempt the call was made for, if any.
-          readOnly: true
-        httpMethod:
-          type: string
-          title: http_method
-          description: The HTTP method.
-          readOnly: true
-        url:
-          type: string
-          title: url
-          description: The URL called, with secrets removed.
-          readOnly: true
-        requestHeaders:
-          type: string
-          title: request_headers
-          description: The request headers, with secrets removed.
-          readOnly: true
-        requestBody:
-          type: string
-          title: request_body
-          description: The request body, with secrets removed.
-          readOnly: true
-        responseHeaders:
-          type: string
-          title: response_headers
-          description: The response headers.
-          readOnly: true
-        responseBody:
-          type: string
-          title: response_body
-          description: The response body, with secrets removed.
-          readOnly: true
-        httpStatus:
-          type: integer
-          title: http_status
-          format: int32
-          description: The HTTP status, or 0 when no answer came.
-          readOnly: true
-        error:
-          type: string
-          title: error
-          description: Why the call failed before an answer came, if it did.
-          readOnly: true
-        startTime:
-          title: start_time
-          description: When the call started.
-          readOnly: true
-          $ref: '#/components/schemas/google.protobuf.Timestamp'
-        finishTime:
-          title: finish_time
-          description: When the call finished.
-          readOnly: true
-          $ref: '#/components/schemas/google.protobuf.Timestamp'
-      title: GatewayRequest
-      additionalProperties: false
-      description: One call we made to a gateway, logged with secrets removed.
     fidraq.payments.v1.GetCheckoutSessionRequest:
       type: object
       properties:
@@ -1007,44 +940,6 @@ components:
       title: ListEventsResponse
       additionalProperties: false
       description: The response for ListEvents.
-    fidraq.payments.v1.ListGatewayRequestsRequest:
-      type: object
-      properties:
-        paymentIntentId:
-          type: string
-          title: payment_intent_id
-          pattern: ^pi_[0-9A-Za-z]{22}$
-          description: The intent's id, starting with pi_.
-        pageSize:
-          type: integer
-          title: page_size
-          format: int32
-          description: (OPTIONAL) The most requests to return, 1 to 100. Unset returns 25.
-        pageToken:
-          type: string
-          title: page_token
-          description: (OPTIONAL) The next_page_token of the previous page.
-      title: ListGatewayRequestsRequest
-      required:
-        - paymentIntentId
-      additionalProperties: false
-      description: The request for ListGatewayRequests.
-    fidraq.payments.v1.ListGatewayRequestsResponse:
-      type: object
-      properties:
-        gatewayRequests:
-          type: array
-          items:
-            $ref: '#/components/schemas/fidraq.payments.v1.GatewayRequest'
-          title: gateway_requests
-          description: One page of gateway requests.
-        nextPageToken:
-          type: string
-          title: next_page_token
-          description: Pass as page_token for the next page. Empty on the last page.
-      title: ListGatewayRequestsResponse
-      additionalProperties: false
-      description: The response for ListGatewayRequests.
     fidraq.payments.v1.ListPaymentIntentsRequest:
       type: object
       properties:
@@ -1087,15 +982,6 @@ components:
           title: currency_code
           pattern: ^([A-Z]{3})?$
           description: (OPTIONAL) Only intents in this ISO 4217 currency, like SAR.
-        needsAttention:
-          type: boolean
-          title: needs_attention
-          description: |-
-            (OPTIONAL) Only intents from the last 24 hours that need a look: the customer's
-             card was declined and they have not paid since, or the payment has waited
-             on the bank for more than 30 minutes. A payment whose checkout has run
-             out is left out, because it is about to be canceled. The same payments
-             the dashboard's Home counts.
       title: ListPaymentIntentsRequest
       additionalProperties: false
       description: The request for ListPaymentIntents.
@@ -2163,18 +2049,6 @@ paths:
             type: string
             title: currency_code
             pattern: ^([A-Z]{3})?$
-        - name: needsAttention
-          in: query
-          description: |-
-            (OPTIONAL) Only intents from the last 24 hours that need a look: the customer's
-             card was declined and they have not paid since, or the payment has waited
-             on the bank for more than 30 minutes. A payment whose checkout has run
-             out is left out, because it is about to be canceled. The same payments
-             the dashboard's Home counts.
-          required: false
-          schema:
-            type: boolean
-            title: needs_attention
       responses:
         default:
           description: The request was refused or failed. The HTTP status says how, and the body says why.
@@ -2261,50 +2135,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/fidraq.payments.v1.ListAttemptsResponse'
-  /v1/paymentIntents/{paymentIntentId}/gatewayRequests:
-    get:
-      tags:
-        - PaymentIntentService
-      summary: List the gateway requests of a payment
-      description: Lists the calls made to the gateway for an intent, newest first.
-      operationId: PaymentIntentService_ListGatewayRequests
-      parameters:
-        - name: paymentIntentId
-          in: path
-          description: The intent's id, starting with pi_.
-          required: true
-          schema:
-            type: string
-            title: payment_intent_id
-            pattern: ^pi_[0-9A-Za-z]{22}$
-        - name: pageSize
-          in: query
-          description: (OPTIONAL) The most requests to return, 1 to 100. Unset returns 25.
-          required: false
-          schema:
-            type: integer
-            title: page_size
-            format: int32
-        - name: pageToken
-          in: query
-          description: (OPTIONAL) The next_page_token of the previous page.
-          required: false
-          schema:
-            type: string
-            title: page_token
-      responses:
-        default:
-          description: The request was refused or failed. The HTTP status says how, and the body says why.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/fidraq.payments.v1.ErrorResponse'
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/fidraq.payments.v1.ListGatewayRequestsResponse'
   /v1/paymentIntents/{paymentIntentId}:cancel:
     post:
       tags:

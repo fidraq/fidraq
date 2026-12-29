@@ -3,11 +3,13 @@ import { createFileRoute, Link, notFound } from "@tanstack/react-router"
 import { useQueryClient } from "@tanstack/react-query"
 import { createConnectQueryKey, useMutation } from "@connectrpc/connect-query"
 import { CaretRight, CheckCircle, CircleDashed, CreditCard, Prohibit, XCircle } from "@phosphor-icons/react"
-import { cancelPaymentIntent, getPaymentIntent, listAttempts, listGatewayRequests } from "@fidraq/proto/fidraq/payments/v1/payment_intents-PaymentIntentService_connectquery"
+import { cancelPaymentIntent, getPaymentIntent, listAttempts } from "@fidraq/proto/fidraq/payments/v1/payment_intents-PaymentIntentService_connectquery"
+import { listGatewayRequests } from "@fidraq/proto/fidraq/dashboard/gateway/v1/gateway_requests-GatewayRequestService_connectquery"
 import { PaymentIntentService } from "@fidraq/proto/fidraq/payments/v1/payment_intents_pb"
 import { cancelCheckoutSession, listCheckoutSessions } from "@fidraq/proto/fidraq/payments/v1/checkout_sessions-CheckoutSessionService_connectquery"
 import { CheckoutSessionService } from "@fidraq/proto/fidraq/payments/v1/checkout_sessions_pb"
-import { Attempt_State, CheckoutSession_State, PaymentIntent_State, type Attempt, type CheckoutSession, type Environment, type GatewayRequest, type PaymentIntent } from "@fidraq/proto/fidraq/payments/v1/types_pb"
+import { Attempt_State, CheckoutSession_State, PaymentIntent_State, type Attempt, type CheckoutSession, type Environment, type PaymentIntent } from "@fidraq/proto/fidraq/payments/v1/types_pb"
+import { GatewayRequestService, type GatewayRequest } from "@fidraq/proto/fidraq/dashboard/gateway/v1/gateway_requests_pb"
 import type { Timestamp } from "@bufbuild/protobuf/wkt"
 import { timestampMs } from "@bufbuild/protobuf/wkt"
 import { queryOf } from "@/core/api/queries"
@@ -382,7 +384,7 @@ function CancelPayment({ intent, session }: { intent: PaymentIntent; session: Ch
     } catch {
       return
     }
-    await Promise.all([PaymentIntentService, CheckoutSessionService].map((schema) => queryClient.invalidateQueries({ queryKey: createConnectQueryKey({ schema, cardinality: undefined }) })))
+    await Promise.all([PaymentIntentService, CheckoutSessionService, GatewayRequestService].map((schema) => queryClient.invalidateQueries({ queryKey: createConnectQueryKey({ schema, cardinality: undefined }) })))
     setOpen(false)
   }
   const [open, setOpen] = useState(false)

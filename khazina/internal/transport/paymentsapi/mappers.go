@@ -110,6 +110,17 @@ func where(ctx context.Context, rawAccount string, rawEnv paymentspbv1.Environme
 	return accountID, env, nil
 }
 
+func dashboardField(ctx context.Context, sent bool, field string) error {
+	caller, err := payments.CallerFrom(ctx)
+	if err != nil {
+		return apierr.From(ctx, err)
+	}
+	if _, isKey := caller.(payments.APIKey); isKey && sent {
+		return apierr.New(ctx, connect.CodeInvalidArgument, reason.FieldUnknown, reason.Params{"field": field})
+	}
+	return nil
+}
+
 var keyOnly = map[store.Environment]reason.Reason{
 	store.EnvironmentTest: reason.APIKeyTestOnly,
 	store.EnvironmentLive: reason.APIKeyLiveOnly,
@@ -280,26 +291,6 @@ func toMethodDetails(d *gateway.PaymentMethodDetails) *paymentspbv1.PaymentMetho
 	return &paymentspbv1.PaymentMethodDetails{Details: &paymentspbv1.PaymentMethodDetails_Card{Card: &paymentspbv1.CardDetails{
 		Brand: c.Brand, LocalBrand: c.LocalBrand, Last4: c.Last4, ExpiryMonth: int32(c.ExpMonth), ExpiryYear: int32(c.ExpYear), Funding: c.Funding, RegionCode: c.Country,
 	}}}
-}
-
-func toGatewayRequest(r payments.GatewayRequest) *paymentspbv1.GatewayRequest {
-	out := &paymentspbv1.GatewayRequest{
-		Id:              publicid.Encode(publicid.GatewayRequest, r.ID),
-		HttpMethod:      r.Method,
-		Url:             r.URL,
-		RequestHeaders:  r.RequestHeaders,
-		RequestBody:     r.RequestBody,
-		ResponseHeaders: r.ResponseHeaders,
-		ResponseBody:    r.ResponseBody,
-		HttpStatus:      int32(r.HTTPStatus),
-		Error:           r.Error,
-		StartTime:       timestamppb.New(r.StartedAt),
-		FinishTime:      rpc.Timestamp(r.FinishedAt),
-	}
-	if r.AttemptID != nil {
-		out.AttemptId = publicid.Encode(publicid.Attempt, *r.AttemptID)
-	}
-	return out
 }
 
 func listOf[T, P any](items []T, convert func(T) (P, error)) ([]P, error) {

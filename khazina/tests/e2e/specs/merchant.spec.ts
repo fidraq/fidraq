@@ -55,6 +55,11 @@ test('a merchant sells through a payment link and sees the payment in the dashbo
   await expect(page.getByText(t('payment_bank_reference'))).toBeVisible();
   await expect(page.getByText(t('payment_refund_in_bank'))).toBeVisible();
   await expect(page.locator('dd .font-mono').filter({ hasText: new RegExp(`^${paid.gatewayReference}$`) })).toBeVisible();
+  await expect(page.getByRole('heading', { name: t('payment_requests') })).toBeVisible();
+  const sent = page.getByRole('button', { expanded: false }).filter({ hasText: /PUT \/api\/rest\// });
+  await expect(sent.first(), 'the calls to the bank for this payment are listed').toBeVisible();
+  for (let left = await sent.count(); left > 0; left--) await sent.first().click();
+  await expect(page.locator('pre').filter({ hasText: /"apiOperation"\s*:\s*"PAY"/ }).first(), 'opening a request shows what was sent to the bank').toBeVisible();
 
   await page.goto(`${testMode}/developers/api-keys`);
   await page.getByRole('button', { name: t('api_key_create') }).first().click();

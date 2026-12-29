@@ -36,9 +36,6 @@ const (
 	// PaymentIntentServiceListAttemptsProcedure is the procedure name of the PaymentIntentService's
 	// ListAttempts RPC.
 	PaymentIntentServiceListAttemptsProcedure = "/fidraq.payments.v1.PaymentIntentService/ListAttempts"
-	// PaymentIntentServiceListGatewayRequestsProcedure is the procedure name of the
-	// PaymentIntentService's ListGatewayRequests RPC.
-	PaymentIntentServiceListGatewayRequestsProcedure = "/fidraq.payments.v1.PaymentIntentService/ListGatewayRequests"
 )
 
 var (
@@ -70,13 +67,6 @@ var (
 			Procedure:  PaymentIntentServiceListAttemptsProcedure,
 		}
 	})
-	paymentIntentServiceListGatewayRequestsSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_fidraq_payments_v1_payment_intents_proto.Services().ByName("PaymentIntentService").Methods().ByName("ListGatewayRequests"),
-			Procedure:  PaymentIntentServiceListGatewayRequestsProcedure,
-		}
-	})
 )
 
 // PaymentIntentServiceClient is a client for the fidraq.payments.v1.PaymentIntentService service.
@@ -90,8 +80,6 @@ type PaymentIntentServiceClient interface {
 	CancelPaymentIntent(context.Context, *v1.CancelPaymentIntentRequest) (*v1.PaymentIntent, error)
 	// Lists the attempts made to pay an intent, newest first.
 	ListAttempts(context.Context, *v1.ListAttemptsRequest) (*v1.ListAttemptsResponse, error)
-	// Lists the calls made to the gateway for an intent, newest first.
-	ListGatewayRequests(context.Context, *v1.ListGatewayRequestsRequest) (*v1.ListGatewayRequestsResponse, error)
 }
 
 // NewPaymentIntentServiceClient constructs a client for the fidraq.payments.v1.PaymentIntentService
@@ -112,8 +100,6 @@ type PaymentIntentServiceHandler interface {
 	CancelPaymentIntent(context.Context, *v1.CancelPaymentIntentRequest) (*v1.PaymentIntent, error)
 	// Lists the attempts made to pay an intent, newest first.
 	ListAttempts(context.Context, *v1.ListAttemptsRequest) (*v1.ListAttemptsResponse, error)
-	// Lists the calls made to the gateway for an intent, newest first.
-	ListGatewayRequests(context.Context, *v1.ListGatewayRequestsRequest) (*v1.ListGatewayRequestsResponse, error)
 }
 
 // RegisterPaymentIntentServiceHandler registers svc as the fidraq.payments.v1.PaymentIntentService
@@ -125,7 +111,6 @@ func RegisterPaymentIntentServiceHandler(server *connect.Server, svc PaymentInte
 		connect.Method{Spec: paymentIntentServiceListPaymentIntentsSpec(), Handler: adapter.listPaymentIntents},
 		connect.Method{Spec: paymentIntentServiceCancelPaymentIntentSpec(), Handler: adapter.cancelPaymentIntent},
 		connect.Method{Spec: paymentIntentServiceListAttemptsSpec(), Handler: adapter.listAttempts},
-		connect.Method{Spec: paymentIntentServiceListGatewayRequestsSpec(), Handler: adapter.listGatewayRequests},
 	)
 }
 
@@ -146,10 +131,6 @@ func (UnimplementedPaymentIntentServiceHandler) CancelPaymentIntent(context.Cont
 
 func (UnimplementedPaymentIntentServiceHandler) ListAttempts(context.Context, *v1.ListAttemptsRequest) (*v1.ListAttemptsResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "fidraq.payments.v1.PaymentIntentService.ListAttempts is not implemented")
-}
-
-func (UnimplementedPaymentIntentServiceHandler) ListGatewayRequests(context.Context, *v1.ListGatewayRequestsRequest) (*v1.ListGatewayRequestsResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "fidraq.payments.v1.PaymentIntentService.ListGatewayRequests is not implemented")
 }
 
 type paymentIntentServiceClient struct {
@@ -183,14 +164,6 @@ func (c *paymentIntentServiceClient) CancelPaymentIntent(ctx context.Context, re
 func (c *paymentIntentServiceClient) ListAttempts(ctx context.Context, req *v1.ListAttemptsRequest) (*v1.ListAttemptsResponse, error) {
 	var res v1.ListAttemptsResponse
 	if err := c.client.CallUnary(ctx, paymentIntentServiceListAttemptsSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-func (c *paymentIntentServiceClient) ListGatewayRequests(ctx context.Context, req *v1.ListGatewayRequestsRequest) (*v1.ListGatewayRequestsResponse, error) {
-	var res v1.ListGatewayRequestsResponse
-	if err := c.client.CallUnary(ctx, paymentIntentServiceListGatewayRequestsSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -240,18 +213,6 @@ func (h paymentIntentServiceHandler) listAttempts(ctx context.Context, _ connect
 		return err
 	}
 	res, err := h.svc.ListAttempts(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h paymentIntentServiceHandler) listGatewayRequests(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.ListGatewayRequestsRequest
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.ListGatewayRequests(ctx, &req)
 	if err != nil {
 		return err
 	}

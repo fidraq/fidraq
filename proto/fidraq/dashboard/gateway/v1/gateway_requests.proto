@@ -1,0 +1,66 @@
+syntax = "proto3";
+
+package fidraq.dashboard.gateway.v1;
+
+import "buf/validate/validate.proto";
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+import "google/protobuf/timestamp.proto";
+
+// Shows the calls Fidraq made to a gateway. Only the dashboard reads them:
+// they are the gateway's own wire format, which is not part of the public API.
+service GatewayRequestService {
+  // Lists the calls made to the gateway for an intent, newest first.
+  rpc ListGatewayRequests(ListGatewayRequestsRequest) returns (ListGatewayRequestsResponse) {
+    option (google.api.http) = {get: "/dashboard/v1/paymentIntents/{payment_intent_id}/gatewayRequests"};
+  }
+}
+
+// One call we made to a gateway, logged with secrets removed.
+message GatewayRequest {
+  // The request's id, starting with greq_.
+  string id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The attempt the call was made for, if any.
+  string attempt_id = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The HTTP method.
+  string http_method = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The URL called, with secrets removed.
+  string url = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The request headers, with secrets removed.
+  string request_headers = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The request body, with secrets removed.
+  string request_body = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The response headers.
+  string response_headers = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The response body, with secrets removed.
+  string response_body = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The HTTP status, or 0 when no answer came.
+  int32 http_status = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Why the call failed before an answer came, if it did.
+  string error = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // When the call started.
+  google.protobuf.Timestamp start_time = 11 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // When the call finished.
+  google.protobuf.Timestamp finish_time = 12 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// The request for ListGatewayRequests.
+message ListGatewayRequestsRequest {
+  // The intent's id, starting with pi_.
+  string payment_intent_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.pattern = "^pi_[0-9A-Za-z]{22}$"
+  ];
+  // The most requests to return, 1 to 100. Unset returns 25.
+  int32 page_size = 2 [(google.api.field_behavior) = OPTIONAL];
+  // The next_page_token of the previous page.
+  string page_token = 3 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// The response for ListGatewayRequests.
+message ListGatewayRequestsResponse {
+  // One page of gateway requests.
+  repeated GatewayRequest gateway_requests = 1;
+  // Pass as page_token for the next page. Empty on the last page.
+  string next_page_token = 2;
+}
