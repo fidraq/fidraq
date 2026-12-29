@@ -54,6 +54,10 @@ func From(ctx context.Context, err error) *connect.Error {
 		log.Ctx(ctx).Warn().Err(err).Msg("a call failed because the database did not accept a connection")
 		return New(ctx, connect.CodeUnavailable, reason.ServiceUnavailable).WithCause(err)
 	}
+	if database.Full(err) {
+		alerts.Raise(ctx, alerts.Alert{Kind: alerts.InternalError, Message: "a call failed because the database has no free connection left", Err: err})
+		return New(ctx, connect.CodeUnavailable, reason.ServiceUnavailable).WithCause(err)
+	}
 	code, why, params := classify(ctx, err)
 	if code == connect.CodeUnavailable {
 		log.Ctx(ctx).Warn().Err(err).Msg("the payment gateway failed")

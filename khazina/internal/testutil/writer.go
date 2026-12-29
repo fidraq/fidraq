@@ -20,7 +20,10 @@ const (
 	WriterSilent
 )
 
-const unlimited = -1
+const (
+	unlimited    = -1
+	shuttingDown = "57P03"
+)
 
 type MovingWriter struct {
 	postgres string
@@ -32,6 +35,7 @@ type MovingWriter struct {
 	turned   int
 	left     int
 	frozen   int
+	refusal  string
 	stopped  chan struct{}
 	work     sync.WaitGroup
 }
@@ -42,7 +46,7 @@ func StartMovingWriter(t *testing.T, dsn string) (*MovingWriter, string) {
 	require.NoError(t, err)
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
-	w := &MovingWriter{postgres: address.Host, listener: listener, open: map[net.Conn]struct{}{}, left: unlimited, stopped: make(chan struct{})}
+	w := &MovingWriter{postgres: address.Host, listener: listener, open: map[net.Conn]struct{}{}, left: unlimited, refusal: shuttingDown, stopped: make(chan struct{})}
 	w.work.Go(w.accept)
 	t.Cleanup(func() {
 		require.NoError(t, listener.Close())
@@ -62,6 +66,7 @@ func (w *MovingWriter) accept() {
 		}
 		w.mu.Lock()
 		state := w.state
+		refusal := w.refusal
 		login := 0
 		switch state {
 		case WriterServing:
@@ -86,7 +91,7 @@ func (w *MovingWriter) accept() {
 		case WriterServing:
 			w.work.Go(func() { w.serve(client, login) })
 		case WriterShuttingDown:
-			w.work.Go(func() { w.refuse(client) })
+			w.work.Go(func() { refuse(client, refusal) })
 		case WriterGone:
 			_ = client.Close()
 		case WriterSilent:
@@ -144,6 +149,15 @@ func (w *MovingWriter) FreezeOpen() {
 	w.frozen = w.logins
 }
 
+func (w *MovingWriter) RefuseLoginsWith(code string) {
+	w.mu.Lock()
+	w.state = WriterShuttingDown
+	w.left = unlimited
+	w.refusal = code
+	w.mu.Unlock()
+	w.dropOpen()
+}
+
 func (w *MovingWriter) ServeLoginsThenGoSilent(logins int) {
 	w.mu.Lock()
 	w.state = WriterServing
@@ -152,13 +166,13 @@ func (w *MovingWriter) ServeLoginsThenGoSilent(logins int) {
 	w.dropOpen()
 }
 
-func (w *MovingWriter) refuse(client net.Conn) {
+func refuse(client net.Conn, code string) {
 	defer func() { _ = client.Close() }()
 	backend := pgproto3.NewBackend(client, client)
 	if _, err := backend.ReceiveStartupMessage(); err != nil {
 		return
 	}
-	backend.Send(&pgproto3.ErrorResponse{Severity: "FATAL", Code: "57P03", Message: "the database system is shutting down"})
+	backend.Send(&pgproto3.ErrorResponse{Severity: "FATAL", Code: code, Message: "the database refused the login with " + code})
 	_ = backend.Flush()
 }
 
@@ -199,6 +213,7 @@ func (w *MovingWriter) Become(state WriterState) {
 	w.mu.Lock()
 	w.state = state
 	w.left = unlimited
+	w.refusal = shuttingDown
 	w.mu.Unlock()
 	if state != WriterServing {
 		w.dropOpen()

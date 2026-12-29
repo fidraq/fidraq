@@ -15,6 +15,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/otel"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	"github.com/fidraq/fidraq/khazina/internal/database"
 	"github.com/fidraq/fidraq/khazina/internal/testutil"
@@ -150,6 +153,133 @@ func TestPooledConnectionsThatStopAnsweringAreAllDroppedAfterOneOfThemFailsItsPi
 	case <-time.After(pooled * time.Second):
 		writer.Become(testutil.WriterGone)
 		t.Fatal("the request waited on one pooled connection after another instead of dropping them all once one never answered")
+	}
+}
+
+func hold(t *testing.T, pool *pgxpool.Pool, conns int) []*pgxpool.Conn {
+	t.Helper()
+	held := make([]*pgxpool.Conn, conns)
+	for i := range held {
+		conn, err := pool.Acquire(context.Background())
+		require.NoError(t, err)
+		held[i] = conn
+	}
+	return held
+}
+
+func release(held []*pgxpool.Conn) {
+	for _, conn := range held {
+		conn.Release()
+	}
+}
+
+func TestOnePooledConnectionTheDatabaseClosedIsReplacedAndTheRestStay(t *testing.T) {
+	t.Parallel()
+	direct := testutil.EmptyDB(t)
+	writer, dsn := testutil.StartMovingWriter(t, direct)
+	pool, err := database.NewPoolWaiting(context.Background(), dsn, longerThanAnyTest)
+	require.NoError(t, err)
+	t.Cleanup(pool.Close)
+	const pooled = 4
+	held := hold(t, pool, pooled)
+	closed := held[0].Conn().PgConn().PID()
+	release(held)
+
+	ctx := context.Background()
+	admin, err := pgx.Connect(ctx, direct)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, admin.Close(ctx)) })
+	_, err = admin.Exec(ctx, "SELECT pg_terminate_backend($1)", closed)
+	require.NoError(t, err)
+	require.Eventually(t, func() bool {
+		var left int
+		require.NoError(t, admin.QueryRow(ctx, "SELECT count(*) FROM pg_stat_activity WHERE pid = $1", closed).Scan(&left))
+		return left == 0
+	}, time.Minute, time.Millisecond)
+
+	logins := writer.LoginsServed()
+	release(hold(t, pool, pooled))
+	require.Equal(t, logins+2, writer.LoginsServed(), "one closed connection costs one check and one new connection, not a new pool")
+	require.EqualValues(t, pooled, pool.Stat().TotalConns(), "the connections that still worked must stay in the pool")
+}
+
+func TestManyRequestsMeetingPooledConnectionsThatStoppedAnsweringDropThemOnce(t *testing.T) {
+	reader := metrics()
+	writer, dsn := testutil.StartMovingWriter(t, testutil.EmptyDB(t))
+	pool, err := database.NewPoolWaiting(context.Background(), dsn, longerThanAnyTest)
+	require.NoError(t, err)
+	t.Cleanup(pool.Close)
+	const pooled, requests = 12, 8
+	release(hold(t, pool, pooled))
+	require.EqualValues(t, pooled, pool.Stat().IdleConns())
+	var logs syncBuffer
+	logged := zerolog.New(&logs).WithContext(context.Background())
+	resetsBefore := poolResets(t, reader)
+
+	writer.FreezeOpen()
+	done := make(chan error, requests)
+	for range requests {
+		go func() { done <- pay(logged, pool) }()
+	}
+	for range requests {
+		select {
+		case err := <-done:
+			require.NoError(t, err)
+		case <-time.After(30 * time.Second):
+			writer.Become(testutil.WriterGone)
+			t.Fatal("a request kept waiting on pooled connections that never answered")
+		}
+	}
+	writer.Become(testutil.WriterGone)
+
+	require.Equal(t, 1, strings.Count(logs.String(), "every idle connection was dropped"), "one outage must drop the idle connections once, not once for every request that met it:\n%s", logs.String())
+	require.Contains(t, logs.String(), `"idle_dropped":4`)
+	require.EqualValues(t, 1, poolResets(t, reader)-resetsBefore)
+}
+
+var metrics = sync.OnceValue(func() *sdkmetric.ManualReader {
+	reader := sdkmetric.NewManualReader()
+	otel.SetMeterProvider(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)))
+	return reader
+})
+
+func poolResets(t *testing.T, reader *sdkmetric.ManualReader) int64 {
+	t.Helper()
+	var collected metricdata.ResourceMetrics
+	require.NoError(t, reader.Collect(context.Background(), &collected))
+	var total int64
+	for _, scope := range collected.ScopeMetrics {
+		for _, m := range scope.Metrics {
+			if m.Name != "fidraq.database.pool.resets" {
+				continue
+			}
+			sum, ok := m.Data.(metricdata.Sum[int64])
+			require.True(t, ok)
+			for _, point := range sum.DataPoints {
+				total += point.Value
+			}
+		}
+	}
+	return total
+}
+
+func TestALoginRefusedBecauseTheDatabaseIsStoppingWaitsForTheNewWriter(t *testing.T) {
+	for _, code := range []string{"57P01", "57P02", "57P03"} {
+		t.Run(code, func(t *testing.T) {
+			t.Parallel()
+			writer, dsn := testutil.StartMovingWriter(t, testutil.EmptyDB(t))
+			pool, err := database.NewPoolWaiting(context.Background(), dsn, longerThanAnyTest)
+			require.NoError(t, err)
+			t.Cleanup(pool.Close)
+
+			writer.RefuseLoginsWith(code)
+			done := make(chan error, 1)
+			go func() { done <- pay(context.Background(), pool) }()
+			writer.WaitForTurnedAway(t, 2)
+			require.Empty(t, done, "the request failed instead of waiting for the new writer")
+			writer.Become(testutil.WriterServing)
+			require.NoError(t, <-done)
+		})
 	}
 }
 

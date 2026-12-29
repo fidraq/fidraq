@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -22,6 +23,8 @@ import (
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 	"github.com/riverqueue/river/rivermigrate"
 	"github.com/rs/zerolog/log"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/metric"
 	"golang.org/x/sync/singleflight"
 
 	"github.com/fidraq/fidraq/khazina/internal/alerts"
@@ -74,17 +77,35 @@ func NewPoolWaiting(ctx context.Context, dsn string, wait time.Duration) (*pgxpo
 		return err
 	}
 	var pool *pgxpool.Pool
+	var generation atomic.Int64
+	var dropping sync.Mutex
+	cfg.AfterConnect = func(_ context.Context, conn *pgx.Conn) error {
+		conn.PgConn().CustomData()[generationKey] = generation.Load()
+		return nil
+	}
 	cfg.ShouldPing = never
 	cfg.PrepareConn = func(asking context.Context, conn *pgx.Conn) (bool, error) {
-		if _, err := attempt(asking, func(try context.Context) (bool, error) { return true, conn.Ping(try) }); err != nil {
-			if asking.Err() != nil {
-				return false, asking.Err()
-			}
-			pool.Reset()
+		_, err := attempt(asking, func(try context.Context) (bool, error) { return true, conn.Ping(try) })
+		if err == nil {
+			away.Store(false)
+			return true, nil
+		}
+		if asking.Err() != nil {
+			return false, asking.Err()
+		}
+		if !errors.Is(err, context.DeadlineExceeded) {
 			return false, nil
 		}
-		away.Store(false)
-		return true, nil
+		opened, _ := conn.PgConn().CustomData()[generationKey].(int64)
+		dropping.Lock()
+		defer dropping.Unlock()
+		if generation.CompareAndSwap(opened, opened+1) {
+			idle := pool.Stat().IdleConns()
+			pool.Reset()
+			resets.Add(asking, 1)
+			log.Ctx(asking).Warn().Err(err).Int32("idle_dropped", idle).Msg("a pooled database connection did not answer its ping in time, so every idle connection was dropped: they all went to the same writer")
+		}
+		return false, nil
 	}
 	cfg.ConnConfig.Tracer = otelpgx.NewTracer(otelpgx.WithSpanNameFunc(QueryName))
 	pool, err = pgxpool.NewWithConfig(ctx, cfg)
@@ -113,7 +134,7 @@ func waitForWriter(ctx context.Context, cfg *pgconn.Config, wait time.Duration) 
 			if waited {
 				log.Ctx(ctx).Info().Dur("waited", time.Since(started)).Msg("the database accepts connections again")
 			}
-			_ = conn.Close(ctx)
+			_, _ = attempt(ctx, func(try context.Context) (bool, error) { return true, conn.Close(try) })
 			return nil
 		}
 		if !writerAway(err) {
@@ -170,8 +191,27 @@ func writerAway(err error) bool {
 	if !errors.As(err, &refused) {
 		return true
 	}
-	return refused.Code == cannotConnectNow
+	switch refused.Code {
+	case adminShutdown, crashShutdown, cannotConnectNow:
+		return true
+	}
+	return false
 }
+
+func Full(err error) bool {
+	var connecting *pgconn.ConnectError
+	var refused *pgconn.PgError
+	return errors.As(err, &connecting) && errors.As(connecting, &refused) && refused.Code == tooManyConnections
+}
+
+var resets = func() metric.Int64Counter {
+	c, err := otel.Meter("github.com/fidraq/fidraq/khazina/internal/database").Int64Counter("fidraq.database.pool.resets",
+		metric.WithDescription("Times the pool dropped every idle connection because one did not answer its ping in time"), metric.WithUnit("{reset}"))
+	if err != nil {
+		otel.Handle(err)
+	}
+	return c
+}()
 
 func never(context.Context, pgxpool.ShouldPingParams) bool {
 	return false
@@ -206,7 +246,14 @@ const (
 	writerRetryLast  = 500 * time.Millisecond
 )
 
-const cannotConnectNow = "57P03"
+const (
+	adminShutdown      = "57P01"
+	crashShutdown      = "57P02"
+	cannotConnectNow   = "57P03"
+	tooManyConnections = "53300"
+)
+
+const generationKey = "fidraq.pool.generation"
 
 func Migrate(ctx context.Context, dsn string) (err error) {
 	holder, err := connectWhenUp(ctx, dsn)
