@@ -4,6 +4,7 @@ import (
 	"context"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -12,6 +13,7 @@ import (
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway/gatewaytest"
 	"github.com/fidraq/fidraq/khazina/internal/payments/store"
+	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
 )
 
 type heldAfterBegin struct {
@@ -84,4 +86,47 @@ func TestAnAttemptMadeLaterIsStampedLaterEvenWhenItsTransactionBeganFirst(t *tes
 	list, err := w.q.ListPaymentAttemptsPage(w.ctx, store.ListPaymentAttemptsPageParams{PaymentIntentID: intent.ID, PageSize: 10})
 	require.NoError(t, err)
 	require.Equal(t, third.attempt.ID, list[0].ID, "newest first lists the attempt made last on top")
+}
+
+func TestALinkThatEndedWhileItsOpeningWaitedOpensNothing(t *testing.T) {
+	s := newShop(t)
+	link, err := s.links.Create(s.asUser(), CreatePaymentLinkRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest, Money: Money{Amount: "5.000", Currency: "BHD"}, Description: "Gym"})
+	require.NoError(t, err)
+
+	cfg := s.db.Pool.Config()
+	cfg.ConnConfig.Tracer = holdAfterBegin{}
+	pool, err := pgxpool.NewWithConfig(s.ctx, cfg)
+	require.NoError(t, err)
+	t.Cleanup(pool.Close)
+	slow := *s.links.c
+	slow.db, slow.queries = pool, store.New(pool)
+
+	held := &heldAfterBegin{begun: make(chan struct{}), release: make(chan struct{})}
+	opened := make(chan error, 1)
+	go func() {
+		_, err := (&Links{c: &slow}).Open(context.WithValue(WithCaller(s.ctx, Visitor{}), heldKey{}, held), OpenPaymentLinkRequest{ID: link.ID})
+		opened <- err
+	}()
+	<-held.begun
+
+	now, err := s.q.Now(s.ctx)
+	require.NoError(t, err)
+	ends := now.Add(300 * time.Millisecond)
+	updated, err := s.links.Update(s.asUser(), UpdatePaymentLinkRequest{ID: link.ID, ExpiresAt: &ends})
+	require.NoError(t, err)
+	require.True(t, updated.UpdatedAt.After(link.UpdatedAt), "a change is stamped after the link was made")
+	require.Eventually(t, func() bool {
+		now, err := s.q.Now(s.ctx)
+		return err == nil && now.After(ends)
+	}, 10*time.Second, 20*time.Millisecond, "the link's end passes on the database's clock")
+
+	close(held.release)
+	err = <-opened
+	require.ErrorIs(t, err, ErrConflict, "the opening began before the link ended, but it reads the clock once it holds the link")
+	var problem *Error
+	require.ErrorAs(t, err, &problem)
+	require.Equal(t, reason.LinkExpired, problem.Reason)
+	sessions, err := s.sessions.List(s.asUser(), ListCheckoutSessionsRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest, LinkID: &link.ID})
+	require.NoError(t, err)
+	require.Empty(t, sessions.Items)
 }

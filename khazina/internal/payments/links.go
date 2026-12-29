@@ -264,7 +264,11 @@ func (l *Links) Update(ctx context.Context, r UpdatePaymentLinkRequest) (*Paymen
 		if err != nil {
 			return notFound(err, "lock link")
 		}
-		p := store.UpdatePaymentLinkParams{ID: current.ID, IsActive: current.IsActive, ExpiresAt: current.ExpiresAt}
+		now, err := q.NowAfterLocking(ctx)
+		if err != nil {
+			return fmt.Errorf("read the clock: %w", err)
+		}
+		p := store.UpdatePaymentLinkParams{ID: current.ID, IsActive: current.IsActive, ExpiresAt: current.ExpiresAt, UpdatedAt: now}
 		if r.IsActive != nil {
 			p.IsActive = *r.IsActive
 		}
@@ -304,7 +308,7 @@ func (l *Links) Open(ctx context.Context, r OpenPaymentLinkRequest) (*CheckoutSe
 		if err != nil {
 			return notFound(err, "lock link")
 		}
-		now, err := q.Now(ctx)
+		now, err := q.NowAfterLocking(ctx)
 		if err != nil {
 			return fmt.Errorf("read the clock: %w", err)
 		}

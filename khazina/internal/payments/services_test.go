@@ -1216,7 +1216,7 @@ func TestALinkSwitchedOffWhileOpeningOpensNothing(t *testing.T) {
 	tx, err := s.db.Pool.Begin(s.ctx)
 	require.NoError(t, err)
 	defer func() { _ = tx.Rollback(s.ctx) }()
-	_, err = s.q.WithTx(tx).UpdatePaymentLink(s.ctx, store.UpdatePaymentLinkParams{ID: link.ID, IsActive: false})
+	_, err = s.q.WithTx(tx).UpdatePaymentLink(s.ctx, store.UpdatePaymentLinkParams{ID: link.ID, IsActive: false, UpdatedAt: link.UpdatedAt})
 	require.NoError(t, err)
 
 	done := make(chan error, 1)
