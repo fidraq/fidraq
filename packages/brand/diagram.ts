@@ -11,7 +11,7 @@ export type Tone = 'ink' | 'card' | 'money';
 type Side = 'above' | 'below' | 'left' | 'right' | 'on';
 type Face = 'sans' | 'mono';
 type Weight = 400 | 500 | 600;
-type Type = { size: number; weight: Weight; face: Face };
+export type Type = { size: number; weight: Weight; face: Face };
 type Point = readonly [number, number];
 type Run = { value: string; type: Type; fill: string };
 
@@ -128,11 +128,12 @@ function palette(theme: Theme): Palette {
 
 export const type = {
   title: { size: 13, weight: 600, face: 'sans' },
-  sub: { size: 10.5, weight: 400, face: 'sans' },
+  sub: { size: 11.5, weight: 400, face: 'sans' },
   lead: { size: 13.5, weight: 600, face: 'sans' },
   note: { size: 11.5, weight: 400, face: 'sans' },
-  label: { size: 11, weight: 500, face: 'sans' },
+  label: { size: 11.5, weight: 500, face: 'sans' },
   code: { size: 10, weight: 500, face: 'mono' },
+  count: { size: 10, weight: 600, face: 'sans' },
 } as const satisfies Record<string, Type>;
 
 const fit = 0.95;
@@ -146,7 +147,7 @@ const escape = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&l
 type Box = { left: number; top: number; right: number; bottom: number };
 type Anchor = 'start' | 'middle' | 'end';
 type NodeOptions = { x: number; y: number; w: number; h: number; title: string; subs?: string[]; surface?: 'node' | 'inner'; browser?: boolean };
-type ArrowOptions = { tone?: Tone; label?: string; side?: Side };
+type ArrowOptions = { tone?: Tone; label?: string; side?: Side; run?: number; code?: boolean; dash?: boolean; on?: string };
 
 export class Sheet {
   readonly colours: Palette;
@@ -165,6 +166,7 @@ export class Sheet {
     readonly height: number,
     readonly title: string,
     readonly desc: string,
+    readonly bleed = false,
   ) {
     this.colours = palette(theme);
   }
@@ -212,8 +214,28 @@ export class Sheet {
     this.parts.push(`<path d="M${n(x)} ${n(y + 0.5)}h${n(length)}" fill="none" stroke="${this.colours.border}"/>`);
   }
 
-  measure(value: string, kind: keyof typeof type): number {
-    return widthOf(value, type[kind]);
+  drop(x: number, y: number, length: number) {
+    this.strokes.push({ left: x, right: x + 1, top: y, bottom: y + length });
+    this.parts.push(`<path d="M${n(x + 0.5)} ${n(y)}v${n(length)}" fill="none" stroke="${mix(this.colours.muted, this.colours.canvas, 0.6)}" stroke-dasharray="2 3"/>`);
+  }
+
+  pill(x: number, y: number, value: string, on: string, tone?: Tone): number {
+    const c = this.colours;
+    const wide = Math.ceil(widthOf(value, type.code) / fit) + 16;
+    const fill = on === c.inner ? c.zone : c.inner;
+    this.rect(x, y, wide, 22, 11, fill, tone ? c.tones[tone].line : c.border);
+    this.text(x + wide / 2, y + 14.5, value, type.code, tone ? c.tones[tone].text : c.title, fill, { anchor: 'middle' });
+    return wide;
+  }
+
+  badge(x: number, y: number, value: string) {
+    const c = this.colours;
+    this.rect(x - 9, y - 9, 18, 18, 9, c.title);
+    this.text(x, y + 3.6, value, type.count, c.canvas, c.title, { anchor: 'middle' });
+  }
+
+  measure(value: string, kind: keyof typeof type | Type): number {
+    return widthOf(value, typeof kind === 'string' ? type[kind] : kind);
   }
 
   text(x: number, y: number, value: string, kind: Type, fill: string, on: string, options: { anchor?: Anchor; within?: number; arrow?: number } = {}) {
@@ -247,12 +269,13 @@ export class Sheet {
     this.parts.push(`<text x="${n(x)}" y="${n(y)}">${spans}</text>`);
   }
 
-  wordmark(x: number, y: number, height: number, on: string) {
-    const mark = wordmarks.en;
-    const [left = 0, top = 0, , tall = 1] = mark.viewBox.split(' ').map(Number);
+  wordmark(x: number, y: number, height: number, on: string, language: 'en' | 'ar' = 'en'): number {
+    const mark = wordmarks[language];
+    const [left = 0, top = 0, wide = 1, tall = 1] = mark.viewBox.split(' ').map(Number);
     const scale = (height / tall).toFixed(5);
     this.readable(this.colours.title, on, 'the wordmark', 4.5);
     this.parts.push(`<g transform="translate(${n(x)} ${n(y)}) scale(${scale}) translate(${-left} ${-top})"><path d="${mark.ink}" fill="${this.colours.title}"/><path d="${mark.dot}" fill="${this.colours.tones.card.line}"/></g>`);
+    return (wide * height) / tall;
   }
 
   zone(x: number, y: number, w: number, h: number) {
@@ -290,11 +313,12 @@ export class Sheet {
     for (const i of [0, 1, 2]) this.parts.push(`<circle cx="${n(x + 11 + i * 7)}" cy="${n(y + bar / 2 + 0.5)}" r="1.75" fill="${dot}"/>`);
   }
 
-  arrow(points: Point[], { tone = 'ink', label, side = 'above' }: ArrowOptions = {}) {
+  arrow(points: Point[], { tone = 'ink', label, side = 'above', run, code = false, dash = false, on }: ArrowOptions = {}) {
     const own = this.arrows++;
     const c = this.colours;
     const t = c.tones[tone];
-    this.readable(t.line, c.canvas, 'an arrow', 3);
+    const under = on ?? c.canvas;
+    this.readable(t.line, under, 'an arrow', 3);
     const route = points.map((point) => [point[0], point[1]] as [number, number]);
     points.forEach((point, i) => {
       const next = points[i + 1];
@@ -338,27 +362,29 @@ export class Sheet {
       const b: Point = [point[0] + ((next[0] - point[0]) / out) * r, point[1] + ((next[1] - point[1]) / out) * r];
       d += `L${n(a[0])} ${n(a[1])}Q${n(point[0])} ${n(point[1])} ${n(b[0])} ${n(b[1])}`;
     });
-    this.parts.push(`<path d="${d}" fill="none" stroke="${t.line}"/>`);
+    this.parts.push(`<path d="${d}" fill="none" stroke="${t.line}"${dash ? ' stroke-dasharray="3 3"' : ''}/>`);
     this.parts.push(`<path d="M${n(last[0])} ${n(last[1])}L${n(base[0] - uy * half)} ${n(base[1] + ux * half)}L${n(base[0] + uy * half)} ${n(base[1] - ux * half)}Z" fill="${t.line}"/>`);
     if (label === undefined) return;
     const runs = route.slice(0, -1).map((point, i) => {
       const next = route[i + 1] ?? point;
       return { length: Math.hypot(next[0] - point[0], next[1] - point[1]), middle: [(point[0] + next[0]) / 2, (point[1] + next[1]) / 2] as Point };
     });
-    const at = runs.reduce((best, run) => (run.length > best.length ? run : best)).middle;
-    const kind = type.label;
+    const chosen = run === undefined ? runs.reduce((best, each) => (each.length > best.length ? each : best)) : runs[run];
+    if (!chosen) throw new Error(`${this.slug}: the arrow labelled "${label}" has no part number ${run} to carry its label`);
+    const at = chosen.middle;
+    const kind = code ? type.code : type.label;
     const fill = tone === 'ink' ? c.title : t.text;
     if (side === 'on') {
       const wide = widthOf(label, kind);
       const pad = 7 + (wide * (1 - fit)) / 2;
-      this.rect(at[0] - wide / 2 - pad, at[1] - 9, wide + pad * 2, 18, 9, c.canvas);
-      this.text(at[0], at[1] + 3.8, label, kind, fill, c.canvas, { anchor: 'middle', arrow: own });
+      this.rect(at[0] - wide / 2 - pad, at[1] - 9, wide + pad * 2, 18, 9, under);
+      this.text(at[0], at[1] + 3.8, label, kind, fill, under, { anchor: 'middle', arrow: own });
       return;
     }
-    if (side === 'above') this.text(at[0], at[1] - 6, label, kind, fill, c.canvas, { anchor: 'middle', arrow: own });
-    if (side === 'below') this.text(at[0], at[1] + 14, label, kind, fill, c.canvas, { anchor: 'middle', arrow: own });
-    if (side === 'left') this.text(at[0] - 7, at[1] + 3.8, label, kind, fill, c.canvas, { anchor: 'end', arrow: own });
-    if (side === 'right') this.text(at[0] + 7, at[1] + 3.8, label, kind, fill, c.canvas, { arrow: own });
+    if (side === 'above') this.text(at[0], at[1] - 6, label, kind, fill, under, { anchor: 'middle', arrow: own });
+    if (side === 'below') this.text(at[0], at[1] + 14, label, kind, fill, under, { anchor: 'middle', arrow: own });
+    if (side === 'left') this.text(at[0] - 7, at[1] + 3.8, label, kind, fill, under, { anchor: 'end', arrow: own });
+    if (side === 'right') this.text(at[0] + 7, at[1] + 3.8, label, kind, fill, under, { arrow: own });
   }
 
   private settle() {
@@ -396,7 +422,7 @@ export class Sheet {
     return (
       `<svg xmlns="http://www.w3.org/2000/svg" width="${this.width}" height="${this.height}" viewBox="0 0 ${this.width} ${this.height}" role="img" aria-labelledby="${title}" aria-describedby="${desc}"${this.lettering === 'text' ? ` font-family="${escape(families.sans.stack)}"` : ''}>` +
       `<title id="${title}">${escape(this.title)}</title><desc id="${desc}">${escape(this.desc)}</desc>${defs}` +
-      `<rect x="0.5" y="0.5" width="${this.width - 1}" height="${this.height - 1}" rx="10" fill="${c.canvas}" stroke="${c.border}"/>` +
+      (this.bleed ? `<rect width="${this.width}" height="${this.height}" fill="${c.canvas}"/>` : `<rect x="0.5" y="0.5" width="${this.width - 1}" height="${this.height - 1}" rx="10" fill="${c.canvas}" stroke="${c.border}"/>`) +
       this.parts.join('') +
       `</svg>\n`
     );

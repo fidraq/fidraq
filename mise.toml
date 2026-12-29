@@ -281,7 +281,7 @@ dir = "packages/brand"
 run = "bun stray-files.ts ../../khazina/internal/transport/checkout/pages/stray"
 
 [tasks."gen:diagrams"]
-description = "Draw the diagrams of how Fidraq works, in light and dark, from the shared brand package: real text for pages that load the brand fonts, and outlined letters in diagrams/github for GitHub, where a picture cannot use the page fonts"
+description = "Draw the diagrams of how Fidraq works and the README picture, in light and dark, from the shared brand package: real text for pages that load the brand fonts, and outlined letters in diagrams/github for GitHub, where a picture cannot use the page fonts. Also draws the picture GitHub shows when the repository is shared, as a PNG"
 depends = ["install"]
 dir = "packages/brand"
 run = "bun diagram-files.ts diagrams"
