@@ -165,6 +165,7 @@ func TestCompleteSessionWithoutCompletedAtRefused(t *testing.T) {
 		PaymentIntentID: w.intent.ID,
 		ExpiresAt:       w.now.Add(time.Hour),
 		UiMode:          store.CheckoutUiModeHostedPage,
+		CreatedAt:       w.now,
 	})
 	require.NoError(t, err)
 
@@ -187,6 +188,7 @@ func TestFramedSessionsNeedAReturnURL(t *testing.T) {
 			ExpiresAt:       w.now.Add(time.Hour),
 			UiMode:          mode,
 			ReturnUrl:       url,
+			CreatedAt:       w.now,
 		}
 	}
 

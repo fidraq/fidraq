@@ -2,9 +2,10 @@
 INSERT INTO checkout_sessions (
   account_id, environment, payment_intent_id, payment_link_id,
   customer_name, customer_phone, customer_email, expires_at,
-  ui_mode, return_url, name_field, email_field, phone_field
+  ui_mode, return_url, name_field, email_field, phone_field,
+  created_at, updated_at
 ) VALUES (
-  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13
+  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $14
 )
 RETURNING *;
 

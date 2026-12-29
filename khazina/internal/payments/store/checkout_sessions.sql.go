@@ -16,9 +16,10 @@ const createCheckoutSession = `-- name: CreateCheckoutSession :one
 INSERT INTO checkout_sessions (
   account_id, environment, payment_intent_id, payment_link_id,
   customer_name, customer_phone, customer_email, expires_at,
-  ui_mode, return_url, name_field, email_field, phone_field
+  ui_mode, return_url, name_field, email_field, phone_field,
+  created_at, updated_at
 ) VALUES (
-  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13
+  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $14
 )
 RETURNING id, account_id, environment, payment_intent_id, payment_link_id, status, ui_mode, return_url, customer_email, customer_name, customer_phone, name_field, email_field, phone_field, expires_at, completed_at, canceled_at, created_at, updated_at
 `
@@ -37,6 +38,7 @@ type CreateCheckoutSessionParams struct {
 	NameField       *CustomerField
 	EmailField      *CustomerField
 	PhoneField      *CustomerField
+	CreatedAt       time.Time
 }
 
 func (q *Queries) CreateCheckoutSession(ctx context.Context, arg CreateCheckoutSessionParams) (CheckoutSession, error) {
@@ -54,6 +56,7 @@ func (q *Queries) CreateCheckoutSession(ctx context.Context, arg CreateCheckoutS
 		arg.NameField,
 		arg.EmailField,
 		arg.PhoneField,
+		arg.CreatedAt,
 	)
 	var i CheckoutSession
 	err := row.Scan(

@@ -106,6 +106,7 @@ func (s *Sessions) Create(ctx context.Context, r CreateCheckoutSessionRequest) (
 			ExternalID:  in.ExternalID,
 			Customer:    in.Customer,
 			ExpiresAt:   now.Add(in.Lifetime),
+			Now:         now,
 			UIMode:      in.UIMode,
 			ReturnURL:   in.ReturnURL,
 			Metadata:    in.Metadata,

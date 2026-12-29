@@ -35,15 +35,15 @@ ORDER BY created_at, currency;
 SELECT * FROM gateway_routes WHERE gateway_id = ANY(sqlc.arg(ids)::uuid[]) ORDER BY currency;
 
 -- name: RouteCurrencies :many
-INSERT INTO gateway_routes (account_id, environment, currency, gateway_id)
-SELECT sqlc.arg(account_id), sqlc.arg(environment), unnest(sqlc.arg(currencies)::text[]), sqlc.arg(gateway_id)
-ON CONFLICT (account_id, environment, currency) DO UPDATE SET gateway_id = EXCLUDED.gateway_id, created_at = sqlc.arg(now)::timestamptz
+INSERT INTO gateway_routes (account_id, environment, currency, gateway_id, created_at)
+SELECT sqlc.arg(account_id), sqlc.arg(environment), unnest(sqlc.arg(currencies)::text[]), sqlc.arg(gateway_id), sqlc.arg(now)::timestamptz
+ON CONFLICT (account_id, environment, currency) DO UPDATE SET gateway_id = EXCLUDED.gateway_id, created_at = EXCLUDED.created_at
 WHERE gateway_routes.gateway_id <> EXCLUDED.gateway_id
 RETURNING *;
 
 -- name: RouteFreeCurrencies :many
-INSERT INTO gateway_routes (account_id, environment, currency, gateway_id)
-SELECT sqlc.arg(account_id), sqlc.arg(environment), unnest(sqlc.arg(currencies)::text[]), sqlc.arg(gateway_id)
+INSERT INTO gateway_routes (account_id, environment, currency, gateway_id, created_at)
+SELECT sqlc.arg(account_id), sqlc.arg(environment), unnest(sqlc.arg(currencies)::text[]), sqlc.arg(gateway_id), sqlc.arg(now)::timestamptz
 ON CONFLICT (account_id, environment, currency) DO NOTHING
 RETURNING *;
 
@@ -94,7 +94,7 @@ RETURNING *;
 
 -- name: SetGatewayCheckFailed :one
 UPDATE gateways
-SET check_failed_at = NOW(), check_error = sqlc.arg(check_error), updated_at = NOW()
+SET check_failed_at = sqlc.arg(now)::timestamptz, check_error = sqlc.arg(check_error), updated_at = sqlc.arg(now)::timestamptz
 WHERE id = sqlc.arg(id) AND secret = sqlc.arg(checked_secret) AND deleted_at IS NULL
 RETURNING *;
 

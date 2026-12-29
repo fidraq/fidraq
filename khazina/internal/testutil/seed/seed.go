@@ -48,6 +48,7 @@ func (s *Seed) AccountWithOwner() (identitystore.Account, identitystore.User) {
 		OrganizationID: organization.ID,
 		UserID:         user.ID,
 		Role:           identitystore.OrganizationRoleOwner,
+		CreatedAt:      time.Now(),
 	})
 	require.NoError(s.t, err)
 
@@ -100,6 +101,7 @@ func (s *Seed) PaymentIntent(accountID uuid.UUID, environment store.Environment)
 		Environment: environment,
 		AmountMinor: 1000,
 		Currency:    "BHD",
+		CreatedAt:   s.now(),
 	})
 	require.NoError(s.t, err)
 	return intent
@@ -114,6 +116,7 @@ func (s *Seed) Session(intent store.PaymentIntent) store.CheckoutSession {
 		PaymentIntentID: intent.ID,
 		ExpiresAt:       s.now().Add(24 * time.Hour),
 		UiMode:          store.CheckoutUiModeHostedPage,
+		CreatedAt:       s.now(),
 	})
 	require.NoError(s.t, err)
 	return session
@@ -203,6 +206,7 @@ func (s *Seed) Teammate(account identitystore.Account, role identitystore.Organi
 		OrganizationID: account.OrganizationID,
 		UserID:         user.ID,
 		Role:           role,
+		CreatedAt:      time.Now(),
 	})
 	require.NoError(s.t, err)
 	return user
@@ -210,7 +214,7 @@ func (s *Seed) Teammate(account identitystore.Account, role identitystore.Organi
 
 func (s *Seed) user(ctx context.Context, name string) identitystore.User {
 	s.t.Helper()
-	user, err := s.identity.UpsertUserByEmail(ctx, uuid.NewString()+"@example.com")
+	user, err := s.identity.UpsertUserByEmail(ctx, identitystore.UpsertUserByEmailParams{Email: uuid.NewString() + "@example.com", CreatedAt: time.Now()})
 	require.NoError(s.t, err)
 	require.NoError(s.t, s.identity.SetUserName(ctx, identitystore.SetUserNameParams{ID: user.ID, Name: name, UpdatedAt: time.Now()}))
 	user.Name = name

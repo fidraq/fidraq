@@ -13,18 +13,24 @@ import (
 )
 
 const addOrganizationMember = `-- name: AddOrganizationMember :exec
-INSERT INTO organization_members (organization_id, user_id, role)
-VALUES ($1, $2, $3)
+INSERT INTO organization_members (organization_id, user_id, role, created_at)
+VALUES ($1, $2, $3, $4)
 `
 
 type AddOrganizationMemberParams struct {
 	OrganizationID uuid.UUID
 	UserID         uuid.UUID
 	Role           OrganizationRole
+	CreatedAt      time.Time
 }
 
 func (q *Queries) AddOrganizationMember(ctx context.Context, arg AddOrganizationMemberParams) error {
-	_, err := q.db.Exec(ctx, addOrganizationMember, arg.OrganizationID, arg.UserID, arg.Role)
+	_, err := q.db.Exec(ctx, addOrganizationMember,
+		arg.OrganizationID,
+		arg.UserID,
+		arg.Role,
+		arg.CreatedAt,
+	)
 	return err
 }
 

@@ -627,9 +627,9 @@ func (q *Queries) RotateGatewaySecret(ctx context.Context, arg RotateGatewaySecr
 }
 
 const routeCurrencies = `-- name: RouteCurrencies :many
-INSERT INTO gateway_routes (account_id, environment, currency, gateway_id)
-SELECT $1, $2, unnest($3::text[]), $4
-ON CONFLICT (account_id, environment, currency) DO UPDATE SET gateway_id = EXCLUDED.gateway_id, created_at = $5::timestamptz
+INSERT INTO gateway_routes (account_id, environment, currency, gateway_id, created_at)
+SELECT $1, $2, unnest($3::text[]), $4, $5::timestamptz
+ON CONFLICT (account_id, environment, currency) DO UPDATE SET gateway_id = EXCLUDED.gateway_id, created_at = EXCLUDED.created_at
 WHERE gateway_routes.gateway_id <> EXCLUDED.gateway_id
 RETURNING account_id, environment, currency, gateway_id, gateway_routable, created_at
 `
@@ -676,8 +676,8 @@ func (q *Queries) RouteCurrencies(ctx context.Context, arg RouteCurrenciesParams
 }
 
 const routeFreeCurrencies = `-- name: RouteFreeCurrencies :many
-INSERT INTO gateway_routes (account_id, environment, currency, gateway_id)
-SELECT $1, $2, unnest($3::text[]), $4
+INSERT INTO gateway_routes (account_id, environment, currency, gateway_id, created_at)
+SELECT $1, $2, unnest($3::text[]), $4, $5::timestamptz
 ON CONFLICT (account_id, environment, currency) DO NOTHING
 RETURNING account_id, environment, currency, gateway_id, gateway_routable, created_at
 `
@@ -687,6 +687,7 @@ type RouteFreeCurrenciesParams struct {
 	Environment Environment
 	Currencies  []string
 	GatewayID   uuid.UUID
+	Now         time.Time
 }
 
 func (q *Queries) RouteFreeCurrencies(ctx context.Context, arg RouteFreeCurrenciesParams) ([]GatewayRoute, error) {
@@ -695,6 +696,7 @@ func (q *Queries) RouteFreeCurrencies(ctx context.Context, arg RouteFreeCurrenci
 		arg.Environment,
 		arg.Currencies,
 		arg.GatewayID,
+		arg.Now,
 	)
 	if err != nil {
 		return nil, err
@@ -770,19 +772,25 @@ func (q *Queries) SetGatewayCapabilities(ctx context.Context, arg SetGatewayCapa
 
 const setGatewayCheckFailed = `-- name: SetGatewayCheckFailed :one
 UPDATE gateways
-SET check_failed_at = NOW(), check_error = $1, updated_at = NOW()
-WHERE id = $2 AND secret = $3 AND deleted_at IS NULL
+SET check_failed_at = $1::timestamptz, check_error = $2, updated_at = $1::timestamptz
+WHERE id = $3 AND secret = $4 AND deleted_at IS NULL
 RETURNING id, account_id, environment, type, name, config, secret, capabilities, capabilities_checked_at, check_failed_at, check_error, notification_secret, notification_secret_set_at, notification_received_at, notification_refused_at, created_at, updated_at, deleted_at, routable
 `
 
 type SetGatewayCheckFailedParams struct {
+	Now           time.Time
 	CheckError    *string
 	ID            uuid.UUID
 	CheckedSecret []byte
 }
 
 func (q *Queries) SetGatewayCheckFailed(ctx context.Context, arg SetGatewayCheckFailedParams) (Gateway, error) {
-	row := q.db.QueryRow(ctx, setGatewayCheckFailed, arg.CheckError, arg.ID, arg.CheckedSecret)
+	row := q.db.QueryRow(ctx, setGatewayCheckFailed,
+		arg.Now,
+		arg.CheckError,
+		arg.ID,
+		arg.CheckedSecret,
+	)
 	var i Gateway
 	err := row.Scan(
 		&i.ID,

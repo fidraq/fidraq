@@ -270,7 +270,7 @@ func countWrongCode(ctx context.Context, q store.TransactionQuerier, signIn stor
 }
 
 func startSession(ctx context.Context, q store.TransactionQuerier, address string, now time.Time) (*SignedIn, error) {
-	user, err := q.UpsertUserByEmail(ctx, address)
+	user, err := q.UpsertUserByEmail(ctx, store.UpsertUserByEmailParams{Email: address, CreatedAt: now})
 	if err != nil {
 		return nil, fmt.Errorf("upsert user: %w", err)
 	}

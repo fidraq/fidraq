@@ -149,7 +149,7 @@ func followCapabilities(ctx context.Context, q *store.Queries, now time.Time, g 
 	if err != nil {
 		return nil, fmt.Errorf("unroute dropped currencies: %w", err)
 	}
-	added, err := q.RouteFreeCurrencies(ctx, store.RouteFreeCurrenciesParams{AccountID: g.AccountID, Environment: g.Environment, Currencies: currencies, GatewayID: g.ID})
+	added, err := q.RouteFreeCurrencies(ctx, store.RouteFreeCurrenciesParams{AccountID: g.AccountID, Environment: g.Environment, Currencies: currencies, GatewayID: g.ID, Now: now})
 	if err != nil {
 		return nil, fmt.Errorf("route new currencies: %w", err)
 	}

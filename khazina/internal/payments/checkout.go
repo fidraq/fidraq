@@ -255,6 +255,7 @@ type newCheckout struct {
 	LinkID      *uuid.UUID
 	Customer    CustomerDetails
 	ExpiresAt   time.Time
+	Now         time.Time
 	UIMode      store.CheckoutUiMode
 	ReturnURL   *string
 	Metadata    metadata.Metadata
@@ -270,6 +271,7 @@ func (c *core) createCheckout(ctx context.Context, q *store.Queries, n newChecko
 		Description: orNil(n.Description),
 		ExternalID:  orNil(n.ExternalID),
 		Metadata:    n.Metadata,
+		CreatedAt:   n.Now,
 	})
 	if err != nil {
 		return CheckoutSession{}, fmt.Errorf("create intent: %w", err)
@@ -289,6 +291,7 @@ func (c *core) createCheckout(ctx context.Context, q *store.Queries, n newChecko
 		NameField:       nameField,
 		EmailField:      emailField,
 		PhoneField:      phoneField,
+		CreatedAt:       n.Now,
 	})
 	if err != nil {
 		return CheckoutSession{}, fmt.Errorf("create session: %w", err)

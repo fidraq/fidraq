@@ -116,7 +116,7 @@ func (o *Organizations) Create(ctx context.Context, r CreateOrganizationRequest)
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("create the organization: %w", err)
 	}
-	err = q.AddOrganizationMember(ctx, store.AddOrganizationMemberParams{OrganizationID: organization.ID, UserID: r.UserID, Role: store.OrganizationRoleOwner})
+	err = q.AddOrganizationMember(ctx, store.AddOrganizationMemberParams{OrganizationID: organization.ID, UserID: r.UserID, Role: store.OrganizationRoleOwner, CreatedAt: now})
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("make the user its owner: %w", err)
 	}

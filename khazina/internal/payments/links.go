@@ -326,6 +326,7 @@ func (l *Links) Open(ctx context.Context, r OpenPaymentLinkRequest) (*CheckoutSe
 			LinkID:      &link.ID,
 			Fields:      fieldsOf(link.NameField, link.EmailField, link.PhoneField),
 			ExpiresAt:   expiresAt,
+			Now:         now,
 			UIMode:      store.CheckoutUiModeHostedPage,
 		})
 		return err

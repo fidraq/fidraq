@@ -58,7 +58,7 @@ type Querier interface {
 	SetWrongCodes(ctx context.Context, arg SetWrongCodesParams) error
 	TouchAPIKey(ctx context.Context, id uuid.UUID) error
 	TouchSession(ctx context.Context, arg TouchSessionParams) error
-	UpsertUserByEmail(ctx context.Context, email string) (User, error)
+	UpsertUserByEmail(ctx context.Context, arg UpsertUserByEmailParams) (User, error)
 }
 
 var _ Querier = (*Queries)(nil)

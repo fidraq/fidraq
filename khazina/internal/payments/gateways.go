@@ -284,13 +284,20 @@ func (g *Gateways) Update(ctx context.Context, r UpdateGatewayRequest) (*Gateway
 		if name == nil {
 			return nil, invalid(reason.NothingToUpdate)
 		}
-		now, err := g.c.queries.Now(ctx)
+		var renamed store.Gateway
+		err := g.c.inTx(ctx, func(q *store.Queries) error {
+			now, err := lockGateways(ctx, q, row)
+			if err != nil {
+				return err
+			}
+			renamed, err = q.RenameGateway(ctx, store.RenameGatewayParams{ID: row.ID, Name: *name, Now: now})
+			if err != nil {
+				return notFound(err, "rename gateway")
+			}
+			return nil
+		})
 		if err != nil {
-			return nil, fmt.Errorf("read the clock: %w", err)
-		}
-		renamed, err := g.c.queries.RenameGateway(ctx, store.RenameGatewayParams{ID: row.ID, Name: *name, Now: now})
-		if err != nil {
-			return nil, notFound(err, "rename gateway")
+			return nil, err
 		}
 		return g.view(ctx, renamed)
 	}
@@ -485,7 +492,15 @@ func (g *Gateways) checkStored(ctx context.Context, row store.Gateway, creds Cre
 
 func (g *Gateways) recordFailure(ctx context.Context, row store.Gateway, why reason.Reason, cause error) error {
 	code := string(why)
-	failed, err := g.c.queries.SetGatewayCheckFailed(ctx, store.SetGatewayCheckFailedParams{ID: row.ID, CheckedSecret: row.Secret, CheckError: &code})
+	var failed store.Gateway
+	err := g.c.inTx(ctx, func(q *store.Queries) error {
+		now, err := lockGateways(ctx, q, row)
+		if err != nil {
+			return err
+		}
+		failed, err = q.SetGatewayCheckFailed(ctx, store.SetGatewayCheckFailedParams{ID: row.ID, CheckedSecret: row.Secret, CheckError: &code, Now: now})
+		return err
+	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return g.changed(ctx, row.ID)
 	}
