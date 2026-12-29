@@ -6,17 +6,28 @@ description: How errors look over REST, and every reason code with its message.
 import Reasons from '../../components/Reasons.astro';
 import HttpStatuses from '../../components/HttpStatuses.astro';
 
-A refused request answers with an HTTP status and a body in Google's error shape:
+A refused request answers with an HTTP status and a JSON body in [Google's error shape](https://google.aip.dev/193). Every error from the API has it, an unknown address and a missing key included:
 
 ```json
 {
-  "code": 3,
-  "message": "There is no field named \"metdata\".",
-  "details": [
-    { "@type": "type.googleapis.com/google.rpc.ErrorInfo", "reason": "FIELD_UNKNOWN", "domain": "fidraq.com", "metadata": { "field": "metdata" } },
-    { "@type": "type.googleapis.com/google.rpc.LocalizedMessage", "locale": "en", "message": "There is no field named \"metdata\"." }
-  ]
+  "error": {
+    "code": 400,
+    "status": "INVALID_ARGUMENT",
+    "message": "There is no field named \"metdata\".",
+    "details": [
+      { "@type": "type.googleapis.com/google.rpc.ErrorInfo", "reason": "FIELD_UNKNOWN", "domain": "fidraq.com", "metadata": { "field": "metdata" } },
+      { "@type": "type.googleapis.com/google.rpc.LocalizedMessage", "locale": "en", "message": "There is no field named \"metdata\"." }
+    ]
+  }
 }
+```
+
+`code` is the HTTP status and `status` is its name. Each entry of `details` says what it is in `@type`, so pick the ones you need by type:
+
+```js
+const detail = (body, type) => body.error.details.find((d) => d['@type'] === `type.googleapis.com/google.rpc.${type}`);
+const reason = detail(body, 'ErrorInfo').reason;
+const forPeople = detail(body, 'LocalizedMessage').message;
 ```
 
 - **Decide on `reason`,** the stable code in the `ErrorInfo` detail. From v0.1.0 on, reasons are only ever added; messages may change.

@@ -7,9 +7,9 @@ A session's `uiMode` says who draws the page.
 
 | `uiMode` | What the customer sees | You get | `returnUrl` |
 |---|---|---|---|
-| `UI_MODE_HOSTED_PAGE` (default) | Fidraq's payment page | `url` to redirect to | optional |
-| `UI_MODE_EMBEDDED_PAGE` | Fidraq's page inside your page | `clientSecret` for fidraq.js | required |
-| `UI_MODE_ELEMENTS` | your own page, with Fidraq's card form | `clientSecret` for fidraq.js | required |
+| `HOSTED_PAGE` (default) | Fidraq's payment page | `url` to redirect to | optional |
+| `EMBEDDED_PAGE` | Fidraq's page inside your page | `clientSecret` for fidraq.js | required |
+| `ELEMENTS` | your own page, with Fidraq's card form | `clientSecret` for fidraq.js | required |
 
 `returnUrl` is where the customer goes after paying. It must be `https` (or `http` for `localhost`), and `{CHECKOUT_SESSION_ID}` in it is replaced by the session id. Whatever the mode, confirm the payment on your server with the API or a [webhook](/webhooks/), never from the visit.
 
@@ -50,11 +50,11 @@ payButton.onclick = async () => {
 
 ## What the customer is asked for
 
-Banks want the cardholder's name and an email or phone for 3-D Secure, so by default the checkout asks for the name on the card and the email, both required, and a payment without them is refused with a message the customer can read. The phone is off unless you ask for it. Set `customerFields` when you create a session or link to choose for yourself: each of `name`, `email` and `phone` is `REQUIREMENT_OFF`, `REQUIREMENT_OPTIONAL` or `REQUIREMENT_REQUIRED`, and each field you leave unset keeps its default. Each field is its own box; the phone box has a country picker in front of the number.
+Banks want the cardholder's name and an email or phone for 3-D Secure, so by default the checkout asks for the name on the card and the email, both required, and a payment without them is refused with a message the customer can read. The phone is off unless you ask for it. Set `customerFields` when you create a session or link to choose for yourself: each of `name`, `email` and `phone` is `OFF`, `OPTIONAL` or `REQUIRED`, and each field you leave unset keeps its default. Each field is its own box; the phone box has a country picker in front of the number.
 
-The payment element shows these boxes in every mode, and its `change` event says `complete: true` only once the card and every box it shows are filled in correctly. What you pass in `customer` when you create the session is shown locked, so the customer cannot change it.
+The payment element shows these boxes in every mode, and its `change` event says `complete: true` only once the card and every box it shows are filled in correctly. What you pass in `customerDetails` when you create the session is shown locked, so the customer cannot change it.
 
-If you ask for these details on your own page instead, turn those fields off in `customerFields` and pass the values to `confirm({ customer })`. Passing a value for a field the customer fills in the element throws a `FidraqUsageError` with the code `customer_field_in_element`, so the two never quietly disagree.
+If you ask for these details on your own page instead, turn those fields off in `customerFields` and pass the values to `confirm({ customerDetails })`. Passing a value for a field the customer fills in the element throws a `FidraqUsageError` with the code `customer_field_in_element`, so the two never quietly disagree.
 
 A payment link opens a new checkout when the customer continues, and that checkout's element asks for the link's fields.
 

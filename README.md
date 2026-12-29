@@ -11,7 +11,7 @@ Run it on your own server, one Linux server with k3s or a whole Kubernetes clust
 - **Checkout:** a hosted payment page, the same page embedded in your site, or the card fields alone on your own page through `fidraq.js`. Made for phones, in Arabic and English.
 - **Payment links:** pay requests to send on WhatsApp or anywhere, with a picture in the link preview.
 - **Dashboard:** every payment with its timeline, what the bank said, and the gateway's reference to find it in your bank's portal.
-- **API:** REST and Connect from the same handlers, with idempotency keys, test and live keys, and signed webhooks (Standard Webhooks).
+- **API:** REST, with idempotency keys, test and live keys, and signed webhooks (Standard Webhooks).
 - **Safe by design:** a payment is never charged twice, even across timeouts, retries, double clicks and crashes. Read [how](docs/design/payments-core-v1.md).
 - **Backups by default:** Barman Cloud to any S3 bucket, with restores to any moment.
 

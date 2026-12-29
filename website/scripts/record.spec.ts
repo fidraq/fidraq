@@ -252,7 +252,7 @@ async function record(browser: Browser, merchant: Merchant, hooks: string, lang:
 
   const paid = (await call(merchant, 'GET', `/v1/checkoutSessions/${session.id}`)).json;
   const paymentIntentId: string = paid.paymentIntent.id;
-  expect(paid.paymentIntent.state, 'the recorded payment succeeded').toBe('STATE_SUCCEEDED');
+  expect(paid.paymentIntent.state, 'the recorded payment succeeded').toBe('SUCCEEDED');
 
   let event: any;
   await expect
