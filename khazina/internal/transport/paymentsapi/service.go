@@ -38,7 +38,7 @@ type API struct {
 func New(traced connect.ServerInterceptor, s Services, callers connect.ServerInterceptor) (*API, error) {
 	server := rpc.NewServer(traced, callers, apierr.Validation())
 	Register(server, s)
-	rest, err := rpc.REST(server, rpc.MaxRequestBytes)
+	rest, err := rpc.REST(server, rpc.MaxRequestBytes, rpc.KeyChallenge)
 	if err != nil {
 		return nil, err
 	}

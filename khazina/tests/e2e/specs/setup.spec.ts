@@ -20,24 +20,26 @@ test('the public API host serves no dashboard calls and takes no dashboard sessi
   const dashboard = await request.post(new URL('/api/fidraq.dashboard.workspace.v1.WorkspaceService/GetWorkspace', process.env.KHAZINA_TEST_API_URL).href, { headers: tunnelHeaders(), data: {} });
   expect(dashboard.status()).toBe(404);
 
-  const { token } = await sandboxMerchant();
-  const payments = await fetch(new URL('/fidraq.payments.v1.PaymentIntentService/ListPaymentIntents', process.env.KHAZINA_TEST_API_URL), {
+  const { token, secret } = await sandboxMerchant();
+  const session = { ...tunnelHeaders(), Cookie: `__Host-fidraq_session=${token}` };
+  const payments = await fetch(new URL('/v1/paymentIntents', process.env.KHAZINA_TEST_API_URL), { headers: session });
+  expect(payments.status).toBe(401);
+  expect(payments.headers.get('WWW-Authenticate')).toBe('Bearer realm="Fidraq API"');
+  expect(await payments.text()).toContain('API_KEY_REQUIRED');
+
+  const connect = await fetch(new URL('/fidraq.payments.v1.PaymentIntentService/ListPaymentIntents', process.env.KHAZINA_TEST_API_URL), {
     method: 'POST',
-    headers: { ...tunnelHeaders(), 'Content-Type': 'application/json', Cookie: `__Host-fidraq_session=${token}` },
+    headers: { ...tunnelHeaders(), 'Content-Type': 'application/json', Authorization: `Bearer ${secret}` },
     body: '{}',
   });
-  expect(payments.status).toBe(401);
-  expect(await payments.text()).toContain('API_KEY_REQUIRED');
+  expect(connect.status, 'the API host takes REST only, even with a good key').toBe(404);
+  expect((await connect.json()).error.status).toBe('NOT_FOUND');
 });
 
 test('a key made in the dashboard works on the public API until it is revoked', async () => {
   const m = await sandboxMerchant();
   const { id, secret } = await apiKey(m.token, m.accountId);
-  const list = () => fetch(new URL('/fidraq.payments.v1.PaymentIntentService/ListPaymentIntents', process.env.KHAZINA_TEST_API_URL), {
-    method: 'POST',
-    headers: { ...tunnelHeaders(), 'Content-Type': 'application/json', Authorization: `Bearer ${secret}` },
-    body: '{}',
-  });
+  const list = () => fetch(new URL('/v1/paymentIntents', process.env.KHAZINA_TEST_API_URL), { headers: { ...tunnelHeaders(), Authorization: `Bearer ${secret}` } });
   expect((await list()).status).toBe(200);
 
   await dashboard(ApiKeyService, m.token).deleteApiKey({ apiKeyId: id });
@@ -50,7 +52,7 @@ test('the checkout host serves the checkout and nothing of the API', async ({ re
   const script = await request.get('/assets/v1/fidraq.js', { headers: tunnelHeaders() });
   expect(script.status()).toBe(200);
 
-  for (const method of ['api/fidraq.dashboard.auth.v1.AuthService/StartEmailSignIn', 'fidraq.dashboard.auth.v1.AuthService/StartEmailSignIn', 'fidraq.payments.v1.PaymentIntentService/ListPaymentIntents']) {
+  for (const method of ['api/fidraq.dashboard.auth.v1.AuthService/StartEmailSignIn', 'fidraq.dashboard.auth.v1.AuthService/StartEmailSignIn', 'fidraq.payments.v1.PaymentIntentService/ListPaymentIntents', 'v1/checkoutSessions']) {
     const res = await request.post(`/${method}`, { headers: tunnelHeaders(), data: {} });
     expect(res.status(), method).toBe(404);
   }

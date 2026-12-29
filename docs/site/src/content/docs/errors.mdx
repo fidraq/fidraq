@@ -22,7 +22,7 @@ A refused request answers with an HTTP status and a JSON body in [Google's error
 }
 ```
 
-`code` is the HTTP status and `status` is its name. Each entry of `details` says what it is in `@type`, so pick the ones you need by type:
+`code` is the HTTP status, and `status` names the kind of error, one of [Google's codes](https://github.com/googleapis/googleapis/blob/master/google/rpc/code.proto); the table below pairs them. Each entry of `details` says what it is in `@type`, so pick the ones you need by type:
 
 ```js
 const detail = (body, type) => body.error.details.find((d) => d['@type'] === `type.googleapis.com/google.rpc.${type}`);

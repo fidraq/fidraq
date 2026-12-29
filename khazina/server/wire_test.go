@@ -14,9 +14,8 @@ import (
 	"github.com/fidraq/fidraq/khazina/internal/transport/dashboard"
 	developerpbv1 "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/developer/v1"
 	"github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/payments/v1/paymentsv1connect"
+	"github.com/fidraq/fidraq/khazina/internal/transport/rpc"
 )
-
-const challenge = `Bearer realm="Fidraq API"`
 
 func TestAnAPIErrorIsGooglesHTTPErrorWordForWord(t *testing.T) {
 	a := newAPI(t, 1000)
@@ -62,6 +61,8 @@ func TestEveryErrorOfTheAPIHasOneShape(t *testing.T) {
 	a := newAPI(t, 1000)
 	key := bearer(a.key(developerpbv1.Environment_TEST))
 	text := map[string]string{"Authorization": key["Authorization"], "Content-Type": "text/plain"}
+	packed := map[string]string{"Authorization": key["Authorization"], "Content-Encoding": "br"}
+	hurried := map[string]string{"Authorization": key["Authorization"], "X-Server-Timeout": "soon"}
 
 	for _, c := range []struct {
 		name, method, path string
@@ -82,6 +83,11 @@ func TestEveryErrorOfTheAPIHasOneShape(t *testing.T) {
 		{"a post to the root", http.MethodPost, "/", key, `{}`, 404, "NOT_FOUND", "NOT_FOUND"},
 		{"a method the address does not take", http.MethodDelete, "/v1/checkoutSessions", key, "", 405, "UNIMPLEMENTED", "METHOD_NOT_ALLOWED"},
 		{"a method the health check does not take", http.MethodPost, "/health", nil, `{}`, 405, "UNIMPLEMENTED", "METHOD_NOT_ALLOWED"},
+		{"a doubled slash", http.MethodGet, "/v1//paymentIntents", key, "", 404, "NOT_FOUND", "NOT_FOUND"},
+		{"a path with dots", http.MethodGet, "/v1/./paymentIntents", key, "", 404, "NOT_FOUND", "NOT_FOUND"},
+		{"a trailing slash", http.MethodPost, "/v1/checkoutSessions/", key, restSession, 405, "UNIMPLEMENTED", "METHOD_NOT_ALLOWED"},
+		{"a body packed in a way the API does not read", http.MethodPost, "/v1/checkoutSessions", packed, restSession, 501, "UNIMPLEMENTED", "REQUEST_MALFORMED"},
+		{"a timeout that is not a number", http.MethodGet, "/v1/paymentIntents", hurried, "", 400, "INVALID_ARGUMENT", "REQUEST_MALFORMED"},
 		{"a Connect call", http.MethodPost, paymentsv1connect.PaymentIntentServiceListPaymentIntentsProcedure, key, `{}`, 404, "NOT_FOUND", "NOT_FOUND"},
 	} {
 		got := a.rest(c.method, c.path, c.headers, c.body)
@@ -94,8 +100,12 @@ func TestEveryErrorOfTheAPIHasOneShape(t *testing.T) {
 		require.Equal(t, c.status, failure["status"], c.name)
 		require.NotEmpty(t, failure["message"], c.name)
 		require.Equal(t, c.reason, got.problem().reason, c.name)
+		require.Equal(t, "en", got.problem().locale, "%s: every error has a message for people", c.name)
+		if c.code == http.StatusMethodNotAllowed {
+			require.NotEmpty(t, got.header.Get("Allow"), "%s: a 405 says which methods the address takes", c.name)
+		}
 		if c.code == http.StatusUnauthorized {
-			require.Equal(t, []string{challenge}, got.header.Values("WWW-Authenticate"), "%s: a 401 says how to sign in", c.name)
+			require.Equal(t, []string{rpc.KeyChallenge}, got.header.Values("WWW-Authenticate"), "%s: a 401 says how to sign in", c.name)
 		} else {
 			require.Empty(t, got.header.Values("WWW-Authenticate"), c.name)
 		}
@@ -213,4 +223,14 @@ func TestEnumValuesNeverRepeatTheirEnumsName(t *testing.T) {
 		return true
 	})
 	require.Greater(t, checked, 50, "the protos of every API are linked into this test")
+}
+
+func TestTheKeyChallengeIsTheOneTheDocsPromise(t *testing.T) {
+	require.Equal(t, `Bearer realm="Fidraq API"`, rpc.KeyChallenge)
+
+	a := newAPI(t, 1000)
+	health := a.rest(http.MethodPost, "/health", nil, `{}`)
+	require.Equal(t, "GET", health.header.Get("Allow"))
+	notice := a.rest(http.MethodPost, "/v1/gateways/gw_0000000000000000000000/notifications", map[string]string{"Authorization": "Bearer wrong"}, `{}`)
+	require.Empty(t, notice.header.Get("WWW-Authenticate"), "the gateway's address takes no API key, so it never asks for one")
 }

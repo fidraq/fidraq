@@ -39,8 +39,8 @@ type CreateCheckoutSessionRequest struct {
 	// How the customer sees the checkout. Unset means HOSTED_PAGE.
 	UiMode CheckoutSession_UiMode `protobuf:"varint,3,opt,name=ui_mode,json=uiMode,proto3,enum=fidraq.payments.v1.CheckoutSession_UiMode" json:"ui_mode,omitempty"`
 	// The amount as a plain decimal with every minor digit of the currency,
-	// like 150.00 for SAR or 15.000 for BHD. Never minor units: 15000 is
-	// refused.
+	// like 150.00 for SAR or 15.000 for BHD. An amount without every digit is
+	// refused, so an amount meant in minor units is never taken as whole ones.
 	Amount string `protobuf:"bytes,4,opt,name=amount,proto3" json:"amount,omitempty"`
 	// The ISO 4217 currency, like SAR. The active gateway must accept it.
 	CurrencyCode string `protobuf:"bytes,5,opt,name=currency_code,json=currencyCode,proto3" json:"currency_code,omitempty"`

@@ -154,6 +154,13 @@ func New(ctx context.Context, code connect.Code, why reason.Reason, params ...re
 	return out
 }
 
+func Unexplained(ctx context.Context, code connect.Code) *connect.Error {
+	if code == connect.CodeInvalidArgument || code == connect.CodeUnimplemented {
+		return New(ctx, code, reason.RequestMalformed)
+	}
+	return New(ctx, code, fallback(code))
+}
+
 func fallback(code connect.Code) reason.Reason {
 	if r, ok := fallbacks[code]; ok {
 		return r

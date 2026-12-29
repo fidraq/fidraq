@@ -49,7 +49,7 @@ func BuildRouter(deps *dependencies) *chi.Mux {
 	}
 	mountAPI(on(deps.hosts.API), deps)
 	on(deps.hosts.API).NotFound(apiAnswer(rpc.NotFound))
-	on(deps.hosts.API).MethodNotAllowed(apiAnswer(rpc.MethodNotAllowed))
+	on(deps.hosts.API).MethodNotAllowed(apiAnswer(methodNotAllowed))
 	mountCheckout(on(deps.hosts.Checkout), deps)
 	mountDashboard(on(deps.hosts.Dashboard), deps)
 	if deps.hosts.Checkout != deps.hosts.API && deps.hosts.Checkout != deps.hosts.Dashboard {
@@ -103,6 +103,22 @@ func mountDashboard(r chi.Router, deps *dependencies) {
 
 func apiAnswer(answer http.HandlerFunc) http.HandlerFunc {
 	return fidraqmiddleware.DataOnly(fidraqmiddleware.Language(answer)).ServeHTTP
+}
+
+func methodNotAllowed(w http.ResponseWriter, r *http.Request) {
+	routes := chi.RouteContext(r.Context())
+	path := routes.RoutePath
+	if path == "" {
+		path = r.URL.Path
+	}
+	var allowed []string
+	for _, method := range []string{http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete} {
+		if routes.Routes.Match(chi.NewRouteContext(), method, path) {
+			allowed = append(allowed, method)
+		}
+	}
+	w.Header().Set("Allow", strings.Join(allowed, ", "))
+	rpc.MethodNotAllowed(w, r)
 }
 
 type byHost map[string]chi.Router

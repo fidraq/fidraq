@@ -185,8 +185,8 @@ message CreatePaymentLinkRequest {
     (buf.validate.field).enum.defined_only = true
   ];
   // The amount as a plain decimal with every minor digit of the currency,
-  // like 250.00 for SAR or 15.000 for BHD. Never minor units: 25000 is
-  // refused.
+  // like 250.00 for SAR or 15.000 for BHD. An amount without every digit is
+  // refused, so an amount meant in minor units is never taken as whole ones.
   string amount = 3 [
     (google.api.field_behavior) = REQUIRED,
     (gnostic.openapi.v3.property) = {

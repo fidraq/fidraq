@@ -13,6 +13,7 @@ import (
 	"connectrpc.com/connect/v2/connectproto"
 	"connectrpc.com/vanguard"
 	"google.golang.org/genproto/googleapis/rpc/code"
+	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/genproto/googleapis/rpc/status"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/types/known/anypb"
@@ -22,7 +23,7 @@ import (
 	paymentspbv1 "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/payments/v1"
 )
 
-const Challenge = `Bearer realm="Fidraq API"`
+const KeyChallenge = `Bearer realm="Fidraq API"`
 
 func jsonCodec(c *connectproto.JSONCodec) *connectproto.JSONCodec {
 	c.MarshalOptions.EmitUnpopulated = false
@@ -71,12 +72,21 @@ func (c restCodec) MarshalWrite(ctx context.Context, dst io.Writer, msg any) err
 	if !ok {
 		return errNotAnAnswer
 	}
-	body, err := errorBody(to.status, failure)
+	body, err := errorBody(to.status, explained(ctx, failure))
 	if err != nil {
 		return err
 	}
 	_, err = to.Write(body)
 	return err
+}
+
+func explained(ctx context.Context, failure *status.Status) *status.Status {
+	for _, d := range failure.GetDetails() {
+		if d.MessageIs(&errdetails.ErrorInfo{}) {
+			return failure
+		}
+	}
+	return statusOf(apierr.Unexplained(ctx, connect.Code(failure.GetCode())))
 }
 
 func newRESTCodec(r connectproto.TypeResolver) vanguard.RESTCodec {
@@ -126,20 +136,32 @@ func Internal(w http.ResponseWriter, r *http.Request) {
 	WriteError(w, http.StatusInternalServerError, apierr.New(r.Context(), connect.CodeInternal, reason.Internal))
 }
 
-func REST(server *connect.Server, maxBytes int64) (http.Handler, error) {
-	mux := http.NewServeMux()
-	if err := vanguard.Mount(mux, server, vanguard.WithMaxReadBytes(maxBytes), vanguard.WithCodec(newRESTCodec)); err != nil {
+type soleHandler struct {
+	handler http.Handler
+}
+
+func (s *soleHandler) Handle(_ string, handler http.Handler) {
+	s.handler = handler
+}
+
+func REST(server *connect.Server, maxBytes int64, challenge string) (http.Handler, error) {
+	var routes soleHandler
+	if err := vanguard.Mount(&routes, server, vanguard.WithMaxReadBytes(maxBytes), vanguard.WithCodec(newRESTCodec)); err != nil {
 		return nil, fmt.Errorf("serve the API over REST: %w", err)
 	}
+	if routes.handler == nil {
+		return nil, errors.New("serve the API over REST: Vanguard registered no handler")
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		held := &answer{ResponseWriter: w}
-		mux.ServeHTTP(held, r.WithContext(context.WithValue(r.Context(), dispatchedKey{}, &held.dispatched)))
+		held := &answer{ResponseWriter: w, challenge: challenge}
+		routes.handler.ServeHTTP(held, r.WithContext(context.WithValue(r.Context(), dispatchedKey{}, &held.dispatched)))
 		held.finish(r)
 	}), nil
 }
 
 type answer struct {
 	http.ResponseWriter
+	challenge  string
 	dispatched bool
 	status     int
 	missed     bool
@@ -162,8 +184,8 @@ func (a *answer) WriteHeader(status int) {
 		a.missed = true
 		return
 	}
-	if status == http.StatusUnauthorized {
-		a.ResponseWriter.Header().Set("WWW-Authenticate", Challenge)
+	if status == http.StatusUnauthorized && a.challenge != "" {
+		a.ResponseWriter.Header().Set("WWW-Authenticate", a.challenge)
 	}
 	a.ResponseWriter.WriteHeader(status)
 }

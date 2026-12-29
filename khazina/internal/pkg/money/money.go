@@ -72,8 +72,8 @@ func HasEveryMinorDigit(value string, currency Currency) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	_, fraction, _ := strings.Cut(value, ".")
-	return len(fraction) == int(exponent), nil
+	_, fraction, dotted := strings.Cut(value, ".")
+	return len(fraction) == int(exponent) && dotted == (exponent > 0), nil
 }
 
 func (a MinorAmount) decimal(currency Currency) (decimal.Decimal, error) {

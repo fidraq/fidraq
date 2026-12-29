@@ -38,8 +38,8 @@ type CreatePaymentLinkRequest struct {
 	// Leave it out when calling with an API key: the key decides.
 	Environment Environment `protobuf:"varint,2,opt,name=environment,proto3,enum=fidraq.payments.v1.Environment" json:"environment,omitempty"`
 	// The amount as a plain decimal with every minor digit of the currency,
-	// like 250.00 for SAR or 15.000 for BHD. Never minor units: 25000 is
-	// refused.
+	// like 250.00 for SAR or 15.000 for BHD. An amount without every digit is
+	// refused, so an amount meant in minor units is never taken as whole ones.
 	Amount string `protobuf:"bytes,3,opt,name=amount,proto3" json:"amount,omitempty"`
 	// The ISO 4217 currency, like SAR.
 	CurrencyCode string `protobuf:"bytes,4,opt,name=currency_code,json=currencyCode,proto3" json:"currency_code,omitempty"`

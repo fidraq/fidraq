@@ -425,7 +425,7 @@
           if (!PASSING.has(message.status)) {
             checkout.status = message.status
           }
-          events.emit("change", { status: message.status, error: message.error ?? null, cancelable: Boolean(message.cancelable), capturing: Boolean(message.capturing), session: checkout.session })
+          emitChange({ status: message.status, error: message.error ?? null, cancelable: Boolean(message.cancelable), capturing: Boolean(message.capturing), session: checkout.session })
           break
         case "complete":
           element?.emit("change", { complete: Boolean(message.complete) })
@@ -522,6 +522,12 @@
       return Object.freeze({ on: own.on, mount, unmount, focus, destroy })
     }
 
+    /** @type {(change: import("./fidraq").CheckoutChange) => void} */
+    function emitChange(change) {
+      events.emit("change", change)
+    }
+
+    /** @type {import("./fidraq").Checkout["confirm"]} */
     async function confirm(options = {}) {
       const customer = options.customerDetails ?? {}
       const clash = (await shownFields())?.find((name) => typeof customer[name] === "string" && customer[name].trim() !== "")

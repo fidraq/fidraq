@@ -43,8 +43,8 @@ export declare type CreateCheckoutSessionRequest = Message<"fidraq.payments.v1.C
 
   /**
    * The amount as a plain decimal with every minor digit of the currency,
-   * like 150.00 for SAR or 15.000 for BHD. Never minor units: 15000 is
-   * refused.
+   * like 150.00 for SAR or 15.000 for BHD. An amount without every digit is
+   * refused, so an amount meant in minor units is never taken as whole ones.
    *
    * @generated from field: string amount = 4;
    */

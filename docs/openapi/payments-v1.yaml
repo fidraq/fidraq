@@ -399,8 +399,8 @@ components:
           title: amount
           description: |-
             The amount as a plain decimal with every minor digit of the currency,
-             like 150.00 for SAR or 15.000 for BHD. Never minor units: 15000 is
-             refused.
+             like 150.00 for SAR or 15.000 for BHD. An amount without every digit is
+             refused, so an amount meant in minor units is never taken as whole ones.
         currencyCode:
           type: string
           examples:
@@ -491,8 +491,8 @@ components:
           title: amount
           description: |-
             The amount as a plain decimal with every minor digit of the currency,
-             like 250.00 for SAR or 15.000 for BHD. Never minor units: 25000 is
-             refused.
+             like 250.00 for SAR or 15.000 for BHD. An amount without every digit is
+             refused, so an amount meant in minor units is never taken as whole ones.
         currencyCode:
           type: string
           examples:
