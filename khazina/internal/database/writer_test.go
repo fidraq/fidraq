@@ -111,6 +111,7 @@ func TestAConnectionThatHangsRightAfterTheWriterAnsweredFailsItsRequestAndLeaves
 	case err := <-done:
 		require.ErrorIs(t, err, context.DeadlineExceeded)
 		require.NotErrorIs(t, err, database.ErrDatabaseAway)
+		require.True(t, database.Away(err), "a connection that never answered is the database being away, not the caller running out of time")
 	case <-time.After(30 * time.Second):
 		t.Fatal("the request kept waiting on a connection that never answered")
 	}
@@ -152,6 +153,7 @@ func TestADatabaseThatStaysAwayFailsRequestsWithAPlainReasonAfterTheWait(t *test
 
 	err = pay(context.Background(), pool)
 	require.ErrorIs(t, err, database.ErrDatabaseAway)
+	require.True(t, database.Away(err))
 	require.ErrorContains(t, err, "the database has not accepted connections for 400ms")
 	require.NotErrorIs(t, err, context.DeadlineExceeded)
 	require.NotErrorIs(t, err, context.Canceled)
@@ -166,7 +168,9 @@ func TestARequestWhoseCallerGaveUpStopsWaitingForTheWriter(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
-	require.ErrorIs(t, pay(ctx, pool), context.DeadlineExceeded)
+	err = pay(ctx, pool)
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	require.False(t, database.Away(err), "the caller's own time limit is not the database being away")
 }
 
 func TestADatabaseThatRefusesTheLoginFailsAtOnceInsteadOfWaiting(t *testing.T) {
@@ -188,6 +192,7 @@ func TestADatabaseThatRefusesTheLoginFailsAtOnceInsteadOfWaiting(t *testing.T) {
 		var refused *pgconn.PgError
 		require.True(t, errors.As(err, &refused), "%v", err)
 		require.Equal(t, code, refused.Code)
+		require.False(t, database.Away(err), "a login Postgres refuses is a wrong setting, not the database being away")
 	}
 }
 

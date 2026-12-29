@@ -150,6 +150,14 @@ func attempt[C any](ctx context.Context, connect func(context.Context) (C, error
 	return connect(ctx)
 }
 
+func Away(err error) bool {
+	if errors.Is(err, ErrDatabaseAway) {
+		return true
+	}
+	var connecting *pgconn.ConnectError
+	return errors.As(err, &connecting) && writerAway(connecting)
+}
+
 func writerAway(err error) bool {
 	var refused *pgconn.PgError
 	if !errors.As(err, &refused) {

@@ -50,8 +50,8 @@ var fallbacks = map[connect.Code]reason.Reason{
 }
 
 func From(ctx context.Context, err error) *connect.Error {
-	if errors.Is(err, database.ErrDatabaseAway) {
-		log.Ctx(ctx).Warn().Err(err).Msg("a call failed because the database stayed away for the whole wait")
+	if database.Away(err) {
+		log.Ctx(ctx).Warn().Err(err).Msg("a call failed because the database did not accept a connection")
 		return New(ctx, connect.CodeUnavailable, reason.ServiceUnavailable).WithCause(err)
 	}
 	code, why, params := classify(ctx, err)
