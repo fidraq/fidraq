@@ -80,6 +80,7 @@ func NewPoolWaiting(ctx context.Context, dsn string, wait time.Duration) (*pgxpo
 		return err
 	}
 	cfg.ShouldPing = always
+	cfg.PingTimeout = connectAttempt
 	cfg.PrepareConn = func(context.Context, *pgx.Conn) (bool, error) {
 		away.Store(false)
 		return true, nil

@@ -104,7 +104,7 @@ func TestAConnectionThatHangsRightAfterTheWriterAnsweredFailsItsRequestAndLeaves
 	require.NoError(t, err)
 	t.Cleanup(pool.Close)
 
-	writer.Become(testutil.WriterServingOneLogin)
+	writer.ServeLoginsThenGoSilent(1)
 	done := make(chan error, 1)
 	go func() { done <- pay(context.Background(), pool) }()
 	select {
@@ -119,6 +119,28 @@ func TestAConnectionThatHangsRightAfterTheWriterAnsweredFailsItsRequestAndLeaves
 
 	writer.Become(testutil.WriterServing)
 	require.NoError(t, pay(context.Background(), pool))
+}
+
+func TestAPooledConnectionThatStopsAnsweringIsReplacedInsteadOfHoldingItsRequest(t *testing.T) {
+	t.Parallel()
+	writer, dsn := testutil.StartMovingWriter(t, testutil.EmptyDB(t))
+	pool, err := database.NewPoolWaiting(context.Background(), dsn, longerThanAnyTest)
+	require.NoError(t, err)
+	t.Cleanup(pool.Close)
+	require.NoError(t, pay(context.Background(), pool))
+	require.EqualValues(t, 1, pool.Stat().IdleConns())
+
+	writer.FreezeOpen()
+	done := make(chan error, 1)
+	go func() { done <- pay(context.Background(), pool) }()
+	select {
+	case err := <-done:
+		writer.Become(testutil.WriterGone)
+		require.NoError(t, err)
+	case <-time.After(30 * time.Second):
+		writer.Become(testutil.WriterGone)
+		t.Fatal("the request kept waiting on a pooled connection that never answered")
+	}
 }
 
 func TestADatabaseThatStaysAwayFailsRequestsWithAPlainReasonAfterTheWait(t *testing.T) {
