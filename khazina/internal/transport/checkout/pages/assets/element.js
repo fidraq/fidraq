@@ -14,12 +14,12 @@
   const CARD_FORM_LIMIT_MS = 90000
   const DEVICE_CHECK_LIMIT_MS = 10000
   const TRANSPORT_FAILURES = [408, 502, 503, 504]
-  const OPEN = new Set(["STATE_CREATED", "STATE_REQUIRES_ACTION", "STATE_PROCESSING", "STATE_CAPTURING"])
+  const OPEN = new Set(["CREATED", "REQUIRES_ACTION", "PROCESSING", "CAPTURING"])
   const SESSION_ENDED = new Set(["SESSION_EXPIRED", "SESSION_CANCELED", "SESSION_COMPLETE", "INTENT_PAID", "INTENT_CANCELED"])
   const ROLES = ["number", "expiryMonth", "expiryYear", "securityCode"]
   const ERROR_KEY = { number: "number", expiryMonth: "expiry", expiryYear: "expiry", securityCode: "cvc" }
   const ERROR_TEXT = { number: "invalid_card_number", expiry: "invalid_expiry_date", cvc: "invalid_security_code" }
-  const CUSTOMER_FIELDS = ["customer.name", "customer.email", "customer.phone"]
+  const CUSTOMER_FIELDS = ["customer_details.name", "customer_details.email", "customer_details.phone"]
   const INPUTS = { number: "card-number", expiryMonth: "expiry-month", expiryYear: "expiry-year", securityCode: "security-code" }
   const APPEARANCE = {
     colorPrimary: "--fidraq-color-primary",
@@ -171,7 +171,7 @@
         new Promise((resolve, reject) => {
           const script = document.createElement("script")
           script.src = src
-          script.onload = () => resolve()
+          script.onload = () => resolve(undefined)
           script.onerror = () => reject(new Error("the card form script did not load"))
           document.head.append(script)
         }),
@@ -259,7 +259,7 @@
                   reject(new Error("the card form did not start"))
                   return
                 }
-                resolve()
+                resolve(undefined)
               },
               formSessionUpdate(response) {
                 const done = updated
@@ -658,7 +658,7 @@
   }
 
   function prepareCard() {
-    return call("PrepareMethod", { checkoutSessionId: data.sessionId, method: "PAYMENT_METHOD_CARD" })
+    return call("PrepareMethod", { checkoutSessionId: data.sessionId, method: "CARD" })
   }
 
   async function openCard(prepared, checked) {
@@ -676,7 +676,7 @@
       state.wanted = null
     })
     const [prepare] = await Promise.allSettled([prepared, checked])
-    if (state.checkout?.state !== "STATE_OPEN") {
+    if (state.checkout?.state !== "OPEN") {
       return
     }
     if (prepare.status === "rejected") {
@@ -781,12 +781,12 @@
       paymentIntentId: data.intentId,
       browser: browser(),
       card: { token },
-      customer: state.customer,
+      customerDetails: state.customer,
     }
     if (state.takeover) {
       body.takeoverAttemptId = state.takeover
     }
-    const fingerprint = JSON.stringify([body.card, body.customer, body.takeoverAttemptId ?? null])
+    const fingerprint = JSON.stringify([body.card, body.customerDetails, body.takeoverAttemptId ?? null])
     if (state.pending?.fingerprint !== fingerprint) {
       state.pending = { fingerprint, idempotencyKey: crypto.randomUUID() }
     }
@@ -816,7 +816,7 @@
     }
     const violation = error.detail("google.rpc.BadRequest")?.fieldViolations?.find((v) => CUSTOMER_FIELDS.includes(v.field))
     if (violation) {
-      const field = violation.field.slice("customer.".length)
+      const field = violation.field.slice("customer_details.".length)
       const message = violation.localizedMessage?.message ?? error.message
       const input = $(`.field input[name="${field}"]:not([data-locked])`)
       const failure = errorOf("customer_invalid", message, field)
@@ -857,17 +857,17 @@
   function follow(attempt) {
     state.attempt = attempt
     if (state.watching && OPEN.has(attempt.state)) {
-      emit("in_progress_elsewhere", { capturing: attempt.state === "STATE_CAPTURING" })
+      emit("in_progress_elsewhere", { capturing: attempt.state === "CAPTURING" })
       schedulePoll(POLL_MS)
       return
     }
     switch (attempt.state) {
-      case "STATE_CREATED":
-      case "STATE_PROCESSING":
+      case "CREATED":
+      case "PROCESSING":
         post({ type: "challenge_close" })
-        emit("processing", { cancelable: attempt.state === "STATE_PROCESSING" })
+        emit("processing", { cancelable: attempt.state === "PROCESSING" })
         break
-      case "STATE_REQUIRES_ACTION":
+      case "REQUIRES_ACTION":
         if (attempt.nextAction?.deviceCheck) {
           emit("processing", { cancelable: true })
           checkDevice(attempt)
@@ -881,16 +881,16 @@
           post({ type: "challenge", attemptId: attempt.id, action: attempt.nextAction ?? {}, text: challengeText() })
         }
         break
-      case "STATE_CAPTURING":
+      case "CAPTURING":
         post({ type: "challenge_close" })
         emit("confirming")
         break
-      case "STATE_SUCCEEDED":
+      case "SUCCEEDED":
         finish()
         emit("succeeded")
         settle({ type: "success" })
         return
-      case "STATE_FAILED": {
+      case "FAILED": {
         finish()
         const wasWatching = state.watching
         state.watching = false
@@ -957,11 +957,11 @@
       try {
         target = new URL(check.url)
       } catch {
-        resolve()
+        resolve(undefined)
         return
       }
       if (target.protocol !== "https:") {
-        resolve()
+        resolve(undefined)
         return
       }
       const name = `fidraq-device-${crypto.randomUUID()}`
@@ -988,7 +988,7 @@
         clearTimeout(limit)
         frame.remove()
         form.remove()
-        resolve()
+        resolve(undefined)
       }
       const limit = setTimeout(done, waitLimitMs(check.waitLimit))
       frame.addEventListener("load", () => {
@@ -1029,20 +1029,21 @@
     post({ type: "challenge_close" })
   }
 
+  /** @type {(checkout: any) => import("./fidraq").CheckoutSession} */
   function summaryOf(checkout) {
     return {
       id: checkout.checkoutSessionId,
-      uiMode: String(checkout.uiMode ?? "").replace(/^UI_MODE_/, "").toLowerCase(),
-      status: String(checkout.state ?? "").replace(/^STATE_/, "").toLowerCase(),
+      environment: checkout.testMode ? "TEST" : "LIVE",
+      uiMode: checkout.uiMode,
+      state: checkout.state,
       amount: checkout.amount,
-      currency: checkout.currencyCode,
+      currencyCode: checkout.currencyCode,
       description: checkout.description ?? "",
-      merchantName: checkout.merchantDisplayName,
-      testMode: Boolean(checkout.testMode),
+      merchantDisplayName: checkout.merchantDisplayName,
       cardBrands: checkout.cardBrands ?? [],
-      customer: checkout.customer ?? {},
+      customerDetails: checkout.customerDetails ?? {},
       returnUrl: checkout.returnUrl ?? "",
-      expiresAt: checkout.expireTime,
+      expireTime: checkout.expireTime,
     }
   }
 
@@ -1057,16 +1058,16 @@
     state.checkout = checkout
     post({ type: "session", session: summaryOf(checkout) })
     switch (checkout.state) {
-      case "STATE_COMPLETE":
+      case "COMPLETE":
         finish()
         emit("complete")
         settle({ type: "success" })
         return false
-      case "STATE_EXPIRED":
+      case "EXPIRED":
         finish()
         emit("expired")
         return false
-      case "STATE_CANCELED":
+      case "CANCELED":
         finish()
         emit("canceled")
         return false
@@ -1108,10 +1109,10 @@
     if (state.watching) {
       return false
     }
-    if (attempt.state === "STATE_REQUIRES_ACTION" && attempt.nextAction?.deviceCheck) {
+    if (attempt.state === "REQUIRES_ACTION" && attempt.nextAction?.deviceCheck) {
       return checkedDevices.has(attempt.id)
     }
-    return attempt.state === "STATE_PROCESSING" || (attempt.state === "STATE_REQUIRES_ACTION" && returned.has(attempt.id))
+    return attempt.state === "PROCESSING" || (attempt.state === "REQUIRES_ACTION" && returned.has(attempt.id))
   }
 
   async function poll() {

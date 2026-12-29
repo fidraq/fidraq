@@ -23,19 +23,25 @@ export interface CustomerDetails {
   phone?: string;
 }
 
+/**
+ * The session as the customer's browser sees it. Fields that state the same
+ * fact as the API carry the API's name and value, but this is a smaller,
+ * flatter object than the API's CheckoutSession: the amount and currency sit
+ * on it directly, and it never holds the client secret or metadata.
+ */
 export interface CheckoutSession {
   id: string;
-  uiMode: "hosted_page" | "embedded_page" | "elements";
-  status: "open" | "complete" | "expired" | "canceled";
+  environment: "TEST" | "LIVE";
+  uiMode: "HOSTED_PAGE" | "EMBEDDED_PAGE" | "ELEMENTS";
+  state: "OPEN" | "COMPLETE" | "EXPIRED" | "CANCELED";
   amount: string;
-  currency: string;
+  currencyCode: string;
   description: string;
-  merchantName: string;
-  testMode: boolean;
+  merchantDisplayName: string;
   cardBrands: string[];
-  customer: CustomerDetails;
+  customerDetails: CustomerDetails;
   returnUrl: string;
-  expiresAt: string;
+  expireTime: string;
 }
 
 export type CheckoutStatus =
@@ -104,7 +110,7 @@ export interface CheckoutChange {
 export type ConfirmResult = { type: "success" } | { type: "error"; error: FidraqError };
 
 export interface ConfirmOptions {
-  customer?: CustomerDetails;
+  customerDetails?: CustomerDetails;
   takeOver?: boolean;
   redirect?: "always" | "if_required";
 }

@@ -2,7 +2,7 @@
   "use strict"
 
   const CHANNEL = "fidraq.v1"
-  const ORIGIN = new URL(document.currentScript.src).origin
+  const ORIGIN = new URL(/** @type {HTMLScriptElement} */ (document.currentScript).src).origin
   const SECRET = /^(cs_[0-9A-Za-z]{22})_secret_[0-9A-Za-z_-]{20,}$/
   const LOCALES = ["en", "ar"]
   const READY_LIMIT_MS = 30000
@@ -157,6 +157,7 @@
   }
 
   function relayedChallenge({ attemptId, action, text, onClose }) {
+    /** @type {(attemptId: string) => void} */
     let onReturned = () => {}
     const onMessage = (event) => {
       const message = event.data
@@ -242,7 +243,7 @@
     box.append(bar, challenge)
     overlay.append(box)
     document.documentElement.style.overflow = "hidden"
-    for (const sibling of document.body.children) {
+    for (const sibling of /** @type {HTMLCollectionOf<HTMLElement>} */ (document.body.children)) {
       if (!sibling.inert) {
         sibling.inert = true
         inerted.push(sibling)
@@ -252,6 +253,7 @@
     close.focus()
 
     let closed = false
+    /** @type {(attemptId: string) => void} */
     let onReturned = () => {}
     const stop = listen(
       () => challenge.contentWindow,
@@ -300,6 +302,7 @@
     const sessionId = sessionOf(clientSecret)
     const events = emitter()
     const waiting = new Map()
+    /** @type {{ session: import("./fidraq").CheckoutSession | null, status: import("./fidraq").CheckoutStatus }} */
     const checkout = { session: null, status: "loading" }
     let element = null
     let iframe = null
@@ -380,8 +383,7 @@
         return
       }
       closeChallenge()
-      const open = INSIDE_OUR_FRAME ? relayedChallenge : challengeOverlay
-      overlay = open({
+      const challenge = {
         sessionId,
         attemptId: message.attemptId,
         action: message.action,
@@ -390,7 +392,8 @@
           closeChallenge()
           request("cancel", {})
         },
-      })
+      }
+      overlay = INSIDE_OUR_FRAME ? relayedChallenge(challenge) : challengeOverlay(challenge)
       overlay.returned((attemptId) => {
         closeChallenge()
         send(iframe?.contentWindow, { type: "returned", attemptId })
@@ -520,10 +523,10 @@
     }
 
     async function confirm(options = {}) {
-      const customer = options.customer ?? {}
+      const customer = options.customerDetails ?? {}
       const clash = (await shownFields())?.find((name) => typeof customer[name] === "string" && customer[name].trim() !== "")
       if (clash) {
-        throw new FidraqUsageError("customer_field_in_element", `confirm() was given customer.${clash}, but the payment element already asks the customer for it. Leave it out of confirm(), or turn ${clash} off in the checkout session's customer_fields and pass it here.`)
+        throw new FidraqUsageError("customer_field_in_element", `confirm() was given customerDetails.${clash}, but the payment element already asks the customer for it. Leave it out of confirm(), or turn ${clash} off in the checkout session's customer_fields and pass it here.`)
       }
       const result = await request("confirm", { options: { customer, takeOver: Boolean(options.takeOver) } })
       const returnUrl = checkout.session?.returnUrl
@@ -625,11 +628,12 @@
     })
   }
 
+  /** @type {Window["Fidraq"]} */
   function Fidraq(options = {}) {
     const locale = localeOf(options.locale)
     return Object.freeze({
-      initCheckout: async ({ clientSecret, appearance } = {}) => createCheckout({ clientSecret, appearance, locale }),
-      initEmbeddedCheckout: async ({ clientSecret } = {}) => createEmbedded({ clientSecret, locale }),
+      initCheckout: async (given) => createCheckout({ clientSecret: given?.clientSecret, appearance: given?.appearance, locale }),
+      initEmbeddedCheckout: async (given) => createEmbedded({ clientSecret: given?.clientSecret, locale }),
     })
   }
 
