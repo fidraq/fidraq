@@ -122,11 +122,13 @@ func TestOnlyAVerifiedGatewayInItsOwnEnvironmentTakesARoute(t *testing.T) {
 	w := newWorld(t)
 	gateway := w.seed.UnverifiedGateway(w.account.ID, store.EnvironmentLive)
 
-	_, err := w.q.RouteCurrencies(w.ctx, store.RouteCurrenciesParams{AccountID: w.account.ID, Environment: store.EnvironmentLive, Currencies: []string{"BHD"}, GatewayID: gateway.ID})
+	now, err := w.q.Now(w.ctx)
+	require.NoError(t, err)
+	_, err = w.q.RouteCurrencies(w.ctx, store.RouteCurrenciesParams{AccountID: w.account.ID, Environment: store.EnvironmentLive, Currencies: []string{"BHD"}, GatewayID: gateway.ID, Now: now})
 	requireRefused(t, err, "gateway_routes_to_routable_gateway")
 
 	verified := w.seed.Gateway(w.account.ID, store.EnvironmentTest)
-	_, err = w.q.RouteCurrencies(w.ctx, store.RouteCurrenciesParams{AccountID: w.account.ID, Environment: store.EnvironmentLive, Currencies: []string{"SAR"}, GatewayID: verified.ID})
+	_, err = w.q.RouteCurrencies(w.ctx, store.RouteCurrenciesParams{AccountID: w.account.ID, Environment: store.EnvironmentLive, Currencies: []string{"SAR"}, GatewayID: verified.ID, Now: now})
 	requireRefused(t, err, "gateway_routes_to_routable_gateway")
 	_, err = w.db.Pool.Exec(w.ctx, "UPDATE gateways SET deleted_at = now() WHERE id = $1", verified.ID)
 	requireRefused(t, err, "gateway_routes_to_routable_gateway")

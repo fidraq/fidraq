@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -62,32 +63,36 @@ func (c *core) routesOf(ctx context.Context, q *store.Queries, ids ...uuid.UUID)
 	return out, nil
 }
 
-func lockGateways(ctx context.Context, q *store.Queries, g store.Gateway) error {
+func lockGateways(ctx context.Context, q *store.Queries, g store.Gateway) (time.Time, error) {
 	if err := q.LockAccountGateways(ctx, store.LockAccountGatewaysParams{AccountID: g.AccountID, Environment: g.Environment}); err != nil {
-		return fmt.Errorf("lock gateways: %w", err)
+		return time.Time{}, fmt.Errorf("lock gateways: %w", err)
 	}
-	return nil
+	now, err := q.NowAfterLocking(ctx)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("read the clock: %w", err)
+	}
+	return now, nil
 }
 
-func touch(ctx context.Context, q *store.Queries, self uuid.UUID, changed []store.GatewayRoute) error {
+func touch(ctx context.Context, q *store.Queries, now time.Time, self uuid.UUID, changed []store.GatewayRoute) error {
 	ids := []uuid.UUID{self}
 	for _, r := range changed {
 		if !slices.Contains(ids, r.GatewayID) {
 			ids = append(ids, r.GatewayID)
 		}
 	}
-	if err := q.TouchGateways(ctx, ids); err != nil {
+	if err := q.TouchGateways(ctx, store.TouchGatewaysParams{Now: now, Ids: ids}); err != nil {
 		return fmt.Errorf("mark gateways changed: %w", err)
 	}
 	return nil
 }
 
-func routeAll(ctx context.Context, q *store.Queries, g store.Gateway, currencies []string) error {
+func routeAll(ctx context.Context, q *store.Queries, now time.Time, g store.Gateway, currencies []string) error {
 	before, err := q.ListGatewayRoutes(ctx, store.ListGatewayRoutesParams{AccountID: g.AccountID, Environment: g.Environment})
 	if err != nil {
 		return fmt.Errorf("list gateway routes: %w", err)
 	}
-	moved, err := q.RouteCurrencies(ctx, store.RouteCurrenciesParams{AccountID: g.AccountID, Environment: g.Environment, Currencies: currencies, GatewayID: g.ID})
+	moved, err := q.RouteCurrencies(ctx, store.RouteCurrenciesParams{AccountID: g.AccountID, Environment: g.Environment, Currencies: currencies, GatewayID: g.ID, Now: now})
 	if err != nil {
 		return fmt.Errorf("route currencies: %w", err)
 	}
@@ -100,7 +105,7 @@ func routeAll(ctx context.Context, q *store.Queries, g store.Gateway, currencies
 			losers = append(losers, b)
 		}
 	}
-	return touch(ctx, q, g.ID, losers)
+	return touch(ctx, q, now, g.ID, losers)
 }
 
 type lostCurrencies struct {
@@ -124,7 +129,7 @@ func (l *lostCurrencies) raise(ctx context.Context) {
 	})
 }
 
-func followCapabilities(ctx context.Context, q *store.Queries, g store.Gateway, caps gateway.Capabilities) (*lostCurrencies, error) {
+func followCapabilities(ctx context.Context, q *store.Queries, now time.Time, g store.Gateway, caps gateway.Capabilities) (*lostCurrencies, error) {
 	routed, err := q.ListRoutesOfGateways(ctx, []uuid.UUID{g.ID})
 	if err != nil {
 		return nil, fmt.Errorf("list gateway routes: %w", err)
@@ -156,5 +161,5 @@ func followCapabilities(ctx context.Context, q *store.Queries, g store.Gateway, 
 		lost.codes = append(lost.codes, r.Currency)
 	}
 	slices.Sort(lost.codes)
-	return lost, touch(ctx, q, g.ID, nil)
+	return lost, touch(ctx, q, now, g.ID, nil)
 }

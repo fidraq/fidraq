@@ -284,7 +284,11 @@ func (g *Gateways) Update(ctx context.Context, r UpdateGatewayRequest) (*Gateway
 		if name == nil {
 			return nil, invalid(reason.NothingToUpdate)
 		}
-		renamed, err := g.c.queries.RenameGateway(ctx, store.RenameGatewayParams{ID: row.ID, Name: *name})
+		now, err := g.c.queries.Now(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("read the clock: %w", err)
+		}
+		renamed, err := g.c.queries.RenameGateway(ctx, store.RenameGatewayParams{ID: row.ID, Name: *name, Now: now})
 		if err != nil {
 			return nil, notFound(err, "rename gateway")
 		}
@@ -317,11 +321,11 @@ func (g *Gateways) rotate(ctx context.Context, row store.Gateway, name *string, 
 	var saved store.Gateway
 	var lost *lostCurrencies
 	err = g.c.inTx(ctx, func(q *store.Queries) error {
-		if err := lockGateways(ctx, q, row); err != nil {
+		now, err := lockGateways(ctx, q, row)
+		if err != nil {
 			return err
 		}
-		var err error
-		saved, err = q.RotateGatewaySecret(ctx, store.RotateGatewaySecretParams{ID: row.ID, Secret: secret, CheckedSecret: row.Secret, Capabilities: capabilities})
+		saved, err = q.RotateGatewaySecret(ctx, store.RotateGatewaySecretParams{ID: row.ID, Secret: secret, CheckedSecret: row.Secret, Capabilities: capabilities, Now: now})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return g.changed(ctx, row.ID)
 		}
@@ -329,11 +333,11 @@ func (g *Gateways) rotate(ctx context.Context, row store.Gateway, name *string, 
 			return fmt.Errorf("save rotated password: %w", err)
 		}
 		if name != nil {
-			if saved, err = q.RenameGateway(ctx, store.RenameGatewayParams{ID: row.ID, Name: *name}); err != nil {
+			if saved, err = q.RenameGateway(ctx, store.RenameGatewayParams{ID: row.ID, Name: *name, Now: now}); err != nil {
 				return fmt.Errorf("rename gateway: %w", err)
 			}
 		}
-		lost, err = followCapabilities(ctx, q, saved, caps)
+		lost, err = followCapabilities(ctx, q, now, saved, caps)
 		return err
 	})
 	if err != nil {
@@ -371,7 +375,8 @@ func (g *Gateways) Activate(ctx context.Context, r ActivateGatewayRequest) (*Gat
 		return nil, conflict(reason.GatewayCheckFailed)
 	}
 	err = g.c.inTx(ctx, func(q *store.Queries) error {
-		if err := lockGateways(ctx, q, row); err != nil {
+		now, err := lockGateways(ctx, q, row)
+		if err != nil {
 			return err
 		}
 		current, err := q.GetRoutableGateway(ctx, row.ID)
@@ -392,7 +397,7 @@ func (g *Gateways) Activate(ctx context.Context, r ActivateGatewayRequest) (*Gat
 		if len(currencies) == 0 {
 			return conflict(reason.GatewayTakesNoCurrency)
 		}
-		return routeAll(ctx, q, current, currencies)
+		return routeAll(ctx, q, now, current, currencies)
 	})
 	if err != nil {
 		return nil, err
@@ -406,7 +411,8 @@ func (g *Gateways) Deactivate(ctx context.Context, r DeactivateGatewayRequest) (
 		return nil, err
 	}
 	err = g.c.inTx(ctx, func(q *store.Queries) error {
-		if err := lockGateways(ctx, q, row); err != nil {
+		now, err := lockGateways(ctx, q, row)
+		if err != nil {
 			return err
 		}
 		freed, err := q.UnrouteGateway(ctx, row.ID)
@@ -416,7 +422,7 @@ func (g *Gateways) Deactivate(ctx context.Context, r DeactivateGatewayRequest) (
 		if len(freed) == 0 {
 			return nil
 		}
-		return touch(ctx, q, row.ID, nil)
+		return touch(ctx, q, now, row.ID, nil)
 	})
 	if err != nil {
 		return nil, err
@@ -430,13 +436,14 @@ func (g *Gateways) Delete(ctx context.Context, r DeleteGatewayRequest) error {
 		return err
 	}
 	return g.c.inTx(ctx, func(q *store.Queries) error {
-		if err := lockGateways(ctx, q, row); err != nil {
+		now, err := lockGateways(ctx, q, row)
+		if err != nil {
 			return err
 		}
 		if _, err := q.UnrouteGateway(ctx, row.ID); err != nil {
 			return fmt.Errorf("unroute gateway: %w", err)
 		}
-		if err := q.DeleteGateway(ctx, row.ID); err != nil {
+		if err := q.DeleteGateway(ctx, store.DeleteGatewayParams{ID: row.ID, Now: now}); err != nil {
 			return fmt.Errorf("delete gateway: %w", err)
 		}
 		return nil
@@ -455,18 +462,18 @@ func (g *Gateways) checkStored(ctx context.Context, row store.Gateway, creds Cre
 	var saved store.Gateway
 	var lost *lostCurrencies
 	err = g.c.inTx(ctx, func(q *store.Queries) error {
-		if err := lockGateways(ctx, q, row); err != nil {
+		now, err := lockGateways(ctx, q, row)
+		if err != nil {
 			return err
 		}
-		var err error
-		saved, err = q.SetGatewayCapabilities(ctx, store.SetGatewayCapabilitiesParams{ID: row.ID, CheckedSecret: row.Secret, Capabilities: capabilities})
+		saved, err = q.SetGatewayCapabilities(ctx, store.SetGatewayCapabilitiesParams{ID: row.ID, CheckedSecret: row.Secret, Capabilities: capabilities, Now: now})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return g.changed(ctx, row.ID)
 		}
 		if err != nil {
 			return fmt.Errorf("save gateway capabilities: %w", err)
 		}
-		lost, err = followCapabilities(ctx, q, saved, caps)
+		lost, err = followCapabilities(ctx, q, now, saved, caps)
 		return err
 	})
 	if err != nil {

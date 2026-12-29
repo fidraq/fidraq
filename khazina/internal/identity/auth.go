@@ -119,12 +119,12 @@ func (a *Auth) StartEmailSignIn(ctx context.Context, address, previousBrowserSec
 	defer tx.Rollback(ctx)
 	q := a.queries.WithTx(tx)
 
-	now, err := q.Now(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("read database time: %w", err)
-	}
 	if err := q.LockForSignIn(ctx, "email_sign_in:"+address); err != nil {
 		return nil, fmt.Errorf("lock the address: %w", err)
+	}
+	now, err := q.NowAfterLocking(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("read database time: %w", err)
 	}
 	since := now.Add(-limitWindow)
 	sent, err := q.CountSignInEmails(ctx, store.CountSignInEmailsParams{Email: address, Since: since})
@@ -179,21 +179,21 @@ func (a *Auth) VerifyEmailCode(ctx context.Context, network netip.Prefix, browse
 	defer tx.Rollback(ctx)
 	q := a.queries.WithTx(tx)
 
-	now, err := q.Now(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("read database time: %w", err)
-	}
 	if err := q.LockForSignIn(ctx, "sign_in_network:"+network.String()); err != nil {
 		return nil, fmt.Errorf("lock the network: %w", err)
 	}
-	wrong, err := q.CountWrongCodesFromNetwork(ctx, store.CountWrongCodesFromNetworkParams{Network: network, Since: now.Add(-limitWindow)})
+	counted, err := q.NowAfterLocking(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("read database time: %w", err)
+	}
+	wrong, err := q.CountWrongCodesFromNetwork(ctx, store.CountWrongCodesFromNetworkParams{Network: network, Since: counted.Add(-limitWindow)})
 	if err != nil {
 		return nil, fmt.Errorf("count wrong codes: %w", err)
 	}
 	if wrong >= wrongCodesPerNetwork {
 		return nil, ErrTooManyWrongCodes
 	}
-	signIn, err := lockSignIn(ctx, q, hash(browserSecret), now)
+	signIn, now, err := lockSignIn(ctx, q, hash(browserSecret), counted)
 	if err != nil {
 		return nil, err
 	}
@@ -227,25 +227,29 @@ func (a *Auth) VerifyEmailCode(ctx context.Context, network netip.Prefix, browse
 	return signedIn, nil
 }
 
-func lockSignIn(ctx context.Context, q store.TransactionQuerier, browserHash []byte, now time.Time) (store.EmailSignIn, error) {
-	found, err := q.FindEmailSignIn(ctx, store.FindEmailSignInParams{BrowserHash: browserHash, Now: now})
+func lockSignIn(ctx context.Context, q store.TransactionQuerier, browserHash []byte, before time.Time) (store.EmailSignIn, time.Time, error) {
+	found, err := q.FindEmailSignIn(ctx, store.FindEmailSignInParams{BrowserHash: browserHash, Now: before})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return store.EmailSignIn{}, ErrSignInExpired
+		return store.EmailSignIn{}, time.Time{}, ErrSignInExpired
 	}
 	if err != nil {
-		return store.EmailSignIn{}, fmt.Errorf("find the sign-in: %w", err)
+		return store.EmailSignIn{}, time.Time{}, fmt.Errorf("find the sign-in: %w", err)
 	}
 	if err := q.LockForSignIn(ctx, "email_sign_in:"+found.Email); err != nil {
-		return store.EmailSignIn{}, fmt.Errorf("lock the address: %w", err)
+		return store.EmailSignIn{}, time.Time{}, fmt.Errorf("lock the address: %w", err)
+	}
+	now, err := q.NowAfterLocking(ctx)
+	if err != nil {
+		return store.EmailSignIn{}, time.Time{}, fmt.Errorf("read database time: %w", err)
 	}
 	signIn, err := q.LockEmailSignIn(ctx, store.LockEmailSignInParams{ID: found.ID, Now: now})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return store.EmailSignIn{}, ErrSignInExpired
+		return store.EmailSignIn{}, time.Time{}, ErrSignInExpired
 	}
 	if err != nil {
-		return store.EmailSignIn{}, fmt.Errorf("lock the sign-in: %w", err)
+		return store.EmailSignIn{}, time.Time{}, fmt.Errorf("lock the sign-in: %w", err)
 	}
-	return signIn, nil
+	return signIn, now, nil
 }
 
 func countWrongCode(ctx context.Context, q store.TransactionQuerier, signIn store.EmailSignIn, network netip.Prefix, now time.Time) (int, error) {

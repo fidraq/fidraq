@@ -81,10 +81,11 @@ func (s *Seed) Gateway(accountID uuid.UUID, environment store.Environment) store
 		ID:            gateway.ID,
 		CheckedSecret: gateway.Secret,
 		Capabilities:  []byte(`{"card_brands":["mastercard","visa"],"currencies":["BHD"]}`),
+		Now:           s.now(),
 	})
 	require.NoError(s.t, err)
 
-	_, err = s.q.RouteCurrencies(ctx, store.RouteCurrenciesParams{AccountID: accountID, Environment: environment, Currencies: []string{"BHD"}, GatewayID: gateway.ID})
+	_, err = s.q.RouteCurrencies(ctx, store.RouteCurrenciesParams{AccountID: accountID, Environment: environment, Currencies: []string{"BHD"}, GatewayID: gateway.ID, Now: s.now()})
 	require.NoError(s.t, err)
 	gateway, err = s.q.GetGateway(ctx, gateway.ID)
 	require.NoError(s.t, err)

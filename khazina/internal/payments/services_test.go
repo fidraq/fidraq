@@ -60,11 +60,13 @@ func newShop(t *testing.T) *shop {
 func (s *shop) activeGateway(capabilities string) store.Gateway {
 	s.t.Helper()
 	g := s.seed.UnverifiedGateway(s.account.ID, store.EnvironmentTest)
-	_, err := s.q.SetGatewayCapabilities(s.ctx, store.SetGatewayCapabilitiesParams{ID: g.ID, CheckedSecret: g.Secret, Capabilities: []byte(capabilities)})
+	now, err := s.q.Now(s.ctx)
+	require.NoError(s.t, err)
+	_, err = s.q.SetGatewayCapabilities(s.ctx, store.SetGatewayCapabilitiesParams{ID: g.ID, CheckedSecret: g.Secret, Capabilities: []byte(capabilities), Now: now})
 	require.NoError(s.t, err)
 	var caps gateway.Capabilities
 	require.NoError(s.t, json.Unmarshal([]byte(capabilities), &caps))
-	_, err = s.q.RouteCurrencies(s.ctx, store.RouteCurrenciesParams{AccountID: g.AccountID, Environment: g.Environment, Currencies: caps.Currencies, GatewayID: g.ID})
+	_, err = s.q.RouteCurrencies(s.ctx, store.RouteCurrenciesParams{AccountID: g.AccountID, Environment: g.Environment, Currencies: caps.Currencies, GatewayID: g.ID, Now: now})
 	require.NoError(s.t, err)
 	return g
 }
@@ -1172,7 +1174,9 @@ func TestAGatewayThatStopsTakingTheCurrencyTakesNothing(t *testing.T) {
 	s := newShop(t)
 	cs := s.session()
 	require.NoError(t, s.intents.c.inTx(s.ctx, func(q *store.Queries) error {
-		lost, err := followCapabilities(s.ctx, q, s.gateway, gateway.Capabilities{Currencies: []string{"SAR"}})
+		now, err := q.NowAfterLocking(s.ctx)
+		require.NoError(t, err)
+		lost, err := followCapabilities(s.ctx, q, now, s.gateway, gateway.Capabilities{Currencies: []string{"SAR"}})
 		require.Equal(t, []string{"BHD"}, lost.codes)
 		return err
 	}))
@@ -1191,7 +1195,8 @@ func TestTheInsertWaitsForAGatewayBeingSwitchedOff(t *testing.T) {
 	tx, err := s.db.Pool.Begin(s.ctx)
 	require.NoError(t, err)
 	defer func() { _ = tx.Rollback(s.ctx) }()
-	require.NoError(t, lockGateways(s.ctx, s.q.WithTx(tx), s.gateway))
+	_, err = lockGateways(s.ctx, s.q.WithTx(tx), s.gateway)
+	require.NoError(t, err)
 	_, err = s.q.WithTx(tx).UnrouteGateway(s.ctx, s.gateway.ID)
 	require.NoError(t, err)
 

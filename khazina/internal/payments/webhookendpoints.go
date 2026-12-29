@@ -113,12 +113,12 @@ func (w *WebhookEndpoints) Create(ctx context.Context, r CreateWebhookEndpointRe
 	}
 	var row store.WebhookEndpoint
 	err = w.c.inTx(ctx, func(q *store.Queries) error {
-		now, err := q.Now(ctx)
-		if err != nil {
-			return fmt.Errorf("read database time: %w", err)
-		}
 		if err := q.LockAccountWebhooks(ctx, lockKey(r.AccountID)); err != nil {
 			return fmt.Errorf("lock the account's endpoints: %w", err)
+		}
+		now, err := q.NowAfterLocking(ctx)
+		if err != nil {
+			return fmt.Errorf("read database time: %w", err)
 		}
 		count, err := q.CountWebhookEndpoints(ctx, store.CountWebhookEndpointsParams{AccountID: r.AccountID, Environment: r.Environment})
 		if err != nil {
@@ -184,13 +184,13 @@ func (w *WebhookEndpoints) Update(ctx context.Context, r UpdateWebhookEndpointRe
 	}
 	var updated store.WebhookEndpoint
 	err := w.c.inTx(ctx, func(q *store.Queries) error {
-		now, err := q.Now(ctx)
-		if err != nil {
-			return fmt.Errorf("read database time: %w", err)
-		}
 		row, err := q.LockWebhookEndpoint(ctx, r.ID)
 		if err != nil {
 			return notFound(err, "lock endpoint")
+		}
+		now, err := q.NowAfterLocking(ctx)
+		if err != nil {
+			return fmt.Errorf("read database time: %w", err)
 		}
 		next, err := merged(row, r)
 		if err != nil {

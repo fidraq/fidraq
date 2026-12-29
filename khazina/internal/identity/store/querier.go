@@ -50,6 +50,7 @@ type Querier interface {
 	LockForSignIn(ctx context.Context, key string) error
 	LockUser(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 	Now(ctx context.Context) (time.Time, error)
+	NowAfterLocking(ctx context.Context) (time.Time, error)
 	RenameAccount(ctx context.Context, arg RenameAccountParams) error
 	RenameOrganization(ctx context.Context, arg RenameOrganizationParams) error
 	RevokeAPIKey(ctx context.Context, arg RevokeAPIKeyParams) error

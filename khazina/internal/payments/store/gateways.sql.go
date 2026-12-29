@@ -119,12 +119,17 @@ func (q *Queries) CreateGateway(ctx context.Context, arg CreateGatewayParams) (G
 }
 
 const deleteGateway = `-- name: DeleteGateway :exec
-UPDATE gateways SET deleted_at = NOW(), updated_at = NOW()
-WHERE id = $1 AND deleted_at IS NULL
+UPDATE gateways SET deleted_at = $1::timestamptz, updated_at = $1::timestamptz
+WHERE id = $2 AND deleted_at IS NULL
 `
 
-func (q *Queries) DeleteGateway(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, deleteGateway, id)
+type DeleteGatewayParams struct {
+	Now time.Time
+	ID  uuid.UUID
+}
+
+func (q *Queries) DeleteGateway(ctx context.Context, arg DeleteGatewayParams) error {
+	_, err := q.db.Exec(ctx, deleteGateway, arg.Now, arg.ID)
 	return err
 }
 
@@ -534,18 +539,19 @@ func (q *Queries) NoteGatewayNotificationRefused(ctx context.Context, arg NoteGa
 }
 
 const renameGateway = `-- name: RenameGateway :one
-UPDATE gateways SET name = $2, updated_at = NOW()
-WHERE id = $1 AND deleted_at IS NULL
+UPDATE gateways SET name = $1, updated_at = $2::timestamptz
+WHERE id = $3 AND deleted_at IS NULL
 RETURNING id, account_id, environment, type, name, config, secret, capabilities, capabilities_checked_at, check_failed_at, check_error, notification_secret, notification_secret_set_at, notification_received_at, notification_refused_at, created_at, updated_at, deleted_at, routable
 `
 
 type RenameGatewayParams struct {
-	ID   uuid.UUID
 	Name string
+	Now  time.Time
+	ID   uuid.UUID
 }
 
 func (q *Queries) RenameGateway(ctx context.Context, arg RenameGatewayParams) (Gateway, error) {
-	row := q.db.QueryRow(ctx, renameGateway, arg.ID, arg.Name)
+	row := q.db.QueryRow(ctx, renameGateway, arg.Name, arg.Now, arg.ID)
 	var i Gateway
 	err := row.Scan(
 		&i.ID,
@@ -574,14 +580,15 @@ func (q *Queries) RenameGateway(ctx context.Context, arg RenameGatewayParams) (G
 const rotateGatewaySecret = `-- name: RotateGatewaySecret :one
 UPDATE gateways
 SET secret = $1, capabilities = $2,
-    capabilities_checked_at = NOW(), check_failed_at = NULL, check_error = NULL, updated_at = NOW()
-WHERE id = $3 AND secret = $4 AND deleted_at IS NULL
+    capabilities_checked_at = $3::timestamptz, check_failed_at = NULL, check_error = NULL, updated_at = $3::timestamptz
+WHERE id = $4 AND secret = $5 AND deleted_at IS NULL
 RETURNING id, account_id, environment, type, name, config, secret, capabilities, capabilities_checked_at, check_failed_at, check_error, notification_secret, notification_secret_set_at, notification_received_at, notification_refused_at, created_at, updated_at, deleted_at, routable
 `
 
 type RotateGatewaySecretParams struct {
 	Secret        []byte
 	Capabilities  []byte
+	Now           time.Time
 	ID            uuid.UUID
 	CheckedSecret []byte
 }
@@ -590,6 +597,7 @@ func (q *Queries) RotateGatewaySecret(ctx context.Context, arg RotateGatewaySecr
 	row := q.db.QueryRow(ctx, rotateGatewaySecret,
 		arg.Secret,
 		arg.Capabilities,
+		arg.Now,
 		arg.ID,
 		arg.CheckedSecret,
 	)
@@ -621,7 +629,7 @@ func (q *Queries) RotateGatewaySecret(ctx context.Context, arg RotateGatewaySecr
 const routeCurrencies = `-- name: RouteCurrencies :many
 INSERT INTO gateway_routes (account_id, environment, currency, gateway_id)
 SELECT $1, $2, unnest($3::text[]), $4
-ON CONFLICT (account_id, environment, currency) DO UPDATE SET gateway_id = EXCLUDED.gateway_id, created_at = NOW()
+ON CONFLICT (account_id, environment, currency) DO UPDATE SET gateway_id = EXCLUDED.gateway_id, created_at = $5::timestamptz
 WHERE gateway_routes.gateway_id <> EXCLUDED.gateway_id
 RETURNING account_id, environment, currency, gateway_id, gateway_routable, created_at
 `
@@ -631,6 +639,7 @@ type RouteCurrenciesParams struct {
 	Environment Environment
 	Currencies  []string
 	GatewayID   uuid.UUID
+	Now         time.Time
 }
 
 func (q *Queries) RouteCurrencies(ctx context.Context, arg RouteCurrenciesParams) ([]GatewayRoute, error) {
@@ -639,6 +648,7 @@ func (q *Queries) RouteCurrencies(ctx context.Context, arg RouteCurrenciesParams
 		arg.Environment,
 		arg.Currencies,
 		arg.GatewayID,
+		arg.Now,
 	)
 	if err != nil {
 		return nil, err
@@ -714,19 +724,25 @@ func (q *Queries) RouteFreeCurrencies(ctx context.Context, arg RouteFreeCurrenci
 const setGatewayCapabilities = `-- name: SetGatewayCapabilities :one
 UPDATE gateways
 SET capabilities = $1,
-    capabilities_checked_at = NOW(), check_failed_at = NULL, check_error = NULL, updated_at = NOW()
-WHERE id = $2 AND secret = $3 AND deleted_at IS NULL
+    capabilities_checked_at = $2::timestamptz, check_failed_at = NULL, check_error = NULL, updated_at = $2::timestamptz
+WHERE id = $3 AND secret = $4 AND deleted_at IS NULL
 RETURNING id, account_id, environment, type, name, config, secret, capabilities, capabilities_checked_at, check_failed_at, check_error, notification_secret, notification_secret_set_at, notification_received_at, notification_refused_at, created_at, updated_at, deleted_at, routable
 `
 
 type SetGatewayCapabilitiesParams struct {
 	Capabilities  []byte
+	Now           time.Time
 	ID            uuid.UUID
 	CheckedSecret []byte
 }
 
 func (q *Queries) SetGatewayCapabilities(ctx context.Context, arg SetGatewayCapabilitiesParams) (Gateway, error) {
-	row := q.db.QueryRow(ctx, setGatewayCapabilities, arg.Capabilities, arg.ID, arg.CheckedSecret)
+	row := q.db.QueryRow(ctx, setGatewayCapabilities,
+		arg.Capabilities,
+		arg.Now,
+		arg.ID,
+		arg.CheckedSecret,
+	)
 	var i Gateway
 	err := row.Scan(
 		&i.ID,
@@ -864,11 +880,16 @@ func (q *Queries) ShareLockGateway(ctx context.Context, id uuid.UUID) (Gateway, 
 }
 
 const touchGateways = `-- name: TouchGateways :exec
-UPDATE gateways SET updated_at = NOW() WHERE id = ANY($1::uuid[])
+UPDATE gateways SET updated_at = $1::timestamptz WHERE id = ANY($2::uuid[])
 `
 
-func (q *Queries) TouchGateways(ctx context.Context, ids []uuid.UUID) error {
-	_, err := q.db.Exec(ctx, touchGateways, ids)
+type TouchGatewaysParams struct {
+	Now time.Time
+	Ids []uuid.UUID
+}
+
+func (q *Queries) TouchGateways(ctx context.Context, arg TouchGatewaysParams) error {
+	_, err := q.db.Exec(ctx, touchGateways, arg.Now, arg.Ids)
 	return err
 }
 
