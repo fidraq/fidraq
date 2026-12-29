@@ -325,6 +325,7 @@ Holding the secret lets someone see the shop, amount and description, pay, see a
 - A hosted session's secret is in its page, so the URL is the key, as with Stripe Checkout. The API never returns it for hosted sessions.
 - An embedded or elements session's secret goes to the merchant's server, which puts it in its own page for fidraq.js. It never goes in a URL.
 - Browsers may call the checkout API only from the checkout's own origin. A merchant's page never calls it directly: fidraq.js talks to our frame, and the frame calls the API (5.13).
+- Every call to the checkout API also carries the merchant's publishable key (6.4.2), which must be the key of the session's own account and mode. The key adds no secrecy, since whoever holds the secret got the key from the same page. It says whose page this is before anything is paid, and it catches a test integration pointed at a live session on the first load. Fidraq's own pages (the hosted page, the element and challenge frames, the bank's return) are opened by their address and carry no key; the hosted page gets its session's key from the server.
 
 Attempts are not tied to the browser that started them. The bank's return happens inside the bank's frame, where browsers often block cookies, so a cookie-bound secret would break real payments. The return URL carries the ids instead, and it only re-reads the result.
 
@@ -392,7 +393,7 @@ A session's `ui_mode` says who draws the page, as in Stripe:
 **fidraq.js** is one script served by the Fidraq server itself, so it always matches the API, with TypeScript types beside it. Both allow any origin, so merchants can load them with subresource integrity.
 
 ```js
-const fidraq = Fidraq({ locale: 'ar' })
+const fidraq = Fidraq('pk_test_...', { locale: 'ar' })
 const checkout = await fidraq.initCheckout({ clientSecret })
 checkout.createPaymentElement().mount('#payment')
 const result = await checkout.confirm({ customerDetails: { name } })
@@ -400,7 +401,9 @@ const result = await checkout.confirm({ customerDetails: { name } })
 
 Everything the customer can cause comes back as a result or an event, with the message in their language; only a coding mistake, like mounting twice, throws. Appearance takes a fixed list of variables (colours, font, radius), never CSS, so a merchant can't style their way into the card fields.
 
-**The element is our frame.** fidraq.js never runs gateway code on the merchant's page and never calls the API. It mounts a frame from the checkout's origin, hands it the secret by `postMessage`, and the frame loads the gateway's own card fields through a driver chosen by the gateway. The card form is a typed `oneof`, one message per kind of form, so a gateway can never send a form the page doesn't know. A new gateway is a new driver, and merchants change nothing.
+**The publishable key** is the first argument and is required, as in `Stripe(publishableKey, options)` ([Stripe.js](https://docs.stripe.com/js/initializing)). fidraq.js checks only that it is a string starting with `pk_test_` or `pk_live_` and throws a `FidraqUsageError` (`invalid_publishable_key`) otherwise, so the rest of the key's shape is the server's business and can change without a new script. The server's answer to a wrong key (6.4.2) reaches the merchant's page as the element's `loaderror`, with the code `publishable_key_invalid` or `publishable_key_wrong_mode`, and `confirm` answers with the same error from then on. The embedded page shows the same message inside its frame and logs it in the merchant page's console. A key with a space or a character that cannot travel in a header is refused by `Fidraq()` itself.
+
+**The element is our frame.** fidraq.js never runs gateway code on the merchant's page and never calls the API. It mounts a frame from the checkout's origin, hands it the publishable key and the secret by `postMessage`, and the frame loads the gateway's own card fields through a driver chosen by the gateway. The card form is a typed `oneof`, one message per kind of form, so a gateway can never send a form the page doesn't know. A new gateway is a new driver, and merchants change nothing.
 
 **3-D Secure** opens as a modal over the merchant's page, in a frame from our origin. The bank returns inside that frame, which tells fidraq.js. If a bank breaks out of the frame, the return page sends the customer to `return_url`, or back to the hosted page.
 
@@ -463,6 +466,7 @@ In v0.1 every intent is made by a checkout session. There is no way to create an
 - A row the caller may not see is `ErrNotFound`, so nothing leaks. That includes another account's row, and for a key, a row in the other mode.
 - A row the caller may see but not change is `ErrForbidden`: `ROLE_NOT_ALLOWED` for a user, `DASHBOARD_ONLY` for a key.
 - A customer's call from a browser on any origin other than the checkout's own is `ORIGIN_NOT_ALLOWED` (5.10).
+- A customer's call names its merchant with a publishable key. Transport decodes it and puts the account and mode it names on the caller; `access.go` compares them with the session beside the origin rule. No key is `PUBLISHABLE_KEY_REQUIRED`, a malformed key or another account's is `PUBLISHABLE_KEY_INVALID`, and the other mode's is `PUBLISHABLE_KEY_WRONG_MODE`. Fidraq's own pages say so explicitly (`OwnPage`), so a caller built without a key is refused rather than let through.
 - For customers and visitors, payments asks identity only whether the row's account still exists. Payments never reads identity's tables.
 
 The core (the unit of work, capture, the adapters) never sees a caller.
@@ -750,7 +754,6 @@ Where Fidraq looks like Stripe instead, on purpose:
 - **Enum values without the enum's name.** [AIP-126](https://google.aip.dev/126) says the values of an enum nested in a message should not carry its name, and AIP-216 says the same of every `State`; AIP-126 asks a package-level enum to keep the prefix. Fidraq drops it everywhere, `Environment` included (`TEST`, `LIVE`), so the JSON has one rule and no exception. `buf lint` runs with `ENUM_VALUE_PREFIX` off for that reason alone; `ENUM_ZERO_VALUE_SUFFIX` stays on. The price: the values of every enum nested in one message share that message's namespace, so protoc refuses the same name twice. `PaymentIntent.State` can never gain `EXPIRED` while `CancellationReason` has it. **Before adding a value, check the other enums in the same message**, and the package-level enums of the same package among themselves.
 - **`CANCELED`, with one L.** AIP-216's list of states has `CANCELLED`, and Google's linter asks for it (`core::0216::value-synonyms`, turned off). Fidraq keeps `CANCELED`, like `payment_intent.canceled`, `cancel_time` and Stripe; two spellings of one word in one API would be worse than either.
 - **The error body is the HTTP one.** AIP-193 describes the JSON error as `{"error": {"code", "status", "message", "details"}}`, and that is what the API host sends (6.9). Vanguard's own REST error is the bare `google.rpc.Status`, so one codec in `transport/rpc` wraps it, and the same writer answers every miss.
-- **No publishable key.** Stripe's browser code needs `pk_...` because Stripe.js calls Stripe's API from the merchant's page. fidraq.js never does (5.13), and the client secret alone opens one session.
 
 `proto/api-linter.yaml` turns off only the linter rules that would demand those things, and says why. A single exception is turned off next to its field or method, with the reason.
 
@@ -769,6 +772,18 @@ Keys live in identity, because a key is who the caller is: `khazina/internal/ide
 - **Limits.** Each key may make `API_KEY_CALLS_PER_MINUTE` calls (default 1,500). Each address (an IPv4 address or an IPv6 /64) may send `API_KEY_FAILURES_PER_MINUTE` unknown or revoked keys (default 20); after that its bad keys get `RATE_LIMITED`. The failure limit is checked only when a key fails, so a valid key keeps working from an address that also sends bad ones. The counters are the in-memory limiters of 5.11.
 - **Last used** is shown to the minute and written at most once a minute per key. A failure to write it is logged and never fails the call.
 - **Logs** carry the key's id (`key_...`), never its secret.
+
+**The publishable key** is what fidraq.js takes in the merchant's page: `khazina/internal/identity/publishablekey.go`. Stripe's does the same job: it "identifies your Stripe account in client-side code", is made automatically, is shown by default and cannot be expired ([Stripe's keys page](https://docs.stripe.com/keys)).
+
+- **Shape.** `pk_test_` or `pk_live_`, then the 22 base62 characters of the account's id (what follows `acct_`), then a 6-character checksum: 36 characters, for example `pk_test_3Nek6Og6M3QlxPbL3wAvEJ2MIHCO` for `acct_3Nek6Og6M3QlxPbL3wAvEJ`. It matches `^pk_(test|live)_[0-9A-Za-z]{28}$`.
+- **Derived, never stored.** The key is worked out from the account id and the mode, so there is no table, no lookup on a checkout call, nothing to create with an account and nothing to backfill. Decoding gives the account and the mode back.
+- **No secret in it.** The account id is on every resource and the checksum is public arithmetic, so anyone who knows an account id can write its key. That is fine: the key grants nothing by itself. A checkout call needs the session's client secret first, and the key is checked only after the secret.
+- **The alphabet** is the ids' own base62 (`0-9A-Za-z`): no punctuation, so a double click selects the whole key, and the body is the account id a merchant already sees elsewhere. Look-alike characters are not removed, because keys are copied, not typed, and the checksum catches a wrong character.
+- **The checksum** is the secret key's: CRC-32 of everything before it, prefix included, written as 6 base62 characters (62^6 is more than 2^32, so every value fits). The tests change every single character of a key to every other character and swap every pair of neighbours, and each one is refused. Because the prefix is under the checksum, a test key edited by hand into a live one is refused as invalid; the live key has to be copied from the dashboard. A body that is not a 128-bit id is refused too, so every account has exactly one key per mode.
+- **What it may do.** Open a checkout for a session of its own account and mode, together with that session's client secret (5.10). Nothing else. On the payments API it is refused before any lookup with `PUBLISHABLE_KEY_NOT_ALLOWED` ("This is a publishable key. It only works in fidraq.js. Use your secret key here."), since pasting it there is the likely mistake.
+- **How it travels.** fidraq.js hands it to the frame in the same message as the client secret, and the frame sends it on every checkout call in the `Fidraq-Publishable-Key` header. The checkout API is not part of the frozen surface, so the header can change together with fidraq.js. What merchants depend on is `Fidraq(key, options)` and the two prefixes.
+- **The dashboard** shows it above the secret keys with a copy button, to owners and admins, from `GET /dashboard/v1/publishableKey`. The dashboard never builds the key itself.
+- **No rotation.** There is nothing to leak. If a key ever has to be retired, stored keys with a different body can be accepted beside derived ones: a server change, with no change to fidraq.js or to merchants' pages.
 
 ### 6.4.3 Events and webhooks
 
@@ -1244,7 +1259,9 @@ The code: `khazina/internal/telemetry`, `server/admin.go`, `payments/metrics.go`
 
 **A page token or a sequence number for catching up on events.** Both skip an event written by a transaction that commits late. Chosen instead: continue after an event id, ordered by the writing transaction and held back behind the oldest transaction still running (6.4.3).
 
-**A publishable key.** Stripe needs one because Stripe.js calls Stripe's API from the merchant's page. fidraq.js only talks to our frame, so the client secret is enough (6.4.1).
+**No publishable key, or an optional one.** The client secret alone opens a session, and that is still all the security there is. But without a key the page cannot say whose integration it is before a session exists, which Apple Pay's domain check, wallet buttons and saved cards will need, and nothing catches a test page pointed at a live session. Making it optional would leave two kinds of integration forever, and it can never be made required later. Chosen instead: a required key from the first release (6.4.2).
+
+**A stored, rotatable publishable key.** A row per account and mode, a lookup on every checkout call including polling, and a roll flow with a grace period, for a value that is public and grants nothing. Stripe's own cannot be expired. Chosen instead: a key derived from the account id, with room to accept stored keys later.
 
 **Hand-written REST handlers.** A second code path beside Connect, with its own auth, limits and errors to keep the same. Chosen instead: one set of handlers, with REST served from the proto annotations.
 

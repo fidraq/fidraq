@@ -21,13 +21,13 @@ Redirect the customer to the session's `url`. Nothing else is needed, and nothin
 
 Both run in your page through fidraq.js, so the site must be one of your account's payment method domains first: add it in the dashboard (Settings, then Domains) or with `POST /v1/paymentMethodDomains`. `localhost` works in test mode.
 
-Pass the session's `clientSecret` to the browser. It opens only that one session, so it is safe in your page, unlike your secret key.
+fidraq.js takes two things from you. The first is your publishable key, which says whose page this is: copy it from the dashboard (Developers, then API keys), where each mode has its own, `pk_test_...` and `pk_live_...`. It is safe to show in your page and it never changes. The second is the session's `clientSecret`, which your server passes to the browser. It opens only that one session, so it is safe in your page too. Your secret key stays on your server.
 
 ```html
 <script src="https://checkout.fidraq.com/v1/fidraq.js"></script>
 <div id="checkout"></div>
 <script type="module">
-  const fidraq = Fidraq({ locale: 'ar' });
+  const fidraq = Fidraq('pk_test_...', { locale: 'ar' });
   const checkout = await fidraq.initEmbeddedCheckout({ clientSecret });
   checkout.mount('#checkout');
 </script>
@@ -36,7 +36,7 @@ Pass the session's `clientSecret` to the browser. It opens only that one session
 With elements, you draw the page and Fidraq adds the payment element: the details the session asks for and the card form, in one frame. The hosted and embedded pages use this same element, so the customer sees the same boxes in every mode.
 
 ```js
-const fidraq = Fidraq({ locale: 'en' });
+const fidraq = Fidraq('pk_test_...', { locale: 'en' });
 const checkout = await fidraq.initCheckout({ clientSecret, appearance: { variables: { colorPrimary: '#0b6e4f' } } });
 checkout.on('change', (e) => { payButton.disabled = e.status !== 'open'; });
 checkout.createPaymentElement().mount('#payment');
@@ -59,3 +59,8 @@ If you ask for these details on your own page instead, turn those fields off in 
 A payment link opens a new checkout when the customer continues, and that checkout's element asks for the link's fields.
 
 The element emits `ready`, `change`, `focus`, `blur`, and `loaderror` if it cannot load within 30 seconds, most often because the site is not a payment method domain. Types are at `/v1/fidraq.d.ts`.
+
+The publishable key must be the key of the account and the mode that made the session. `Fidraq()` throws a `FidraqUsageError` with the code `invalid_publishable_key` when the key is missing or does not start with `pk_test_` or `pk_live_`. Fidraq checks the rest when the page loads, and nothing can be paid until the key is right, so you see the mistake the first time you open the page:
+
+- **Elements.** The element emits `loaderror`. The code is `publishable_key_invalid` for a key that is another account's or was copied wrong, and `publishable_key_wrong_mode` for a test key with a live session or a live key with a test session. `confirm` answers with the same error.
+- **Embedded page.** The page shows the message inside its frame, in place of a working pay button, and fidraq.js writes it to your page's console.

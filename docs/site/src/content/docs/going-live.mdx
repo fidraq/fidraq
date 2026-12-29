@@ -15,7 +15,7 @@ import { Steps } from '@astrojs/starlight/components';
 
 4. **Add a live webhook endpoint** under Developers, then Webhooks, in live mode. Test and live endpoints and secrets are separate.
 
-5. **Create a live key** under Developers, then API keys, and deploy it to your server in place of the test key.
+5. **Create a live key** under Developers, then API keys, and deploy it to your server in place of the test key. If your page uses fidraq.js, give it the live publishable key from the same page, `pk_live_...`, in place of `pk_test_...`: a test key does not open a live session.
 
 </Steps>
 
