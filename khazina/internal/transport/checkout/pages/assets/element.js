@@ -252,7 +252,14 @@
         }
         const fields = ROLES.map((role) => `card.${role}`)
         const roleOf = (field) => ROLES.find((role) => field === role || field === `card.${role}` || field === selectors[role])
-        const next = { number: "card.expiryMonth", expiryMonth: "card.expiryYear", expiryYear: "card.securityCode" }
+        const next = { number: "expiryMonth", expiryMonth: "expiryYear", expiryYear: "securityCode" }
+        const moveTo = (role) => {
+          const frame = document.getElementById(selectors[role])
+          if (frame instanceof HTMLIFrameElement) {
+            frame.focus()
+          }
+          gateway.setFocus(`card.${role}`)
+        }
         const longNumbers = new Set(["maestro", "unionpay"])
         let updated = null
         pinSizes()
@@ -323,7 +330,7 @@
             return
           }
           if (next[role] && !(role === "number" && longNumbers.has(state.brand))) {
-            gateway.setFocus(next[role])
+            moveTo(next[role])
           }
         })
         gateway.onEmptinessChange(["card.securityCode"], (_, result) => {
@@ -342,7 +349,7 @@
             })
           },
           focus(role) {
-            gateway.setFocus(`card.${role ?? "number"}`)
+            moveTo(role ?? "number")
           },
         }
       },

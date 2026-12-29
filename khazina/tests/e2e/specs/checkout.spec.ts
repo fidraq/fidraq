@@ -252,6 +252,57 @@ test('the card fields light up, move on by themselves and say what is wrong', as
   await expect(element.locator('input[name="name"]')).toHaveValue('');
 });
 
+test("the cursor stays in the security code when the gateway's own focus check runs just as the date is completed", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (!location.pathname.endsWith('/element')) return;
+    const checks: Array<() => void> = [];
+    const every = window.setInterval.bind(window);
+    const held = window as unknown as { holdFocusChecks: boolean; runFocusChecks: () => void };
+    held.holdFocusChecks = false;
+    held.runFocusChecks = () => checks.forEach((check) => check());
+    window.setInterval = ((run: () => void, ms?: number) => {
+      if (!String(run).includes('activeElement')) return every(run, ms);
+      checks.push(run);
+      return every(() => {
+        if (!held.holdFocusChecks) run();
+      }, ms);
+    }) as typeof window.setInterval;
+  });
+  const merchant = await sandboxMerchant();
+  const session = await checkoutSession(merchant, '1.000', 'Order 3011');
+  await page.goto(session.url);
+  await cardFormReady(page);
+  const element = paymentElement(page);
+  const watched = await element.locator('body').evaluate(() => {
+    const held = window as unknown as { holdFocusChecks: boolean; runFocusChecks: () => void; PaymentSession: { setFocus: (field: string) => void } };
+    const gateway = held.PaymentSession;
+    const setFocus = gateway.setFocus;
+    gateway.setFocus = (field) => {
+      setFocus.call(gateway, field);
+      if (held.holdFocusChecks && field === 'card.securityCode') held.runFocusChecks();
+    };
+    return gateway.setFocus !== setFocus;
+  });
+  expect(watched, "the test runs the gateway's focus check right after the page asks for the security code").toBe(true);
+
+  const month = cardField(element, 'expiry-month');
+  await month.click();
+  await month.pressSequentially('1', { delay: 20 });
+  await expect(element.locator('[data-cell~="expiryMonth"]')).toHaveAttribute('data-focus', 'expiryMonth');
+  await element.locator('body').evaluate(() => {
+    (window as unknown as { holdFocusChecks: boolean }).holdFocusChecks = true;
+  });
+  await month.pressSequentially('2', { delay: 20 });
+  await expect(element.locator('[data-cell~="expiryYear"]')).toHaveAttribute('data-focus', 'expiryYear', { timeout: 5000 });
+  await page.keyboard.type('39', { delay: 20 });
+  const code = element.locator('[data-cell~="securityCode"]');
+  await expect(code).toHaveAttribute('data-focus', 'securityCode', { timeout: 5000 });
+  await page.keyboard.type('123', { delay: 20 });
+  await expect(cardField(element, 'security-code'), 'the code lands in its own box, not over the year').toHaveValue('123');
+  await expect(cardField(element, 'expiry-year')).toHaveValue('39');
+  await expect(code).toHaveAttribute('data-focus', 'securityCode');
+});
+
 test('Escape closes the bank window and cancels the attempt, so the customer can pay again', async ({ page }) => {
   const merchant = await sandboxMerchant();
   const session = await checkoutSession(merchant, '1.500', 'Order 3002');
