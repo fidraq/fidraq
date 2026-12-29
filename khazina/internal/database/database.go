@@ -60,6 +60,13 @@ func NewPoolWaiting(ctx context.Context, dsn string, wait time.Duration) (*pgxpo
 	if !strings.Contains(dsn, "pool_max_conns") {
 		cfg.MaxConns = defaultMaxConns
 	}
+	if cfg.ConnConfig.ConnectTimeout <= 0 || cfg.ConnConfig.ConnectTimeout > connectAttempt {
+		cfg.ConnConfig.ConnectTimeout = connectAttempt
+	}
+	lookup := cfg.ConnConfig.LookupFunc
+	cfg.ConnConfig.LookupFunc = func(ctx context.Context, host string) ([]string, error) {
+		return attempt(ctx, func(try context.Context) ([]string, error) { return lookup(try, host) })
+	}
 	var waiting singleflight.Group
 	var away atomic.Bool
 	cfg.BeforeConnect = func(connecting context.Context, conn *pgx.ConnConfig) error {

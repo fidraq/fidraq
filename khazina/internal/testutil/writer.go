@@ -19,6 +19,7 @@ const (
 	WriterShuttingDown
 	WriterGone
 	WriterSilent
+	WriterServingOneLogin
 )
 
 type MovingWriter struct {
@@ -61,6 +62,10 @@ func (w *MovingWriter) accept() {
 		case WriterServing:
 			w.open[client] = struct{}{}
 			w.logins++
+		case WriterServingOneLogin:
+			w.open[client] = struct{}{}
+			w.logins++
+			w.state = WriterSilent
 		case WriterSilent:
 			w.open[client] = struct{}{}
 			w.turned++
@@ -69,7 +74,7 @@ func (w *MovingWriter) accept() {
 		}
 		w.mu.Unlock()
 		switch state {
-		case WriterServing:
+		case WriterServing, WriterServingOneLogin:
 			w.work.Go(func() { w.serve(client) })
 		case WriterShuttingDown:
 			w.work.Go(func() { w.refuse(client) })

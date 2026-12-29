@@ -97,6 +97,30 @@ func TestARequestWhoseTryHangsConnectsOnceTheWriterAnswers(t *testing.T) {
 	require.NotContains(t, logs.String(), `"alert":"database_away"`)
 }
 
+func TestAConnectionThatHangsRightAfterTheWriterAnsweredFailsItsRequestAndLeavesThePool(t *testing.T) {
+	t.Parallel()
+	writer, dsn := testutil.StartMovingWriter(t, testutil.EmptyDB(t))
+	pool, err := database.NewPoolWaiting(context.Background(), dsn, longerThanAnyTest)
+	require.NoError(t, err)
+	t.Cleanup(pool.Close)
+
+	writer.Become(testutil.WriterServingOneLogin)
+	done := make(chan error, 1)
+	go func() { done <- pay(context.Background(), pool) }()
+	select {
+	case err := <-done:
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+		require.NotErrorIs(t, err, database.ErrDatabaseAway)
+	case <-time.After(30 * time.Second):
+		t.Fatal("the request kept waiting on a connection that never answered")
+	}
+	require.Equal(t, 1, writer.LoginsServed(), "the check that the writer answers must be the only login served, so the connection after it is the one that hung")
+	require.Zero(t, pool.Stat().ConstructingConns(), "the connection that never answered still holds a place in the pool")
+
+	writer.Become(testutil.WriterServing)
+	require.NoError(t, pay(context.Background(), pool))
+}
+
 func TestADatabaseThatStaysAwayFailsRequestsWithAPlainReasonAfterTheWait(t *testing.T) {
 	writer, dsn := testutil.StartMovingWriter(t, testutil.EmptyDB(t))
 	writer.Become(testutil.WriterGone)
