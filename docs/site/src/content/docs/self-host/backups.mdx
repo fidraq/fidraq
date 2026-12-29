@@ -140,7 +140,7 @@ If the old database still answers, stop the API first. Otherwise its pods keep t
 kubectl scale deployment fidraq-khazina --replicas=0
 ```
 
-Payments and the dashboard are down from here until the restore ends, and with [alerts](/self-host/monitoring/) on, `FidraqApiMetricsMissing` pages if that takes over 15 minutes. Then start the restore; it also brings the API back, on the new database:
+Payments and the dashboard are down from here until the restore ends, and with [alerts](/self-host/monitoring/) on, `FidraqApiMetricsMissing`, `FidraqDatabaseMetricsMissing` and `FidraqDatabaseInstanceDown` page if that takes over 15 minutes. Then start the restore; it also brings the API back, on the new database:
 
 ```sh
 helm upgrade fidraq oci://ghcr.io/fidraq/charts/fidraq --values fidraq.yaml
