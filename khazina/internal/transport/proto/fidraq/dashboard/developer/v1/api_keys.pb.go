@@ -253,6 +253,61 @@ func (x *ListApiKeysResponse) GetApiKeys() []*ApiKey {
 	return nil
 }
 
+// The request for GetPublishableKey.
+type GetPublishableKeyRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The account whose key to get.
+	AccountId string `protobuf:"bytes,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
+	// The environment the key works in.
+	Environment   Environment `protobuf:"varint,2,opt,name=environment,proto3,enum=fidraq.dashboard.developer.v1.Environment" json:"environment,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetPublishableKeyRequest) Reset() {
+	*x = GetPublishableKeyRequest{}
+	mi := &file_fidraq_dashboard_developer_v1_api_keys_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetPublishableKeyRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetPublishableKeyRequest) ProtoMessage() {}
+
+func (x *GetPublishableKeyRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_fidraq_dashboard_developer_v1_api_keys_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetPublishableKeyRequest.ProtoReflect.Descriptor instead.
+func (*GetPublishableKeyRequest) Descriptor() ([]byte, []int) {
+	return file_fidraq_dashboard_developer_v1_api_keys_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *GetPublishableKeyRequest) GetAccountId() string {
+	if x != nil {
+		return x.AccountId
+	}
+	return ""
+}
+
+func (x *GetPublishableKeyRequest) GetEnvironment() Environment {
+	if x != nil {
+		return x.Environment
+	}
+	return Environment_ENVIRONMENT_UNSPECIFIED
+}
+
 // The request for DeleteApiKey.
 type DeleteApiKeyRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -264,7 +319,7 @@ type DeleteApiKeyRequest struct {
 
 func (x *DeleteApiKeyRequest) Reset() {
 	*x = DeleteApiKeyRequest{}
-	mi := &file_fidraq_dashboard_developer_v1_api_keys_proto_msgTypes[3]
+	mi := &file_fidraq_dashboard_developer_v1_api_keys_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -276,7 +331,7 @@ func (x *DeleteApiKeyRequest) String() string {
 func (*DeleteApiKeyRequest) ProtoMessage() {}
 
 func (x *DeleteApiKeyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_fidraq_dashboard_developer_v1_api_keys_proto_msgTypes[3]
+	mi := &file_fidraq_dashboard_developer_v1_api_keys_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -289,7 +344,7 @@ func (x *DeleteApiKeyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteApiKeyRequest.ProtoReflect.Descriptor instead.
 func (*DeleteApiKeyRequest) Descriptor() ([]byte, []int) {
-	return file_fidraq_dashboard_developer_v1_api_keys_proto_rawDescGZIP(), []int{3}
+	return file_fidraq_dashboard_developer_v1_api_keys_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *DeleteApiKeyRequest) GetApiKeyId() string {
@@ -325,7 +380,7 @@ type ApiKey struct {
 
 func (x *ApiKey) Reset() {
 	*x = ApiKey{}
-	mi := &file_fidraq_dashboard_developer_v1_api_keys_proto_msgTypes[4]
+	mi := &file_fidraq_dashboard_developer_v1_api_keys_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -337,7 +392,7 @@ func (x *ApiKey) String() string {
 func (*ApiKey) ProtoMessage() {}
 
 func (x *ApiKey) ProtoReflect() protoreflect.Message {
-	mi := &file_fidraq_dashboard_developer_v1_api_keys_proto_msgTypes[4]
+	mi := &file_fidraq_dashboard_developer_v1_api_keys_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -350,7 +405,7 @@ func (x *ApiKey) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApiKey.ProtoReflect.Descriptor instead.
 func (*ApiKey) Descriptor() ([]byte, []int) {
-	return file_fidraq_dashboard_developer_v1_api_keys_proto_rawDescGZIP(), []int{4}
+	return file_fidraq_dashboard_developer_v1_api_keys_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ApiKey) GetId() string {
@@ -409,6 +464,62 @@ func (x *ApiKey) GetSecret() string {
 	return ""
 }
 
+// An account's publishable key in one environment.
+type PublishableKey struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The key to pass to fidraq.js, starting with pk_test_ or pk_live_. Safe to
+	// show in a page.
+	Key string `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
+	// The environment the key works in.
+	Environment   Environment `protobuf:"varint,2,opt,name=environment,proto3,enum=fidraq.dashboard.developer.v1.Environment" json:"environment,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PublishableKey) Reset() {
+	*x = PublishableKey{}
+	mi := &file_fidraq_dashboard_developer_v1_api_keys_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PublishableKey) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PublishableKey) ProtoMessage() {}
+
+func (x *PublishableKey) ProtoReflect() protoreflect.Message {
+	mi := &file_fidraq_dashboard_developer_v1_api_keys_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PublishableKey.ProtoReflect.Descriptor instead.
+func (*PublishableKey) Descriptor() ([]byte, []int) {
+	return file_fidraq_dashboard_developer_v1_api_keys_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *PublishableKey) GetKey() string {
+	if x != nil {
+		return x.Key
+	}
+	return ""
+}
+
+func (x *PublishableKey) GetEnvironment() Environment {
+	if x != nil {
+		return x.Environment
+	}
+	return Environment_ENVIRONMENT_UNSPECIFIED
+}
+
 // The person who created a key.
 type Creator struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -422,7 +533,7 @@ type Creator struct {
 
 func (x *Creator) Reset() {
 	*x = Creator{}
-	mi := &file_fidraq_dashboard_developer_v1_api_keys_proto_msgTypes[5]
+	mi := &file_fidraq_dashboard_developer_v1_api_keys_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -434,7 +545,7 @@ func (x *Creator) String() string {
 func (*Creator) ProtoMessage() {}
 
 func (x *Creator) ProtoReflect() protoreflect.Message {
-	mi := &file_fidraq_dashboard_developer_v1_api_keys_proto_msgTypes[5]
+	mi := &file_fidraq_dashboard_developer_v1_api_keys_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -447,7 +558,7 @@ func (x *Creator) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Creator.ProtoReflect.Descriptor instead.
 func (*Creator) Descriptor() ([]byte, []int) {
-	return file_fidraq_dashboard_developer_v1_api_keys_proto_rawDescGZIP(), []int{5}
+	return file_fidraq_dashboard_developer_v1_api_keys_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *Creator) GetDisplayName() string {
@@ -479,7 +590,11 @@ const file_fidraq_dashboard_developer_v1_api_keys_proto_rawDesc = "" +
 	"account_id\x18\x01 \x01(\tB!\xe2A\x01\x02\xbaH\x1ar\x182\x16^acct_[0-9A-Za-z]{22}$R\taccountId\x12\\\n" +
 	"\venvironment\x18\x02 \x01(\x0e2*.fidraq.dashboard.developer.v1.EnvironmentB\x0e\xe2A\x01\x02\xbaH\a\x82\x01\x04\x10\x01 \x00R\venvironment\"W\n" +
 	"\x13ListApiKeysResponse\x12@\n" +
-	"\bapi_keys\x18\x01 \x03(\v2%.fidraq.dashboard.developer.v1.ApiKeyR\aapiKeys\"U\n" +
+	"\bapi_keys\x18\x01 \x03(\v2%.fidraq.dashboard.developer.v1.ApiKeyR\aapiKeys\"\xba\x01\n" +
+	"\x18GetPublishableKeyRequest\x12@\n" +
+	"\n" +
+	"account_id\x18\x01 \x01(\tB!\xe2A\x01\x02\xbaH\x1ar\x182\x16^acct_[0-9A-Za-z]{22}$R\taccountId\x12\\\n" +
+	"\venvironment\x18\x02 \x01(\x0e2*.fidraq.dashboard.developer.v1.EnvironmentB\x0e\xe2A\x01\x02\xbaH\a\x82\x01\x04\x10\x01 \x00R\venvironment\"U\n" +
 	"\x13DeleteApiKeyRequest\x12>\n" +
 	"\n" +
 	"api_key_id\x18\x01 \x01(\tB \xe2A\x01\x02\xbaH\x19r\x172\x15^key_[0-9A-Za-z]{22}$R\bapiKeyId\"\xb1\x03\n" +
@@ -493,17 +608,21 @@ const file_fidraq_dashboard_developer_v1_api_keys_proto_rawDesc = "" +
 	"\vcreate_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\n" +
 	"createTime\x12D\n" +
 	"\rlast_use_time\x18\a \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\vlastUseTime\x12\x1c\n" +
-	"\x06secret\x18\b \x01(\tB\x04\xe2A\x01\x03R\x06secret\"N\n" +
+	"\x06secret\x18\b \x01(\tB\x04\xe2A\x01\x03R\x06secret\"|\n" +
+	"\x0ePublishableKey\x12\x16\n" +
+	"\x03key\x18\x01 \x01(\tB\x04\xe2A\x01\x03R\x03key\x12R\n" +
+	"\venvironment\x18\x02 \x01(\x0e2*.fidraq.dashboard.developer.v1.EnvironmentB\x04\xe2A\x01\x03R\venvironment\"N\n" +
 	"\aCreator\x12'\n" +
 	"\fdisplay_name\x18\x01 \x01(\tB\x04\xe2A\x01\x03R\vdisplayName\x12\x1a\n" +
 	"\x05email\x18\x02 \x01(\tB\x04\xe2A\x01\x03R\x05email*>\n" +
 	"\vEnvironment\x12\x1b\n" +
 	"\x17ENVIRONMENT_UNSPECIFIED\x10\x00\x12\b\n" +
 	"\x04TEST\x10\x01\x12\b\n" +
-	"\x04LIVE\x10\x022\xbc\x03\n" +
+	"\x04LIVE\x10\x022\xe0\x04\n" +
 	"\rApiKeyService\x12\x8b\x01\n" +
 	"\fCreateApiKey\x122.fidraq.dashboard.developer.v1.CreateApiKeyRequest\x1a%.fidraq.dashboard.developer.v1.ApiKey\" \x82\xd3\xe4\x93\x02\x1a:\x01*\"\x15/dashboard/v1/apiKeys\x12\x93\x01\n" +
-	"\vListApiKeys\x121.fidraq.dashboard.developer.v1.ListApiKeysRequest\x1a2.fidraq.dashboard.developer.v1.ListApiKeysResponse\"\x1d\x82\xd3\xe4\x93\x02\x17\x12\x15/dashboard/v1/apiKeys\x12\x86\x01\n" +
+	"\vListApiKeys\x121.fidraq.dashboard.developer.v1.ListApiKeysRequest\x1a2.fidraq.dashboard.developer.v1.ListApiKeysResponse\"\x1d\x82\xd3\xe4\x93\x02\x17\x12\x15/dashboard/v1/apiKeys\x12\xa1\x01\n" +
+	"\x11GetPublishableKey\x127.fidraq.dashboard.developer.v1.GetPublishableKeyRequest\x1a-.fidraq.dashboard.developer.v1.PublishableKey\"$\x82\xd3\xe4\x93\x02\x1e\x12\x1c/dashboard/v1/publishableKey\x12\x86\x01\n" +
 	"\fDeleteApiKey\x122.fidraq.dashboard.developer.v1.DeleteApiKeyRequest\x1a\x16.google.protobuf.Empty\"*\x82\xd3\xe4\x93\x02$*\"/dashboard/v1/apiKeys/{api_key_id}B\xad\x02\n" +
 	"!com.fidraq.dashboard.developer.v1B\fApiKeysProtoP\x01Zcgithub.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/developer/v1;developerv1\xa2\x02\x03FDD\xaa\x02\x1dFidraq.Dashboard.Developer.V1\xca\x02\x1dFidraq\\Dashboard\\Developer\\V1\xe2\x02)Fidraq\\Dashboard\\Developer\\V1\\GPBMetadata\xea\x02 Fidraq::Dashboard::Developer::V1b\x06proto3"
 
@@ -520,37 +639,43 @@ func file_fidraq_dashboard_developer_v1_api_keys_proto_rawDescGZIP() []byte {
 }
 
 var file_fidraq_dashboard_developer_v1_api_keys_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_fidraq_dashboard_developer_v1_api_keys_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_fidraq_dashboard_developer_v1_api_keys_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_fidraq_dashboard_developer_v1_api_keys_proto_goTypes = []any{
-	(Environment)(0),              // 0: fidraq.dashboard.developer.v1.Environment
-	(*CreateApiKeyRequest)(nil),   // 1: fidraq.dashboard.developer.v1.CreateApiKeyRequest
-	(*ListApiKeysRequest)(nil),    // 2: fidraq.dashboard.developer.v1.ListApiKeysRequest
-	(*ListApiKeysResponse)(nil),   // 3: fidraq.dashboard.developer.v1.ListApiKeysResponse
-	(*DeleteApiKeyRequest)(nil),   // 4: fidraq.dashboard.developer.v1.DeleteApiKeyRequest
-	(*ApiKey)(nil),                // 5: fidraq.dashboard.developer.v1.ApiKey
-	(*Creator)(nil),               // 6: fidraq.dashboard.developer.v1.Creator
-	(*timestamppb.Timestamp)(nil), // 7: google.protobuf.Timestamp
-	(*emptypb.Empty)(nil),         // 8: google.protobuf.Empty
+	(Environment)(0),                 // 0: fidraq.dashboard.developer.v1.Environment
+	(*CreateApiKeyRequest)(nil),      // 1: fidraq.dashboard.developer.v1.CreateApiKeyRequest
+	(*ListApiKeysRequest)(nil),       // 2: fidraq.dashboard.developer.v1.ListApiKeysRequest
+	(*ListApiKeysResponse)(nil),      // 3: fidraq.dashboard.developer.v1.ListApiKeysResponse
+	(*GetPublishableKeyRequest)(nil), // 4: fidraq.dashboard.developer.v1.GetPublishableKeyRequest
+	(*DeleteApiKeyRequest)(nil),      // 5: fidraq.dashboard.developer.v1.DeleteApiKeyRequest
+	(*ApiKey)(nil),                   // 6: fidraq.dashboard.developer.v1.ApiKey
+	(*PublishableKey)(nil),           // 7: fidraq.dashboard.developer.v1.PublishableKey
+	(*Creator)(nil),                  // 8: fidraq.dashboard.developer.v1.Creator
+	(*timestamppb.Timestamp)(nil),    // 9: google.protobuf.Timestamp
+	(*emptypb.Empty)(nil),            // 10: google.protobuf.Empty
 }
 var file_fidraq_dashboard_developer_v1_api_keys_proto_depIdxs = []int32{
 	0,  // 0: fidraq.dashboard.developer.v1.CreateApiKeyRequest.environment:type_name -> fidraq.dashboard.developer.v1.Environment
 	0,  // 1: fidraq.dashboard.developer.v1.ListApiKeysRequest.environment:type_name -> fidraq.dashboard.developer.v1.Environment
-	5,  // 2: fidraq.dashboard.developer.v1.ListApiKeysResponse.api_keys:type_name -> fidraq.dashboard.developer.v1.ApiKey
-	0,  // 3: fidraq.dashboard.developer.v1.ApiKey.environment:type_name -> fidraq.dashboard.developer.v1.Environment
-	6,  // 4: fidraq.dashboard.developer.v1.ApiKey.creator:type_name -> fidraq.dashboard.developer.v1.Creator
-	7,  // 5: fidraq.dashboard.developer.v1.ApiKey.create_time:type_name -> google.protobuf.Timestamp
-	7,  // 6: fidraq.dashboard.developer.v1.ApiKey.last_use_time:type_name -> google.protobuf.Timestamp
-	1,  // 7: fidraq.dashboard.developer.v1.ApiKeyService.CreateApiKey:input_type -> fidraq.dashboard.developer.v1.CreateApiKeyRequest
-	2,  // 8: fidraq.dashboard.developer.v1.ApiKeyService.ListApiKeys:input_type -> fidraq.dashboard.developer.v1.ListApiKeysRequest
-	4,  // 9: fidraq.dashboard.developer.v1.ApiKeyService.DeleteApiKey:input_type -> fidraq.dashboard.developer.v1.DeleteApiKeyRequest
-	5,  // 10: fidraq.dashboard.developer.v1.ApiKeyService.CreateApiKey:output_type -> fidraq.dashboard.developer.v1.ApiKey
-	3,  // 11: fidraq.dashboard.developer.v1.ApiKeyService.ListApiKeys:output_type -> fidraq.dashboard.developer.v1.ListApiKeysResponse
-	8,  // 12: fidraq.dashboard.developer.v1.ApiKeyService.DeleteApiKey:output_type -> google.protobuf.Empty
-	10, // [10:13] is the sub-list for method output_type
-	7,  // [7:10] is the sub-list for method input_type
-	7,  // [7:7] is the sub-list for extension type_name
-	7,  // [7:7] is the sub-list for extension extendee
-	0,  // [0:7] is the sub-list for field type_name
+	6,  // 2: fidraq.dashboard.developer.v1.ListApiKeysResponse.api_keys:type_name -> fidraq.dashboard.developer.v1.ApiKey
+	0,  // 3: fidraq.dashboard.developer.v1.GetPublishableKeyRequest.environment:type_name -> fidraq.dashboard.developer.v1.Environment
+	0,  // 4: fidraq.dashboard.developer.v1.ApiKey.environment:type_name -> fidraq.dashboard.developer.v1.Environment
+	8,  // 5: fidraq.dashboard.developer.v1.ApiKey.creator:type_name -> fidraq.dashboard.developer.v1.Creator
+	9,  // 6: fidraq.dashboard.developer.v1.ApiKey.create_time:type_name -> google.protobuf.Timestamp
+	9,  // 7: fidraq.dashboard.developer.v1.ApiKey.last_use_time:type_name -> google.protobuf.Timestamp
+	0,  // 8: fidraq.dashboard.developer.v1.PublishableKey.environment:type_name -> fidraq.dashboard.developer.v1.Environment
+	1,  // 9: fidraq.dashboard.developer.v1.ApiKeyService.CreateApiKey:input_type -> fidraq.dashboard.developer.v1.CreateApiKeyRequest
+	2,  // 10: fidraq.dashboard.developer.v1.ApiKeyService.ListApiKeys:input_type -> fidraq.dashboard.developer.v1.ListApiKeysRequest
+	4,  // 11: fidraq.dashboard.developer.v1.ApiKeyService.GetPublishableKey:input_type -> fidraq.dashboard.developer.v1.GetPublishableKeyRequest
+	5,  // 12: fidraq.dashboard.developer.v1.ApiKeyService.DeleteApiKey:input_type -> fidraq.dashboard.developer.v1.DeleteApiKeyRequest
+	6,  // 13: fidraq.dashboard.developer.v1.ApiKeyService.CreateApiKey:output_type -> fidraq.dashboard.developer.v1.ApiKey
+	3,  // 14: fidraq.dashboard.developer.v1.ApiKeyService.ListApiKeys:output_type -> fidraq.dashboard.developer.v1.ListApiKeysResponse
+	7,  // 15: fidraq.dashboard.developer.v1.ApiKeyService.GetPublishableKey:output_type -> fidraq.dashboard.developer.v1.PublishableKey
+	10, // 16: fidraq.dashboard.developer.v1.ApiKeyService.DeleteApiKey:output_type -> google.protobuf.Empty
+	13, // [13:17] is the sub-list for method output_type
+	9,  // [9:13] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_fidraq_dashboard_developer_v1_api_keys_proto_init() }
@@ -564,7 +689,7 @@ func file_fidraq_dashboard_developer_v1_api_keys_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_fidraq_dashboard_developer_v1_api_keys_proto_rawDesc), len(file_fidraq_dashboard_developer_v1_api_keys_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   6,
+			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

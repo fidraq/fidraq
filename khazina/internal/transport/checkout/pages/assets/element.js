@@ -15,6 +15,11 @@
   const DEVICE_CHECK_LIMIT_MS = 10000
   const TRANSPORT_FAILURES = [408, 502, 503, 504]
   const OPEN = new Set(["CREATED", "REQUIRES_ACTION", "PROCESSING", "CAPTURING"])
+  const KEY_REFUSED = {
+    PUBLISHABLE_KEY_REQUIRED: "publishable_key_invalid",
+    PUBLISHABLE_KEY_INVALID: "publishable_key_invalid",
+    PUBLISHABLE_KEY_WRONG_MODE: "publishable_key_wrong_mode",
+  }
   const SESSION_ENDED = new Set(["SESSION_EXPIRED", "SESSION_CANCELED", "SESSION_COMPLETE", "INTENT_PAID", "INTENT_CANCELED"])
   const ROLES = ["number", "expiryMonth", "expiryYear", "securityCode"]
   const ERROR_KEY = { number: "number", expiryMonth: "expiry", expiryYear: "expiry", securityCode: "cvc" }
@@ -40,6 +45,8 @@
   const state = {
     parent: null,
     secret: "",
+    key: "",
+    refused: false,
     checkout: null,
     card: null,
     cardReady: false,
@@ -86,6 +93,7 @@
           "Connect-Protocol-Version": "1",
           "Accept-Language": data.lang,
           Authorization: `Bearer ${state.secret}`,
+          "Fidraq-Publishable-Key": state.key,
         },
         body: JSON.stringify(body),
         credentials: "omit",
@@ -1052,6 +1060,12 @@
     try {
       checkout = await call("GetCheckout", { checkoutSessionId: data.sessionId })
     } catch (error) {
+      if (Object.hasOwn(KEY_REFUSED, error.reason)) {
+        state.refused = true
+        document.body.hidden = true
+        post({ type: "refused", reason: KEY_REFUSED[error.reason], message: error.message })
+        return false
+      }
       emit("error", { error: errorOf(error.network ? "network" : "api_error", error.message) })
       return false
     }
@@ -1232,6 +1246,7 @@
     state.parent = origin
     clearInterval(state.hello)
     state.secret = message.secret
+    state.key = typeof message.key === "string" ? message.key : ""
     applyAppearance(message.appearance)
     compact(message.compact)
     watchSize()
@@ -1240,6 +1255,9 @@
     const card = openCard(prepared, checked)
     const open = await checked
     await card
+    if (state.refused) {
+      return
+    }
     post({ type: "ready", fields: data.fields })
     if (open && state.cardReady) {
       emit("open")

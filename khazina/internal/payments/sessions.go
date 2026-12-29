@@ -234,6 +234,7 @@ func (s *Sessions) View(ctx context.Context, r ViewCheckoutSessionRequest) (*Che
 		Customer:     session.Customer,
 		Form:         session.Fields.Form(),
 		TestMode:     session.Environment == store.EnvironmentTest,
+		Key:          PublishableKey{AccountID: session.AccountID, Environment: session.Environment},
 		Methods:      []gateway.MethodType{},
 		CardBrands:   []gateway.CardBrand{},
 	}

@@ -18,6 +18,14 @@ export const createApiKey: typeof ApiKeyService["method"]["createApiKey"];
  */
 export const listApiKeys: typeof ApiKeyService["method"]["listApiKeys"];
 /**
+ * Gets an account's publishable key in one environment: the key that
+ * fidraq.js takes in the merchant's page. It is not a secret, it is worked
+ * out from the account and never stored, and it cannot be revoked.
+ *
+ * @generated from rpc fidraq.dashboard.developer.v1.ApiKeyService.GetPublishableKey
+ */
+export const getPublishableKey: typeof ApiKeyService["method"]["getPublishableKey"];
+/**
  * Revokes a key. Calls made with it fail at once.
  *
  * @generated from rpc fidraq.dashboard.developer.v1.ApiKeyService.DeleteApiKey

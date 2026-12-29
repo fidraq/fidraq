@@ -76,7 +76,7 @@ func (s *shop) asUser() context.Context {
 }
 
 func (s *shop) asCustomer(session *CheckoutSession) context.Context {
-	return WithCaller(s.ctx, Customer{SessionID: session.ID})
+	return WithCaller(s.ctx, Customer{SessionID: session.ID, Key: PublishableKey{AccountID: session.AccountID, Environment: session.Environment}})
 }
 
 func (s *shop) session(change ...func(*CreateCheckoutSessionRequest)) *CheckoutSession {
@@ -1386,4 +1386,41 @@ func TestACreateRefusesAnAmountWithoutEveryMinorDigit(t *testing.T) {
 		_, err := s.sessions.Create(s.asUser(), CreateCheckoutSessionRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest, Money: exact})
 		require.NoError(t, err, "%s %s", exact.Amount, exact.Currency)
 	}
+}
+
+func TestACustomerReachesASessionOnlyWithItsAccountsKeyInItsMode(t *testing.T) {
+	s := newShop(t)
+	cs := s.session()
+	other := s.seed.Account()
+	view := func(key CustomerKey) (*CheckoutView, error) {
+		return s.sessions.View(WithCaller(s.ctx, Customer{SessionID: cs.ID, Key: key}), ViewCheckoutSessionRequest{ID: cs.ID})
+	}
+	own := PublishableKey{AccountID: s.account.ID, Environment: store.EnvironmentTest}
+
+	got, err := view(own)
+	require.NoError(t, err)
+	require.Equal(t, own, got.Key, "the view names the key that opens it, for Fidraq's own hosted page")
+	_, err = view(OwnPage{})
+	require.NoError(t, err, "Fidraq's own pages are opened by their address")
+
+	for name, c := range map[string]struct {
+		key  CustomerKey
+		want reason.Reason
+	}{
+		"no key at all, as a caller built without one": {nil, reason.PublishableKeyRequired},
+		"another account's key":                        {PublishableKey{AccountID: other.ID, Environment: store.EnvironmentTest}, reason.PublishableKeyInvalid},
+		"the account's key in the other mode":          {PublishableKey{AccountID: s.account.ID, Environment: store.EnvironmentLive}, reason.PublishableKeyWrongMode},
+		"another account's key in the other mode":      {PublishableKey{AccountID: other.ID, Environment: store.EnvironmentLive}, reason.PublishableKeyInvalid},
+	} {
+		_, err := view(c.key)
+		require.ErrorIs(t, err, ErrUnauthenticated, name)
+		requireReason(t, err, c.want)
+	}
+
+	_, err = s.intents.CreateAttempt(WithCaller(s.ctx, Customer{SessionID: cs.ID, Key: PublishableKey{AccountID: s.account.ID, Environment: store.EnvironmentLive}}), s.attemptRequest(cs, "tok-ok"))
+	requireReason(t, err, reason.PublishableKeyWrongMode)
+	require.Zero(t, s.fake.Prepares(), "a refused key never reaches the gateway")
+	attempts, err := s.q.ListPaymentAttempts(s.ctx, cs.Intent.ID)
+	require.NoError(t, err)
+	require.Empty(t, attempts, "and starts no attempt")
 }

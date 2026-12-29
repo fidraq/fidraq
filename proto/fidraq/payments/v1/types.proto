@@ -259,7 +259,7 @@ message CheckoutSession {
       example: {yaml: "https://checkout.fidraq.com/c/cs_4Vq8hT2mXkP9nR7wLcB3dZ"}
     }
   ];
-  // The key fidraq.js needs to show this session in the browser. Set only for
+  // The secret fidraq.js needs to show this session in the browser. Set only for
   // EMBEDDED_PAGE and ELEMENTS. Hand it to your own page only,
   // never log it or put it in a URL.
   string client_secret = 10 [(google.api.field_behavior) = OUTPUT_ONLY];

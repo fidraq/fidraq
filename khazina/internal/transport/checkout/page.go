@@ -136,6 +136,7 @@ func (p *Pages) MountAssets(r chi.Router) {
 type pageData struct {
 	SessionID    string            `json:"sessionId"`
 	ClientSecret string            `json:"clientSecret,omitempty"`
+	Key          string            `json:"key,omitempty"`
 	Embedded     bool              `json:"embedded"`
 	ReturnURL    string            `json:"returnUrl,omitempty"`
 	Lang         string            `json:"lang"`
@@ -176,7 +177,7 @@ func (p *Pages) view(w http.ResponseWriter, r *http.Request, framed bool) (conte
 		p.refuse(w, ctx, c, framed, refusedTooMany, nil)
 		return ctx, c, nil, false
 	}
-	ctx = payments.WithCaller(ctx, payments.Customer{SessionID: sessionID})
+	ctx = payments.WithCaller(ctx, payments.Customer{SessionID: sessionID, Key: payments.OwnPage{}})
 	view, err := p.sessions.View(ctx, payments.ViewCheckoutSessionRequest{ID: sessionID})
 	if err != nil {
 		p.refuse(w, ctx, c, framed, refusedError, err)
@@ -267,6 +268,10 @@ func (p *Pages) page(w http.ResponseWriter, r *http.Request, ctx context.Context
 	}
 	if !embedded {
 		data.ClientSecret = view.ClientSecret
+		if data.Key, err = encodeKey(view.Key); err != nil {
+			p.failed(w, ctx, c, err)
+			return
+		}
 	}
 	p.render(w, ctx, http.StatusOK, nil, pageAncestors(view), pages.CheckoutPage(pages.Checkout{
 		Copy:   c,
@@ -427,7 +432,7 @@ func (p *Pages) returned(w http.ResponseWriter, r *http.Request) {
 	case !allowed:
 		log.Ctx(ctx).Warn().Msg("the bank's return was over the checkout limit; the checkout continues the attempt itself")
 	}
-	ctx = payments.WithCaller(ctx, payments.Customer{SessionID: sessionID})
+	ctx = payments.WithCaller(ctx, payments.Customer{SessionID: sessionID, Key: payments.OwnPage{}})
 	if err == nil && allowed {
 		if _, err := p.intents.ContinueAttempt(ctx, payments.ContinueAttemptRequest{ID: attemptID}); err != nil {
 			log.Ctx(ctx).Warn().Err(err).Msg("continuing an attempt after the bank's return failed; the checkout continues it itself")

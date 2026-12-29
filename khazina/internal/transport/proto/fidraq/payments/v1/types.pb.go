@@ -1006,7 +1006,7 @@ type CheckoutSession struct {
 	CustomerDetails *CustomerDetails `protobuf:"bytes,8,opt,name=customer_details,json=customerDetails,proto3" json:"customer_details,omitempty"`
 	// The Fidraq page to send the customer to. Set only for HOSTED_PAGE.
 	Url string `protobuf:"bytes,9,opt,name=url,proto3" json:"url,omitempty"`
-	// The key fidraq.js needs to show this session in the browser. Set only for
+	// The secret fidraq.js needs to show this session in the browser. Set only for
 	// EMBEDDED_PAGE and ELEMENTS. Hand it to your own page only,
 	// never log it or put it in a URL.
 	ClientSecret string `protobuf:"bytes,10,opt,name=client_secret,json=clientSecret,proto3" json:"client_secret,omitempty"`

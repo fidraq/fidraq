@@ -74,10 +74,13 @@ export type FidraqErrorCode =
   | "confirm_in_progress"
   | "element_not_mounted"
   | "element_not_ready"
+  | "publishable_key_invalid"
+  | "publishable_key_wrong_mode"
   | "network"
   | "api_error";
 
 export type FidraqUsageErrorCode =
+  | "invalid_publishable_key"
   | "invalid_client_secret"
   | "invalid_mount_target"
   | "invalid_handler"
@@ -148,7 +151,7 @@ export interface Fidraq {
 
 declare global {
   interface Window {
-    Fidraq: (options?: FidraqOptions) => Fidraq;
+    Fidraq: (publishableKey: string, options?: FidraqOptions) => Fidraq;
   }
-  function Fidraq(options?: FidraqOptions): Fidraq;
+  function Fidraq(publishableKey: string, options?: FidraqOptions): Fidraq;
 }

@@ -70,7 +70,7 @@ func TestBrowsersReachTheCheckoutAPIOnlyFromFidraqsOwnPages(t *testing.T) {
 	a.addDomain("shop.example", paymentspbv1.Environment_TEST)
 	cs := a.session()
 	from := func(origin string) error {
-		ctx := with(a.ctx, map[string]string{"Authorization": "Bearer " + cs.ClientSecret, "X-Forwarded-For": "212.26.0.1", "Origin": origin})
+		ctx := with(a.ctx, a.customer(cs.ClientSecret, map[string]string{"Origin": origin}))
 		_, err := a.checkout.GetCheckout(ctx, &checkoutpbv1.GetCheckoutRequest{CheckoutSessionId: cs.Id})
 		return err
 	}

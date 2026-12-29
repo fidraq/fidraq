@@ -407,7 +407,7 @@ export declare type CheckoutSession = Message<"fidraq.payments.v1.CheckoutSessio
   url: string;
 
   /**
-   * The key fidraq.js needs to show this session in the browser. Set only for
+   * The secret fidraq.js needs to show this session in the browser. Set only for
    * EMBEDDED_PAGE and ELEMENTS. Hand it to your own page only,
    * never log it or put it in a URL.
    *

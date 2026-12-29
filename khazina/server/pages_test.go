@@ -395,8 +395,9 @@ func TestTwoTabsGetTheActiveAttemptInTheErrorTheScriptReads(t *testing.T) {
 	req, err := http.NewRequestWithContext(a.ctx, http.MethodPost, a.url+"/fidraq.checkout.v1.CheckoutService/CreateAttempt", strings.NewReader(string(body)))
 	require.NoError(t, err)
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+a.secretOf(cs))
-	req.Header.Set("X-Forwarded-For", "212.26.0.1")
+	for name, value := range a.customer(a.secretOf(cs), nil) {
+		req.Header.Set(name, value)
+	}
 	res, err := http.DefaultClient.Do(req)
 	require.NoError(t, err)
 	defer func() { require.NoError(t, res.Body.Close()) }()

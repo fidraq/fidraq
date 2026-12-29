@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -268,8 +269,21 @@ func (a *api) asMerchant() context.Context {
 	return a.as(a.login)
 }
 
+func (a *api) publishableKey(env identitystore.Environment) string {
+	a.t.Helper()
+	key, err := identity.EncodePublishableKey(identity.PublishableKey{AccountID: a.account.ID, Environment: env})
+	require.NoError(a.t, err)
+	return key
+}
+
+func (a *api) customer(secret string, more map[string]string) map[string]string {
+	headers := map[string]string{"Authorization": "Bearer " + secret, checkout.PublishableKeyHeader: a.publishableKey(identitystore.EnvironmentTest), "X-Forwarded-For": "212.26.0.1", "User-Agent": "Mozilla/5.0 (test)"}
+	maps.Copy(headers, more)
+	return headers
+}
+
 func (a *api) asCustomer(secret string) context.Context {
-	return with(a.ctx, map[string]string{"Authorization": "Bearer " + secret, "X-Forwarded-For": "212.26.0.1", "User-Agent": "Mozilla/5.0 (test)"})
+	return with(a.ctx, a.customer(secret, nil))
 }
 
 func (a *api) asArabicMerchant() context.Context {
@@ -277,7 +291,7 @@ func (a *api) asArabicMerchant() context.Context {
 }
 
 func (a *api) asArabicCustomer(secret string) context.Context {
-	return with(a.ctx, map[string]string{"Authorization": "Bearer " + secret, "X-Forwarded-For": "212.26.0.1", "User-Agent": "Mozilla/5.0 (test)", "Accept-Language": "ar"})
+	return with(a.ctx, a.customer(secret, map[string]string{"Accept-Language": "ar"}))
 }
 
 type apiError struct {
@@ -555,7 +569,7 @@ func TestTheCheckoutIsRateLimited(t *testing.T) {
 		return err
 	}
 	fromIP := func(secret, ip string) context.Context {
-		return with(a.ctx, map[string]string{"Authorization": "Bearer " + secret, "X-Forwarded-For": ip})
+		return with(a.ctx, a.customer(secret, map[string]string{"X-Forwarded-For": ip}))
 	}
 
 	require.NoError(t, prepare(fromIP(cs.ClientSecret, "212.26.0.1"), cs.Id))
@@ -595,7 +609,7 @@ func TestEveryCostlyCheckoutCallIsLimited(t *testing.T) {
 	for name, call := range calls {
 		n++
 		cs := a.session()
-		ctx := with(a.ctx, map[string]string{"Authorization": "Bearer " + cs.ClientSecret, "X-Forwarded-For": fmt.Sprintf("212.26.1.%d", n)})
+		ctx := with(a.ctx, a.customer(cs.ClientSecret, map[string]string{"X-Forwarded-For": fmt.Sprintf("212.26.1.%d", n)}))
 		for range 2 {
 			require.NotEqual(t, connect.CodeResourceExhausted, codeOrOK(call(ctx, cs)), name)
 		}

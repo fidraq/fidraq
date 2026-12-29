@@ -28,6 +28,7 @@ type APIKeyService interface {
 	Create(ctx context.Context, r identity.CreateAPIKeyRequest) (identity.APIKey, string, error)
 	List(ctx context.Context, r identity.ListAPIKeysRequest) ([]identity.APIKey, error)
 	Revoke(ctx context.Context, r identity.RevokeAPIKeyRequest) error
+	Publishable(ctx context.Context, r identity.PublishableKeyRequest) (string, error)
 }
 
 type service struct {
@@ -89,6 +90,26 @@ func (s *service) ListApiKeys(ctx context.Context, r *developerpbv1.ListApiKeysR
 		out.ApiKeys = append(out.ApiKeys, mapped)
 	}
 	return out, nil
+}
+
+func (s *service) GetPublishableKey(ctx context.Context, r *developerpbv1.GetPublishableKeyRequest) (*developerpbv1.PublishableKey, error) {
+	userID, err := fidraqcontext.UserID(ctx)
+	if err != nil {
+		return nil, apierr.New(ctx, connect.CodeUnauthenticated, reason.SignInAgain)
+	}
+	accountID, err := rpc.Decode(ctx, publicid.Account, r.AccountId)
+	if err != nil {
+		return nil, err
+	}
+	env, err := rpc.Reverse(ctx, environments, r.Environment, "environment")
+	if err != nil {
+		return nil, err
+	}
+	key, err := s.keys.Publishable(ctx, identity.PublishableKeyRequest{UserID: userID, AccountID: accountID, Environment: env})
+	if err != nil {
+		return nil, keyError(ctx, err)
+	}
+	return &developerpbv1.PublishableKey{Key: key, Environment: r.Environment}, nil
 }
 
 func (s *service) DeleteApiKey(ctx context.Context, r *developerpbv1.DeleteApiKeyRequest) (*emptypb.Empty, error) {

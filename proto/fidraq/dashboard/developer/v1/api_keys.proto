@@ -27,6 +27,13 @@ service ApiKeyService {
     option (google.api.http) = {get: "/dashboard/v1/apiKeys"};
   }
 
+  // Gets an account's publishable key in one environment: the key that
+  // fidraq.js takes in the merchant's page. It is not a secret, it is worked
+  // out from the account and never stored, and it cannot be revoked.
+  rpc GetPublishableKey(GetPublishableKeyRequest) returns (PublishableKey) {
+    option (google.api.http) = {get: "/dashboard/v1/publishableKey"};
+  }
+
   // Revokes a key. Calls made with it fail at once.
   rpc DeleteApiKey(DeleteApiKeyRequest) returns (google.protobuf.Empty) {
     option (google.api.http) = {delete: "/dashboard/v1/apiKeys/{api_key_id}"};
@@ -85,6 +92,23 @@ message ListApiKeysResponse {
   repeated ApiKey api_keys = 1;
 }
 
+// The request for GetPublishableKey.
+message GetPublishableKeyRequest {
+  // The account whose key to get.
+  string account_id = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).string.pattern = "^acct_[0-9A-Za-z]{22}$"
+  ];
+  // The environment the key works in.
+  Environment environment = 2 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).enum = {
+      defined_only: true
+      not_in: [0]
+    }
+  ];
+}
+
 // The request for DeleteApiKey.
 message DeleteApiKeyRequest {
   // The key's id, starting with key_.
@@ -113,6 +137,15 @@ message ApiKey {
   // The secret to send as the bearer token, starting with sk_test_ or
   // sk_live_. Set only in CreateApiKey's answer, and never again.
   string secret = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// An account's publishable key in one environment.
+message PublishableKey {
+  // The key to pass to fidraq.js, starting with pk_test_ or pk_live_. Safe to
+  // show in a page.
+  string key = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The environment the key works in.
+  Environment environment = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 // The person who created a key.

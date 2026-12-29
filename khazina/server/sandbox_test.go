@@ -42,11 +42,10 @@ func TestSandboxAPaymentThroughTheAPI(t *testing.T) {
 	})
 	require.NoError(t, err)
 	cs := created
-	customer := with(a.ctx, map[string]string{
-		"Authorization":   "Bearer " + a.secretOf(cs),
+	customer := with(a.ctx, a.customer(a.secretOf(cs), map[string]string{
 		"X-Forwarded-For": mpgstest.PublicIP,
 		"User-Agent":      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-	})
+	}))
 
 	prepared, err := a.checkout.PrepareMethod(customer, &checkoutpbv1.PrepareMethodRequest{CheckoutSessionId: cs.Id, Method: checkoutpbv1.PaymentMethod_CARD})
 	require.NoError(t, err)

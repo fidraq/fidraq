@@ -15,15 +15,26 @@ type (
 	Customer struct {
 		SessionID uuid.UUID
 		Origin    string
+		Key       CustomerKey
 	}
-	User   struct{ UserID uuid.UUID }
-	APIKey struct {
+	PublishableKey struct {
+		AccountID   uuid.UUID
+		Environment store.Environment
+	}
+	OwnPage struct{}
+	User    struct{ UserID uuid.UUID }
+	APIKey  struct {
 		KeyID       uuid.UUID
 		AccountID   uuid.UUID
 		Environment store.Environment
 	}
 	Visitor struct{}
 )
+
+type CustomerKey interface{ isCustomerKey() }
+
+func (PublishableKey) isCustomerKey() {}
+func (OwnPage) isCustomerKey()        {}
 
 type Merchant interface {
 	Caller

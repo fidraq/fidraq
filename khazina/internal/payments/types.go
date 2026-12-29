@@ -156,6 +156,7 @@ type CheckoutView struct {
 	Form          CustomerForm
 	Entered       CustomerDetails
 	TestMode      bool
+	Key           PublishableKey
 	Methods       []gateway.MethodType
 	CardBrands    []gateway.CardBrand
 	ClientOrigins []string

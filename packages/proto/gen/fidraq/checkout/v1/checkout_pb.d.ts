@@ -1105,9 +1105,11 @@ export declare const UiModeSchema: GenEnum<UiMode>;
 /**
  * The customer's side of a checkout session, used by fidraq.js. Every call is
  * authorized by the session's client secret sent as the bearer token, and only
- * reaches that session. Browsers may call it only from Fidraq's own checkout
- * pages; a merchant's page goes through the payment element frame fidraq.js
- * mounts. Servers may call it without an Origin header.
+ * reaches that session. Every call also names the merchant with the account's
+ * publishable key in the Fidraq-Publishable-Key header, which must be the key
+ * of the session's own account and environment. Browsers may call it only from
+ * Fidraq's own checkout pages; a merchant's page goes through the payment
+ * element frame fidraq.js mounts. Servers may call it without an Origin header.
  *
  * @generated from service fidraq.checkout.v1.CheckoutService
  */

@@ -100,6 +100,33 @@ export declare type ListApiKeysResponse = Message<"fidraq.dashboard.developer.v1
 export declare const ListApiKeysResponseSchema: GenMessage<ListApiKeysResponse>;
 
 /**
+ * The request for GetPublishableKey.
+ *
+ * @generated from message fidraq.dashboard.developer.v1.GetPublishableKeyRequest
+ */
+export declare type GetPublishableKeyRequest = Message<"fidraq.dashboard.developer.v1.GetPublishableKeyRequest"> & {
+  /**
+   * The account whose key to get.
+   *
+   * @generated from field: string account_id = 1;
+   */
+  accountId: string;
+
+  /**
+   * The environment the key works in.
+   *
+   * @generated from field: fidraq.dashboard.developer.v1.Environment environment = 2;
+   */
+  environment: Environment;
+};
+
+/**
+ * Describes the message fidraq.dashboard.developer.v1.GetPublishableKeyRequest.
+ * Use `create(GetPublishableKeyRequestSchema)` to create a new message.
+ */
+export declare const GetPublishableKeyRequestSchema: GenMessage<GetPublishableKeyRequest>;
+
+/**
  * The request for DeleteApiKey.
  *
  * @generated from message fidraq.dashboard.developer.v1.DeleteApiKeyRequest
@@ -190,6 +217,34 @@ export declare type ApiKey = Message<"fidraq.dashboard.developer.v1.ApiKey"> & {
 export declare const ApiKeySchema: GenMessage<ApiKey>;
 
 /**
+ * An account's publishable key in one environment.
+ *
+ * @generated from message fidraq.dashboard.developer.v1.PublishableKey
+ */
+export declare type PublishableKey = Message<"fidraq.dashboard.developer.v1.PublishableKey"> & {
+  /**
+   * The key to pass to fidraq.js, starting with pk_test_ or pk_live_. Safe to
+   * show in a page.
+   *
+   * @generated from field: string key = 1;
+   */
+  key: string;
+
+  /**
+   * The environment the key works in.
+   *
+   * @generated from field: fidraq.dashboard.developer.v1.Environment environment = 2;
+   */
+  environment: Environment;
+};
+
+/**
+ * Describes the message fidraq.dashboard.developer.v1.PublishableKey.
+ * Use `create(PublishableKeySchema)` to create a new message.
+ */
+export declare const PublishableKeySchema: GenMessage<PublishableKey>;
+
+/**
  * The person who created a key.
  *
  * @generated from message fidraq.dashboard.developer.v1.Creator
@@ -277,6 +332,18 @@ export declare const ApiKeyService: GenService<{
     methodKind: "unary";
     input: typeof ListApiKeysRequestSchema;
     output: typeof ListApiKeysResponseSchema;
+  },
+  /**
+   * Gets an account's publishable key in one environment: the key that
+   * fidraq.js takes in the merchant's page. It is not a secret, it is worked
+   * out from the account and never stored, and it cannot be revoked.
+   *
+   * @generated from rpc fidraq.dashboard.developer.v1.ApiKeyService.GetPublishableKey
+   */
+  getPublishableKey: {
+    methodKind: "unary";
+    input: typeof GetPublishableKeyRequestSchema;
+    output: typeof PublishableKeySchema;
   },
   /**
    * Revokes a key. Calls made with it fail at once.
