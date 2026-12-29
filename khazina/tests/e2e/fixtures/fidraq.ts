@@ -80,6 +80,11 @@ export async function apiKey(token: string, accountId: string): Promise<{ id: st
   return { id, secret };
 }
 
+export async function publishableKey(m: Merchant, environment: KeyEnvironment = KeyEnvironment.TEST): Promise<string> {
+  const { key } = await dashboard(ApiKeyService, m.token).getPublishableKey({ accountId: m.accountId, environment });
+  return key;
+}
+
 export async function checkoutSession(m: Merchant, amount: string, description: string, mode: CheckoutSession_UiMode = CheckoutSession_UiMode.HOSTED_PAGE, returnUrl = ''): Promise<CheckoutSession> {
   return api(CheckoutSessionService, m).createCheckoutSession({
     uiMode: mode,

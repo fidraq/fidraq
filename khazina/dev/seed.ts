@@ -16,6 +16,7 @@ const shopPort = Number(process.env.DEV_SHOP_PORT ?? '4242');
 const shop = `http://localhost:${shopPort}`;
 const api = process.env.API_URL ?? 'http://localhost:8080';
 const keyFile = path.resolve(import.meta.dir, '.shop-key');
+const publishableKeyFile = path.resolve(import.meta.dir, '.shop-publishable-key');
 
 type Merchant = { session: string; accountId: string };
 
@@ -142,6 +143,19 @@ async function shopKey(m: Merchant) {
   console.log(`✓ made a test secret key for the dev shop and saved it in ${path.relative(process.cwd(), keyFile)} (git ignores it)`);
 }
 
+async function shopPublishableKey(m: Merchant) {
+  const { key } = await client(ApiKeyService, dashboardApi, { session: m.session }).getPublishableKey({ accountId: m.accountId, environment: KeyEnvironment.TEST });
+  const fresh = `${publishableKeyFile}.${process.pid}`;
+  fs.writeFileSync(fresh, `${key}\n`);
+  fs.renameSync(fresh, publishableKeyFile);
+  console.log(`✓ saved the dev account's test publishable key in ${path.relative(process.cwd(), publishableKeyFile)} for fidraq.js in the dev shop`);
+}
+
+function readShopPublishableKey(): string {
+  if (!fs.existsSync(publishableKeyFile)) throw new Error('The dev shop has no publishable key yet. Run mise run dev:seed first.');
+  return fs.readFileSync(publishableKeyFile, 'utf8').trim();
+}
+
 function readShopKey(): string {
   if (!fs.existsSync(keyFile)) throw new Error('The dev shop has no secret key yet. Run mise run dev:seed first.');
   return fs.readFileSync(keyFile, 'utf8').trim();
@@ -181,6 +195,7 @@ async function setup() {
   await connectGateway(merchant);
   await addLocalhost(merchant);
   await shopKey(merchant);
+  await shopPublishableKey(merchant);
   const hosted = await session(readShopKey(), 'HOSTED_PAGE', 'Dev order', '1.250');
   console.log(`\nHosted checkout: ${hosted.url}`);
   console.log(`Dashboard:       ${dashboardUrl} (sign in as ${email}, the link lands in ${mailpit})`);
@@ -197,6 +212,7 @@ function page(title: string, body: string) {
 async function serveShop() {
   const secret = readShopKey();
   if (!(await keyWorks(secret))) throw new Error('The dev shop key no longer works, maybe after mise run dev:reset. Run mise run dev:seed to make a new one.');
+  const publishableKey = JSON.stringify(readShopPublishableKey());
   const sdk = new URL('/v1/fidraq.js', checkoutBase).href;
 
   Bun.serve({
@@ -217,7 +233,7 @@ async function serveShop() {
         return html(page('Embedded checkout', `<h1>Checkout</h1><div id="checkout"></div>
 <script src="${sdk}"></script>
 <script>
-Fidraq().initEmbeddedCheckout({ clientSecret: ${JSON.stringify(s.clientSecret)} }).then((c) => c.mount('#checkout'))
+Fidraq(${publishableKey}).initEmbeddedCheckout({ clientSecret: ${JSON.stringify(s.clientSecret)} }).then((c) => c.mount('#checkout'))
 </script>`));
       }
       if (url.pathname === '/elements') {
@@ -227,7 +243,7 @@ Fidraq().initEmbeddedCheckout({ clientSecret: ${JSON.stringify(s.clientSecret)} 
 <script src="${sdk}"></script>
 <script>
 (async () => {
-  const checkout = await Fidraq().initCheckout({ clientSecret: ${JSON.stringify(s.clientSecret)}, appearance: { variables: { colorPrimary: '#0b6e4f', borderRadius: '10px' } } })
+  const checkout = await Fidraq(${publishableKey}).initCheckout({ clientSecret: ${JSON.stringify(s.clientSecret)}, appearance: { variables: { colorPrimary: '#0b6e4f', borderRadius: '10px' } } })
   const pay = document.getElementById('pay')
   const error = document.getElementById('error')
   checkout.on('change', (e) => { pay.disabled = e.status !== 'open'; error.textContent = e.error?.message ?? '' })

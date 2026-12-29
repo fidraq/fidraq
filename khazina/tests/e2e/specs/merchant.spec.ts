@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures/test';
-import { cardFormReady, expectPaid, fillCard, fillDetails, frictionlessCard, paidAttempt, paymentElement, sandboxMerchant, watchForPolicyViolations } from '../fixtures/fidraq';
+import { cardFormReady, expectPaid, fillCard, fillDetails, frictionlessCard, paidAttempt, paymentElement, publishableKey, sandboxMerchant, watchForPolicyViolations } from '../fixtures/fidraq';
 import { copy, dashboard, expectHome, signInThroughDashboard } from '../fixtures/dashboard';
 
 const sandboxMerchantEmail = 'sandbox-merchant@example.com';
@@ -62,6 +62,10 @@ test('a merchant sells through a payment link and sees the payment in the dashbo
   await expect(page.locator('pre').filter({ hasText: /"apiOperation"\s*:\s*"PAY"/ }).first(), 'opening a request shows what was sent to the bank').toBeVisible();
 
   await page.goto(`${testMode}/developers/api-keys`);
+  await expect(page.getByRole('heading', { name: t('api_keys_publishable_title') })).toBeVisible();
+  await expect(page.getByText(t('api_keys_publishable_note'))).toBeVisible();
+  await expect(page.locator('code').filter({ hasText: /^pk_/ }), 'the page shows the key fidraq.js takes for this account in test mode').toHaveText(await publishableKey(merchant));
+  await expect(page.getByRole('button', { name: t('api_keys_publishable_copy') })).toBeVisible();
   await page.getByRole('button', { name: t('api_key_create') }).first().click();
   await page.getByLabel(t('api_key_name')).fill('Riyadh shop server');
   await page.getByRole('dialog').getByRole('button', { name: t('api_key_create') }).click();
