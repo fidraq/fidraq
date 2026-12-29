@@ -99,7 +99,7 @@ func waitForWriter(ctx context.Context, cfg *pgconn.Config, wait time.Duration) 
 	pause := writerRetryFirst
 	waited := false
 	for {
-		conn, err := pgconn.ConnectConfig(ctx, cfg)
+		conn, err := attempt(ctx, func(try context.Context) (*pgconn.PgConn, error) { return pgconn.ConnectConfig(try, cfg) })
 		if err == nil {
 			if waited {
 				log.Ctx(ctx).Info().Dur("waited", time.Since(started)).Msg("the database accepts connections again")
@@ -116,14 +116,22 @@ func waitForWriter(ctx context.Context, cfg *pgconn.Config, wait time.Duration) 
 		}
 		select {
 		case <-ctx.Done():
-			if closed.Err() != nil {
-				return fmt.Errorf("the database pool closed while a request waited for the database: %s", err.Error())
-			}
-			return fmt.Errorf("%w for %s: %s", ErrDatabaseAway, wait, err.Error())
 		case <-time.After(pause):
+		}
+		if closed.Err() != nil {
+			return fmt.Errorf("the database pool closed while a request waited for the database: %s", err.Error())
+		}
+		if ctx.Err() != nil {
+			return fmt.Errorf("%w for %s: %s", ErrDatabaseAway, wait, err.Error())
 		}
 		pause = min(pause*2, writerRetryLast)
 	}
+}
+
+func attempt[C any](ctx context.Context, connect func(context.Context) (C, error)) (C, error) {
+	ctx, cancel := context.WithTimeout(ctx, connectAttempt)
+	defer cancel()
+	return connect(ctx)
 }
 
 func writerAway(err error) bool {
@@ -161,7 +169,7 @@ const migrateLock int64 = 4_736_120_955_817
 
 const (
 	databaseWait     = 2 * time.Minute
-	connectAttempt   = 5 * time.Second
+	connectAttempt   = 2 * time.Second
 	writerWait       = 20 * time.Second
 	writerRetryFirst = 50 * time.Millisecond
 	writerRetryLast  = 500 * time.Millisecond
@@ -185,9 +193,7 @@ func connectWhenUp(ctx context.Context, dsn string) (*pgx.Conn, error) {
 	ctx, cancel := context.WithTimeout(ctx, databaseWait)
 	defer cancel()
 	for {
-		attempt, cancelAttempt := context.WithTimeout(ctx, connectAttempt)
-		conn, err := pgx.Connect(attempt, dsn)
-		cancelAttempt()
+		conn, err := attempt(ctx, func(try context.Context) (*pgx.Conn, error) { return pgx.Connect(try, dsn) })
 		if err == nil {
 			return conn, nil
 		}

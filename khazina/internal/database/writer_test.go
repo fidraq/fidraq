@@ -77,6 +77,26 @@ func TestRequestsThatArriveWhileTheDatabaseWriterMovesWaitForTheNewOne(t *testin
 	require.LessOrEqual(t, writer.LoginsServed()-loginsBeforeTheMove, requests+requests/2, "the new writer got close to two logins for every waiting request; the waiting requests must share one check that it is back")
 }
 
+func TestARequestWhoseTryHangsConnectsOnceTheWriterAnswers(t *testing.T) {
+	t.Parallel()
+	writer, dsn := testutil.StartMovingWriter(t, testutil.EmptyDB(t))
+	var logs syncBuffer
+	logged := zerolog.New(&logs).WithContext(context.Background())
+	pool, err := database.NewPoolWaiting(logged, dsn, 30*time.Second)
+	require.NoError(t, err)
+	t.Cleanup(pool.Close)
+
+	writer.Become(testutil.WriterSilent)
+	done := make(chan error, 1)
+	go func() { done <- pay(logged, pool) }()
+	writer.WaitForTurnedAway(t, 1)
+	writer.Become(testutil.WriterServing)
+
+	require.NoError(t, <-done, "the request spent its whole wait on one try that never answered instead of trying again")
+	require.Equal(t, 1, strings.Count(logs.String(), "the database accepts connections again"))
+	require.NotContains(t, logs.String(), `"alert":"database_away"`)
+}
+
 func TestADatabaseThatStaysAwayFailsRequestsWithAPlainReasonAfterTheWait(t *testing.T) {
 	writer, dsn := testutil.StartMovingWriter(t, testutil.EmptyDB(t))
 	writer.Become(testutil.WriterGone)
