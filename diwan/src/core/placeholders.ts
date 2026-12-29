@@ -7,7 +7,8 @@ import { ListPaymentMethodDomainsResponseSchema, type ListPaymentMethodDomainsRe
 import { Organization_Role, WorkspaceSchema, type Workspace } from "@fidraq/proto/fidraq/dashboard/workspace/v1/workspace_pb"
 import { Gateway_Type, ListGatewaysResponseSchema, type ListGatewaysResponse } from "@fidraq/proto/fidraq/dashboard/gateway/v1/gateway_pb"
 import { ListGatewayRequestsResponseSchema, type ListGatewayRequestsResponse } from "@fidraq/proto/fidraq/dashboard/gateway/v1/gateway_requests_pb"
-import { ListApiKeysResponseSchema, type ListApiKeysResponse } from "@fidraq/proto/fidraq/dashboard/developer/v1/api_keys_pb"
+import { ListApiKeysResponseSchema, PublishableKeySchema, type ListApiKeysResponse, type PublishableKey } from "@fidraq/proto/fidraq/dashboard/developer/v1/api_keys_pb"
+import type { Mode } from "@/core/mode"
 import {
   ListWebhookDeliveriesResponseSchema,
   ListWebhookEndpointsResponseSchema,
@@ -112,6 +113,10 @@ export function placeholderApiKeys(): ListApiKeysResponse {
   return create(ListApiKeysResponseSchema, {
     apiKeys: ["Shop server", "Order sync"].map((displayName, i) => ({ id: `placeholder_${i}`, displayName, secretHint: "aB3d", creator: { displayName: "Owner", email: "owner@example.com" }, createTime: timestampNow() })),
   })
+}
+
+export function placeholderPublishableKey(mode: Mode): PublishableKey {
+  return create(PublishableKeySchema, { key: `pk_${mode}_${"0".repeat(28)}` })
 }
 
 export function placeholderGateways(): ListGatewaysResponse {

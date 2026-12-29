@@ -1,10 +1,10 @@
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 import { createFileRoute } from "@tanstack/react-router"
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query"
 import { createConnectQueryKey, useMutation } from "@connectrpc/connect-query"
 import { Key, Plus, Trash, WarningCircle } from "@phosphor-icons/react"
 import { toast } from "sonner"
-import { createApiKey, deleteApiKey, listApiKeys } from "@fidraq/proto/fidraq/dashboard/developer/v1/api_keys-ApiKeyService_connectquery"
+import { createApiKey, deleteApiKey, getPublishableKey, listApiKeys } from "@fidraq/proto/fidraq/dashboard/developer/v1/api_keys-ApiKeyService_connectquery"
 import { ApiKeyService, type ApiKey } from "@fidraq/proto/fidraq/dashboard/developer/v1/api_keys_pb"
 import { queryOf, workspaceQuery } from "@/core/api/queries"
 import { problemOf } from "@/core/errors"
@@ -23,16 +23,18 @@ import { formatDateTime } from "@/lib/format"
 import { m } from "@/paraglide/messages"
 import { useTimeZone } from "@/core/timezone"
 import { useLoaded } from "@/hooks/use-loaded"
-import { placeholderApiKeys } from "@/core/placeholders"
+import { placeholderApiKeys, placeholderPublishableKey } from "@/core/placeholders"
 import agentPrompt from "@/../../docs/agent-prompt.md?raw"
 import { isolate } from "@/lib/bidi"
 
 const keysQuery = (accountId: string, mode: Mode) => queryOf(listApiKeys, { accountId, environment: developerEnvironment(mode) })
+const publishableKeyQuery = (accountId: string, mode: Mode) => queryOf(getPublishableKey, { accountId, environment: developerEnvironment(mode) })
 
 export const Route = createFileRoute("/_app/$accountId/{-$mode}/developers/api-keys")({
   loader: async ({ context, params }) => {
     const workspace = await context.queryClient.ensureQueryData(workspaceQuery())
     if (canManage(workspace.organizations.find((o) => o.accounts.some((a) => a.id === params.accountId)))) {
+      void context.queryClient.prefetchQuery(publishableKeyQuery(params.accountId, context.mode))
       void context.queryClient.prefetchQuery(keysQuery(params.accountId, context.mode))
     }
   },
@@ -75,66 +77,99 @@ function KeyList() {
   const keys = data.apiKeys
   return (
     <>
-      <PageHeader title={m.nav_api_keys()} actions={!loading && keys.length > 0 ? create : undefined}>
-        <p className="max-w-2xl text-sm text-muted-foreground">{m.api_keys_intro()}</p>
-      </PageHeader>
-      {!loading && keys.length === 0 ? (
-        <EmptyState title={m.api_keys_empty_title()} body={m.api_keys_empty_body()} action={create} />
-      ) : (
-        <Skeletonize loading={loading}>
-          <Table className="max-md:hidden">
-            <TableHeader>
-              <TableRow className="hover:bg-transparent">
-                <TableHead>{m.api_key_name()}</TableHead>
-                <TableHead>{m.api_key_secret()}</TableHead>
-                <TableHead>{m.api_key_created_by()}</TableHead>
-                <TableHead>{m.api_key_created()}</TableHead>
-                <TableHead>{m.api_key_last_used()}</TableHead>
-                <TableHead className="w-12" />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {keys.map((key) => (
-                <TableRow key={key.id} className="hover:bg-transparent">
-                  <TableCell className="font-medium">
-                    <span className="flex items-center gap-2">
-                      <Key className="size-4 shrink-0 text-muted-foreground" />
-                      {key.displayName}
+      <PageHeader title={m.nav_api_keys()} actions={!loading && keys.length > 0 ? create : undefined} />
+      <div className="flex flex-col gap-10">
+        <PublishableKey />
+        <Section title={m.api_keys_secret_title()} hint={m.api_keys_intro()}>
+          {!loading && keys.length === 0 ? (
+            <EmptyState title={m.api_keys_empty_title()} body={m.api_keys_empty_body()} action={create} />
+          ) : (
+            <Skeletonize loading={loading}>
+              <Table className="max-md:hidden">
+                <TableHeader>
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead>{m.api_key_name()}</TableHead>
+                    <TableHead>{m.api_key_secret()}</TableHead>
+                    <TableHead>{m.api_key_created_by()}</TableHead>
+                    <TableHead>{m.api_key_created()}</TableHead>
+                    <TableHead>{m.api_key_last_used()}</TableHead>
+                    <TableHead className="w-12" />
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {keys.map((key) => (
+                    <TableRow key={key.id} className="hover:bg-transparent">
+                      <TableCell className="font-medium">
+                        <span className="flex items-center gap-2">
+                          <Key className="size-4 shrink-0 text-muted-foreground" />
+                          {key.displayName}
+                        </span>
+                      </TableCell>
+                      <TableCell>
+                        <MaskedKey apiKey={key} mode={mode} />
+                      </TableCell>
+                      <TableCell className="text-muted-foreground">{key.creator?.displayName || key.creator?.email}</TableCell>
+                      <TableCell className="text-muted-foreground tabular-nums">{formatDateTime(key.createTime)}</TableCell>
+                      <TableCell className="text-muted-foreground tabular-nums">{key.lastUseTime ? formatDateTime(key.lastUseTime) : m.api_key_never_used()}</TableCell>
+                      <TableCell className="text-end">
+                        <RevokeButton apiKey={key} onClick={() => setRevoking(key)} />
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+              <ul className="divide-y border-b md:hidden">
+                {keys.map((key) => (
+                  <li key={key.id} className="flex items-center justify-between gap-3 py-3">
+                    <span className="flex min-w-0 flex-col gap-1">
+                      <span className="truncate font-medium">{key.displayName}</span>
+                      <MaskedKey apiKey={key} mode={mode} />
+                      <span className="text-sm text-muted-foreground">
+                        {m.api_key_last_used()}: {key.lastUseTime ? formatDateTime(key.lastUseTime) : m.api_key_never_used()}
+                      </span>
                     </span>
-                  </TableCell>
-                  <TableCell>
-                    <MaskedKey apiKey={key} mode={mode} />
-                  </TableCell>
-                  <TableCell className="text-muted-foreground">{key.creator?.displayName || key.creator?.email}</TableCell>
-                  <TableCell className="text-muted-foreground tabular-nums">{formatDateTime(key.createTime)}</TableCell>
-                  <TableCell className="text-muted-foreground tabular-nums">{key.lastUseTime ? formatDateTime(key.lastUseTime) : m.api_key_never_used()}</TableCell>
-                  <TableCell className="text-end">
                     <RevokeButton apiKey={key} onClick={() => setRevoking(key)} />
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-          <ul className="divide-y border-y md:hidden">
-            {keys.map((key) => (
-              <li key={key.id} className="flex items-center justify-between gap-3 py-3">
-                <span className="flex min-w-0 flex-col gap-1">
-                  <span className="truncate font-medium">{key.displayName}</span>
-                  <MaskedKey apiKey={key} mode={mode} />
-                  <span className="text-sm text-muted-foreground">
-                    {m.api_key_last_used()}: {key.lastUseTime ? formatDateTime(key.lastUseTime) : m.api_key_never_used()}
-                  </span>
-                </span>
-                <RevokeButton apiKey={key} onClick={() => setRevoking(key)} />
-              </li>
-            ))}
-          </ul>
-        </Skeletonize>
-      )}
+                  </li>
+                ))}
+              </ul>
+            </Skeletonize>
+          )}
+        </Section>
+      </div>
       <AgentPrompt />
       <CreateKeyDialog open={creating} onOpenChange={setCreating} />
       <RevokeDialog apiKey={revoking} onClose={() => setRevoking(undefined)} />
     </>
+  )
+}
+
+function Section({ title, hint, children }: { title: string; hint: string; children: ReactNode }) {
+  return (
+    <section className="flex flex-col gap-4">
+      <div className="flex flex-col gap-1 border-b pb-3">
+        <h2 className="text-section">{title}</h2>
+        <p className="max-w-2xl text-sm text-muted-foreground">{hint}</p>
+      </div>
+      {children}
+    </section>
+  )
+}
+
+function PublishableKey() {
+  const { accountId } = Route.useParams()
+  const { mode } = Route.useRouteContext()
+  const { data, loading } = useLoaded(publishableKeyQuery(accountId, mode), () => placeholderPublishableKey(mode))
+  return (
+    <Section title={m.api_keys_publishable_title()} hint={m.api_keys_publishable_note()}>
+      <Skeletonize loading={loading}>
+        <div className="flex w-fit max-w-full items-center gap-2 rounded-md border bg-muted py-1 ps-3 pe-1">
+          <code className="min-w-0 font-mono text-xs break-all select-all sm:text-sm" dir="ltr">
+            {data.key}
+          </code>
+          <CopyButton value={data.key} label={m.api_keys_publishable_copy()} variant="ghost" size="icon-sm" />
+        </div>
+      </Skeletonize>
+    </Section>
   )
 }
 
