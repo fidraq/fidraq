@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/require"
 
@@ -122,14 +123,22 @@ func TestAConnectionThatHangsRightAfterTheWriterAnsweredFailsItsRequestAndLeaves
 	require.NoError(t, pay(context.Background(), pool))
 }
 
-func TestAPooledConnectionThatStopsAnsweringIsReplacedInsteadOfHoldingItsRequest(t *testing.T) {
+func TestPooledConnectionsThatStopAnsweringAreAllDroppedAfterOneOfThemFailsItsPing(t *testing.T) {
 	t.Parallel()
 	writer, dsn := testutil.StartMovingWriter(t, testutil.EmptyDB(t))
 	pool, err := database.NewPoolWaiting(context.Background(), dsn, longerThanAnyTest)
 	require.NoError(t, err)
 	t.Cleanup(pool.Close)
-	require.NoError(t, pay(context.Background(), pool))
-	require.EqualValues(t, 1, pool.Stat().IdleConns())
+	const pooled = 12
+	held := make([]*pgxpool.Conn, pooled)
+	for i := range held {
+		held[i], err = pool.Acquire(context.Background())
+		require.NoError(t, err)
+	}
+	for _, conn := range held {
+		conn.Release()
+	}
+	require.EqualValues(t, pooled, pool.Stat().IdleConns())
 
 	writer.FreezeOpen()
 	done := make(chan error, 1)
@@ -138,9 +147,9 @@ func TestAPooledConnectionThatStopsAnsweringIsReplacedInsteadOfHoldingItsRequest
 	case err := <-done:
 		writer.Become(testutil.WriterGone)
 		require.NoError(t, err)
-	case <-time.After(30 * time.Second):
+	case <-time.After(pooled * time.Second):
 		writer.Become(testutil.WriterGone)
-		t.Fatal("the request kept waiting on a pooled connection that never answered")
+		t.Fatal("the request waited on one pooled connection after another instead of dropping them all once one never answered")
 	}
 }
 

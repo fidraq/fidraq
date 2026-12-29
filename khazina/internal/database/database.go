@@ -73,14 +73,21 @@ func NewPoolWaiting(ctx context.Context, dsn string, wait time.Duration) (*pgxpo
 		})
 		return err
 	}
-	cfg.ShouldPing = always
-	cfg.PingTimeout = connectAttempt
-	cfg.PrepareConn = func(context.Context, *pgx.Conn) (bool, error) {
+	var pool *pgxpool.Pool
+	cfg.ShouldPing = never
+	cfg.PrepareConn = func(asking context.Context, conn *pgx.Conn) (bool, error) {
+		if _, err := attempt(asking, func(try context.Context) (bool, error) { return true, conn.Ping(try) }); err != nil {
+			if asking.Err() != nil {
+				return false, asking.Err()
+			}
+			pool.Reset()
+			return false, nil
+		}
 		away.Store(false)
 		return true, nil
 	}
 	cfg.ConnConfig.Tracer = otelpgx.NewTracer(otelpgx.WithSpanNameFunc(QueryName))
-	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	pool, err = pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("open the database: %w", err)
 	}
@@ -166,8 +173,8 @@ func writerAway(err error) bool {
 	return refused.Code == cannotConnectNow
 }
 
-func always(context.Context, pgxpool.ShouldPingParams) bool {
-	return true
+func never(context.Context, pgxpool.ShouldPingParams) bool {
+	return false
 }
 
 func QueryName(sql string) string {
