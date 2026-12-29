@@ -58,6 +58,25 @@ func (m Money) parse() (money.MinorAmount, money.Currency, error) {
 	return amount, currency, nil
 }
 
+func (m Money) exact() (money.MinorAmount, money.Currency, error) {
+	amount, currency, err := m.parse()
+	if err != nil {
+		return 0, "", err
+	}
+	whole, err := money.HasEveryMinorDigit(m.Amount, currency)
+	if err != nil {
+		return 0, "", err
+	}
+	if whole {
+		return amount, currency, nil
+	}
+	expected, err := amount.Format(currency)
+	if err != nil {
+		return 0, "", err
+	}
+	return 0, "", invalidField(reason.AmountNeedsMinorDigits, reason.Params{"currency": string(currency), "expected": expected}, "amount")
+}
+
 func amountProblem(err error, currency money.Currency) *Error {
 	switch {
 	case errors.Is(err, money.ErrInvalidPrecision):
@@ -190,22 +209,22 @@ func validEnvironment(env store.Environment) error {
 
 func (d CustomerDetails) clean(currency money.Currency) (CustomerDetails, error) {
 	var err error
-	if d.Name, err = validText("customer.name", d.Name, maxCustomerName); err != nil {
+	if d.Name, err = validText("customer_details.name", d.Name, maxCustomerName); err != nil {
 		return d, err
 	}
 	phone, ok := phonepkg.E164(d.Phone, phonepkg.RegionFor(string(currency)))
 	if !ok {
-		return d, invalidField(reason.PhoneInvalid, nil, "customer.phone")
+		return d, invalidField(reason.PhoneInvalid, nil, "customer_details.phone")
 	}
 	d.Phone = phone
 	if !plainText(d.Email, false) {
-		return d, invalidField(reason.EmailInvalid, nil, "customer.email")
+		return d, invalidField(reason.EmailInvalid, nil, "customer_details.email")
 	}
 	d.Email = strings.TrimSpace(d.Email)
 	if d.Email != "" {
 		addr, parseErr := mail.ParseAddress(d.Email)
 		if parseErr != nil || addr.Address != d.Email || len(d.Email) > maxCustomerEmail {
-			return d, invalidField(reason.EmailInvalid, nil, "customer.email")
+			return d, invalidField(reason.EmailInvalid, nil, "customer_details.email")
 		}
 	}
 	return d, nil

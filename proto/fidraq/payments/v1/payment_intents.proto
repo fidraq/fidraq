@@ -15,13 +15,65 @@ service PaymentIntentService {
   // Gets one intent.
   rpc GetPaymentIntent(GetPaymentIntentRequest) returns (PaymentIntent) {
     option (google.api.http) = {get: "/v1/paymentIntents/{payment_intent_id}"};
-    option (gnostic.openapi.v3.operation) = {summary: "Get a payment intent"};
+    option (gnostic.openapi.v3.operation) = {
+      summary: "Get a payment intent"
+      responses: {
+        response_or_reference: [
+          {
+            name: "default"
+            value: {
+              response: {
+                description: "The request was refused or failed. The HTTP status says how, and the body says why."
+                content: {
+                  additional_properties: [
+                    {
+                      name: "application/json"
+                      value: {
+                        schema: {
+                          reference: {_ref: "#/components/schemas/fidraq.payments.v1.ErrorResponse"}
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    };
   }
 
   // Lists an account's intents in one environment, newest first.
   rpc ListPaymentIntents(ListPaymentIntentsRequest) returns (ListPaymentIntentsResponse) {
     option (google.api.http) = {get: "/v1/paymentIntents"};
-    option (gnostic.openapi.v3.operation) = {summary: "List payment intents"};
+    option (gnostic.openapi.v3.operation) = {
+      summary: "List payment intents"
+      responses: {
+        response_or_reference: [
+          {
+            name: "default"
+            value: {
+              response: {
+                description: "The request was refused or failed. The HTTP status says how, and the body says why."
+                content: {
+                  additional_properties: [
+                    {
+                      name: "application/json"
+                      value: {
+                        schema: {
+                          reference: {_ref: "#/components/schemas/fidraq.payments.v1.ErrorResponse"}
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    };
   }
 
   // Cancels an unpaid intent that has no checkout session. Cancel the session
@@ -31,19 +83,97 @@ service PaymentIntentService {
       post: "/v1/paymentIntents/{payment_intent_id}:cancel"
       body: "*"
     };
-    option (gnostic.openapi.v3.operation) = {summary: "Cancel a payment intent"};
+    option (gnostic.openapi.v3.operation) = {
+      summary: "Cancel a payment intent"
+      responses: {
+        response_or_reference: [
+          {
+            name: "default"
+            value: {
+              response: {
+                description: "The request was refused or failed. The HTTP status says how, and the body says why."
+                content: {
+                  additional_properties: [
+                    {
+                      name: "application/json"
+                      value: {
+                        schema: {
+                          reference: {_ref: "#/components/schemas/fidraq.payments.v1.ErrorResponse"}
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    };
   }
 
   // Lists the attempts made to pay an intent, newest first.
   rpc ListAttempts(ListAttemptsRequest) returns (ListAttemptsResponse) {
     option (google.api.http) = {get: "/v1/paymentIntents/{payment_intent_id}/attempts"};
-    option (gnostic.openapi.v3.operation) = {summary: "List the attempts of a payment"};
+    option (gnostic.openapi.v3.operation) = {
+      summary: "List the attempts of a payment"
+      responses: {
+        response_or_reference: [
+          {
+            name: "default"
+            value: {
+              response: {
+                description: "The request was refused or failed. The HTTP status says how, and the body says why."
+                content: {
+                  additional_properties: [
+                    {
+                      name: "application/json"
+                      value: {
+                        schema: {
+                          reference: {_ref: "#/components/schemas/fidraq.payments.v1.ErrorResponse"}
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    };
   }
 
   // Lists the calls made to the gateway for an intent, newest first.
   rpc ListGatewayRequests(ListGatewayRequestsRequest) returns (ListGatewayRequestsResponse) {
     option (google.api.http) = {get: "/v1/paymentIntents/{payment_intent_id}/gatewayRequests"};
-    option (gnostic.openapi.v3.operation) = {summary: "List the gateway requests of a payment"};
+    option (gnostic.openapi.v3.operation) = {
+      summary: "List the gateway requests of a payment"
+      responses: {
+        response_or_reference: [
+          {
+            name: "default"
+            value: {
+              response: {
+                description: "The request was refused or failed. The HTTP status says how, and the body says why."
+                content: {
+                  additional_properties: [
+                    {
+                      name: "application/json"
+                      value: {
+                        schema: {
+                          reference: {_ref: "#/components/schemas/fidraq.payments.v1.ErrorResponse"}
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    };
   }
 }
 
@@ -98,7 +228,7 @@ message ListPaymentIntentsRequest {
   string page_token = 6 [(google.api.field_behavior) = OPTIONAL];
   // Only intents whose customer gave this email, on the checkout or while
   // paying. Case does not matter.
-  string payer_email = 7 [(google.api.field_behavior) = OPTIONAL];
+  string customer_email = 7 [(google.api.field_behavior) = OPTIONAL];
   // Only intents for exactly this amount, as a plain decimal like 150.00.
   // Needs currency_code.
   string amount = 8 [

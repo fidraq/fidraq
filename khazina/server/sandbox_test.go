@@ -22,7 +22,7 @@ func TestSandboxAPaymentThroughTheAPI(t *testing.T) {
 
 	connected, err := a.gateways.CreateGateway(a.asMerchant(), &gatewaypbv1.CreateGatewayRequest{
 		AccountId:   a.accountID(),
-		Environment: gatewaypbv1.Environment_ENVIRONMENT_TEST,
+		Environment: gatewaypbv1.Environment_TEST,
 		DisplayName: "Credimax sandbox",
 		Credentials: &gatewaypbv1.CreateGatewayRequest_Mpgs{Mpgs: &gatewaypbv1.MpgsCredentials{Host: cfg.Host, MerchantId: cfg.MerchantID, Password: cfg.Password}},
 	})
@@ -34,7 +34,7 @@ func TestSandboxAPaymentThroughTheAPI(t *testing.T) {
 
 	created, err := a.sessions.CreateCheckoutSession(a.asMerchant(), &paymentspbv1.CreateCheckoutSessionRequest{
 		AccountId:    a.accountID(),
-		Environment:  paymentspbv1.Environment_ENVIRONMENT_TEST,
+		Environment:  paymentspbv1.Environment_TEST,
 		Amount:       "1.250",
 		CurrencyCode: "BHD",
 		Description:  "Sandbox order",
@@ -48,7 +48,7 @@ func TestSandboxAPaymentThroughTheAPI(t *testing.T) {
 		"User-Agent":      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
 	})
 
-	prepared, err := a.checkout.PrepareMethod(customer, &checkoutpbv1.PrepareMethodRequest{CheckoutSessionId: cs.Id, Method: checkoutpbv1.PaymentMethod_PAYMENT_METHOD_CARD})
+	prepared, err := a.checkout.PrepareMethod(customer, &checkoutpbv1.PrepareMethodRequest{CheckoutSessionId: cs.Id, Method: checkoutpbv1.PaymentMethod_CARD})
 	require.NoError(t, err)
 	token := prepared.GetCard().GetMpgsHostedSession().GetSessionId()
 	require.NotEmpty(t, token)
@@ -59,7 +59,7 @@ func TestSandboxAPaymentThroughTheAPI(t *testing.T) {
 		IdempotencyKey:  uuid.NewString(),
 		Browser:         &checkoutpbv1.BrowserDetails{AcceptHeader: "text/html", LanguageCode: "en-US", ScreenWidth: 1920, ScreenHeight: 1080, ColorDepth: 24, TimeZoneOffset: -180},
 		Method:          &checkoutpbv1.CreateAttemptRequest_Card{Card: &checkoutpbv1.CardInput{Source: &checkoutpbv1.CardInput_Token{Token: token}}},
-		Customer:        &checkoutpbv1.CustomerDetails{Name: "Faisal Alqahtani", Email: "faisal@example.com"},
+		CustomerDetails: &checkoutpbv1.CustomerDetails{Name: "Faisal Alqahtani", Email: "faisal@example.com"},
 	})
 	require.NoError(t, err)
 	if check := paid.GetNextAction().GetDeviceCheck(); check != nil {
@@ -68,12 +68,12 @@ func TestSandboxAPaymentThroughTheAPI(t *testing.T) {
 		paid, err = a.checkout.ContinueAttempt(customer, &checkoutpbv1.ContinueAttemptRequest{AttemptId: paid.Id})
 		require.NoError(t, err)
 	}
-	require.Equal(t, checkoutpbv1.Attempt_STATE_SUCCEEDED, paid.State, "failure %q", paid.FailureCode)
+	require.Equal(t, checkoutpbv1.Attempt_SUCCEEDED, paid.State, "failure %q", paid.FailureCode)
 	require.Equal(t, "2346", paid.PaymentMethodDetails.GetCard().Last4)
 
 	intent, err := a.intents.GetPaymentIntent(a.asMerchant(), &paymentspbv1.GetPaymentIntentRequest{PaymentIntentId: cs.PaymentIntent.Id})
 	require.NoError(t, err)
-	require.Equal(t, paymentspbv1.PaymentIntent_STATE_SUCCEEDED, intent.State)
+	require.Equal(t, paymentspbv1.PaymentIntent_SUCCEEDED, intent.State)
 
 	requests, err := a.intents.ListGatewayRequests(a.asMerchant(), &paymentspbv1.ListGatewayRequestsRequest{PaymentIntentId: cs.PaymentIntent.Id, PageSize: 2})
 	require.NoError(t, err)

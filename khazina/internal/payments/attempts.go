@@ -124,13 +124,13 @@ func (l *locked) customerFill(given CustomerDetails) (CustomerDetails, error) {
 func customerFill(locked, given CustomerDetails) (CustomerDetails, error) {
 	var fill CustomerDetails
 	var err error
-	if fill.Name, err = fillField("customer.name", locked.Name, given.Name); err != nil {
+	if fill.Name, err = fillField("customer_details.name", locked.Name, given.Name); err != nil {
 		return fill, err
 	}
-	if fill.Phone, err = fillField("customer.phone", locked.Phone, given.Phone); err != nil {
+	if fill.Phone, err = fillField("customer_details.phone", locked.Phone, given.Phone); err != nil {
 		return fill, err
 	}
-	if fill.Email, err = fillField("customer.email", locked.Email, given.Email); err != nil {
+	if fill.Email, err = fillField("customer_details.email", locked.Email, given.Email); err != nil {
 		return fill, err
 	}
 	return fill, nil

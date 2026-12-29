@@ -55,6 +55,7 @@ CURRENCY_UNKNOWN = "\"{currency}\" ليست عملة. استخدم رمز ISO 42
 CURRENCY_NOT_ACCEPTED = "لا توجد بوابة مفعّلة تقبل {currency}. فعّل بوابة تقبلها."
 AMOUNT_NOT_DECIMAL = "يجب أن يكون المبلغ رقمًا عشريًا بسيطًا مثل 12.500."
 AMOUNT_TOO_PRECISE = "في المبلغ منازل عشرية أكثر مما تسمح به {currency}."
+AMOUNT_NEEDS_MINOR_DIGITS = "اكتب المبلغ بكل المنازل العشرية لعملة {currency}، هكذا: \"{expected}\". المبلغ بوحدة العملة نفسها وليس بأصغر أجزائها."
 AMOUNT_TOO_LARGE = "المبلغ كبير جدًا."
 AMOUNT_NOT_POSITIVE = "يجب أن يكون المبلغ أكبر من صفر."
 TEXT_NOT_ONE_LINE = "يجب أن يكون {field} نصًا عاديًا في سطر واحد."

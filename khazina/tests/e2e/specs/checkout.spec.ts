@@ -1,5 +1,5 @@
 import { chromium } from '@playwright/test';
-import { CheckoutSession_State, PaymentIntent_State, UiMode } from '@fidraq/proto/fidraq/payments/v1/types_pb';
+import { CheckoutSession_State, PaymentIntent_State, CheckoutSession_UiMode } from '@fidraq/proto/fidraq/payments/v1/types_pb';
 import { Notifications_State } from '@fidraq/proto/fidraq/dashboard/gateway/v1/gateway_pb';
 import { test, expect } from '../fixtures/test';
 import { tunnelHeaders } from '../fixtures/edge';
@@ -76,7 +76,7 @@ test('a customer pays a checkout with a 3-D Secure card through the MPGS sandbox
 
 test('a customer opens a payment link in Arabic and lands on its checkout', async ({ page }, info) => {
   const merchant = await sandboxMerchant();
-  const link = await paymentLink(merchant, '5', 'اشتراك النادي الشهري');
+  const link = await paymentLink(merchant, '5.000', 'اشتراك النادي الشهري');
   const violations = await watchForPolicyViolations(page);
 
   await page.goto(`${link.url}?lang=ar`);
@@ -109,7 +109,7 @@ test("the checkout footer links the operator's own terms and privacy pages, in t
     await expect(footer.locator('a[href*="fidraq.com"]'), "a self-hosted checkout never shows Fidraq's own terms").toHaveCount(0);
   }
 
-  const link = await paymentLink(merchant, '2', 'Order 1011');
+  const link = await paymentLink(merchant, '2.000', 'Order 1011');
   for (const url of [link.url, new URL('/c/cs_0000000000000000000000', session.url).href]) {
     await page.goto(url);
     await expect(page.locator('footer a.legal'), url).toHaveCount(2);
@@ -303,7 +303,7 @@ test('a correct card typed fast never flashes red while the bank checks the numb
 
 test('after paying on the hosted page the customer lands back on the shop with the session id', async ({ page }) => {
   const merchant = await sandboxMerchant();
-  const session = await checkoutSession(merchant, '1.250', 'Order 4004', UiMode.HOSTED_PAGE, 'https://shop.example/orders/{CHECKOUT_SESSION_ID}');
+  const session = await checkoutSession(merchant, '1.250', 'Order 4004', CheckoutSession_UiMode.HOSTED_PAGE, 'https://shop.example/orders/{CHECKOUT_SESSION_ID}');
   const landing = `https://shop.example/orders/${session.id}`;
   await page.route('https://shop.example/**', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Order 4004</title><p>Thank you</p>' }));
 

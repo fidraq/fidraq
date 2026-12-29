@@ -23,6 +23,30 @@ service PaymentLinkService {
     };
     option (gnostic.openapi.v3.operation) = {
       summary: "Create a payment link"
+      responses: {
+        response_or_reference: [
+          {
+            name: "default"
+            value: {
+              response: {
+                description: "The request was refused or failed. The HTTP status says how, and the body says why."
+                content: {
+                  additional_properties: [
+                    {
+                      name: "application/json"
+                      value: {
+                        schema: {
+                          reference: {_ref: "#/components/schemas/fidraq.payments.v1.ErrorResponse"}
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
       parameters: [
         {
           parameter: {
@@ -46,13 +70,65 @@ service PaymentLinkService {
   // Gets one link.
   rpc GetPaymentLink(GetPaymentLinkRequest) returns (PaymentLink) {
     option (google.api.http) = {get: "/v1/paymentLinks/{payment_link_id}"};
-    option (gnostic.openapi.v3.operation) = {summary: "Get a payment link"};
+    option (gnostic.openapi.v3.operation) = {
+      summary: "Get a payment link"
+      responses: {
+        response_or_reference: [
+          {
+            name: "default"
+            value: {
+              response: {
+                description: "The request was refused or failed. The HTTP status says how, and the body says why."
+                content: {
+                  additional_properties: [
+                    {
+                      name: "application/json"
+                      value: {
+                        schema: {
+                          reference: {_ref: "#/components/schemas/fidraq.payments.v1.ErrorResponse"}
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    };
   }
 
   // Lists an account's links in one environment, newest first.
   rpc ListPaymentLinks(ListPaymentLinksRequest) returns (ListPaymentLinksResponse) {
     option (google.api.http) = {get: "/v1/paymentLinks"};
-    option (gnostic.openapi.v3.operation) = {summary: "List payment links"};
+    option (gnostic.openapi.v3.operation) = {
+      summary: "List payment links"
+      responses: {
+        response_or_reference: [
+          {
+            name: "default"
+            value: {
+              response: {
+                description: "The request was refused or failed. The HTTP status says how, and the body says why."
+                content: {
+                  additional_properties: [
+                    {
+                      name: "application/json"
+                      value: {
+                        schema: {
+                          reference: {_ref: "#/components/schemas/fidraq.payments.v1.ErrorResponse"}
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    };
   }
 
   // Changes whether a link is active and when it expires.
@@ -61,7 +137,33 @@ service PaymentLinkService {
       patch: "/v1/paymentLinks/{payment_link_id}"
       body: "payment_link"
     };
-    option (gnostic.openapi.v3.operation) = {summary: "Update a payment link"};
+    option (gnostic.openapi.v3.operation) = {
+      summary: "Update a payment link"
+      responses: {
+        response_or_reference: [
+          {
+            name: "default"
+            value: {
+              response: {
+                description: "The request was refused or failed. The HTTP status says how, and the body says why."
+                content: {
+                  additional_properties: [
+                    {
+                      name: "application/json"
+                      value: {
+                        schema: {
+                          reference: {_ref: "#/components/schemas/fidraq.payments.v1.ErrorResponse"}
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    };
   }
 }
 
@@ -82,7 +184,9 @@ message CreatePaymentLinkRequest {
     (google.api.field_behavior) = OPTIONAL,
     (buf.validate.field).enum.defined_only = true
   ];
-  // The amount as a plain decimal, like 150.00.
+  // The amount as a plain decimal with every minor digit of the currency,
+  // like 250.00 for SAR or 15.000 for BHD. Never minor units: 25000 is
+  // refused.
   string amount = 3 [
     (google.api.field_behavior) = REQUIRED,
     (gnostic.openapi.v3.property) = {
@@ -179,8 +283,6 @@ message UpdatePaymentLinkRequest {
   // The new values, in the fields named by update_mask.
   PaymentLink payment_link = 2 [(google.api.field_behavior) = REQUIRED];
   // The fields to change: active, expire_time, or both. Naming expire_time
-  // while leaving it unset clears it. Unset means every field payment_link
-  // sets to a non-default value, so turning a link off (active false) needs
-  // active named here.
+  // while leaving it unset clears it. Unset means every field that is set.
   google.protobuf.FieldMask update_mask = 3 [(google.api.field_behavior) = OPTIONAL];
 }

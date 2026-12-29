@@ -90,7 +90,7 @@ function Payment() {
         />
         <dl className="grid grid-cols-2 gap-x-6 gap-y-4 border-y py-4 md:flex md:divide-x md:py-3 rtl:md:divide-x-reverse">
           <Summary label={m.payment_last_update()}>{formatDateTime(intent.updateTime)}</Summary>
-          <Summary label={m.payments_customer()}>{intent.payer?.email || intent.payer?.name || "—"}</Summary>
+          <Summary label={m.payments_customer()}>{intent.customerDetails?.email || intent.customerDetails?.name || "—"}</Summary>
           <Summary label={m.payment_method()}>{card ? <CardLabel brand={card.brand} last4={card.last4} /> : "—"}</Summary>
         </dl>
       </div>
@@ -140,9 +140,9 @@ function Payment() {
 
       <Section title={m.payments_customer()}>
         <Details>
-          <Row label={m.customer_name()}>{intent.payer?.name || "—"}</Row>
-          <Row label={m.customer_email()}>{intent.payer?.email ? <span dir="ltr">{intent.payer.email}</span> : "—"}</Row>
-          <Row label={m.customer_phone()}>{intent.payer?.phone ? <span dir="ltr">{intent.payer.phone}</span> : "—"}</Row>
+          <Row label={m.customer_name()}>{intent.customerDetails?.name || "—"}</Row>
+          <Row label={m.customer_email()}>{intent.customerDetails?.email ? <span dir="ltr">{intent.customerDetails.email}</span> : "—"}</Row>
+          <Row label={m.customer_phone()}>{intent.customerDetails?.phone ? <span dir="ltr">{intent.customerDetails.phone}</span> : "—"}</Row>
         </Details>
       </Section>
 

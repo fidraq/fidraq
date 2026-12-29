@@ -32,8 +32,7 @@ type Services struct {
 const RESTPrefix = "/v1"
 
 type API struct {
-	server *connect.Server
-	rest   http.Handler
+	rest http.Handler
 }
 
 func New(traced connect.ServerInterceptor, s Services, callers connect.ServerInterceptor) (*API, error) {
@@ -43,7 +42,7 @@ func New(traced connect.ServerInterceptor, s Services, callers connect.ServerInt
 	if err != nil {
 		return nil, err
 	}
-	return &API{server: server, rest: rest}, nil
+	return &API{rest: rest}, nil
 }
 
 func (a *API) Mount(r chi.Router) {
@@ -54,7 +53,6 @@ func (a *API) Mount(r chi.Router) {
 			AllowedHeaders: []string{"*"},
 			ExposedHeaders: []string{"Request-Id"},
 		}).Handler)
-		rpc.MountStrict(r, a.server)
 		r.Mount(RESTPrefix, a.rest)
 	})
 }
@@ -103,7 +101,7 @@ func (h *intents) ListPaymentIntents(ctx context.Context, r *paymentspbv1.ListPa
 	if err != nil {
 		return nil, err
 	}
-	in := payments.ListPaymentIntentsRequest{AccountID: accountID, Environment: env, ExternalID: r.ExternalId, PayerEmail: r.PayerEmail, Amount: r.Amount, Currency: r.CurrencyCode, NeedsAttention: r.NeedsAttention, Page: page}
+	in := payments.ListPaymentIntentsRequest{AccountID: accountID, Environment: env, ExternalID: r.ExternalId, PayerEmail: r.CustomerEmail, Amount: r.Amount, Currency: r.CurrencyCode, NeedsAttention: r.NeedsAttention, Page: page}
 	for _, state := range r.States {
 		status, err := rpc.Reverse(ctx, intentStates, state, "states")
 		if err != nil {
@@ -198,7 +196,7 @@ func (h *sessions) CreateCheckoutSession(ctx context.Context, r *paymentspbv1.Cr
 		}
 	}
 	mode := store.CheckoutUiModeHostedPage
-	if r.UiMode != paymentspbv1.UiMode_UI_MODE_UNSPECIFIED {
+	if r.UiMode != paymentspbv1.CheckoutSession_UI_MODE_UNSPECIFIED {
 		mode, err = rpc.Reverse(ctx, uiModes, r.UiMode, "ui_mode")
 		if err != nil {
 			return nil, err
@@ -216,7 +214,7 @@ func (h *sessions) CreateCheckoutSession(ctx context.Context, r *paymentspbv1.Cr
 		Money:       payments.Money{Amount: r.Amount, Currency: r.CurrencyCode},
 		Description: r.Description,
 		ExternalID:  r.ExternalId,
-		Customer:    customerOf(r.Customer),
+		Customer:    customerOf(r.CustomerDetails),
 		ExpiresIn:   lifetime,
 		Metadata:    r.Metadata,
 		Key:         key,
@@ -396,7 +394,7 @@ func (h *links) UpdatePaymentLink(ctx context.Context, r *paymentspbv1.UpdatePay
 func linkUpdate(ctx context.Context, id uuid.UUID, r *paymentspbv1.UpdatePaymentLinkRequest) (payments.UpdatePaymentLinkRequest, error) {
 	link := r.GetPaymentLink()
 	var set []string
-	if link.GetActive() {
+	if link.Active != nil {
 		set = append(set, "active")
 	}
 	if link.GetExpireTime() != nil {

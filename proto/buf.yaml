@@ -11,9 +11,15 @@ lint:
     - STANDARD
   # Google AIP-131/133/134/164 return the resource itself from Get, Create,
   # Update and custom methods, so many RPCs share one response type.
+  #
+  # Google AIP-126 and AIP-216 write enum values without the enum's name
+  # ("state": "OPEN"), which ENUM_VALUE_PREFIX refuses. Only the zero value
+  # keeps the name (STATE_UNSPECIFIED), and ENUM_ZERO_VALUE_SUFFIX still
+  # checks it. A value's name must be unique among the enums of its message.
   except:
     - RPC_RESPONSE_STANDARD_NAME
     - RPC_REQUEST_RESPONSE_UNIQUE
+    - ENUM_VALUE_PREFIX
 breaking:
   use:
     - FILE

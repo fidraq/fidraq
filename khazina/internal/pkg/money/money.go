@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strings"
 
 	"github.com/shopspring/decimal"
 )
@@ -64,6 +65,15 @@ func ParseDecimalString(value string, currency Currency) (MinorAmount, error) {
 	}
 
 	return MinorAmount(integer.Int64()), nil
+}
+
+func HasEveryMinorDigit(value string, currency Currency) (bool, error) {
+	exponent, err := currency.Exponent()
+	if err != nil {
+		return false, err
+	}
+	_, fraction, _ := strings.Cut(value, ".")
+	return len(fraction) == int(exponent), nil
 }
 
 func (a MinorAmount) decimal(currency Currency) (decimal.Decimal, error) {

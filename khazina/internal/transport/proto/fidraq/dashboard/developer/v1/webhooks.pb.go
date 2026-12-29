@@ -33,26 +33,26 @@ const (
 	// Never returned.
 	WebhookDelivery_STATE_UNSPECIFIED WebhookDelivery_State = 0
 	// Not delivered yet; another try is coming.
-	WebhookDelivery_STATE_PENDING WebhookDelivery_State = 1
+	WebhookDelivery_PENDING WebhookDelivery_State = 1
 	// The endpoint answered with a 2xx.
-	WebhookDelivery_STATE_SUCCEEDED WebhookDelivery_State = 2
+	WebhookDelivery_SUCCEEDED WebhookDelivery_State = 2
 	// Every try failed, or the endpoint was turned off.
-	WebhookDelivery_STATE_FAILED WebhookDelivery_State = 3
+	WebhookDelivery_FAILED WebhookDelivery_State = 3
 )
 
 // Enum value maps for WebhookDelivery_State.
 var (
 	WebhookDelivery_State_name = map[int32]string{
 		0: "STATE_UNSPECIFIED",
-		1: "STATE_PENDING",
-		2: "STATE_SUCCEEDED",
-		3: "STATE_FAILED",
+		1: "PENDING",
+		2: "SUCCEEDED",
+		3: "FAILED",
 	}
 	WebhookDelivery_State_value = map[string]int32{
 		"STATE_UNSPECIFIED": 0,
-		"STATE_PENDING":     1,
-		"STATE_SUCCEEDED":   2,
-		"STATE_FAILED":      3,
+		"PENDING":           1,
+		"SUCCEEDED":         2,
+		"FAILED":            3,
 	}
 )
 
@@ -90,42 +90,42 @@ const (
 	// An answer came, or no try was made yet.
 	WebhookDelivery_FAILURE_UNSPECIFIED WebhookDelivery_Failure = 0
 	// No answer within 15 seconds.
-	WebhookDelivery_FAILURE_TIMEOUT WebhookDelivery_Failure = 1
+	WebhookDelivery_TIMEOUT WebhookDelivery_Failure = 1
 	// The domain name was not found.
-	WebhookDelivery_FAILURE_DNS WebhookDelivery_Failure = 2
+	WebhookDelivery_DNS WebhookDelivery_Failure = 2
 	// The HTTPS certificate was not accepted.
-	WebhookDelivery_FAILURE_TLS WebhookDelivery_Failure = 3
+	WebhookDelivery_TLS WebhookDelivery_Failure = 3
 	// The server refused the connection.
-	WebhookDelivery_FAILURE_REFUSED WebhookDelivery_Failure = 4
+	WebhookDelivery_REFUSED WebhookDelivery_Failure = 4
 	// The address is not on the public internet.
-	WebhookDelivery_FAILURE_NOT_PUBLIC WebhookDelivery_Failure = 5
+	WebhookDelivery_NOT_PUBLIC WebhookDelivery_Failure = 5
 	// The address is not HTTPS.
-	WebhookDelivery_FAILURE_NOT_HTTPS WebhookDelivery_Failure = 6
+	WebhookDelivery_NOT_HTTPS WebhookDelivery_Failure = 6
 	// Any other connection problem.
-	WebhookDelivery_FAILURE_CONNECTION WebhookDelivery_Failure = 7
+	WebhookDelivery_CONNECTION WebhookDelivery_Failure = 7
 )
 
 // Enum value maps for WebhookDelivery_Failure.
 var (
 	WebhookDelivery_Failure_name = map[int32]string{
 		0: "FAILURE_UNSPECIFIED",
-		1: "FAILURE_TIMEOUT",
-		2: "FAILURE_DNS",
-		3: "FAILURE_TLS",
-		4: "FAILURE_REFUSED",
-		5: "FAILURE_NOT_PUBLIC",
-		6: "FAILURE_NOT_HTTPS",
-		7: "FAILURE_CONNECTION",
+		1: "TIMEOUT",
+		2: "DNS",
+		3: "TLS",
+		4: "REFUSED",
+		5: "NOT_PUBLIC",
+		6: "NOT_HTTPS",
+		7: "CONNECTION",
 	}
 	WebhookDelivery_Failure_value = map[string]int32{
 		"FAILURE_UNSPECIFIED": 0,
-		"FAILURE_TIMEOUT":     1,
-		"FAILURE_DNS":         2,
-		"FAILURE_TLS":         3,
-		"FAILURE_REFUSED":     4,
-		"FAILURE_NOT_PUBLIC":  5,
-		"FAILURE_NOT_HTTPS":   6,
-		"FAILURE_CONNECTION":  7,
+		"TIMEOUT":             1,
+		"DNS":                 2,
+		"TLS":                 3,
+		"REFUSED":             4,
+		"NOT_PUBLIC":          5,
+		"NOT_HTTPS":           6,
+		"CONNECTION":          7,
 	}
 )
 
@@ -1105,7 +1105,7 @@ const file_fidraq_dashboard_developer_v1_webhooks_proto_rawDesc = "" +
 	" \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\n" +
 	"createTime\x12A\n" +
 	"\vupdate_time\x18\v \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\n" +
-	"updateTime\"\xf7\x06\n" +
+	"updateTime\"\xac\x06\n" +
 	"\x0fWebhookDelivery\x12\x1f\n" +
 	"\bevent_id\x18\x01 \x01(\tB\x04\xe2A\x01\x03R\aeventId\x12#\n" +
 	"\n" +
@@ -1119,21 +1119,24 @@ const file_fidraq_dashboard_developer_v1_webhooks_proto_rawDesc = "" +
 	"\x11next_attempt_time\x18\t \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\x0fnextAttemptTime\x12A\n" +
 	"\vcreate_time\x18\n" +
 	" \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\n" +
-	"createTime\"X\n" +
+	"createTime\"F\n" +
 	"\x05State\x12\x15\n" +
-	"\x11STATE_UNSPECIFIED\x10\x00\x12\x11\n" +
-	"\rSTATE_PENDING\x10\x01\x12\x13\n" +
-	"\x0fSTATE_SUCCEEDED\x10\x02\x12\x10\n" +
-	"\fSTATE_FAILED\x10\x03\"\xb5\x01\n" +
+	"\x11STATE_UNSPECIFIED\x10\x00\x12\v\n" +
+	"\aPENDING\x10\x01\x12\r\n" +
+	"\tSUCCEEDED\x10\x02\x12\n" +
+	"\n" +
+	"\x06FAILED\x10\x03\"}\n" +
 	"\aFailure\x12\x17\n" +
-	"\x13FAILURE_UNSPECIFIED\x10\x00\x12\x13\n" +
-	"\x0fFAILURE_TIMEOUT\x10\x01\x12\x0f\n" +
-	"\vFAILURE_DNS\x10\x02\x12\x0f\n" +
-	"\vFAILURE_TLS\x10\x03\x12\x13\n" +
-	"\x0fFAILURE_REFUSED\x10\x04\x12\x16\n" +
-	"\x12FAILURE_NOT_PUBLIC\x10\x05\x12\x15\n" +
-	"\x11FAILURE_NOT_HTTPS\x10\x06\x12\x16\n" +
-	"\x12FAILURE_CONNECTION\x10\a2\xd0\f\n" +
+	"\x13FAILURE_UNSPECIFIED\x10\x00\x12\v\n" +
+	"\aTIMEOUT\x10\x01\x12\a\n" +
+	"\x03DNS\x10\x02\x12\a\n" +
+	"\x03TLS\x10\x03\x12\v\n" +
+	"\aREFUSED\x10\x04\x12\x0e\n" +
+	"\n" +
+	"NOT_PUBLIC\x10\x05\x12\r\n" +
+	"\tNOT_HTTPS\x10\x06\x12\x0e\n" +
+	"\n" +
+	"CONNECTION\x10\a2\xd0\f\n" +
 	"\x16WebhookEndpointService\x12\xaf\x01\n" +
 	"\x15CreateWebhookEndpoint\x12;.fidraq.dashboard.developer.v1.CreateWebhookEndpointRequest\x1a..fidraq.dashboard.developer.v1.WebhookEndpoint\")\x82\xd3\xe4\x93\x02#:\x01*\"\x1e/dashboard/v1/webhookEndpoints\x12\xb7\x01\n" +
 	"\x14ListWebhookEndpoints\x12:.fidraq.dashboard.developer.v1.ListWebhookEndpointsRequest\x1a;.fidraq.dashboard.developer.v1.ListWebhookEndpointsResponse\"&\x82\xd3\xe4\x93\x02 \x12\x1e/dashboard/v1/webhookEndpoints\x12\xbc\x01\n" +

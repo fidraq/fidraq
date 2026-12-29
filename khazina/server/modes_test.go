@@ -29,7 +29,7 @@ func (a *api) addDomain(name string, env paymentspbv1.Environment) *paymentspbv1
 
 func (a *api) embeddedSession() *paymentspbv1.CheckoutSession {
 	a.t.Helper()
-	return a.sessionIn(paymentspbv1.UiMode_UI_MODE_EMBEDDED_PAGE, "https://shop.example/thanks?session={CHECKOUT_SESSION_ID}")
+	return a.sessionIn(paymentspbv1.CheckoutSession_EMBEDDED_PAGE, "https://shop.example/thanks?session={CHECKOUT_SESSION_ID}")
 }
 
 func frameAncestors(p page) string {
@@ -67,7 +67,7 @@ func TestOnlyTheClientSecretOpensACheckout(t *testing.T) {
 
 func TestBrowsersReachTheCheckoutAPIOnlyFromFidraqsOwnPages(t *testing.T) {
 	a := newAPI(t, 30)
-	a.addDomain("shop.example", paymentspbv1.Environment_ENVIRONMENT_TEST)
+	a.addDomain("shop.example", paymentspbv1.Environment_TEST)
 	cs := a.session()
 	from := func(origin string) error {
 		ctx := with(a.ctx, map[string]string{"Authorization": "Bearer " + cs.ClientSecret, "X-Forwarded-For": "212.26.0.1", "Origin": origin})
@@ -114,9 +114,9 @@ func TestOnlyRegisteredDomainsCanFrameTheCheckout(t *testing.T) {
 	require.Equal(t, "'none'", frameAncestors(a.visit(http.MethodGet, "/c/"+elements.Id+"/element", nil, nil)))
 	require.Equal(t, "'self'", frameAncestors(a.visit(http.MethodGet, "/c/"+embedded.Id+"/element", nil, nil)), "inside the embedded page only")
 
-	shop := a.addDomain("shop.example", paymentspbv1.Environment_ENVIRONMENT_TEST)
-	a.addDomain("localhost", paymentspbv1.Environment_ENVIRONMENT_TEST)
-	a.addDomain("live.example", paymentspbv1.Environment_ENVIRONMENT_LIVE)
+	shop := a.addDomain("shop.example", paymentspbv1.Environment_TEST)
+	a.addDomain("localhost", paymentspbv1.Environment_TEST)
+	a.addDomain("live.example", paymentspbv1.Environment_LIVE)
 
 	embeddedPage := a.visit(http.MethodGet, "/e/"+embedded.Id, nil, nil)
 	require.Equal(t, http.StatusOK, embeddedPage.status, embeddedPage.body)
@@ -137,15 +137,15 @@ func TestOnlyRegisteredDomainsCanFrameTheCheckout(t *testing.T) {
 
 func TestTheBanksReturnSendsAFramedCustomerBackToTheMerchant(t *testing.T) {
 	for name, c := range map[string]struct {
-		mode      paymentspbv1.UiMode
+		mode      paymentspbv1.CheckoutSession_UiMode
 		ancestors string
 	}{
-		"embedded": {paymentspbv1.UiMode_UI_MODE_EMBEDDED_PAGE, "'self' https://shop.example"},
-		"elements": {paymentspbv1.UiMode_UI_MODE_ELEMENTS, "https://shop.example"},
+		"embedded": {paymentspbv1.CheckoutSession_EMBEDDED_PAGE, "'self' https://shop.example"},
+		"elements": {paymentspbv1.CheckoutSession_ELEMENTS, "https://shop.example"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			a := newAPI(t, 30)
-			a.addDomain("shop.example", paymentspbv1.Environment_ENVIRONMENT_TEST)
+			a.addDomain("shop.example", paymentspbv1.Environment_TEST)
 			cs := a.sessionIn(c.mode, "https://shop.example/thanks?session={CHECKOUT_SESSION_ID}")
 			a.fake.WillForToken("tok-3ds", gatewaytest.ChallengeThenApprove)
 			attempt, err := a.checkout.CreateAttempt(a.asCustomer(cs.ClientSecret), attemptRequest(cs.PaymentIntent.Id, "tok-3ds"))
@@ -161,33 +161,33 @@ func TestTheBanksReturnSendsAFramedCustomerBackToTheMerchant(t *testing.T) {
 
 func TestTheSessionsModeDecidesItsReturnURL(t *testing.T) {
 	a := newAPI(t, 30)
-	create := func(mode paymentspbv1.UiMode, returnURL string) error {
+	create := func(mode paymentspbv1.CheckoutSession_UiMode, returnURL string) error {
 		_, err := a.sessions.CreateCheckoutSession(a.asMerchant(), &paymentspbv1.CreateCheckoutSessionRequest{
-			AccountId: a.accountID(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST,
-			UiMode: mode, Amount: "1", CurrencyCode: "BHD", ReturnUrl: returnURL,
+			AccountId: a.accountID(), Environment: paymentspbv1.Environment_TEST,
+			UiMode: mode, Amount: "1.000", CurrencyCode: "BHD", ReturnUrl: returnURL,
 		})
 		return err
 	}
 
-	require.NoError(t, create(paymentspbv1.UiMode_UI_MODE_UNSPECIFIED, ""), "unset means a hosted page")
+	require.NoError(t, create(paymentspbv1.CheckoutSession_UI_MODE_UNSPECIFIED, ""), "unset means a hosted page")
 	for name, c := range map[string]struct {
-		mode      paymentspbv1.UiMode
+		mode      paymentspbv1.CheckoutSession_UiMode
 		returnURL string
 		reason    string
 	}{
-		"a hosted page to a javascript address": {paymentspbv1.UiMode_UI_MODE_HOSTED_PAGE, "javascript:alert(1)", "RETURN_URL_INVALID"},
-		"elements without one":                  {paymentspbv1.UiMode_UI_MODE_ELEMENTS, "", "RETURN_URL_REQUIRED"},
-		"embedded without one":                  {paymentspbv1.UiMode_UI_MODE_EMBEDDED_PAGE, "", "RETURN_URL_REQUIRED"},
-		"plain http on the internet":            {paymentspbv1.UiMode_UI_MODE_ELEMENTS, "http://shop.example/done", "RETURN_URL_INVALID"},
-		"a javascript address":                  {paymentspbv1.UiMode_UI_MODE_ELEMENTS, "javascript:alert(1)", "RETURN_URL_INVALID"},
-		"a relative address":                    {paymentspbv1.UiMode_UI_MODE_ELEMENTS, "/done", "RETURN_URL_INVALID"},
+		"a hosted page to a javascript address": {paymentspbv1.CheckoutSession_HOSTED_PAGE, "javascript:alert(1)", "RETURN_URL_INVALID"},
+		"elements without one":                  {paymentspbv1.CheckoutSession_ELEMENTS, "", "RETURN_URL_REQUIRED"},
+		"embedded without one":                  {paymentspbv1.CheckoutSession_EMBEDDED_PAGE, "", "RETURN_URL_REQUIRED"},
+		"plain http on the internet":            {paymentspbv1.CheckoutSession_ELEMENTS, "http://shop.example/done", "RETURN_URL_INVALID"},
+		"a javascript address":                  {paymentspbv1.CheckoutSession_ELEMENTS, "javascript:alert(1)", "RETURN_URL_INVALID"},
+		"a relative address":                    {paymentspbv1.CheckoutSession_ELEMENTS, "/done", "RETURN_URL_INVALID"},
 	} {
 		got := explain(t, create(c.mode, c.returnURL))
 		require.Equal(t, connect.CodeInvalidArgument, got.code, name)
 		require.Equal(t, c.reason, got.reason, name)
 	}
-	require.NoError(t, create(paymentspbv1.UiMode_UI_MODE_ELEMENTS, "http://localhost:3000/done"), "local development works over http")
-	require.NoError(t, create(paymentspbv1.UiMode_UI_MODE_HOSTED_PAGE, "https://shop.example/orders/{CHECKOUT_SESSION_ID}"), "a hosted page may send the customer back to the shop")
+	require.NoError(t, create(paymentspbv1.CheckoutSession_ELEMENTS, "http://localhost:3000/done"), "local development works over http")
+	require.NoError(t, create(paymentspbv1.CheckoutSession_HOSTED_PAGE, "https://shop.example/orders/{CHECKOUT_SESSION_ID}"), "a hosted page may send the customer back to the shop")
 }
 
 func TestPaymentMethodDomainsThroughTheAPI(t *testing.T) {
@@ -199,35 +199,35 @@ func TestPaymentMethodDomainsThroughTheAPI(t *testing.T) {
 		})
 	}
 
-	added, err := create(" Shop.Example.COM. ", paymentspbv1.Environment_ENVIRONMENT_TEST)
+	added, err := create(" Shop.Example.COM. ", paymentspbv1.Environment_TEST)
 	require.NoError(t, err)
 	require.True(t, strings.HasPrefix(added.Id, "pmd_"))
 	require.Equal(t, "shop.example.com", added.DomainName, "stored the way browsers compare it")
 	require.True(t, added.GetEnabled())
-	arabic, err := create("متجر.example", paymentspbv1.Environment_ENVIRONMENT_TEST)
+	arabic, err := create("متجر.example", paymentspbv1.Environment_TEST)
 	require.NoError(t, err)
 	require.Equal(t, "xn--pgbep1f.example", arabic.DomainName, "an Arabic domain is kept in the form browsers send")
 
 	got := explain(t, func() error {
-		_, err := create("shop.example.com", paymentspbv1.Environment_ENVIRONMENT_TEST)
+		_, err := create("shop.example.com", paymentspbv1.Environment_TEST)
 		return err
 	}())
 	require.Equal(t, connect.CodeAlreadyExists, got.code)
 	require.Equal(t, "DOMAIN_ALREADY_ADDED", got.reason)
-	_, err = create("shop.example.com", paymentspbv1.Environment_ENVIRONMENT_LIVE)
+	_, err = create("shop.example.com", paymentspbv1.Environment_LIVE)
 	require.NoError(t, err, "each environment has its own domains")
 
 	for _, bad := range []string{"https://shop.example.com", "shop.example.com/pay", "*.example.com", "192.168.1.10", "[::1]", "shop", "user@shop.example", "shop..example", "-shop.example"} {
-		got := explain(t, func() error { _, err := create(bad, paymentspbv1.Environment_ENVIRONMENT_TEST); return err }())
+		got := explain(t, func() error { _, err := create(bad, paymentspbv1.Environment_TEST); return err }())
 		require.Equal(t, connect.CodeInvalidArgument, got.code, bad)
 	}
 	local := explain(t, func() error {
-		_, err := create("localhost", paymentspbv1.Environment_ENVIRONMENT_LIVE)
+		_, err := create("localhost", paymentspbv1.Environment_LIVE)
 		return err
 	}())
 	require.Equal(t, "DOMAIN_LOCALHOST_TEST_ONLY", local.reason)
 
-	list, err := a.domains.ListPaymentMethodDomains(a.asMerchant(), &paymentspbv1.ListPaymentMethodDomainsRequest{AccountId: a.accountID(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST})
+	list, err := a.domains.ListPaymentMethodDomains(a.asMerchant(), &paymentspbv1.ListPaymentMethodDomainsRequest{AccountId: a.accountID(), Environment: paymentspbv1.Environment_TEST})
 	require.NoError(t, err)
 	require.Len(t, list.PaymentMethodDomains, 2)
 

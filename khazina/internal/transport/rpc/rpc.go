@@ -26,16 +26,8 @@ import (
 const MaxRequestBytes = 64 << 10
 
 func Mount(r chi.Router, server *connect.Server) {
-	mount(r, server, connecthttp.WithReadMaxBytes(MaxRequestBytes))
-}
-
-func MountStrict(r chi.Router, server *connect.Server) {
-	mount(r, server, connecthttp.WithReadMaxBytes(MaxRequestBytes), connecthttp.WithCodecs(strictCodecs()...))
-}
-
-func mount(r chi.Router, server *connect.Server, options ...connecthttp.Option) {
 	mux := http.NewServeMux()
-	connecthttp.Mount(mux, server, options...)
+	connecthttp.Mount(mux, server, connecthttp.WithReadMaxBytes(MaxRequestBytes))
 	services := map[string]bool{}
 	for spec := range server.Specs() {
 		if i := strings.LastIndexByte(spec.Procedure, '/'); i > 0 {

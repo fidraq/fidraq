@@ -198,7 +198,7 @@ func buildOn(t *testing.T, db testutil.TestDB, perMinute int, options ...payment
 	a := &api{
 		deps: deps, t: t, ctx: context.Background(), q: q, db: db.Pool, seed: s, account: account, user: user,
 		checkout: checkoutv1connect.NewCheckoutServiceClient(client),
-		public:   paymentsv1connect.NewPaymentIntentServiceClient(client),
+		public:   paymentsv1connect.NewPaymentIntentServiceClient(restClient(t, srv.Client(), srv.URL)),
 		intents:  paymentsv1connect.NewPaymentIntentServiceClient(dash),
 		sessions: paymentsv1connect.NewCheckoutSessionServiceClient(dash),
 		links:    paymentsv1connect.NewPaymentLinkServiceClient(dash),
@@ -311,19 +311,19 @@ func explain(t *testing.T, err error) apiError {
 
 func (a *api) session() *paymentspbv1.CheckoutSession {
 	a.t.Helper()
-	return a.sessionIn(paymentspbv1.UiMode_UI_MODE_ELEMENTS, "https://shop.example/thanks")
+	return a.sessionIn(paymentspbv1.CheckoutSession_ELEMENTS, "https://shop.example/thanks")
 }
 
 func (a *api) hostedSession() *paymentspbv1.CheckoutSession {
 	a.t.Helper()
-	return a.sessionIn(paymentspbv1.UiMode_UI_MODE_HOSTED_PAGE, "")
+	return a.sessionIn(paymentspbv1.CheckoutSession_HOSTED_PAGE, "")
 }
 
-func (a *api) sessionIn(mode paymentspbv1.UiMode, returnURL string) *paymentspbv1.CheckoutSession {
+func (a *api) sessionIn(mode paymentspbv1.CheckoutSession_UiMode, returnURL string) *paymentspbv1.CheckoutSession {
 	a.t.Helper()
 	res, err := a.sessions.CreateCheckoutSession(a.asMerchant(), &paymentspbv1.CreateCheckoutSessionRequest{
 		AccountId:    a.accountID(),
-		Environment:  paymentspbv1.Environment_ENVIRONMENT_TEST,
+		Environment:  paymentspbv1.Environment_TEST,
 		UiMode:       mode,
 		Amount:       "12.500",
 		CurrencyCode: "BHD",
@@ -341,7 +341,7 @@ func attemptRequest(intentID, token string) *checkoutpbv1.CreateAttemptRequest {
 		IdempotencyKey:  uuid.NewString(),
 		Browser:         &checkoutpbv1.BrowserDetails{AcceptHeader: "text/html", LanguageCode: "en", ScreenWidth: 390, ScreenHeight: 844, ColorDepth: 24, TimeZoneOffset: -180},
 		Method:          &checkoutpbv1.CreateAttemptRequest_Card{Card: &checkoutpbv1.CardInput{Source: &checkoutpbv1.CardInput_Token{Token: token}}},
-		Customer:        &checkoutpbv1.CustomerDetails{Name: "Faisal Alqahtani", Email: "faisal@example.com"},
+		CustomerDetails: &checkoutpbv1.CustomerDetails{Name: "Faisal Alqahtani", Email: "faisal@example.com"},
 	}
 }
 
@@ -358,7 +358,7 @@ func TestAPaymentThroughTheAPI(t *testing.T) {
 	require.True(t, strings.HasPrefix(cs.Id, "cs_"))
 	require.True(t, strings.HasPrefix(cs.ClientSecret, cs.Id+"_secret_"))
 	require.Empty(t, cs.Url, "an elements session has no Fidraq page")
-	require.Equal(t, paymentspbv1.UiMode_UI_MODE_ELEMENTS, cs.UiMode)
+	require.Equal(t, paymentspbv1.CheckoutSession_ELEMENTS, cs.UiMode)
 	require.Equal(t, "https://shop.example/thanks", cs.ReturnUrl)
 	hosted := a.hostedSession()
 	require.Equal(t, "https://checkout.fidraq.test/c/"+hosted.Id, hosted.Url)
@@ -368,9 +368,9 @@ func TestAPaymentThroughTheAPI(t *testing.T) {
 	view, err := a.checkout.GetCheckout(a.asCustomer(cs.ClientSecret), &checkoutpbv1.GetCheckoutRequest{CheckoutSessionId: cs.Id})
 	require.NoError(t, err)
 	require.Equal(t, "Test Account", view.MerchantDisplayName)
-	require.Equal(t, []checkoutpbv1.PaymentMethod{checkoutpbv1.PaymentMethod_PAYMENT_METHOD_CARD}, view.Methods)
+	require.Equal(t, []checkoutpbv1.PaymentMethod{checkoutpbv1.PaymentMethod_CARD}, view.Methods)
 
-	prepared, err := a.checkout.PrepareMethod(a.asCustomer(cs.ClientSecret), &checkoutpbv1.PrepareMethodRequest{CheckoutSessionId: cs.Id, Method: checkoutpbv1.PaymentMethod_PAYMENT_METHOD_CARD})
+	prepared, err := a.checkout.PrepareMethod(a.asCustomer(cs.ClientSecret), &checkoutpbv1.PrepareMethodRequest{CheckoutSessionId: cs.Id, Method: checkoutpbv1.PaymentMethod_CARD})
 	require.NoError(t, err)
 	require.Equal(t, "https://fake.gateway.test/hosted-fields.js", prepared.GetCard().GetMpgsHostedSession().GetScriptUrl())
 
@@ -378,7 +378,7 @@ func TestAPaymentThroughTheAPI(t *testing.T) {
 	created, err := a.checkout.CreateAttempt(a.asCustomer(cs.ClientSecret), attemptRequest(cs.PaymentIntent.Id, "tok-challenge"))
 	require.NoError(t, err)
 	attempt := created
-	require.Equal(t, checkoutpbv1.Attempt_STATE_REQUIRES_ACTION, attempt.State)
+	require.Equal(t, checkoutpbv1.Attempt_REQUIRES_ACTION, attempt.State)
 	require.NotNil(t, attempt.NextAction.GetFormPost())
 	require.Equal(t, "4242", attempt.PaymentMethodDetails.GetCard().Last4)
 
@@ -391,26 +391,26 @@ func TestAPaymentThroughTheAPI(t *testing.T) {
 
 	polled, err := a.checkout.GetAttempt(a.asCustomer(cs.ClientSecret), &checkoutpbv1.GetAttemptRequest{AttemptId: attempt.Id})
 	require.NoError(t, err)
-	require.Equal(t, checkoutpbv1.Attempt_STATE_REQUIRES_ACTION, polled.State)
+	require.Equal(t, checkoutpbv1.Attempt_REQUIRES_ACTION, polled.State)
 	paid, err := a.checkout.ContinueAttempt(a.asCustomer(cs.ClientSecret), &checkoutpbv1.ContinueAttemptRequest{AttemptId: attempt.Id})
 	require.NoError(t, err)
-	require.Equal(t, checkoutpbv1.Attempt_STATE_SUCCEEDED, paid.State)
+	require.Equal(t, checkoutpbv1.Attempt_SUCCEEDED, paid.State)
 
 	intent, err := a.intents.GetPaymentIntent(a.asMerchant(), &paymentspbv1.GetPaymentIntentRequest{PaymentIntentId: cs.PaymentIntent.Id})
 	require.NoError(t, err)
-	require.Equal(t, paymentspbv1.PaymentIntent_STATE_SUCCEEDED, intent.State)
-	require.Equal(t, "faisal@example.com", intent.Payer.Email)
+	require.Equal(t, paymentspbv1.PaymentIntent_SUCCEEDED, intent.State)
+	require.Equal(t, "faisal@example.com", intent.CustomerDetails.Email)
 	require.NotNil(t, intent.SucceedTime)
 
 	attempts, err := a.intents.ListAttempts(a.asMerchant(), &paymentspbv1.ListAttemptsRequest{PaymentIntentId: cs.PaymentIntent.Id})
 	require.NoError(t, err)
 	require.Len(t, attempts.Attempts, 1)
-	require.Equal(t, publicid.Encode(publicid.Gateway, a.gateway.ID), attempts.Attempts[0].GatewayId)
-	require.Equal(t, paymentspbv1.Authentication_RESULT_AUTHENTICATED, attempts.Attempts[0].Authentication.Result)
+	require.Equal(t, paymentspbv1.Attempt_CARD, attempts.Attempts[0].Method)
+	require.Equal(t, paymentspbv1.Authentication_AUTHENTICATED, attempts.Attempts[0].Authentication.Result)
 
 	session, err := a.sessions.GetCheckoutSession(a.asMerchant(), &paymentspbv1.GetCheckoutSessionRequest{CheckoutSessionId: cs.Id})
 	require.NoError(t, err)
-	require.Equal(t, paymentspbv1.CheckoutSession_STATE_COMPLETE, session.State)
+	require.Equal(t, paymentspbv1.CheckoutSession_COMPLETE, session.State)
 }
 
 func TestEachAPIAcceptsOnlyItsOwnCredential(t *testing.T) {
@@ -436,7 +436,7 @@ func TestEachAPIAcceptsOnlyItsOwnCredential(t *testing.T) {
 	require.Equal(t, connect.CodeUnauthenticated, code(t, err))
 	_, err = a.intents.GetPaymentIntent(sessionOnPayments, &paymentspbv1.GetPaymentIntentRequest{PaymentIntentId: cs.PaymentIntent.Id})
 	require.Equal(t, connect.CodeUnauthenticated, code(t, err))
-	_, err = a.gateways.ListGateways(sessionOnPayments, &gatewaypbv1.ListGatewaysRequest{AccountId: a.accountID(), Environment: gatewaypbv1.Environment_ENVIRONMENT_TEST})
+	_, err = a.gateways.ListGateways(sessionOnPayments, &gatewaypbv1.ListGatewaysRequest{AccountId: a.accountID(), Environment: gatewaypbv1.Environment_TEST})
 	require.Equal(t, connect.CodeUnauthenticated, code(t, err))
 
 	forged := a.as("made-up-session")
@@ -455,7 +455,7 @@ func TestEachAPIAcceptsOnlyItsOwnCredential(t *testing.T) {
 	require.Equal(t, connect.CodeNotFound, code(t, err))
 	_, err = a.gateways.GetGateway(asStranger, &gatewaypbv1.GetGatewayRequest{GatewayId: publicid.Encode(publicid.Gateway, a.gateway.ID)})
 	require.Equal(t, connect.CodeNotFound, code(t, err))
-	listed, err := a.intents.ListPaymentIntents(asStranger, &paymentspbv1.ListPaymentIntentsRequest{AccountId: a.accountID(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST})
+	listed, err := a.intents.ListPaymentIntents(asStranger, &paymentspbv1.ListPaymentIntentsRequest{AccountId: a.accountID(), Environment: paymentspbv1.Environment_TEST})
 	require.NoError(t, err)
 	require.Empty(t, listed.PaymentIntents, "another account's list is empty, never an error that confirms the account exists")
 }
@@ -465,7 +465,7 @@ func TestErrorsSayWhatWentWrongWithoutLeakingInternals(t *testing.T) {
 	cs := a.session()
 
 	_, err := a.sessions.CreateCheckoutSession(a.asMerchant(), &paymentspbv1.CreateCheckoutSessionRequest{
-		AccountId: a.accountID(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST, Amount: "1e9", CurrencyCode: "BHD",
+		AccountId: a.accountID(), Environment: paymentspbv1.Environment_TEST, Amount: "1e9", CurrencyCode: "BHD",
 	})
 	got := explain(t, err)
 	require.Equal(t, connect.CodeInvalidArgument, got.code)
@@ -474,7 +474,7 @@ func TestErrorsSayWhatWentWrongWithoutLeakingInternals(t *testing.T) {
 	require.Equal(t, "en", got.locale)
 
 	_, err = a.sessions.CreateCheckoutSession(a.asArabicMerchant(), &paymentspbv1.CreateCheckoutSessionRequest{
-		AccountId: a.accountID(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST, Amount: "1.2345", CurrencyCode: "BHD",
+		AccountId: a.accountID(), Environment: paymentspbv1.Environment_TEST, Amount: "1.2345", CurrencyCode: "BHD",
 	})
 	got = explain(t, err)
 	require.Equal(t, "AMOUNT_TOO_PRECISE", got.reason)
@@ -489,7 +489,7 @@ func TestErrorsSayWhatWentWrongWithoutLeakingInternals(t *testing.T) {
 	require.Equal(t, "CARD_TOKEN_REFUSED", got.reason)
 	require.Equal(t, "رُفض رمز نموذج البطاقة. أدخل بيانات البطاقة مرة أخرى.", got.localized, "the gateway's own words stay in the logs")
 
-	_, err = a.sessions.CreateCheckoutSession(a.asArabicMerchant(), &paymentspbv1.CreateCheckoutSessionRequest{AccountId: "nope", Environment: paymentspbv1.Environment_ENVIRONMENT_TEST})
+	_, err = a.sessions.CreateCheckoutSession(a.asArabicMerchant(), &paymentspbv1.CreateCheckoutSessionRequest{AccountId: "nope", Environment: paymentspbv1.Environment_TEST})
 	got = explain(t, err)
 	require.Equal(t, connect.CodeInvalidArgument, got.code)
 	require.Equal(t, "FIELD_PATTERN", got.reason)
@@ -527,13 +527,13 @@ func TestErrorsSayWhatWentWrongWithoutLeakingInternals(t *testing.T) {
 	a.fake.WillForToken("tok-challenge", gatewaytest.ChallengeThenApprove)
 	_, err = a.checkout.CreateAttempt(a.asCustomer(cs.ClientSecret), reused)
 	require.NoError(t, err)
-	reused.Customer = &checkoutpbv1.CustomerDetails{Email: "someone@example.com"}
+	reused.CustomerDetails = &checkoutpbv1.CustomerDetails{Email: "someone@example.com"}
 	_, err = a.checkout.CreateAttempt(a.asCustomer(cs.ClientSecret), reused)
 	require.Equal(t, connect.CodeAlreadyExists, code(t, err))
 
 	_, err = a.sessions.CancelCheckoutSession(a.asMerchant(), &paymentspbv1.CancelCheckoutSessionRequest{CheckoutSessionId: cs.Id})
 	require.NoError(t, err)
-	_, err = a.checkout.PrepareMethod(a.asCustomer(cs.ClientSecret), &checkoutpbv1.PrepareMethodRequest{CheckoutSessionId: cs.Id, Method: checkoutpbv1.PaymentMethod_PAYMENT_METHOD_CARD})
+	_, err = a.checkout.PrepareMethod(a.asCustomer(cs.ClientSecret), &checkoutpbv1.PrepareMethodRequest{CheckoutSessionId: cs.Id, Method: checkoutpbv1.PaymentMethod_CARD})
 	got = explain(t, err)
 	require.Equal(t, connect.CodeFailedPrecondition, got.code)
 	require.Equal(t, "SESSION_CANCELED", got.reason)
@@ -548,7 +548,7 @@ func TestTheCheckoutIsRateLimited(t *testing.T) {
 	cs := a.session()
 	other := a.session()
 	prepare := func(ctx context.Context, id string) error {
-		_, err := a.checkout.PrepareMethod(ctx, &checkoutpbv1.PrepareMethodRequest{CheckoutSessionId: id, Method: checkoutpbv1.PaymentMethod_PAYMENT_METHOD_CARD})
+		_, err := a.checkout.PrepareMethod(ctx, &checkoutpbv1.PrepareMethodRequest{CheckoutSessionId: id, Method: checkoutpbv1.PaymentMethod_CARD})
 		return err
 	}
 	fromIP := func(secret, ip string) context.Context {
@@ -576,7 +576,7 @@ func TestEveryCostlyCheckoutCallIsLimited(t *testing.T) {
 			return err
 		},
 		"PrepareMethod": func(ctx context.Context, cs *paymentspbv1.CheckoutSession) error {
-			_, err := a.checkout.PrepareMethod(ctx, &checkoutpbv1.PrepareMethodRequest{CheckoutSessionId: cs.Id, Method: checkoutpbv1.PaymentMethod_PAYMENT_METHOD_CARD})
+			_, err := a.checkout.PrepareMethod(ctx, &checkoutpbv1.PrepareMethodRequest{CheckoutSessionId: cs.Id, Method: checkoutpbv1.PaymentMethod_CARD})
 			return err
 		},
 		"CreateAttempt": func(ctx context.Context, cs *paymentspbv1.CheckoutSession) error {
@@ -620,7 +620,7 @@ func TestListsPageWithTokens(t *testing.T) {
 	token := ""
 	for {
 		res, err := a.intents.ListPaymentIntents(a.asMerchant(), &paymentspbv1.ListPaymentIntentsRequest{
-			AccountId: a.accountID(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST, PageSize: 2, PageToken: token,
+			AccountId: a.accountID(), Environment: paymentspbv1.Environment_TEST, PageSize: 2, PageToken: token,
 		})
 		require.NoError(t, err)
 		for _, p := range res.PaymentIntents {
@@ -637,19 +637,19 @@ func TestListsPageWithTokens(t *testing.T) {
 	require.True(t, slices.IsSortedFunc(order, func(x, y time.Time) int { return y.Compare(x) }), "newest first across pages")
 
 	all, err := a.intents.ListPaymentIntents(a.asMerchant(), &paymentspbv1.ListPaymentIntentsRequest{
-		AccountId: a.accountID(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST,
+		AccountId: a.accountID(), Environment: paymentspbv1.Environment_TEST,
 	})
 	require.NoError(t, err)
 	require.Len(t, all.PaymentIntents, 3, "no page size means the default of 25")
 	for _, size := range []int32{-1, 101} {
 		_, err := a.intents.ListPaymentIntents(a.asMerchant(), &paymentspbv1.ListPaymentIntentsRequest{
-			AccountId: a.accountID(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST, PageSize: size,
+			AccountId: a.accountID(), Environment: paymentspbv1.Environment_TEST, PageSize: size,
 		})
 		require.Equal(t, "PAGE_SIZE_OUT_OF_RANGE", explain(t, err).reason, "page size %d", size)
 	}
 
 	_, err = a.intents.ListPaymentIntents(a.asMerchant(), &paymentspbv1.ListPaymentIntentsRequest{
-		AccountId: a.accountID(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST, PageToken: "not-a-token",
+		AccountId: a.accountID(), Environment: paymentspbv1.Environment_TEST, PageToken: "not-a-token",
 	})
 	require.Equal(t, connect.CodeInvalidArgument, code(t, err))
 }
@@ -657,22 +657,22 @@ func TestListsPageWithTokens(t *testing.T) {
 func TestLinksAndGatewaysThroughTheAPI(t *testing.T) {
 	a := newAPI(t, 30)
 	created, err := a.links.CreatePaymentLink(a.asMerchant(), &paymentspbv1.CreatePaymentLinkRequest{
-		AccountId: a.accountID(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST, Amount: "5", CurrencyCode: "BHD", Description: "Gym month",
+		AccountId: a.accountID(), Environment: paymentspbv1.Environment_TEST, Amount: "5.000", CurrencyCode: "BHD", Description: "Gym month",
 	})
 	require.NoError(t, err)
 	link := created
 	require.Equal(t, "https://checkout.fidraq.test/l/"+link.Id, link.Url)
-	require.True(t, link.Active)
+	require.True(t, link.GetActive())
 
 	updated, err := a.links.UpdatePaymentLink(a.asMerchant(), &paymentspbv1.UpdatePaymentLinkRequest{
-		PaymentLinkId: link.Id, PaymentLink: &paymentspbv1.PaymentLink{Active: false}, UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"active"}},
+		PaymentLinkId: link.Id, PaymentLink: &paymentspbv1.PaymentLink{Active: proto.Bool(false)}, UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"active"}},
 	})
 	require.NoError(t, err)
-	require.False(t, updated.Active, "a mask sends false, which the message alone cannot")
+	require.False(t, updated.GetActive(), "a mask sends false, which the message alone cannot")
 	_, err = a.links.UpdatePaymentLink(a.asMerchant(), &paymentspbv1.UpdatePaymentLinkRequest{PaymentLinkId: link.Id, PaymentLink: &paymentspbv1.PaymentLink{}})
 	require.Equal(t, "NOTHING_TO_UPDATE", explain(t, err).reason, "without a mask only set fields change, and none is set")
 
-	listed, err := a.gateways.ListGateways(a.asMerchant(), &gatewaypbv1.ListGatewaysRequest{AccountId: a.accountID(), Environment: gatewaypbv1.Environment_ENVIRONMENT_TEST})
+	listed, err := a.gateways.ListGateways(a.asMerchant(), &gatewaypbv1.ListGatewaysRequest{AccountId: a.accountID(), Environment: gatewaypbv1.Environment_TEST})
 	require.NoError(t, err)
 	require.Len(t, listed.Gateways, 1)
 	g := listed.Gateways[0]
@@ -694,12 +694,12 @@ func TestLinksAndGatewaysThroughTheAPI(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, off.RoutedCurrencyCodes)
 	_, err = a.sessions.CreateCheckoutSession(a.asMerchant(), &paymentspbv1.CreateCheckoutSessionRequest{
-		AccountId: a.accountID(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST, Amount: "1", CurrencyCode: "BHD",
+		AccountId: a.accountID(), Environment: paymentspbv1.Environment_TEST, Amount: "1.000", CurrencyCode: "BHD",
 	})
 	require.Equal(t, connect.CodeFailedPrecondition, code(t, err))
 
 	_, err = a.gateways.CreateGateway(a.asMerchant(), &gatewaypbv1.CreateGatewayRequest{
-		AccountId: a.accountID(), Environment: gatewaypbv1.Environment_ENVIRONMENT_TEST, DisplayName: "Elsewhere",
+		AccountId: a.accountID(), Environment: gatewaypbv1.Environment_TEST, DisplayName: "Elsewhere",
 		Credentials: &gatewaypbv1.CreateGatewayRequest_Mpgs{Mpgs: &gatewaypbv1.MpgsCredentials{Host: "evil.example.com", MerchantId: "TEST1", Password: "p"}},
 	})
 	var cerr *connect.Error
@@ -723,13 +723,13 @@ func TestOnlyTheCheckoutAPIRefusesOtherWebsites(t *testing.T) {
 	}
 
 	require.Empty(t, preflight(checkoutv1connect.CheckoutServiceCreateAttemptProcedure))
-	require.Equal(t, "*", preflight(paymentsv1connect.CheckoutSessionServiceCreateCheckoutSessionProcedure))
+	require.Equal(t, "*", preflight("/v1/checkoutSessions"))
 }
 
 func TestUpdateMasksAndPagesThroughTheAPI(t *testing.T) {
 	a := newAPI(t, 30)
 	created, err := a.links.CreatePaymentLink(a.asMerchant(), &paymentspbv1.CreatePaymentLinkRequest{
-		AccountId: a.accountID(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST, Amount: "5", CurrencyCode: "BHD", Description: "Gym month",
+		AccountId: a.accountID(), Environment: paymentspbv1.Environment_TEST, Amount: "5.000", CurrencyCode: "BHD", Description: "Gym month",
 		ExpireTime: timestamppb.New(time.Now().Add(48 * time.Hour)),
 	})
 	require.NoError(t, err)
@@ -739,13 +739,13 @@ func TestUpdateMasksAndPagesThroughTheAPI(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.Nil(t, cleared.ExpireTime, "naming expire_time and leaving it unset clears it")
-	require.True(t, cleared.Active, "fields outside the mask stay")
+	require.True(t, cleared.GetActive(), "fields outside the mask stay")
 
 	whole, err := a.links.UpdatePaymentLink(a.asMerchant(), &paymentspbv1.UpdatePaymentLinkRequest{
 		PaymentLinkId: created.Id, PaymentLink: &paymentspbv1.PaymentLink{}, UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"*"}},
 	})
 	require.NoError(t, err)
-	require.False(t, whole.Active, "* replaces every field that can change")
+	require.False(t, whole.GetActive(), "* replaces every field that can change")
 
 	_, err = a.links.UpdatePaymentLink(a.asArabicMerchant(), &paymentspbv1.UpdatePaymentLinkRequest{
 		PaymentLinkId: created.Id, PaymentLink: &paymentspbv1.PaymentLink{}, UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"amount"}},
@@ -805,7 +805,7 @@ func TestGatewaysPageWithinTheirAccount(t *testing.T) {
 	token := ""
 	for {
 		res, err := a.gateways.ListGateways(a.asMerchant(), &gatewaypbv1.ListGatewaysRequest{
-			AccountId: a.accountID(), Environment: gatewaypbv1.Environment_ENVIRONMENT_TEST, PageSize: 1, PageToken: token,
+			AccountId: a.accountID(), Environment: gatewaypbv1.Environment_TEST, PageSize: 1, PageToken: token,
 		})
 		require.NoError(t, err)
 		require.LessOrEqual(t, len(res.Gateways), 1)
@@ -820,7 +820,7 @@ func TestGatewaysPageWithinTheirAccount(t *testing.T) {
 	require.Equal(t, mine, seen, "every page holds only this account's gateways")
 
 	theirs, err := a.gateways.ListGateways(a.asMerchant(), &gatewaypbv1.ListGatewaysRequest{
-		AccountId: publicid.Encode(publicid.Account, other.ID), Environment: gatewaypbv1.Environment_ENVIRONMENT_TEST,
+		AccountId: publicid.Encode(publicid.Account, other.ID), Environment: gatewaypbv1.Environment_TEST,
 	})
 	require.NoError(t, err)
 	require.Empty(t, theirs.Gateways, "another account's gateways are not listed")
@@ -830,7 +830,7 @@ func TestASessionsTTLIsCheckedThroughTheAPI(t *testing.T) {
 	a := newAPI(t, 30)
 	create := func(ttl *durationpb.Duration) (*paymentspbv1.CheckoutSession, error) {
 		return a.sessions.CreateCheckoutSession(a.asMerchant(), &paymentspbv1.CreateCheckoutSessionRequest{
-			AccountId: a.accountID(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST, Amount: "1", CurrencyCode: "BHD", Ttl: ttl,
+			AccountId: a.accountID(), Environment: paymentspbv1.Environment_TEST, Amount: "1.000", CurrencyCode: "BHD", Ttl: ttl,
 		})
 	}
 
@@ -863,15 +863,15 @@ func TestListsShowAnOverdueSessionAsExpired(t *testing.T) {
 	require.NoError(t, err)
 
 	sessions, err := a.sessions.ListCheckoutSessions(a.asMerchant(), &paymentspbv1.ListCheckoutSessionsRequest{
-		AccountId: a.accountID(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST,
+		AccountId: a.accountID(), Environment: paymentspbv1.Environment_TEST,
 	})
 	require.NoError(t, err)
 	require.Len(t, sessions.CheckoutSessions, 1)
-	require.Equal(t, paymentspbv1.CheckoutSession_STATE_EXPIRED, sessions.CheckoutSessions[0].State)
-	require.Equal(t, paymentspbv1.PaymentIntent_STATE_CANCELED, sessions.CheckoutSessions[0].PaymentIntent.State)
+	require.Equal(t, paymentspbv1.CheckoutSession_EXPIRED, sessions.CheckoutSessions[0].State)
+	require.Equal(t, paymentspbv1.PaymentIntent_CANCELED, sessions.CheckoutSessions[0].PaymentIntent.State)
 
 	open, err := a.intents.ListPaymentIntents(a.asMerchant(), &paymentspbv1.ListPaymentIntentsRequest{
-		AccountId: a.accountID(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST, States: []paymentspbv1.PaymentIntent_State{paymentspbv1.PaymentIntent_STATE_REQUIRES_PAYMENT_METHOD, paymentspbv1.PaymentIntent_STATE_REQUIRES_ACTION},
+		AccountId: a.accountID(), Environment: paymentspbv1.Environment_TEST, States: []paymentspbv1.PaymentIntent_State{paymentspbv1.PaymentIntent_REQUIRES_PAYMENT_METHOD, paymentspbv1.PaymentIntent_REQUIRES_ACTION},
 	})
 	require.NoError(t, err)
 	require.Empty(t, open.PaymentIntents, "an intent whose session ran out is not listed as still payable")
@@ -880,14 +880,14 @@ func TestListsShowAnOverdueSessionAsExpired(t *testing.T) {
 func TestCreateAndGetAgreeOnThePayer(t *testing.T) {
 	a := newAPI(t, 30)
 	created, err := a.sessions.CreateCheckoutSession(a.asMerchant(), &paymentspbv1.CreateCheckoutSessionRequest{
-		AccountId: a.accountID(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST, Amount: "1", CurrencyCode: "BHD",
-		Customer: &paymentspbv1.CustomerDetails{Name: "Faisal", Email: "faisal@example.com"},
+		AccountId: a.accountID(), Environment: paymentspbv1.Environment_TEST, Amount: "1.000", CurrencyCode: "BHD",
+		CustomerDetails: &paymentspbv1.CustomerDetails{Name: "Faisal", Email: "faisal@example.com"},
 	})
 	require.NoError(t, err)
 	got, err := a.sessions.GetCheckoutSession(a.asMerchant(), &paymentspbv1.GetCheckoutSessionRequest{CheckoutSessionId: created.Id})
 	require.NoError(t, err)
-	require.Equal(t, "Faisal", created.PaymentIntent.Payer.GetName())
-	require.True(t, proto.Equal(got.PaymentIntent.Payer, created.PaymentIntent.Payer))
+	require.Equal(t, "Faisal", created.PaymentIntent.CustomerDetails.GetName())
+	require.True(t, proto.Equal(got.PaymentIntent.CustomerDetails, created.PaymentIntent.CustomerDetails))
 }
 
 func TestAnIdempotencyKeyMustBeAVersion4UUID(t *testing.T) {
@@ -931,7 +931,7 @@ func TestTheCardElementIsToldToRunTheDeviceCheckThenGoOn(t *testing.T) {
 	created, err := a.checkout.CreateAttempt(a.asCustomer(cs.ClientSecret), attemptRequest(cs.PaymentIntent.Id, "tok-device"))
 	require.NoError(t, err)
 
-	require.Equal(t, checkoutpbv1.Attempt_STATE_REQUIRES_ACTION, created.State)
+	require.Equal(t, checkoutpbv1.Attempt_REQUIRES_ACTION, created.State)
 	check := created.NextAction.GetDeviceCheck()
 	require.NotNil(t, check)
 	require.Equal(t, "https://acs.fake.gateway.test/method", check.Url)
@@ -940,6 +940,6 @@ func TestTheCardElementIsToldToRunTheDeviceCheckThenGoOn(t *testing.T) {
 
 	next, err := a.checkout.ContinueAttempt(a.asCustomer(cs.ClientSecret), &checkoutpbv1.ContinueAttemptRequest{AttemptId: created.Id})
 	require.NoError(t, err)
-	require.Equal(t, checkoutpbv1.Attempt_STATE_REQUIRES_ACTION, next.State)
+	require.Equal(t, checkoutpbv1.Attempt_REQUIRES_ACTION, next.State)
 	require.NotNil(t, next.NextAction.GetFormPost(), "the customer's own call goes on at once, to the bank's page")
 }

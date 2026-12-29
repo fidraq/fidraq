@@ -16,25 +16,25 @@ import (
 )
 
 var payEnvironments = map[paystore.Environment]developerpbv1.Environment{
-	paystore.EnvironmentTest: developerpbv1.Environment_ENVIRONMENT_TEST,
-	paystore.EnvironmentLive: developerpbv1.Environment_ENVIRONMENT_LIVE,
+	paystore.EnvironmentTest: developerpbv1.Environment_TEST,
+	paystore.EnvironmentLive: developerpbv1.Environment_LIVE,
 }
 
 var deliveryStates = map[paystore.WebhookDeliveryStatus]developerpbv1.WebhookDelivery_State{
-	paystore.WebhookDeliveryStatusPending:   developerpbv1.WebhookDelivery_STATE_PENDING,
-	paystore.WebhookDeliveryStatusSucceeded: developerpbv1.WebhookDelivery_STATE_SUCCEEDED,
-	paystore.WebhookDeliveryStatusFailed:    developerpbv1.WebhookDelivery_STATE_FAILED,
+	paystore.WebhookDeliveryStatusPending:   developerpbv1.WebhookDelivery_PENDING,
+	paystore.WebhookDeliveryStatusSucceeded: developerpbv1.WebhookDelivery_SUCCEEDED,
+	paystore.WebhookDeliveryStatusFailed:    developerpbv1.WebhookDelivery_FAILED,
 }
 
 var deliveryFailures = map[string]developerpbv1.WebhookDelivery_Failure{
 	"":           developerpbv1.WebhookDelivery_FAILURE_UNSPECIFIED,
-	"timeout":    developerpbv1.WebhookDelivery_FAILURE_TIMEOUT,
-	"dns":        developerpbv1.WebhookDelivery_FAILURE_DNS,
-	"tls":        developerpbv1.WebhookDelivery_FAILURE_TLS,
-	"refused":    developerpbv1.WebhookDelivery_FAILURE_REFUSED,
-	"not_public": developerpbv1.WebhookDelivery_FAILURE_NOT_PUBLIC,
-	"not_https":  developerpbv1.WebhookDelivery_FAILURE_NOT_HTTPS,
-	"connection": developerpbv1.WebhookDelivery_FAILURE_CONNECTION,
+	"timeout":    developerpbv1.WebhookDelivery_TIMEOUT,
+	"dns":        developerpbv1.WebhookDelivery_DNS,
+	"tls":        developerpbv1.WebhookDelivery_TLS,
+	"refused":    developerpbv1.WebhookDelivery_REFUSED,
+	"not_public": developerpbv1.WebhookDelivery_NOT_PUBLIC,
+	"not_https":  developerpbv1.WebhookDelivery_NOT_HTTPS,
+	"connection": developerpbv1.WebhookDelivery_CONNECTION,
 }
 
 var endpointFields = []string{"url", "description", "event_types", "enabled"}

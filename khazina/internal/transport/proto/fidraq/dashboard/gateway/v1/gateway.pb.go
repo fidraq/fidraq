@@ -33,22 +33,22 @@ const (
 	// Never valid in a request.
 	Environment_ENVIRONMENT_UNSPECIFIED Environment = 0
 	// The gateway's test system.
-	Environment_ENVIRONMENT_TEST Environment = 1
+	Environment_TEST Environment = 1
 	// Real payments.
-	Environment_ENVIRONMENT_LIVE Environment = 2
+	Environment_LIVE Environment = 2
 )
 
 // Enum value maps for Environment.
 var (
 	Environment_name = map[int32]string{
 		0: "ENVIRONMENT_UNSPECIFIED",
-		1: "ENVIRONMENT_TEST",
-		2: "ENVIRONMENT_LIVE",
+		1: "TEST",
+		2: "LIVE",
 	}
 	Environment_value = map[string]int32{
 		"ENVIRONMENT_UNSPECIFIED": 0,
-		"ENVIRONMENT_TEST":        1,
-		"ENVIRONMENT_LIVE":        2,
+		"TEST":                    1,
+		"LIVE":                    2,
 	}
 )
 
@@ -86,18 +86,18 @@ const (
 	// Never returned.
 	Gateway_TYPE_UNSPECIFIED Gateway_Type = 0
 	// Mastercard Payment Gateway Services.
-	Gateway_TYPE_MPGS Gateway_Type = 1
+	Gateway_MPGS Gateway_Type = 1
 )
 
 // Enum value maps for Gateway_Type.
 var (
 	Gateway_Type_name = map[int32]string{
 		0: "TYPE_UNSPECIFIED",
-		1: "TYPE_MPGS",
+		1: "MPGS",
 	}
 	Gateway_Type_value = map[string]int32{
 		"TYPE_UNSPECIFIED": 0,
-		"TYPE_MPGS":        1,
+		"MPGS":             1,
 	}
 )
 
@@ -135,42 +135,42 @@ const (
 	// Never returned.
 	Notifications_STATE_UNSPECIFIED Notifications_State = 0
 	// No notification secret is saved.
-	Notifications_STATE_NOT_SET_UP Notifications_State = 1
+	Notifications_NOT_SET_UP Notifications_State = 1
 	// This Fidraq has no public https address the gateway can reach, so
 	// notifications cannot work whether or not a secret is saved.
-	Notifications_STATE_NEEDS_PUBLIC_URL Notifications_State = 2
+	Notifications_NEEDS_PUBLIC_URL Notifications_State = 2
 	// A secret is saved and nothing has arrived since. The next payment
 	// confirms the setup.
-	Notifications_STATE_WAITING Notifications_State = 3
+	Notifications_WAITING Notifications_State = 3
 	// Notifications arrive with the right secret.
-	Notifications_STATE_RECEIVING Notifications_State = 4
+	Notifications_RECEIVING Notifications_State = 4
 	// A notification naming one of this gateway's payments arrived with a
 	// secret that does not match the saved one.
-	Notifications_STATE_REFUSED Notifications_State = 5
+	Notifications_REFUSED Notifications_State = 5
 	// A payment succeeded after the secret was saved, or after the last
 	// notification, and no notification followed it.
-	Notifications_STATE_MISSING Notifications_State = 6
+	Notifications_MISSING Notifications_State = 6
 )
 
 // Enum value maps for Notifications_State.
 var (
 	Notifications_State_name = map[int32]string{
 		0: "STATE_UNSPECIFIED",
-		1: "STATE_NOT_SET_UP",
-		2: "STATE_NEEDS_PUBLIC_URL",
-		3: "STATE_WAITING",
-		4: "STATE_RECEIVING",
-		5: "STATE_REFUSED",
-		6: "STATE_MISSING",
+		1: "NOT_SET_UP",
+		2: "NEEDS_PUBLIC_URL",
+		3: "WAITING",
+		4: "RECEIVING",
+		5: "REFUSED",
+		6: "MISSING",
 	}
 	Notifications_State_value = map[string]int32{
-		"STATE_UNSPECIFIED":      0,
-		"STATE_NOT_SET_UP":       1,
-		"STATE_NEEDS_PUBLIC_URL": 2,
-		"STATE_WAITING":          3,
-		"STATE_RECEIVING":        4,
-		"STATE_REFUSED":          5,
-		"STATE_MISSING":          6,
+		"STATE_UNSPECIFIED": 0,
+		"NOT_SET_UP":        1,
+		"NEEDS_PUBLIC_URL":  2,
+		"WAITING":           3,
+		"RECEIVING":         4,
+		"REFUSED":           5,
+		"MISSING":           6,
 	}
 )
 
@@ -1297,7 +1297,7 @@ var File_fidraq_dashboard_gateway_v1_gateway_proto protoreflect.FileDescriptor
 
 const file_fidraq_dashboard_gateway_v1_gateway_proto_rawDesc = "" +
 	"\n" +
-	")fidraq/dashboard/gateway/v1/gateway.proto\x12\x1bfidraq.dashboard.gateway.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x9e\b\n" +
+	")fidraq/dashboard/gateway/v1/gateway.proto\x12\x1bfidraq.dashboard.gateway.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x99\b\n" +
 	"\aGateway\x12\x14\n" +
 	"\x02id\x18\x01 \x01(\tB\x04\xe2A\x01\x03R\x02id\x12#\n" +
 	"\n" +
@@ -1320,21 +1320,22 @@ const file_fidraq_dashboard_gateway_v1_gateway_proto_rawDesc = "" +
 	"createTime\x12A\n" +
 	"\vupdate_time\x18\x10 \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\n" +
 	"updateTime\x12V\n" +
-	"\rnotifications\x18\x11 \x01(\v2*.fidraq.dashboard.gateway.v1.NotificationsB\x04\xe2A\x01\x03R\rnotifications\"+\n" +
+	"\rnotifications\x18\x11 \x01(\v2*.fidraq.dashboard.gateway.v1.NotificationsB\x04\xe2A\x01\x03R\rnotifications\"&\n" +
 	"\x04Type\x12\x14\n" +
-	"\x10TYPE_UNSPECIFIED\x10\x00\x12\r\n" +
-	"\tTYPE_MPGS\x10\x01\"\xcc\x02\n" +
+	"\x10TYPE_UNSPECIFIED\x10\x00\x12\b\n" +
+	"\x04MPGS\x10\x01\"\xa7\x02\n" +
 	"\rNotifications\x12L\n" +
 	"\x05state\x18\x01 \x01(\x0e20.fidraq.dashboard.gateway.v1.Notifications.StateB\x04\xe2A\x01\x03R\x05state\x12L\n" +
-	"\x11last_receive_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\x0flastReceiveTime\"\x9e\x01\n" +
+	"\x11last_receive_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\x0flastReceiveTime\"z\n" +
 	"\x05State\x12\x15\n" +
-	"\x11STATE_UNSPECIFIED\x10\x00\x12\x14\n" +
-	"\x10STATE_NOT_SET_UP\x10\x01\x12\x1a\n" +
-	"\x16STATE_NEEDS_PUBLIC_URL\x10\x02\x12\x11\n" +
-	"\rSTATE_WAITING\x10\x03\x12\x13\n" +
-	"\x0fSTATE_RECEIVING\x10\x04\x12\x11\n" +
-	"\rSTATE_REFUSED\x10\x05\x12\x11\n" +
-	"\rSTATE_MISSING\x10\x06\"b\n" +
+	"\x11STATE_UNSPECIFIED\x10\x00\x12\x0e\n" +
+	"\n" +
+	"NOT_SET_UP\x10\x01\x12\x14\n" +
+	"\x10NEEDS_PUBLIC_URL\x10\x02\x12\v\n" +
+	"\aWAITING\x10\x03\x12\r\n" +
+	"\tRECEIVING\x10\x04\x12\v\n" +
+	"\aREFUSED\x10\x05\x12\v\n" +
+	"\aMISSING\x10\x06\"b\n" +
 	"\fCapabilities\x12%\n" +
 	"\vcard_brands\x18\x01 \x03(\tB\x04\xe2A\x01\x03R\n" +
 	"cardBrands\x12+\n" +
@@ -1394,11 +1395,11 @@ const file_fidraq_dashboard_gateway_v1_gateway_proto_rawDesc = "" +
 	"gateway_id\x18\x01 \x01(\tB\x1f\xe2A\x01\x02\xbaH\x18r\x162\x14^gw_[0-9A-Za-z]{22}$R\tgatewayId\"c\n" +
 	"!RefreshGatewayCapabilitiesRequest\x12>\n" +
 	"\n" +
-	"gateway_id\x18\x01 \x01(\tB\x1f\xe2A\x01\x02\xbaH\x18r\x162\x14^gw_[0-9A-Za-z]{22}$R\tgatewayId*V\n" +
+	"gateway_id\x18\x01 \x01(\tB\x1f\xe2A\x01\x02\xbaH\x18r\x162\x14^gw_[0-9A-Za-z]{22}$R\tgatewayId*>\n" +
 	"\vEnvironment\x12\x1b\n" +
-	"\x17ENVIRONMENT_UNSPECIFIED\x10\x00\x12\x14\n" +
-	"\x10ENVIRONMENT_TEST\x10\x01\x12\x14\n" +
-	"\x10ENVIRONMENT_LIVE\x10\x022\xe5\x0e\n" +
+	"\x17ENVIRONMENT_UNSPECIFIED\x10\x00\x12\b\n" +
+	"\x04TEST\x10\x01\x12\b\n" +
+	"\x04LIVE\x10\x022\xe5\x0e\n" +
 	"\x0eGatewayService\x12\x8b\x01\n" +
 	"\rCreateGateway\x121.fidraq.dashboard.gateway.v1.CreateGatewayRequest\x1a$.fidraq.dashboard.gateway.v1.Gateway\"!\x82\xd3\xe4\x93\x02\x1b:\x01*\"\x16/dashboard/v1/gateways\x12\x8f\x01\n" +
 	"\n" +

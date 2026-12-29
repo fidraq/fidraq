@@ -33,22 +33,22 @@ const (
 	// Never valid in a request.
 	Environment_ENVIRONMENT_UNSPECIFIED Environment = 0
 	// Test payments.
-	Environment_ENVIRONMENT_TEST Environment = 1
+	Environment_TEST Environment = 1
 	// Real payments.
-	Environment_ENVIRONMENT_LIVE Environment = 2
+	Environment_LIVE Environment = 2
 )
 
 // Enum value maps for Environment.
 var (
 	Environment_name = map[int32]string{
 		0: "ENVIRONMENT_UNSPECIFIED",
-		1: "ENVIRONMENT_TEST",
-		2: "ENVIRONMENT_LIVE",
+		1: "TEST",
+		2: "LIVE",
 	}
 	Environment_value = map[string]int32{
 		"ENVIRONMENT_UNSPECIFIED": 0,
-		"ENVIRONMENT_TEST":        1,
-		"ENVIRONMENT_LIVE":        2,
+		"TEST":                    1,
+		"LIVE":                    2,
 	}
 )
 
@@ -496,11 +496,11 @@ const file_fidraq_dashboard_developer_v1_api_keys_proto_rawDesc = "" +
 	"\x06secret\x18\b \x01(\tB\x04\xe2A\x01\x03R\x06secret\"N\n" +
 	"\aCreator\x12'\n" +
 	"\fdisplay_name\x18\x01 \x01(\tB\x04\xe2A\x01\x03R\vdisplayName\x12\x1a\n" +
-	"\x05email\x18\x02 \x01(\tB\x04\xe2A\x01\x03R\x05email*V\n" +
+	"\x05email\x18\x02 \x01(\tB\x04\xe2A\x01\x03R\x05email*>\n" +
 	"\vEnvironment\x12\x1b\n" +
-	"\x17ENVIRONMENT_UNSPECIFIED\x10\x00\x12\x14\n" +
-	"\x10ENVIRONMENT_TEST\x10\x01\x12\x14\n" +
-	"\x10ENVIRONMENT_LIVE\x10\x022\xbc\x03\n" +
+	"\x17ENVIRONMENT_UNSPECIFIED\x10\x00\x12\b\n" +
+	"\x04TEST\x10\x01\x12\b\n" +
+	"\x04LIVE\x10\x022\xbc\x03\n" +
 	"\rApiKeyService\x12\x8b\x01\n" +
 	"\fCreateApiKey\x122.fidraq.dashboard.developer.v1.CreateApiKeyRequest\x1a%.fidraq.dashboard.developer.v1.ApiKey\" \x82\xd3\xe4\x93\x02\x1a:\x01*\"\x15/dashboard/v1/apiKeys\x12\x93\x01\n" +
 	"\vListApiKeys\x121.fidraq.dashboard.developer.v1.ListApiKeysRequest\x1a2.fidraq.dashboard.developer.v1.ListApiKeysResponse\"\x1d\x82\xd3\xe4\x93\x02\x17\x12\x15/dashboard/v1/apiKeys\x12\x86\x01\n" +

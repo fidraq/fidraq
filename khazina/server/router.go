@@ -13,6 +13,7 @@ import (
 	"github.com/fidraq/fidraq/khazina/internal/transport/gatewayapi"
 	fidraqmiddleware "github.com/fidraq/fidraq/khazina/internal/transport/middleware"
 	"github.com/fidraq/fidraq/khazina/internal/transport/paymentsapi"
+	"github.com/fidraq/fidraq/khazina/internal/transport/rpc"
 )
 
 const dashboardAPIPath = "/api"
@@ -47,6 +48,8 @@ func BuildRouter(deps *dependencies) *chi.Mux {
 		return router
 	}
 	mountAPI(on(deps.hosts.API), deps)
+	on(deps.hosts.API).NotFound(apiAnswer(rpc.NotFound))
+	on(deps.hosts.API).MethodNotAllowed(apiAnswer(rpc.MethodNotAllowed))
 	mountCheckout(on(deps.hosts.Checkout), deps)
 	mountDashboard(on(deps.hosts.Dashboard), deps)
 	if deps.hosts.Checkout != deps.hosts.API && deps.hosts.Checkout != deps.hosts.Dashboard {
@@ -69,6 +72,7 @@ func mountAPI(r chi.Router, deps *dependencies) {
 	r.Group(func(r chi.Router) {
 		r.Use(fidraqmiddleware.DataOnly)
 		r.Use(fidraqmiddleware.Language)
+		r.Use(fidraqmiddleware.RecoverWith(rpc.Internal))
 		deps.paymentsAPI.Mount(r)
 		r.Handle(gatewayapi.Pattern, deps.gatewayNotices)
 	})
@@ -97,12 +101,16 @@ func mountDashboard(r chi.Router, deps *dependencies) {
 	r.Mount(dashboardAPIPath, http.StripPrefix(dashboardAPIPath, api))
 }
 
+func apiAnswer(answer http.HandlerFunc) http.HandlerFunc {
+	return fidraqmiddleware.DataOnly(fidraqmiddleware.Language(answer)).ServeHTTP
+}
+
 type byHost map[string]chi.Router
 
 func (h byHost) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	next, ok := h[strings.ToLower(r.Host)]
 	if !ok {
-		http.NotFound(w, r)
+		apiAnswer(rpc.NotFound)(w, r)
 		return
 	}
 	next.ServeHTTP(w, r)

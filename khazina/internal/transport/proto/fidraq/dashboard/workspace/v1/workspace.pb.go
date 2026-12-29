@@ -32,26 +32,26 @@ const (
 	// Never returned.
 	Organization_ROLE_UNSPECIFIED Organization_Role = 0
 	// Owns the organization.
-	Organization_ROLE_OWNER Organization_Role = 1
+	Organization_OWNER Organization_Role = 1
 	// Administers the organization.
-	Organization_ROLE_ADMIN Organization_Role = 2
+	Organization_ADMIN Organization_Role = 2
 	// A member of the organization.
-	Organization_ROLE_MEMBER Organization_Role = 3
+	Organization_MEMBER Organization_Role = 3
 )
 
 // Enum value maps for Organization_Role.
 var (
 	Organization_Role_name = map[int32]string{
 		0: "ROLE_UNSPECIFIED",
-		1: "ROLE_OWNER",
-		2: "ROLE_ADMIN",
-		3: "ROLE_MEMBER",
+		1: "OWNER",
+		2: "ADMIN",
+		3: "MEMBER",
 	}
 	Organization_Role_value = map[string]int32{
 		"ROLE_UNSPECIFIED": 0,
-		"ROLE_OWNER":       1,
-		"ROLE_ADMIN":       2,
-		"ROLE_MEMBER":      3,
+		"OWNER":            1,
+		"ADMIN":            2,
+		"MEMBER":           3,
 	}
 )
 
@@ -643,19 +643,18 @@ const file_fidraq_dashboard_workspace_v1_workspace_proto_rawDesc = "" +
 	"\x04user\x18\x02 \x01(\v2#.fidraq.dashboard.workspace.v1.UserB\x04\xe2A\x01\x03R\x04user\"T\n" +
 	"\x04User\x120\n" +
 	"\fdisplay_name\x18\x01 \x01(\tB\r\xe2A\x01\x01\xbaH\x06r\x04\xa0\xf00\x01R\vdisplayName\x12\x1a\n" +
-	"\x05email\x18\x02 \x01(\tB\x04\xe2A\x01\x03R\x05email\"\xbb\x02\n" +
+	"\x05email\x18\x02 \x01(\tB\x04\xe2A\x01\x03R\x05email\"\xac\x02\n" +
 	"\fOrganization\x12\x14\n" +
 	"\x02id\x18\x01 \x01(\tB\x04\xe2A\x01\x03R\x02id\x120\n" +
 	"\fdisplay_name\x18\x02 \x01(\tB\r\xe2A\x01\x01\xbaH\x06r\x04\xa0\xf00\x01R\vdisplayName\x12J\n" +
 	"\x04role\x18\x03 \x01(\x0e20.fidraq.dashboard.workspace.v1.Organization.RoleB\x04\xe2A\x01\x03R\x04role\x12H\n" +
-	"\baccounts\x18\x04 \x03(\v2&.fidraq.dashboard.workspace.v1.AccountB\x04\xe2A\x01\x03R\baccounts\"M\n" +
+	"\baccounts\x18\x04 \x03(\v2&.fidraq.dashboard.workspace.v1.AccountB\x04\xe2A\x01\x03R\baccounts\">\n" +
 	"\x04Role\x12\x14\n" +
-	"\x10ROLE_UNSPECIFIED\x10\x00\x12\x0e\n" +
+	"\x10ROLE_UNSPECIFIED\x10\x00\x12\t\n" +
+	"\x05OWNER\x10\x01\x12\t\n" +
+	"\x05ADMIN\x10\x02\x12\n" +
 	"\n" +
-	"ROLE_OWNER\x10\x01\x12\x0e\n" +
-	"\n" +
-	"ROLE_ADMIN\x10\x02\x12\x0f\n" +
-	"\vROLE_MEMBER\x10\x03\"Q\n" +
+	"\x06MEMBER\x10\x03\"Q\n" +
 	"\aAccount\x12\x14\n" +
 	"\x02id\x18\x01 \x01(\tB\x04\xe2A\x01\x03R\x02id\x120\n" +
 	"\fdisplay_name\x18\x02 \x01(\tB\r\xe2A\x01\x01\xbaH\x06r\x04\xa0\xf00\x01R\vdisplayName2\xb8\x06\n" +

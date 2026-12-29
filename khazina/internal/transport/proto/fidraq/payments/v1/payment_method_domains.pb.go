@@ -360,12 +360,40 @@ const file_fidraq_payments_v1_payment_method_domains_proto_rawDesc = "" +
 	"\x15payment_method_domain\x18\x02 \x01(\v2'.fidraq.payments.v1.PaymentMethodDomainB\n" +
 	"\xe2A\x01\x02\xbaH\x03\xc8\x01\x01R\x13paymentMethodDomain\x12A\n" +
 	"\vupdate_mask\x18\x03 \x01(\v2\x1a.google.protobuf.FieldMaskB\x04\xe2A\x01\x01R\n" +
-	"updateMask2\xc8\x06\n" +
-	"\x1aPaymentMethodDomainService\x12\xc4\x01\n" +
-	"\x19CreatePaymentMethodDomain\x124.fidraq.payments.v1.CreatePaymentMethodDomainRequest\x1a'.fidraq.payments.v1.PaymentMethodDomain\"H\xbaG\x0e\x12\fAdd a domain\x82\xd3\xe4\x93\x021:\x15payment_method_domain\"\x18/v1/paymentMethodDomains\x12\xc2\x01\n" +
-	"\x16GetPaymentMethodDomain\x121.fidraq.payments.v1.GetPaymentMethodDomainRequest\x1a'.fidraq.payments.v1.PaymentMethodDomain\"L\xbaG\x0e\x12\fGet a domain\x82\xd3\xe4\x93\x025\x123/v1/paymentMethodDomains/{payment_method_domain_id}\x12\xb8\x01\n" +
-	"\x18ListPaymentMethodDomains\x123.fidraq.payments.v1.ListPaymentMethodDomainsRequest\x1a4.fidraq.payments.v1.ListPaymentMethodDomainsResponse\"1\xbaG\x0e\x12\fList domains\x82\xd3\xe4\x93\x02\x1a\x12\x18/v1/paymentMethodDomains\x12\xe2\x01\n" +
-	"\x19UpdatePaymentMethodDomain\x124.fidraq.payments.v1.UpdatePaymentMethodDomainRequest\x1a'.fidraq.payments.v1.PaymentMethodDomain\"f\xbaG\x11\x12\x0fUpdate a domain\x82\xd3\xe4\x93\x02L:\x15payment_method_domain23/v1/paymentMethodDomains/{payment_method_domain_id}B\xf6\x01\n" +
+	"updateMask2\xc4\f\n" +
+	"\x1aPaymentMethodDomainService\x12\x83\x03\n" +
+	"\x19CreatePaymentMethodDomain\x124.fidraq.payments.v1.CreatePaymentMethodDomainRequest\x1a'.fidraq.payments.v1.PaymentMethodDomain\"\x86\x02\xbaG\xcb\x01\x12\fAdd a domainB\xba\x01\x12\xb7\x01\n" +
+	"\adefault\x12\xab\x01\n" +
+	"\xa8\x01\n" +
+	"SThe request was refused or failed. The HTTP status says how, and the body says why.\x1aQ\n" +
+	"O\n" +
+	"\x10application/json\x12;\n" +
+	"9\x127\n" +
+	"5#/components/schemas/fidraq.payments.v1.ErrorResponse\x82\xd3\xe4\x93\x021:\x15payment_method_domain\"\x18/v1/paymentMethodDomains\x12\x81\x03\n" +
+	"\x16GetPaymentMethodDomain\x121.fidraq.payments.v1.GetPaymentMethodDomainRequest\x1a'.fidraq.payments.v1.PaymentMethodDomain\"\x8a\x02\xbaG\xcb\x01\x12\fGet a domainB\xba\x01\x12\xb7\x01\n" +
+	"\adefault\x12\xab\x01\n" +
+	"\xa8\x01\n" +
+	"SThe request was refused or failed. The HTTP status says how, and the body says why.\x1aQ\n" +
+	"O\n" +
+	"\x10application/json\x12;\n" +
+	"9\x127\n" +
+	"5#/components/schemas/fidraq.payments.v1.ErrorResponse\x82\xd3\xe4\x93\x025\x123/v1/paymentMethodDomains/{payment_method_domain_id}\x12\xf7\x02\n" +
+	"\x18ListPaymentMethodDomains\x123.fidraq.payments.v1.ListPaymentMethodDomainsRequest\x1a4.fidraq.payments.v1.ListPaymentMethodDomainsResponse\"\xef\x01\xbaG\xcb\x01\x12\fList domainsB\xba\x01\x12\xb7\x01\n" +
+	"\adefault\x12\xab\x01\n" +
+	"\xa8\x01\n" +
+	"SThe request was refused or failed. The HTTP status says how, and the body says why.\x1aQ\n" +
+	"O\n" +
+	"\x10application/json\x12;\n" +
+	"9\x127\n" +
+	"5#/components/schemas/fidraq.payments.v1.ErrorResponse\x82\xd3\xe4\x93\x02\x1a\x12\x18/v1/paymentMethodDomains\x12\xa1\x03\n" +
+	"\x19UpdatePaymentMethodDomain\x124.fidraq.payments.v1.UpdatePaymentMethodDomainRequest\x1a'.fidraq.payments.v1.PaymentMethodDomain\"\xa4\x02\xbaG\xce\x01\x12\x0fUpdate a domainB\xba\x01\x12\xb7\x01\n" +
+	"\adefault\x12\xab\x01\n" +
+	"\xa8\x01\n" +
+	"SThe request was refused or failed. The HTTP status says how, and the body says why.\x1aQ\n" +
+	"O\n" +
+	"\x10application/json\x12;\n" +
+	"9\x127\n" +
+	"5#/components/schemas/fidraq.payments.v1.ErrorResponse\x82\xd3\xe4\x93\x02L:\x15payment_method_domain23/v1/paymentMethodDomains/{payment_method_domain_id}B\xf6\x01\n" +
 	"\x16com.fidraq.payments.v1B\x19PaymentMethodDomainsProtoP\x01ZWgithub.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/payments/v1;paymentsv1\xa2\x02\x03FPX\xaa\x02\x12Fidraq.Payments.V1\xca\x02\x12Fidraq\\Payments\\V1\xe2\x02\x1eFidraq\\Payments\\V1\\GPBMetadata\xea\x02\x14Fidraq::Payments::V1b\x06proto3"
 
 var (

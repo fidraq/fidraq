@@ -27,11 +27,11 @@ func mapOrganization(organization identity.Organization) *workspacepbv1.Organiza
 func mapRole(role store.OrganizationRole) workspacepbv1.Organization_Role {
 	switch role {
 	case store.OrganizationRoleOwner:
-		return workspacepbv1.Organization_ROLE_OWNER
+		return workspacepbv1.Organization_OWNER
 	case store.OrganizationRoleAdmin:
-		return workspacepbv1.Organization_ROLE_ADMIN
+		return workspacepbv1.Organization_ADMIN
 	case store.OrganizationRoleMember:
-		return workspacepbv1.Organization_ROLE_MEMBER
+		return workspacepbv1.Organization_MEMBER
 	default:
 		return workspacepbv1.Organization_ROLE_UNSPECIFIED
 	}

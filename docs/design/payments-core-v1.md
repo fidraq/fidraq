@@ -88,7 +88,7 @@ An adapter's own step (for MPGS, "waiting for the authentication result") lives 
 
 `expired` is the clock (the customer left), `canceled` is a decision, and a gateway call timing out is not a status at all: during capture the attempt stays `capturing` until reconcile finds out (5.2). A canceled attempt always says who decided, enforced by a check: `merchant_canceled` (the merchant or the API canceled the session or intent) or `customer_canceled` (the customer stopped, switched method, or took over from another tab, 5.4).
 
-`payment_method_type` (`card`, `apple_pay`) is the kind of method an attempt uses. The name `payment_method` is kept free for the saved cards and wallets that come later.
+`payment_method_type` (`card`) is the kind of method an attempt uses. A wallet such as Apple Pay will be a card payment that names its wallet, as Stripe and the Mastercard Gateway model it, not a method of its own. The name `payment_method` is kept free for the saved cards and wallets that come later.
 
 ### Payment intent statuses
 
@@ -116,7 +116,7 @@ The Go types are in `khazina/internal/payments/gateway/step.go`.
   - `device_check`: post these fields to this URL in a hidden frame, so the bank can read the device before it decides on a challenge (the 3-D Secure Method step). It carries a wait limit of at most 10 seconds. MPGS asks for it when the card's bank wants it; if the page never reports back, a job carries on without it (6.11).
 
   MPGS's ready-made HTML snippet is not stored: it does what the form post does, and one way to render keeps every client simple. Payloads only a gateway's own SDK can read (Stripe's `use_stripe_sdk`) are never used. Later kinds are additive, such as `enter_otp` (STC Pay). See `khazina/internal/payments/gateway/step.go`.
-- `payment_method_details` is what we show, normalized by the adapter, and also a tagged union matching `payment_method_type` (`card` now, `apple_pay` later). `local_brand` names a domestic network on a co-badged card (`mada`) so the pages can show its logo; `country` is the issuer's country, which MPGS returns only in the PAY answer, so it is filled in when the capture returns. A step's details replace the stored ones whole, so an adapter always returns everything it knows, never only the new field.
+- `payment_method_details` is what we show, normalized by the adapter, and also a tagged union matching `payment_method_type` (`card` now). `local_brand` names a domestic network on a co-badged card (`mada`) so the pages can show its logo; `country` is the issuer's country, which MPGS returns only in the PAY answer, so it is filled in when the capture returns. A step's details replace the stored ones whole, so an adapter always returns everything it knows, never only the new field.
 
 Naming: columns of `gateways` are not prefixed (`gateways.type`); columns elsewhere that refer to a gateway are (`gateway_id`, `gateway_data`).
 
@@ -395,7 +395,7 @@ A session's `ui_mode` says who draws the page, as in Stripe:
 const fidraq = Fidraq({ locale: 'ar' })
 const checkout = await fidraq.initCheckout({ clientSecret })
 checkout.createPaymentElement().mount('#payment')
-const result = await checkout.confirm({ customer: { name } })
+const result = await checkout.confirm({ customerDetails: { name } })
 ```
 
 Everything the customer can cause comes back as a result or an event, with the message in their language; only a coding mistake, like mounting twice, throws. Appearance takes a fixed list of variables (colours, font, radius), never CSS, so a merchant can't style their way into the card fields.
@@ -547,7 +547,7 @@ One unit of work is the only code that writes attempt, intent and session status
 
 **How it stays safe when two things happen at once.** Postgres runs at its default isolation level, read committed. The row locks decide who goes first, and every path takes them in the same order, including canceling and expiring a session: they read the session's intent id first, which never changes, then lock the intent. A check made before the lock is only a fast refusal, never the decision. Behind the locks, the unique indexes of section 4 refuse a second active attempt or a second capture even if two transactions did race.
 
-**Time comes from the database**, never from a server's clock, so every pod agrees on what has expired. A transaction reads it once, and Go works out every timestamp and cutoff from that value.
+**Time comes from the database**, never from a server's clock, so every pod agrees on what has expired. A transaction reads it once, and Go works out every timestamp and cutoff from that value. A unit of work on an intent reads it after it holds the intent's lock, and as the wall clock (`clock_timestamp()`), not as `now()`, which Postgres freezes when the transaction begins ([Current Date/Time](https://www.postgresql.org/docs/current/functions-datetime.html#FUNCTIONS-DATETIME-CURRENT)). A transaction that began first and waited for the lock would otherwise stamp its work earlier than the work it waited for, and an attempt made later could sort before the one it replaced. Every `created_at` and `updated_at` such a unit writes is that one value, passed in; the column defaults remain only for rows made outside one.
 
 **SQL stays plain.** Queries select, insert, update and delete with filters, joins, ordering, limits and `FOR UPDATE`. Every decision is Go code inside an explicit transaction, where it can be read and tested. Postgres keeps two jobs: the constraints in section 4, which only refuse, and the scope filter on merchants' reads. The exceptions are few and decide nothing: the attempt's `version = version + 1`, the Home summary's `count` and `sum` over 15-minute buckets, and the two values only the database knows (`NOW()` and the snapshot's `xmin`, 6.4.3). There are no triggers.
 
@@ -650,7 +650,7 @@ The protos in `proto/` are the single source for the server, the TypeScript clie
 
 The dashboard uses the same `fidraq.payments.v1` handlers that merchants' servers do, so the two can never drift apart.
 
-**Three ways in, one set of handlers.** The payments API is served as REST (`POST /v1/checkoutSessions`, `GET /v1/paymentIntents/pi_...`), as ConnectRPC and as gRPC. Every RPC carries a `google.api.http` annotation, and [Vanguard](https://github.com/connectrpc/vanguard-go) serves REST from them on the same `connect.Server`. REST therefore passes the same key check, rate limits, validation and error mapping; there is no second code path and no hand-written REST handler. A test fails if a public method has no route. The handlers use connect-go v2 on one chi router and one HTTP server.
+**REST for merchants, one set of handlers.** The payments API is served as REST (`POST /v1/checkoutSessions`, `GET /v1/paymentIntents/pi_...`), and `API_URL` serves nothing else: a ConnectRPC, gRPC or gRPC-Web call there is a 404, like any unknown path. One protocol on the public host is one thing to document, test and keep stable. Every RPC carries a `google.api.http` annotation, and [Vanguard](https://github.com/connectrpc/vanguard-go) serves REST from them on a `connect.Server`, so REST passes the same key check, rate limits, validation and error mapping as the dashboard's calls; there is no second code path and no hand-written REST handler. The dashboard calls the same handlers over ConnectRPC, under `/api` on its own host. A test fails if a public method has no route, and another proves the API host refuses every Connect protocol while the dashboard still answers. The handlers use connect-go v2 on one chi router and one HTTP server.
 
 **Each host serves only its own side** (`khazina/server/router.go`):
 
@@ -685,9 +685,9 @@ A request for another side's path, or for any other host, is 404. A checkout pag
 
 Session and attempt ids appear in URLs, so they must stay random (UUID version 4) and never become time-ordered. Error messages name rows by their public ids, so a message can be pasted into a support request and searched.
 
-**REST JSON.** Answers use lowerCamel names (requests accept snake_case too), leave out fields without a value, and write enums as names (`STATE_SUCCEEDED`) and durations as `"3600s"`. An unknown field or query parameter is refused with `FIELD_UNKNOWN`, never dropped, so a typo such as `metdata` fails loudly instead of losing the metadata. The checkout and dashboard APIs ignore unknown fields instead: their only callers ship with khazina, and during a rolling deploy a newer page may briefly talk to an older server. A custom method such as `:cancel` takes an empty body. Bodies are capped at 64 KiB. A path no method serves is `NOT_FOUND` and a known path with the wrong method is 405 with `Allow`, both in the caller's language.
+**REST JSON.** Answers use lowerCamel names (requests accept snake_case too), leave out fields without a value, and write enums as names (`SUCCEEDED`) and durations as `"3600s"`. An unknown field or query parameter is refused with `FIELD_UNKNOWN`, never dropped, so a typo such as `metdata` fails loudly instead of losing the metadata. The checkout and dashboard APIs ignore unknown fields instead: their only callers ship with khazina, and during a rolling deploy a newer page may briefly talk to an older server. A custom method such as `:cancel` takes an empty body. Bodies are capped at 64 KiB. Every miss on the API host answers the JSON error body (6.9), never plain text: `/`, an unknown path and another side's path are `NOT_FOUND`, and a known path with the wrong method is 405 with `Allow`, all in the caller's language. A crash answers the same body with `INTERNAL`, and every 401 carries `WWW-Authenticate: Bearer realm="Fidraq API"`, which [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.5.2) requires of a 401.
 
-**Money** is a decimal string plus a currency: `"150.00"`, `"SAR"`. Requests may drop trailing zeros; answers always show the currency's full minor digits (`"12.500"` for BHD, `"1500"` for JPY). In Go it is always `money.MinorAmount` and `money.Currency` (5.14).
+**Money** is a decimal string plus a currency, in whole units of the currency and never in its smallest unit: `"150.00"`, `"SAR"`. A create must write every minor digit of its currency. `"1500"` in SAR is refused with `AMOUNT_NEEDS_MINOR_DIGITS`, and the message shows `"1500.00"`; `"15.000"` in BHD passes. Stripe takes integers in the smallest unit, so a developer who brings `1500` for 15 riyals would otherwise charge 1,500 of them, and the missing digits are the one sign that tells the two meanings apart. A currency without minor digits, like JPY, has no such sign and takes `"1500"`. The amount filter of a list still reads `"15"`, since a filter charges nobody. Answers always show the full minor digits (`"12.500"` for BHD, `"1500"` for JPY). In Go it is always `money.MinorAmount` and `money.Currency` (5.14).
 
 **Paging.** Lists take `page_size` and `page_token` and return `next_page_token`, empty on the last page ([AIP-158](https://google.aip.dev/158)). The token is the keyset cursor, base64url-encoded; clients treat it as opaque.
 
@@ -722,15 +722,32 @@ The protos follow Google's API Improvement Proposals ([AIPs](https://google.aip.
 - Input rules live in the proto as protovalidate rules, so an error's field path always comes from the generated descriptors. Rules that need the database or the money package stay in the services, written once.
 - Errors follow [AIP-193](https://google.aip.dev/193) (6.9).
 
+**How the JSON reads.** One rule for every name and value on the wire, so nobody has to guess a spelling:
+
+1. Keys are the proto field in lowerCamelCase. Requests also accept the snake_case name and an enum's number, because protojson does, but the docs show neither and neither is promised.
+2. A life cycle is a field named `state`, never `status` ([AIP-216](https://google.aip.dev/216)).
+3. A time is a `Timestamp` named `*_time`, sent as RFC 3339 in UTC ([AIP-142](https://google.aip.dev/142)). Never Unix seconds, never `*At`.
+4. Money is `amount`, a decimal string, with `currency_code` ([AIP-143](https://google.aip.dev/143)).
+5. An enum is for a closed set Fidraq owns. Its values are `UPPER_SNAKE_CASE` and never repeat the enum's name: `"state": "OPEN"`, `"uiMode": "HOSTED_PAGE"`, `"environment": "TEST"`. The zero value alone is `X_UNSPECIFIED`, and it is never returned. Every public enum's comment says it may gain values, so a client must not fail on one it does not know.
+6. Lowercase snake strings are for open sets and for values that come from the gateway or the card networks: an event's `type`, `failure_code`, a card's `brand`, `local_brand` and `funding`. Several are Stripe's spellings on purpose (`payment_intent.succeeded`, `card_declined`, `visa`).
+7. Error reasons are `UPPER_SNAKE_CASE` (AIP-193).
+8. A missing field is its zero value: `false`, `""`, an empty list, no object. A list with nothing in it is absent, not `[]`. This can never be switched, because printing zero values would start sending `"clientSecret": ""` and break every truthiness check. Where false must be told apart from unset, the field is `optional`: `PaymentLink.active` and `PaymentMethodDomain.enabled` always print.
+9. One fact has one name everywhere. The person paying is `customer_details` on a payment intent, a checkout session and an attempt, and the list filter is `customer_email`; `customer` stays free for a saved customer's id. fidraq.js uses the API's names and values for the same facts (`state`, `expireTime`, `currencyCode`, `environment`). Its `CheckoutSession` is the customer's view, flatter and smaller than the API's, and `element.js` builds it field by field from the checkout API, which may change with any release, so nothing reaches merchants' pages by accident. fidraq.js's own words stay lowercase: the page's `status` and its error codes.
+
+A test fails if an enum value in any package repeats its enum's name.
+
 Where Fidraq looks like Stripe instead, on purpose:
 
 - **Ids, not resource names.** Resources are named by prefixed ids (`pi_...`), not AIP-122 names such as `accounts/a1/paymentIntents/p1`. Ids are what merchants know from Stripe, they fit in URLs and support requests, and the prefix says what an id is. So requests carry `payment_intent_id` where AIP has `name`.
 - **Account and mode, not a parent.** A collection belongs to an account and a mode, sent as `account_id` and `environment`, not as an AIP-132 `parent`. A key fills both in (6.4.2).
 - **Flat creates.** Create takes the resource's fields flat in the request, as Stripe does, not a resource message plus an id.
 - **`idempotency_key`, not `request_id`.** [AIP-155](https://google.aip.dev/155) asks for a field, which puts it in generated clients and docs; the name is Stripe's because payment developers know it.
-- **Typed list filters, not a filter string.** `ListPaymentIntents` takes `states`, `external_id`, `payer_email`, `amount` with `currency_code`, and `needs_attention`; `ListCheckoutSessions` takes `payment_link_id` and `payment_intent_id`. Typed filters are checked by protovalidate, show up in the generated docs, and need no [AIP-160](https://google.aip.dev/160) filter grammar on the server.
+- **Typed list filters, not a filter string.** `ListPaymentIntents` takes `states`, `external_id`, `customer_email`, `amount` with `currency_code`, and `needs_attention`; `ListCheckoutSessions` takes `payment_link_id` and `payment_intent_id`. Typed filters are checked by protovalidate, show up in the generated docs, and need no [AIP-160](https://google.aip.dev/160) filter grammar on the server.
 - **`ListEvents` continues after an event id**, not a page token (6.4.3).
 - **Singletons take account and mode.** `PaymentSettings` and the dashboard's `ActivitySummary` are [AIP-156](https://google.aip.dev/156) singletons, one per account and mode, read with Get and addressed by `account_id` and `environment` instead of a `name`.
+- **Enum values without the enum's name.** [AIP-126](https://google.aip.dev/126) lets an enum nested in a message drop the prefix, and asks a package-level one to keep it. Fidraq drops it everywhere, `Environment` included (`TEST`, `LIVE`), so the JSON has one rule and no exception. `buf lint` runs with `ENUM_VALUE_PREFIX` off for that reason alone; `ENUM_ZERO_VALUE_SUFFIX` stays on. The price: the values of every enum nested in one message share that message's namespace, so protoc refuses the same name twice. `PaymentIntent.State` can never gain `EXPIRED` while `CancellationReason` has it. **Before adding a value, check the other enums in the same message**, and the package-level enums of the same package among themselves.
+- **`CANCELED`, with one L.** AIP-216 spells the state `CANCELLED`. Fidraq keeps `CANCELED`, like `payment_intent.canceled`, `cancel_time` and Stripe; two spellings of one word in one API would be worse than either.
+- **The error body is the HTTP one.** AIP-193 describes the JSON error as `{"error": {"code", "status", "message", "details"}}`, and that is what the API host sends (6.9). Vanguard's own REST error is the bare `google.rpc.Status`, so one codec in `transport/rpc` wraps it, and the same writer answers every miss.
 - **No publishable key.** Stripe's browser code needs `pk_...` because Stripe.js calls Stripe's API from the merchant's page. fidraq.js never does (5.13), and the client secret alone opens one session.
 
 `proto/api-linter.yaml` turns off only the linter rules that would demand those things, and says why. A single exception is turned off next to its field or method, with the reason.
@@ -997,7 +1014,26 @@ The code: `payments/notifications.go`, `payments/mpgs/notification.go`, `transpo
 
 A payment decline is not an error: `CreateAttempt` returns the attempt as `failed` with its failure code. An error means the request itself did not work.
 
-Services return typed errors: a kind, a reason code, the values the message needs, and the cause (`payments/errors.go`). They never return sentences. `transport/apierr` turns them into API errors for every API, following [AIP-193](https://google.aip.dev/193):
+Services return typed errors: a kind, a reason code, the values the message needs, and the cause (`payments/errors.go`). They never return sentences. `transport/apierr` turns them into API errors for every API, following [AIP-193](https://google.aip.dev/193).
+
+On the API host the body is AIP-193's HTTP shape, for every error the host can answer: a refused call, a bad body, a missing key, an unknown path, a wrong method, a crash.
+
+```json
+{
+  "error": {
+    "code": 400,
+    "status": "INVALID_ARGUMENT",
+    "message": "Write the amount with every decimal of SAR, as \"1500.00\". Amounts are in whole units of the currency, never in its smallest unit.",
+    "details": [
+      { "@type": "type.googleapis.com/google.rpc.ErrorInfo", "reason": "AMOUNT_NEEDS_MINOR_DIGITS", "domain": "fidraq.com", "metadata": { "currency": "SAR", "expected": "1500.00" } },
+      { "@type": "type.googleapis.com/google.rpc.LocalizedMessage", "locale": "en", "message": "…" },
+      { "@type": "type.googleapis.com/google.rpc.BadRequest", "fieldViolations": [{ "field": "amount", "reason": "AMOUNT_NEEDS_MINOR_DIGITS", "description": "…" }] }
+    ]
+  }
+}
+```
+
+`code` is the HTTP status and `status` is the name in the table below, in capitals. It is made in one place, `transport/rpc/rest.go`: a codec that Vanguard hands every error to, and the writer the router uses for what never reaches Vanguard. `fidraq.payments.v1.ErrorResponse` is the same shape as a message, so the OpenAPI file documents the body the API really sends, and a test fails if any public method documents another. The dashboard and checkout APIs speak ConnectRPC and keep Connect's own error body, with the same code, reason and details.
 
 | Service error | Code | HTTP | Example |
 |---|---|---|---|
@@ -1020,7 +1056,7 @@ Every error carries:
 - an `ErrorInfo` with a stable reason in UPPER_SNAKE_CASE (`AMOUNT_TOO_PRECISE`, `SESSION_CANCELED`), the domain `fidraq.com`, and the values the message needs (`{"currency": "BHD"}`). Clients decide on the reason, never on the text. After v0.1.0, reasons are only ever added. They are Go constants in `internal/pkg/reason`.
 - a `LocalizedMessage` in the caller's language, chosen from `Accept-Language`: Arabic or English for now, and anything else gets English.
 - the plain `message`, always in English, for developers and logs.
-- for a request with bad fields, a `BadRequest` naming every bad field, each with its own reason and localized message. Proto rules give reasons like `FIELD_REQUIRED` and `FIELD_PATTERN`; checks in the service name the fields they refuse too, such as `customer.phone` with `PHONE_INVALID`, or `customer.email` with `CUSTOMER_EMAIL_REQUIRED`.
+- for a request with bad fields, a `BadRequest` naming every bad field, each with its own reason and localized message. Proto rules give reasons like `FIELD_REQUIRED` and `FIELD_PATTERN`; checks in the service name the fields they refuse too, such as `customer_details.phone` with `PHONE_INVALID`, or `customer_details.email` with `CUSTOMER_EMAIL_REQUIRED`.
 
 Two errors carry a detail, so a client acts without another call. When `CreateAttempt` is refused because another attempt is active, the error carries that attempt. A failed gateway check carries the saved gateway and the reason to show.
 
@@ -1210,6 +1246,8 @@ The code: `khazina/internal/telemetry`, `server/admin.go`, `payments/metrics.go`
 
 **Hand-written REST handlers.** A second code path beside Connect, with its own auth, limits and errors to keep the same. Chosen instead: one set of handlers, with REST served from the proto annotations.
 
+**ConnectRPC and gRPC on the API host.** They came for free with the handlers, but every protocol a public host answers is one more thing to keep stable and to test, and their errors have another shape. The API host serves REST only; the dashboard keeps ConnectRPC on its own host (6.4).
+
 **golang-migrate for migrations.** It marks a version dirty in one step and clean in another, so a pod killed part way leaves a mark for a person to clear. Chosen instead: our own small runner, which applies a file and records its version in one transaction (section 9).
 
 **Shell scripts and a nightly dump for backups.** A nightly `pg_dump` alone can lose a day of payments, and the first backups were shell scripts with no tests. Chosen instead: Barman Cloud through the CloudNativePG Barman Cloud plugin, which ships every change within a minute and a full backup every night.
@@ -1325,7 +1363,7 @@ None of this is in v0.1. Each item is additive: new enum values, new tables or n
 
 **Next:**
 
-- **Apple Pay under MPGS (v0.1.1).** The plan is in 5.7. The schema and the contract already have room: `apple_pay` is a payment method type, `device` is an authentication method, and a method with no customer step goes from `Start` straight to capture. The checkout API's `method` is a `oneof` with one member, `card`, so Apple Pay joins it without breaking a client. Payment method domains gain a wallet status, and a method that checks the domain serves the wallet's file.
+- **Apple Pay under MPGS (v0.1.1).** The plan is in 5.7. The schema and the contract already have room: an Apple Pay payment is a card payment that names its wallet, `device` is an authentication method, and a method with no customer step goes from `Start` straight to capture. The checkout API's `method` is a `oneof` with one member, `card`, so Apple Pay joins it without breaking a client. Payment method domains gain a wallet status, and a method that checks the domain serves the wallet's file.
 - **Easy MPGS onboarding in the dashboard**, after Apple Pay: a home that walks a new merchant from sign-in to a first payment on the page itself, built on the gateway service's connect, check and activate.
 
 **Money:**

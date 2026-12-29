@@ -88,9 +88,9 @@ export declare type ListPaymentIntentsRequest = Message<"fidraq.payments.v1.List
    * Only intents whose customer gave this email, on the checkout or while
    * paying. Case does not matter.
    *
-   * @generated from field: string payer_email = 7;
+   * @generated from field: string customer_email = 7;
    */
-  payerEmail: string;
+  customerEmail: string;
 
   /**
    * Only intents for exactly this amount, as a plain decimal like 150.00.

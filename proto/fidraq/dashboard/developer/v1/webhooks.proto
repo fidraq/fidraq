@@ -266,11 +266,11 @@ message WebhookDelivery {
     // Never returned.
     STATE_UNSPECIFIED = 0;
     // Not delivered yet; another try is coming.
-    STATE_PENDING = 1;
+    PENDING = 1;
     // The endpoint answered with a 2xx.
-    STATE_SUCCEEDED = 2;
+    SUCCEEDED = 2;
     // Every try failed, or the endpoint was turned off.
-    STATE_FAILED = 3;
+    FAILED = 3;
   }
 
   // Why the last try got no answer.
@@ -278,19 +278,19 @@ message WebhookDelivery {
     // An answer came, or no try was made yet.
     FAILURE_UNSPECIFIED = 0;
     // No answer within 15 seconds.
-    FAILURE_TIMEOUT = 1;
+    TIMEOUT = 1;
     // The domain name was not found.
-    FAILURE_DNS = 2;
+    DNS = 2;
     // The HTTPS certificate was not accepted.
-    FAILURE_TLS = 3;
+    TLS = 3;
     // The server refused the connection.
-    FAILURE_REFUSED = 4;
+    REFUSED = 4;
     // The address is not on the public internet.
-    FAILURE_NOT_PUBLIC = 5;
+    NOT_PUBLIC = 5;
     // The address is not HTTPS.
-    FAILURE_NOT_HTTPS = 6;
+    NOT_HTTPS = 6;
     // Any other connection problem.
-    FAILURE_CONNECTION = 7;
+    CONNECTION = 7;
   }
 
   // The event's id, starting with evt_. Also the webhook-id header.

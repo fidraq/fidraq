@@ -116,7 +116,7 @@ message Gateway {
     // Never returned.
     TYPE_UNSPECIFIED = 0;
     // Mastercard Payment Gateway Services.
-    TYPE_MPGS = 1;
+    MPGS = 1;
   }
 
   // The gateway's id, starting with gw_.
@@ -166,21 +166,21 @@ message Notifications {
     // Never returned.
     STATE_UNSPECIFIED = 0;
     // No notification secret is saved.
-    STATE_NOT_SET_UP = 1;
+    NOT_SET_UP = 1;
     // This Fidraq has no public https address the gateway can reach, so
     // notifications cannot work whether or not a secret is saved.
-    STATE_NEEDS_PUBLIC_URL = 2;
+    NEEDS_PUBLIC_URL = 2;
     // A secret is saved and nothing has arrived since. The next payment
     // confirms the setup.
-    STATE_WAITING = 3;
+    WAITING = 3;
     // Notifications arrive with the right secret.
-    STATE_RECEIVING = 4;
+    RECEIVING = 4;
     // A notification naming one of this gateway's payments arrived with a
     // secret that does not match the saved one.
-    STATE_REFUSED = 5;
+    REFUSED = 5;
     // A payment succeeded after the secret was saved, or after the last
     // notification, and no notification followed it.
-    STATE_MISSING = 6;
+    MISSING = 6;
   }
 
   // Where the setup stands.
@@ -373,7 +373,7 @@ enum Environment {
   // Never valid in a request.
   ENVIRONMENT_UNSPECIFIED = 0;
   // The gateway's test system.
-  ENVIRONMENT_TEST = 1;
+  TEST = 1;
   // Real payments.
-  ENVIRONMENT_LIVE = 2;
+  LIVE = 2;
 }

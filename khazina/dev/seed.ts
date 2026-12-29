@@ -103,7 +103,7 @@ async function addLocalhost(m: Merchant) {
   }
 }
 
-type Mode = 'UI_MODE_HOSTED_PAGE' | 'UI_MODE_EMBEDDED_PAGE' | 'UI_MODE_ELEMENTS';
+type Mode = 'HOSTED_PAGE' | 'EMBEDDED_PAGE' | 'ELEMENTS';
 
 async function rest<T>(secret: string, method: string, route: string, body?: object, headers: Record<string, string> = {}): Promise<T> {
   const res = await fetch(new URL(route, api), {
@@ -153,8 +153,8 @@ async function session(secret: string, mode: Mode, description: string, amount: 
     amount,
     currencyCode: 'BHD',
     description,
-    ...(mode === 'UI_MODE_HOSTED_PAGE' ? {} : { returnUrl: `${shop}/thanks?session={CHECKOUT_SESSION_ID}` }),
-    ...(mode === 'UI_MODE_ELEMENTS' ? { customer: { name: 'Faisal Alqahtani', email: 'faisal@example.com' } } : {}),
+    ...(mode === 'HOSTED_PAGE' ? {} : { returnUrl: `${shop}/thanks?session={CHECKOUT_SESSION_ID}` }),
+    ...(mode === 'ELEMENTS' ? { customerDetails: { name: 'Faisal Alqahtani', email: 'faisal@example.com' } } : {}),
   };
   const attempt = { 'Idempotency-Key': crypto.randomUUID() };
   const create = () => rest<{ id: string; url?: string; clientSecret?: string }>(secret, 'POST', '/v1/checkoutSessions', order, attempt);
@@ -181,7 +181,7 @@ async function setup() {
   await connectGateway(merchant);
   await addLocalhost(merchant);
   await shopKey(merchant);
-  const hosted = await session(readShopKey(), 'UI_MODE_HOSTED_PAGE', 'Dev order', '1.250');
+  const hosted = await session(readShopKey(), 'HOSTED_PAGE', 'Dev order', '1.250');
   console.log(`\nHosted checkout: ${hosted.url}`);
   console.log(`Dashboard:       ${dashboardUrl} (sign in as ${email}, the link lands in ${mailpit})`);
   console.log(`Dev shop:        mise run dev:shop, then open ${shop} for embedded and elements`);
@@ -213,7 +213,7 @@ async function serveShop() {
         return html(page('Thanks', `<h1>Thanks for your order</h1><p>The checkout sent you back here with session <code>${(url.searchParams.get('session') ?? '').replace(/[^\w]/g, '')}</code>.</p><p><a href="/">Back to the shop</a></p>`));
       }
       if (url.pathname === '/embedded') {
-        const s = await session(secret, 'UI_MODE_EMBEDDED_PAGE', 'Dev shop order', '6.000');
+        const s = await session(secret, 'EMBEDDED_PAGE', 'Dev shop order', '6.000');
         return html(page('Embedded checkout', `<h1>Checkout</h1><div id="checkout"></div>
 <script src="${sdk}"></script>
 <script>
@@ -221,7 +221,7 @@ Fidraq().initEmbeddedCheckout({ clientSecret: ${JSON.stringify(s.clientSecret)} 
 </script>`));
       }
       if (url.pathname === '/elements') {
-        const s = await session(secret, 'UI_MODE_ELEMENTS', 'Dev shop basket', '4.500');
+        const s = await session(secret, 'ELEMENTS', 'Dev shop basket', '4.500');
         return html(page('Elements', `<h1>Your basket</h1><p>One coffee grinder, 4.500 BHD</p>
 <div id="payment"></div><button id="pay" disabled>Pay 4.500 BHD</button><p class="error" id="error"></p>
 <script src="${sdk}"></script>

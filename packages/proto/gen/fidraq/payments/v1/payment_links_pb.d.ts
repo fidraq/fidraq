@@ -35,7 +35,9 @@ export declare type CreatePaymentLinkRequest = Message<"fidraq.payments.v1.Creat
   environment: Environment;
 
   /**
-   * The amount as a plain decimal, like 150.00.
+   * The amount as a plain decimal with every minor digit of the currency,
+   * like 250.00 for SAR or 15.000 for BHD. Never minor units: 25000 is
+   * refused.
    *
    * @generated from field: string amount = 3;
    */
@@ -207,9 +209,7 @@ export declare type UpdatePaymentLinkRequest = Message<"fidraq.payments.v1.Updat
 
   /**
    * The fields to change: active, expire_time, or both. Naming expire_time
-   * while leaving it unset clears it. Unset means every field payment_link
-   * sets to a non-default value, so turning a link off (active false) needs
-   * active named here.
+   * while leaving it unset clears it. Unset means every field that is set.
    *
    * @generated from field: google.protobuf.FieldMask update_mask = 3;
    */

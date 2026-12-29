@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"io"
@@ -9,15 +10,49 @@ import (
 	"sync"
 	"testing"
 
+	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connectproto"
+	"connectrpc.com/vanguard"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
+	rpcstatus "google.golang.org/genproto/googleapis/rpc/status"
 
 	developerpbv1 "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/developer/v1"
+	paymentspbv1 "github.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/payments/v1"
 )
+
+type envelopeCodec struct {
+	*vanguard.JSONCodec
+}
+
+func (c envelopeCodec) UnmarshalRead(ctx context.Context, src io.Reader, msg any) error {
+	failure, ok := msg.(*rpcstatus.Status)
+	if !ok {
+		return c.JSONCodec.UnmarshalRead(ctx, src, msg)
+	}
+	var body paymentspbv1.ErrorResponse
+	if err := c.JSONCodec.UnmarshalRead(ctx, src, &body); err != nil {
+		return err
+	}
+	failure.Code = int32(body.GetError().GetStatus())
+	failure.Message = body.GetError().GetMessage()
+	failure.Details = body.GetError().GetDetails()
+	return nil
+}
+
+func restClient(t *testing.T, client *http.Client, url string) *connect.Client {
+	t.Helper()
+	transport, err := vanguard.NewTransport(client, url, vanguard.WithCodec(func(r connectproto.TypeResolver) vanguard.RESTCodec {
+		return envelopeCodec{JSONCodec: vanguard.NewJSONCodec(r)}
+	}))
+	require.NoError(t, err)
+	return connect.NewClient(transport)
+}
 
 type restAnswer struct {
 	status int
 	header http.Header
+	raw    string
 	body   map[string]any
 }
 
@@ -43,7 +78,8 @@ type restError struct {
 
 func (r restAnswer) problem() restError {
 	var out restError
-	details, _ := r.body["details"].([]any)
+	failure, _ := r.body["error"].(map[string]any)
+	details, _ := failure["details"].([]any)
 	for _, d := range details {
 		m, _ := d.(map[string]any)
 		switch m["@type"] {
@@ -81,7 +117,7 @@ func (a *api) rest(method, path string, headers map[string]string, body string) 
 	defer func() { require.NoError(a.t, res.Body.Close()) }()
 	raw, err := io.ReadAll(res.Body)
 	require.NoError(a.t, err)
-	out := restAnswer{status: res.StatusCode, header: res.Header}
+	out := restAnswer{status: res.StatusCode, header: res.Header, raw: string(raw)}
 	if len(raw) > 0 && strings.HasPrefix(res.Header.Get("Content-Type"), "application/json") {
 		require.NoError(a.t, json.Unmarshal(raw, &out.body), string(raw))
 	}
@@ -96,7 +132,7 @@ const restSession = `{"amount":"4.250","currencyCode":"BHD","description":"Order
 
 func TestTheAPIAnswersOverREST(t *testing.T) {
 	a := newAPI(t, 1000)
-	key := bearer(a.key(developerpbv1.Environment_ENVIRONMENT_TEST))
+	key := bearer(a.key(developerpbv1.Environment_TEST))
 
 	made := a.rest(http.MethodPost, "/v1/checkoutSessions", key, restSession)
 	require.Equal(t, http.StatusOK, made.status, made.body)
@@ -104,7 +140,7 @@ func TestTheAPIAnswersOverREST(t *testing.T) {
 	require.Equal(t, "4.250", made.str("paymentIntent", "amount"))
 	require.NotContains(t, made.body, "returnUrl", "fields without a value are left out, as over Connect")
 
-	snake := a.rest(http.MethodPost, "/v1/checkoutSessions", key, `{"amount":"1","currency_code":"BHD","description":"Order 1043"}`)
+	snake := a.rest(http.MethodPost, "/v1/checkoutSessions", key, `{"amount":"1.000","currency_code":"BHD","description":"Order 1043"}`)
 	require.Equal(t, http.StatusOK, snake.status, "snake_case names are read too")
 
 	intent := a.rest(http.MethodGet, "/v1/paymentIntents/"+made.str("paymentIntent", "id"), key, "")
@@ -122,7 +158,7 @@ func TestTheAPIAnswersOverREST(t *testing.T) {
 
 	canceled := a.rest(http.MethodPost, "/v1/checkoutSessions/"+made.str("id")+":cancel", key, "")
 	require.Equal(t, http.StatusOK, canceled.status, "a custom method needs no body: %v", canceled.body)
-	require.Equal(t, "STATE_CANCELED", canceled.str("state"))
+	require.Equal(t, "CANCELED", canceled.str("state"))
 
 	events := a.rest(http.MethodGet, "/v1/events", key, "")
 	require.Equal(t, http.StatusOK, events.status)
@@ -131,7 +167,7 @@ func TestTheAPIAnswersOverREST(t *testing.T) {
 
 func TestASecretKeyWorksAsABasicAuthUsername(t *testing.T) {
 	a := newAPI(t, 1000)
-	secret := a.key(developerpbv1.Environment_ENVIRONMENT_TEST)
+	secret := a.key(developerpbv1.Environment_TEST)
 	basic := func(userinfo string) map[string]string {
 		return map[string]string{"Authorization": "Basic " + base64.StdEncoding.EncodeToString([]byte(userinfo))}
 	}
@@ -147,7 +183,7 @@ func TestASecretKeyWorksAsABasicAuthUsername(t *testing.T) {
 
 func TestRESTErrorsKeepTheirReasonAndLanguage(t *testing.T) {
 	a := newAPI(t, 1000)
-	key := bearer(a.key(developerpbv1.Environment_ENVIRONMENT_TEST))
+	key := bearer(a.key(developerpbv1.Environment_TEST))
 	arabic := map[string]string{"Authorization": key["Authorization"], "Accept-Language": "ar"}
 
 	typo := a.rest(http.MethodPost, "/v1/checkoutSessions", key, `{"amount":"4.250","currencyCode":"BHD","description":"Order 1042","metdata":{"order_id":"1042"}}`)
@@ -195,7 +231,7 @@ func TestRESTErrorsKeepTheirReasonAndLanguage(t *testing.T) {
 
 func TestAnIdempotencyKeyHeaderWorksLikeStripes(t *testing.T) {
 	a := newAPI(t, 1000)
-	secret := a.key(developerpbv1.Environment_ENVIRONMENT_TEST)
+	secret := a.key(developerpbv1.Environment_TEST)
 	keyed := func(key string) map[string]string {
 		return map[string]string{"Authorization": "Bearer " + secret, "Idempotency-Key": key}
 	}
@@ -205,7 +241,7 @@ func TestAnIdempotencyKeyHeaderWorksLikeStripes(t *testing.T) {
 	again := a.rest(http.MethodPost, "/v1/checkoutSessions", keyed("order-1001"), restSession)
 	require.Equal(t, first.str("id"), again.str("id"), "any string works as a key, like an order id")
 
-	other := a.rest(http.MethodPost, "/v1/checkoutSessions", keyed("order-1001"), `{"amount":"5","currencyCode":"BHD","description":"Order 1042"}`)
+	other := a.rest(http.MethodPost, "/v1/checkoutSessions", keyed("order-1001"), `{"amount":"5.000","currencyCode":"BHD","description":"Order 1042"}`)
 	require.Equal(t, http.StatusConflict, other.status)
 	require.Equal(t, "IDEMPOTENCY_KEY_REUSED", other.problem().reason)
 
@@ -240,7 +276,7 @@ func TestAnIdempotencyKeyHeaderWorksLikeStripes(t *testing.T) {
 
 func TestAnIdempotencyKeyIsFreeAgainAfter24Hours(t *testing.T) {
 	a := newAPI(t, 1000)
-	secret := a.key(developerpbv1.Environment_ENVIRONMENT_TEST)
+	secret := a.key(developerpbv1.Environment_TEST)
 	keyed := map[string]string{"Authorization": "Bearer " + secret, "Idempotency-Key": "order-1001"}
 	age := func() {
 		_, err := a.db.Exec(a.ctx, "UPDATE idempotency_keys SET created_at = created_at - interval '25 hours', expires_at = expires_at - interval '25 hours'")
@@ -250,7 +286,7 @@ func TestAnIdempotencyKeyIsFreeAgainAfter24Hours(t *testing.T) {
 	first := a.rest(http.MethodPost, "/v1/checkoutSessions", keyed, restSession)
 	require.Equal(t, http.StatusOK, first.status)
 	age()
-	later := a.rest(http.MethodPost, "/v1/checkoutSessions", keyed, `{"amount":"5","currencyCode":"BHD","description":"Order 1001, second try"}`)
+	later := a.rest(http.MethodPost, "/v1/checkoutSessions", keyed, `{"amount":"5.000","currencyCode":"BHD","description":"Order 1001, second try"}`)
 	require.Equal(t, http.StatusOK, later.status, "a day later the shop can make a new session for the same order: %v", later.body)
 	require.NotEqual(t, first.str("id"), later.str("id"))
 
@@ -260,7 +296,7 @@ func TestAnIdempotencyKeyIsFreeAgainAfter24Hours(t *testing.T) {
 	var wg sync.WaitGroup
 	for i := range tries {
 		wg.Go(func() {
-			ids[i] = a.rest(http.MethodPost, "/v1/checkoutSessions", keyed, `{"amount":"6","currencyCode":"BHD","description":"Order 1001, third try"}`).str("id")
+			ids[i] = a.rest(http.MethodPost, "/v1/checkoutSessions", keyed, `{"amount":"6.000","currencyCode":"BHD","description":"Order 1001, third try"}`).str("id")
 		})
 	}
 	wg.Wait()

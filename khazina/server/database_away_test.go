@@ -18,7 +18,7 @@ import (
 func TestEveryDoorAnswersTryAgainWhenTheDatabaseStaysAway(t *testing.T) {
 	db, writer := testutil.SetupIsolatedDBBehindMovingWriter(t, 2*time.Second)
 	a := newAPIOn(t, db, 1000)
-	key := a.key(developerpbv1.Environment_ENVIRONMENT_TEST)
+	key := a.key(developerpbv1.Environment_TEST)
 	cs := a.session()
 	secret := a.secretOf(cs)
 	writer.Become(testutil.WriterGone)

@@ -132,9 +132,9 @@ export declare type CreateAttemptRequest = Message<"fidraq.checkout.v1.CreateAtt
   /**
    * Customer details the merchant did not fix.
    *
-   * @generated from field: fidraq.checkout.v1.CustomerDetails customer = 5;
+   * @generated from field: fidraq.checkout.v1.CustomerDetails customer_details = 5;
    */
-  customer?: CustomerDetails | undefined;
+  customerDetails?: CustomerDetails | undefined;
 
   /**
    * An open attempt of this session to cancel first, so a second tab can take
@@ -297,9 +297,9 @@ export declare type Checkout = Message<"fidraq.checkout.v1.Checkout"> & {
   /**
    * Customer details the merchant fixed; the page shows them read-only.
    *
-   * @generated from field: fidraq.checkout.v1.CustomerDetails customer = 12;
+   * @generated from field: fidraq.checkout.v1.CustomerDetails customer_details = 12;
    */
-  customer?: CustomerDetails | undefined;
+  customerDetails?: CustomerDetails | undefined;
 
   /**
    * Customer details the customer entered on an earlier attempt.
@@ -324,7 +324,7 @@ export declare type Checkout = Message<"fidraq.checkout.v1.Checkout"> & {
 
   /**
    * Where to send the customer once the payment ends. Set only for
-   * UI_MODE_EMBEDDED_PAGE and UI_MODE_ELEMENTS.
+   * EMBEDDED_PAGE and ELEMENTS.
    *
    * @generated from field: string return_url = 16;
    */
@@ -355,33 +355,33 @@ export enum Checkout_State {
    *
    * @generated from enum value: STATE_UNSPECIFIED = 0;
    */
-  UNSPECIFIED = 0,
+  STATE_UNSPECIFIED = 0,
 
   /**
    * The customer can pay.
    *
-   * @generated from enum value: STATE_OPEN = 1;
+   * @generated from enum value: OPEN = 1;
    */
   OPEN = 1,
 
   /**
    * Paid.
    *
-   * @generated from enum value: STATE_COMPLETE = 2;
+   * @generated from enum value: COMPLETE = 2;
    */
   COMPLETE = 2,
 
   /**
    * Closed unpaid when its time ran out.
    *
-   * @generated from enum value: STATE_EXPIRED = 3;
+   * @generated from enum value: EXPIRED = 3;
    */
   EXPIRED = 3,
 
   /**
    * Closed unpaid by the merchant.
    *
-   * @generated from enum value: STATE_CANCELED = 4;
+   * @generated from enum value: CANCELED = 4;
    */
   CANCELED = 4,
 }
@@ -442,9 +442,9 @@ export declare type Attempt = Message<"fidraq.checkout.v1.Attempt"> & {
   /**
    * The customer details the attempt was made with.
    *
-   * @generated from field: fidraq.checkout.v1.CustomerDetails customer = 7;
+   * @generated from field: fidraq.checkout.v1.CustomerDetails customer_details = 7;
    */
-  customer?: CustomerDetails | undefined;
+  customerDetails?: CustomerDetails | undefined;
 
   /**
    * When the attempt runs out of time if it is still open.
@@ -471,61 +471,61 @@ export enum Attempt_State {
    *
    * @generated from enum value: STATE_UNSPECIFIED = 0;
    */
-  UNSPECIFIED = 0,
+  STATE_UNSPECIFIED = 0,
 
   /**
    * Created; nothing was sent to the gateway yet.
    *
-   * @generated from enum value: STATE_CREATED = 1;
+   * @generated from enum value: CREATED = 1;
    */
   CREATED = 1,
 
   /**
    * Waiting for the customer to finish a step; see next_action.
    *
-   * @generated from enum value: STATE_REQUIRES_ACTION = 2;
+   * @generated from enum value: REQUIRES_ACTION = 2;
    */
   REQUIRES_ACTION = 2,
 
   /**
    * The gateway is still deciding; poll GetAttempt.
    *
-   * @generated from enum value: STATE_PROCESSING = 3;
+   * @generated from enum value: PROCESSING = 3;
    */
   PROCESSING = 3,
 
   /**
    * The charge was sent; waiting for the gateway's answer.
    *
-   * @generated from enum value: STATE_CAPTURING = 4;
+   * @generated from enum value: CAPTURING = 4;
    */
   CAPTURING = 4,
 
   /**
    * Paid.
    *
-   * @generated from enum value: STATE_SUCCEEDED = 5;
+   * @generated from enum value: SUCCEEDED = 5;
    */
   SUCCEEDED = 5,
 
   /**
    * Declined or failed; see failure_code.
    *
-   * @generated from enum value: STATE_FAILED = 6;
+   * @generated from enum value: FAILED = 6;
    */
   FAILED = 6,
 
   /**
    * Ran out of time before it was paid.
    *
-   * @generated from enum value: STATE_EXPIRED = 7;
+   * @generated from enum value: EXPIRED = 7;
    */
   EXPIRED = 7,
 
   /**
    * Canceled before it was paid.
    *
-   * @generated from enum value: STATE_CANCELED = 8;
+   * @generated from enum value: CANCELED = 8;
    */
   CANCELED = 8,
 }
@@ -546,19 +546,19 @@ export enum Attempt_CancellationReason {
    *
    * @generated from enum value: CANCELLATION_REASON_UNSPECIFIED = 0;
    */
-  UNSPECIFIED = 0,
+  CANCELLATION_REASON_UNSPECIFIED = 0,
 
   /**
    * The merchant canceled the checkout.
    *
-   * @generated from enum value: CANCELLATION_REASON_MERCHANT_CANCELED = 1;
+   * @generated from enum value: MERCHANT_CANCELED = 1;
    */
   MERCHANT_CANCELED = 1,
 
   /**
    * The customer canceled it or started another attempt.
    *
-   * @generated from enum value: CANCELLATION_REASON_CUSTOMER_CANCELED = 2;
+   * @generated from enum value: CUSTOMER_CANCELED = 2;
    */
   CUSTOMER_CANCELED = 2,
 }
@@ -993,12 +993,12 @@ export enum PaymentMethod {
    *
    * @generated from enum value: PAYMENT_METHOD_UNSPECIFIED = 0;
    */
-  UNSPECIFIED = 0,
+  PAYMENT_METHOD_UNSPECIFIED = 0,
 
   /**
    * A card entered in the gateway's card form.
    *
-   * @generated from enum value: PAYMENT_METHOD_CARD = 1;
+   * @generated from enum value: CARD = 1;
    */
   CARD = 1,
 }
@@ -1019,40 +1019,40 @@ export enum PaymentIntentState {
    *
    * @generated from enum value: PAYMENT_INTENT_STATE_UNSPECIFIED = 0;
    */
-  UNSPECIFIED = 0,
+  PAYMENT_INTENT_STATE_UNSPECIFIED = 0,
 
   /**
    * Waiting for the customer to pay.
    *
-   * @generated from enum value: PAYMENT_INTENT_STATE_REQUIRES_PAYMENT_METHOD = 1;
+   * @generated from enum value: REQUIRES_PAYMENT_METHOD = 1;
    */
   REQUIRES_PAYMENT_METHOD = 1,
 
   /**
    * Waiting for the customer to finish a step such as 3-D Secure.
    *
-   * @generated from enum value: PAYMENT_INTENT_STATE_REQUIRES_ACTION = 2;
+   * @generated from enum value: REQUIRES_ACTION = 2;
    */
   REQUIRES_ACTION = 2,
 
   /**
    * A payment is in progress at the gateway.
    *
-   * @generated from enum value: PAYMENT_INTENT_STATE_PROCESSING = 3;
+   * @generated from enum value: PROCESSING = 3;
    */
   PROCESSING = 3,
 
   /**
    * Paid.
    *
-   * @generated from enum value: PAYMENT_INTENT_STATE_SUCCEEDED = 4;
+   * @generated from enum value: SUCCEEDED = 4;
    */
   SUCCEEDED = 4,
 
   /**
    * Canceled before it was paid.
    *
-   * @generated from enum value: PAYMENT_INTENT_STATE_CANCELED = 5;
+   * @generated from enum value: CANCELED = 5;
    */
   CANCELED = 5,
 }
@@ -1073,26 +1073,26 @@ export enum UiMode {
    *
    * @generated from enum value: UI_MODE_UNSPECIFIED = 0;
    */
-  UNSPECIFIED = 0,
+  UI_MODE_UNSPECIFIED = 0,
 
   /**
    * The Fidraq page.
    *
-   * @generated from enum value: UI_MODE_HOSTED_PAGE = 1;
+   * @generated from enum value: HOSTED_PAGE = 1;
    */
   HOSTED_PAGE = 1,
 
   /**
    * The Fidraq page inside the merchant's site.
    *
-   * @generated from enum value: UI_MODE_EMBEDDED_PAGE = 2;
+   * @generated from enum value: EMBEDDED_PAGE = 2;
    */
   EMBEDDED_PAGE = 2,
 
   /**
    * The merchant's own page built with fidraq.js elements.
    *
-   * @generated from enum value: UI_MODE_ELEMENTS = 3;
+   * @generated from enum value: ELEMENTS = 3;
    */
   ELEMENTS = 3,
 }

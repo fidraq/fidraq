@@ -20,8 +20,8 @@ import (
 )
 
 var environments = map[store.Environment]developerpbv1.Environment{
-	store.EnvironmentTest: developerpbv1.Environment_ENVIRONMENT_TEST,
-	store.EnvironmentLive: developerpbv1.Environment_ENVIRONMENT_LIVE,
+	store.EnvironmentTest: developerpbv1.Environment_TEST,
+	store.EnvironmentLive: developerpbv1.Environment_LIVE,
 }
 
 type APIKeyService interface {

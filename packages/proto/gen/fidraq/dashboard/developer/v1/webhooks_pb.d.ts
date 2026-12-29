@@ -513,26 +513,26 @@ export enum WebhookDelivery_State {
    *
    * @generated from enum value: STATE_UNSPECIFIED = 0;
    */
-  UNSPECIFIED = 0,
+  STATE_UNSPECIFIED = 0,
 
   /**
    * Not delivered yet; another try is coming.
    *
-   * @generated from enum value: STATE_PENDING = 1;
+   * @generated from enum value: PENDING = 1;
    */
   PENDING = 1,
 
   /**
    * The endpoint answered with a 2xx.
    *
-   * @generated from enum value: STATE_SUCCEEDED = 2;
+   * @generated from enum value: SUCCEEDED = 2;
    */
   SUCCEEDED = 2,
 
   /**
    * Every try failed, or the endpoint was turned off.
    *
-   * @generated from enum value: STATE_FAILED = 3;
+   * @generated from enum value: FAILED = 3;
    */
   FAILED = 3,
 }
@@ -553,54 +553,54 @@ export enum WebhookDelivery_Failure {
    *
    * @generated from enum value: FAILURE_UNSPECIFIED = 0;
    */
-  UNSPECIFIED = 0,
+  FAILURE_UNSPECIFIED = 0,
 
   /**
    * No answer within 15 seconds.
    *
-   * @generated from enum value: FAILURE_TIMEOUT = 1;
+   * @generated from enum value: TIMEOUT = 1;
    */
   TIMEOUT = 1,
 
   /**
    * The domain name was not found.
    *
-   * @generated from enum value: FAILURE_DNS = 2;
+   * @generated from enum value: DNS = 2;
    */
   DNS = 2,
 
   /**
    * The HTTPS certificate was not accepted.
    *
-   * @generated from enum value: FAILURE_TLS = 3;
+   * @generated from enum value: TLS = 3;
    */
   TLS = 3,
 
   /**
    * The server refused the connection.
    *
-   * @generated from enum value: FAILURE_REFUSED = 4;
+   * @generated from enum value: REFUSED = 4;
    */
   REFUSED = 4,
 
   /**
    * The address is not on the public internet.
    *
-   * @generated from enum value: FAILURE_NOT_PUBLIC = 5;
+   * @generated from enum value: NOT_PUBLIC = 5;
    */
   NOT_PUBLIC = 5,
 
   /**
    * The address is not HTTPS.
    *
-   * @generated from enum value: FAILURE_NOT_HTTPS = 6;
+   * @generated from enum value: NOT_HTTPS = 6;
    */
   NOT_HTTPS = 6,
 
   /**
    * Any other connection problem.
    *
-   * @generated from enum value: FAILURE_CONNECTION = 7;
+   * @generated from enum value: CONNECTION = 7;
    */
   CONNECTION = 7,
 }

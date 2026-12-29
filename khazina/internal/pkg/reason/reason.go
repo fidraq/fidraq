@@ -56,6 +56,7 @@ const (
 	CurrencyNotAccepted       Reason = "CURRENCY_NOT_ACCEPTED"
 	AmountNotDecimal          Reason = "AMOUNT_NOT_DECIMAL"
 	AmountTooPrecise          Reason = "AMOUNT_TOO_PRECISE"
+	AmountNeedsMinorDigits    Reason = "AMOUNT_NEEDS_MINOR_DIGITS"
 	AmountTooLarge            Reason = "AMOUNT_TOO_LARGE"
 	AmountNotPositive         Reason = "AMOUNT_NOT_POSITIVE"
 	TextNotOneLine            Reason = "TEXT_NOT_ONE_LINE"

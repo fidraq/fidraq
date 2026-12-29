@@ -4,7 +4,7 @@
 
 import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import type { Message } from "@bufbuild/protobuf";
-import type { CheckoutSession, CheckoutSessionSchema, CustomerDetails, CustomerFields, Environment, UiMode } from "./types_pb";
+import type { CheckoutSession, CheckoutSession_UiMode, CheckoutSessionSchema, CustomerDetails, CustomerFields, Environment } from "./types_pb";
 import type { Duration } from "@bufbuild/protobuf/wkt";
 
 /**
@@ -35,15 +35,16 @@ export declare type CreateCheckoutSessionRequest = Message<"fidraq.payments.v1.C
   environment: Environment;
 
   /**
-   * How the customer sees the checkout. Unset means UI_MODE_HOSTED_PAGE.
+   * How the customer sees the checkout. Unset means HOSTED_PAGE.
    *
-   * @generated from field: fidraq.payments.v1.UiMode ui_mode = 3;
+   * @generated from field: fidraq.payments.v1.CheckoutSession.UiMode ui_mode = 3;
    */
-  uiMode: UiMode;
+  uiMode: CheckoutSession_UiMode;
 
   /**
-   * The amount as a plain decimal, like 150.00. At most as many decimals as
-   * the currency has.
+   * The amount as a plain decimal with every minor digit of the currency,
+   * like 150.00 for SAR or 15.000 for BHD. Never minor units: 15000 is
+   * refused.
    *
    * @generated from field: string amount = 4;
    */
@@ -74,16 +75,16 @@ export declare type CreateCheckoutSessionRequest = Message<"fidraq.payments.v1.C
    * Customer details to fix in the payment element; the customer cannot
    * change them.
    *
-   * @generated from field: fidraq.payments.v1.CustomerDetails customer = 8;
+   * @generated from field: fidraq.payments.v1.CustomerDetails customer_details = 8;
    */
-  customer?: CustomerDetails | undefined;
+  customerDetails?: CustomerDetails | undefined;
 
   /**
    * Where to send the customer after paying, an https address on your site.
    * {CHECKOUT_SESSION_ID} in it is replaced with the session's id, so your
    * page can look the session up and check that it is paid. Required for
-   * UI_MODE_EMBEDDED_PAGE and UI_MODE_ELEMENTS. Optional for
-   * UI_MODE_HOSTED_PAGE, which then also links back to it; without it the
+   * EMBEDDED_PAGE and ELEMENTS. Optional for
+   * HOSTED_PAGE, which then also links back to it; without it the
    * hosted page shows its own paid screen.
    *
    * @generated from field: string return_url = 9;

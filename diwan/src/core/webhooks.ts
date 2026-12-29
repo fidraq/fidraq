@@ -23,7 +23,7 @@ export const eventGroups = [
 ]
 
 const failures: Record<WebhookDelivery_Failure, () => string> = {
-  [WebhookDelivery_Failure.UNSPECIFIED]: () => "",
+  [WebhookDelivery_Failure.FAILURE_UNSPECIFIED]: () => "",
   [WebhookDelivery_Failure.TIMEOUT]: () => m.webhook_failure_timeout(),
   [WebhookDelivery_Failure.DNS]: () => m.webhook_failure_dns(),
   [WebhookDelivery_Failure.TLS]: () => m.webhook_failure_tls(),

@@ -1,7 +1,7 @@
 import { Page } from '@playwright/test';
 import { CheckoutSessionService } from '@fidraq/proto/fidraq/payments/v1/checkout_sessions_pb';
 import { PaymentIntentService } from '@fidraq/proto/fidraq/payments/v1/payment_intents_pb';
-import { CheckoutSession_State, CustomerFields_Requirement, UiMode } from '@fidraq/proto/fidraq/payments/v1/types_pb';
+import { CheckoutSession_State, CustomerFields_Requirement, CheckoutSession_UiMode } from '@fidraq/proto/fidraq/payments/v1/types_pb';
 import { test, expect } from '../fixtures/test';
 import {
   api,
@@ -53,7 +53,7 @@ function elementsPage(baseURL: string, clientSecret: string, customer = '{}') {
   element.mount('#payment')
   document.getElementById('pay').addEventListener('click', async () => {
     try {
-      const result = await checkout.confirm({ customer: ${customer} })
+      const result = await checkout.confirm({ customerDetails: ${customer} })
       if (result.type === 'error') document.getElementById('error').textContent = result.error.code + ':' + (result.error.field ?? '')
     } catch (e) {
       document.getElementById('error').textContent = e.name + ':' + e.code + ':' + e.message
@@ -80,7 +80,7 @@ function embeddedPage(baseURL: string, clientSecret: string) {
 test('a merchant builds their own page with fidraq.js elements, the element asks the name and email itself, and the customer pays through 3-D Secure', async ({ page, baseURL }, info) => {
   const merchant = await sandboxMerchant();
   await paymentMethodDomain(merchant, 'shop.example');
-  const session = await checkoutSession(merchant, '4.500', 'Order 4001', UiMode.ELEMENTS, `${shop}/thanks?session={CHECKOUT_SESSION_ID}`);
+  const session = await checkoutSession(merchant, '4.500', 'Order 4001', CheckoutSession_UiMode.ELEMENTS, `${shop}/thanks?session={CHECKOUT_SESSION_ID}`);
   expect(session.url).toBeFalsy();
   const violations = await watchForPolicyViolations(page);
   await serveShop(page, shop, elementsPage(baseURL!, session.clientSecret));
@@ -111,8 +111,8 @@ test('a merchant builds their own page with fidraq.js elements, the element asks
   const paid = await checkoutStatus(merchant, session.id);
   expect(paid.state).toBe(CheckoutSession_State.COMPLETE);
   const intent = await api(PaymentIntentService, merchant).getPaymentIntent({ paymentIntentId: paid.paymentIntent!.id });
-  expect(intent.payer?.email).toBe('faisal@example.com');
-  expect(intent.payer?.name).toBe('Faisal Alqahtani');
+  expect(intent.customerDetails?.email).toBe('faisal@example.com');
+  expect(intent.customerDetails?.name).toBe('Faisal Alqahtani');
   expect(violations).toEqual([]);
 });
 
@@ -120,7 +120,7 @@ test('a merchant who asks the details on their own page turns the fields off and
   const merchant = await sandboxMerchant();
   await paymentMethodDomain(merchant, 'shop.example');
   const session = await api(CheckoutSessionService, merchant).createCheckoutSession({
-    uiMode: UiMode.ELEMENTS,
+    uiMode: CheckoutSession_UiMode.ELEMENTS,
     amount: '2.250',
     currencyCode: 'BHD',
     description: 'Order 4003',
@@ -141,29 +141,29 @@ test('a merchant who asks the details on their own page turns the fields off and
   await expect(page).toHaveURL(`${shop}/thanks?session=${session.id}`, { timeout: 60000 });
   const paid = await checkoutStatus(merchant, session.id);
   const intent = await api(PaymentIntentService, merchant).getPaymentIntent({ paymentIntentId: paid.paymentIntent!.id });
-  expect(intent.payer?.name).toBe('Turki Alotaibi');
-  expect(intent.payer?.email).toBe('turki@example.com');
-  expect(intent.payer?.phone, 'a phone the element does not show still goes through confirm').toBe('+966501234567');
+  expect(intent.customerDetails?.name).toBe('Turki Alotaibi');
+  expect(intent.customerDetails?.email).toBe('turki@example.com');
+  expect(intent.customerDetails?.phone, 'a phone the element does not show still goes through confirm').toBe('+966501234567');
 });
 
 test('confirm with a detail the element already asks for is a usage error, not a quiet choice between the two', async ({ page, baseURL }) => {
   const merchant = await sandboxMerchant();
   await paymentMethodDomain(merchant, 'shop.example');
-  const session = await checkoutSession(merchant, '1.750', 'Order 4004', UiMode.ELEMENTS, `${shop}/thanks`);
+  const session = await checkoutSession(merchant, '1.750', 'Order 4004', CheckoutSession_UiMode.ELEMENTS, `${shop}/thanks`);
   await serveShop(page, shop, elementsPage(baseURL!, session.clientSecret, `{ email: 'faisal@example.com' }`));
 
   await page.goto(`${shop}/basket`);
   await cardFormReady(page);
   await fillCard(paymentElement(page), frictionlessCard);
   await page.locator('#pay').click();
-  await expect(page.locator('#error')).toHaveText(/^FidraqUsageError:customer_field_in_element:confirm\(\) was given customer\.email, but the payment element already asks the customer for it\./);
+  await expect(page.locator('#error')).toHaveText(/^FidraqUsageError:customer_field_in_element:confirm\(\) was given customerDetails\.email, but the payment element already asks the customer for it\./);
   expect((await checkoutStatus(merchant, session.id)).state, 'nothing was sent to the bank').toBe(CheckoutSession_State.OPEN);
 });
 
 test('a merchant embeds the checkout, 3-D Secure opens over their page and the customer lands on their return page', async ({ page, baseURL }, info) => {
   const merchant = await sandboxMerchant();
   await paymentMethodDomain(merchant, 'shop.example');
-  const session = await checkoutSession(merchant, '6.000', 'Order 5001', UiMode.EMBEDDED_PAGE, `${shop}/thanks?session={CHECKOUT_SESSION_ID}`);
+  const session = await checkoutSession(merchant, '6.000', 'Order 5001', CheckoutSession_UiMode.EMBEDDED_PAGE, `${shop}/thanks?session={CHECKOUT_SESSION_ID}`);
   const violations = await watchForPolicyViolations(page);
   await serveShop(page, shop, embeddedPage(baseURL!, session.clientSecret));
 
@@ -190,7 +190,7 @@ test('a merchant embeds the checkout, 3-D Secure opens over their page and the c
 test('confirm before the element is ready answers instead of hanging, and the element comes back after unmount or destroy', async ({ page, baseURL }) => {
   const merchant = await sandboxMerchant();
   await paymentMethodDomain(merchant, 'shop.example');
-  const session = await checkoutSession(merchant, '1.000', 'Order 4002', UiMode.ELEMENTS, `${shop}/thanks`);
+  const session = await checkoutSession(merchant, '1.000', 'Order 4002', CheckoutSession_UiMode.ELEMENTS, `${shop}/thanks`);
   await serveShop(page, shop, `<!doctype html><meta charset="utf-8"><div id="payment"></div><p id="early"></p><button id="again">Again</button><button id="fresh">Fresh</button>
 <script src="${sdk(baseURL!)}"></script>
 <script>
@@ -219,7 +219,7 @@ test('confirm before the element is ready answers instead of hanging, and the el
 test('a site the merchant never added cannot show their checkout, even with the client secret', async ({ page, baseURL }) => {
   const merchant = await sandboxMerchant();
   await paymentMethodDomain(merchant, 'shop.example');
-  const session = await checkoutSession(merchant, '1.000', 'Order 6001', UiMode.ELEMENTS, `${shop}/thanks`);
+  const session = await checkoutSession(merchant, '1.000', 'Order 6001', CheckoutSession_UiMode.ELEMENTS, `${shop}/thanks`);
   const refusals: string[] = [];
   page.on('console', (m) => {
     if (m.text().includes('frame-ancestors')) refusals.push(m.text());

@@ -53,7 +53,7 @@ export declare type CustomerFields = Message<"fidraq.payments.v1.CustomerFields"
 export declare const CustomerFieldsSchema: GenMessage<CustomerFields>;
 
 /**
- * Whether the page asks for a detail.
+ * Whether the page asks for a detail. More values may be added.
  *
  * @generated from enum fidraq.payments.v1.CustomerFields.Requirement
  */
@@ -63,26 +63,26 @@ export enum CustomerFields_Requirement {
    *
    * @generated from enum value: REQUIREMENT_UNSPECIFIED = 0;
    */
-  UNSPECIFIED = 0,
+  REQUIREMENT_UNSPECIFIED = 0,
 
   /**
    * Not asked for.
    *
-   * @generated from enum value: REQUIREMENT_OFF = 1;
+   * @generated from enum value: OFF = 1;
    */
   OFF = 1,
 
   /**
    * Asked for; the customer may leave it empty.
    *
-   * @generated from enum value: REQUIREMENT_OPTIONAL = 2;
+   * @generated from enum value: OPTIONAL = 2;
    */
   OPTIONAL = 2,
 
   /**
    * Asked for; the customer cannot pay without it.
    *
-   * @generated from enum value: REQUIREMENT_REQUIRED = 3;
+   * @generated from enum value: REQUIRED = 3;
    */
   REQUIRED = 3,
 }
@@ -202,9 +202,9 @@ export declare type PaymentIntent = Message<"fidraq.payments.v1.PaymentIntent"> 
    * Who is paying: the details fixed on the checkout session, with any gaps
    * filled from the latest attempt. Set before the intent is paid too.
    *
-   * @generated from field: fidraq.payments.v1.CustomerDetails payer = 10;
+   * @generated from field: fidraq.payments.v1.CustomerDetails customer_details = 10;
    */
-  payer?: CustomerDetails | undefined;
+  customerDetails?: CustomerDetails | undefined;
 
   /**
    * When the intent was paid.
@@ -250,7 +250,7 @@ export declare type PaymentIntent = Message<"fidraq.payments.v1.PaymentIntent"> 
 export declare const PaymentIntentSchema: GenMessage<PaymentIntent>;
 
 /**
- * Where the intent is in its life.
+ * Where the intent is in its life. More values may be added.
  *
  * @generated from enum fidraq.payments.v1.PaymentIntent.State
  */
@@ -260,40 +260,40 @@ export enum PaymentIntent_State {
    *
    * @generated from enum value: STATE_UNSPECIFIED = 0;
    */
-  UNSPECIFIED = 0,
+  STATE_UNSPECIFIED = 0,
 
   /**
    * Waiting for the customer to pay.
    *
-   * @generated from enum value: STATE_REQUIRES_PAYMENT_METHOD = 1;
+   * @generated from enum value: REQUIRES_PAYMENT_METHOD = 1;
    */
   REQUIRES_PAYMENT_METHOD = 1,
 
   /**
    * Waiting for the customer to finish a step such as 3-D Secure.
    *
-   * @generated from enum value: STATE_REQUIRES_ACTION = 2;
+   * @generated from enum value: REQUIRES_ACTION = 2;
    */
   REQUIRES_ACTION = 2,
 
   /**
    * A payment is in progress at the gateway.
    *
-   * @generated from enum value: STATE_PROCESSING = 3;
+   * @generated from enum value: PROCESSING = 3;
    */
   PROCESSING = 3,
 
   /**
    * Paid. Final.
    *
-   * @generated from enum value: STATE_SUCCEEDED = 4;
+   * @generated from enum value: SUCCEEDED = 4;
    */
   SUCCEEDED = 4,
 
   /**
    * Canceled before it was paid. Final.
    *
-   * @generated from enum value: STATE_CANCELED = 5;
+   * @generated from enum value: CANCELED = 5;
    */
   CANCELED = 5,
 }
@@ -304,7 +304,7 @@ export enum PaymentIntent_State {
 export declare const PaymentIntent_StateSchema: GenEnum<PaymentIntent_State>;
 
 /**
- * Why an intent was canceled.
+ * Why an intent was canceled. More values may be added.
  *
  * @generated from enum fidraq.payments.v1.PaymentIntent.CancellationReason
  */
@@ -314,19 +314,19 @@ export enum PaymentIntent_CancellationReason {
    *
    * @generated from enum value: CANCELLATION_REASON_UNSPECIFIED = 0;
    */
-  UNSPECIFIED = 0,
+  CANCELLATION_REASON_UNSPECIFIED = 0,
 
   /**
    * The merchant canceled it.
    *
-   * @generated from enum value: CANCELLATION_REASON_MERCHANT_CANCELED = 1;
+   * @generated from enum value: MERCHANT_CANCELED = 1;
    */
   MERCHANT_CANCELED = 1,
 
   /**
    * Its checkout session expired unpaid.
    *
-   * @generated from enum value: CANCELLATION_REASON_EXPIRED = 2;
+   * @generated from enum value: EXPIRED = 2;
    */
   EXPIRED = 2,
 }
@@ -388,19 +388,19 @@ export declare type CheckoutSession = Message<"fidraq.payments.v1.CheckoutSessio
   /**
    * How the customer sees the checkout.
    *
-   * @generated from field: fidraq.payments.v1.UiMode ui_mode = 7;
+   * @generated from field: fidraq.payments.v1.CheckoutSession.UiMode ui_mode = 7;
    */
-  uiMode: UiMode;
+  uiMode: CheckoutSession_UiMode;
 
   /**
    * Customer details fixed by the merchant; the customer cannot change them.
    *
-   * @generated from field: fidraq.payments.v1.CustomerDetails customer = 8;
+   * @generated from field: fidraq.payments.v1.CustomerDetails customer_details = 8;
    */
-  customer?: CustomerDetails | undefined;
+  customerDetails?: CustomerDetails | undefined;
 
   /**
-   * The Fidraq page to send the customer to. Set only for UI_MODE_HOSTED_PAGE.
+   * The Fidraq page to send the customer to. Set only for HOSTED_PAGE.
    *
    * @generated from field: string url = 9;
    */
@@ -408,7 +408,7 @@ export declare type CheckoutSession = Message<"fidraq.payments.v1.CheckoutSessio
 
   /**
    * The key fidraq.js needs to show this session in the browser. Set only for
-   * UI_MODE_EMBEDDED_PAGE and UI_MODE_ELEMENTS. Hand it to your own page only,
+   * EMBEDDED_PAGE and ELEMENTS. Hand it to your own page only,
    * never log it or put it in a URL.
    *
    * @generated from field: string client_secret = 10;
@@ -417,7 +417,7 @@ export declare type CheckoutSession = Message<"fidraq.payments.v1.CheckoutSessio
 
   /**
    * Where the customer lands on the merchant's site after paying. Set only for
-   * UI_MODE_EMBEDDED_PAGE and UI_MODE_ELEMENTS.
+   * EMBEDDED_PAGE and ELEMENTS.
    *
    * @generated from field: string return_url = 11;
    */
@@ -473,7 +473,7 @@ export declare type CheckoutSession = Message<"fidraq.payments.v1.CheckoutSessio
 export declare const CheckoutSessionSchema: GenMessage<CheckoutSession>;
 
 /**
- * Where the session is in its life.
+ * Where the session is in its life. More values may be added.
  *
  * @generated from enum fidraq.payments.v1.CheckoutSession.State
  */
@@ -483,33 +483,33 @@ export enum CheckoutSession_State {
    *
    * @generated from enum value: STATE_UNSPECIFIED = 0;
    */
-  UNSPECIFIED = 0,
+  STATE_UNSPECIFIED = 0,
 
   /**
    * The customer can pay.
    *
-   * @generated from enum value: STATE_OPEN = 1;
+   * @generated from enum value: OPEN = 1;
    */
   OPEN = 1,
 
   /**
    * Paid. Final.
    *
-   * @generated from enum value: STATE_COMPLETE = 2;
+   * @generated from enum value: COMPLETE = 2;
    */
   COMPLETE = 2,
 
   /**
    * Closed unpaid when its time ran out. Final.
    *
-   * @generated from enum value: STATE_EXPIRED = 3;
+   * @generated from enum value: EXPIRED = 3;
    */
   EXPIRED = 3,
 
   /**
    * Closed unpaid by the merchant. Final.
    *
-   * @generated from enum value: STATE_CANCELED = 4;
+   * @generated from enum value: CANCELED = 4;
    */
   CANCELED = 4,
 }
@@ -518,6 +518,48 @@ export enum CheckoutSession_State {
  * Describes the enum fidraq.payments.v1.CheckoutSession.State.
  */
 export declare const CheckoutSession_StateSchema: GenEnum<CheckoutSession_State>;
+
+/**
+ * How the customer sees a checkout session. More values may be added.
+ *
+ * @generated from enum fidraq.payments.v1.CheckoutSession.UiMode
+ */
+export enum CheckoutSession_UiMode {
+  /**
+   * Never returned. In a request it means HOSTED_PAGE.
+   *
+   * @generated from enum value: UI_MODE_UNSPECIFIED = 0;
+   */
+  UI_MODE_UNSPECIFIED = 0,
+
+  /**
+   * A Fidraq page; send the customer to the session's url.
+   *
+   * @generated from enum value: HOSTED_PAGE = 1;
+   */
+  HOSTED_PAGE = 1,
+
+  /**
+   * A Fidraq page inside the merchant's site, mounted with fidraq.js. The
+   * site must be one of the account's payment method domains.
+   *
+   * @generated from enum value: EMBEDDED_PAGE = 2;
+   */
+  EMBEDDED_PAGE = 2,
+
+  /**
+   * The merchant's own page built with fidraq.js elements. The site must be
+   * one of the account's payment method domains.
+   *
+   * @generated from enum value: ELEMENTS = 3;
+   */
+  ELEMENTS = 3,
+}
+
+/**
+ * Describes the enum fidraq.payments.v1.CheckoutSession.UiMode.
+ */
+export declare const CheckoutSession_UiModeSchema: GenEnum<CheckoutSession_UiMode>;
 
 /**
  * A site where an account's customers may pay through an embedded page or
@@ -637,9 +679,9 @@ export declare type PaymentLink = Message<"fidraq.payments.v1.PaymentLink"> & {
   /**
    * Whether the link opens new checkout sessions.
    *
-   * @generated from field: bool active = 7;
+   * @generated from field: optional bool active = 7;
    */
-  active: boolean;
+  active?: boolean | undefined;
 
   /**
    * The link to share with customers.
@@ -713,13 +755,6 @@ export declare type Attempt = Message<"fidraq.payments.v1.Attempt"> & {
   paymentIntentId: string;
 
   /**
-   * The gateway the attempt went through.
-   *
-   * @generated from field: string gateway_id = 3;
-   */
-  gatewayId: string;
-
-  /**
    * How the customer paid.
    *
    * @generated from field: fidraq.payments.v1.Attempt.Method method = 4;
@@ -769,11 +804,11 @@ export declare type Attempt = Message<"fidraq.payments.v1.Attempt"> & {
   gatewayFailureCode: string;
 
   /**
-   * The customer details the attempt was made with.
+   * The customer details as typed for this attempt.
    *
-   * @generated from field: fidraq.payments.v1.CustomerDetails customer = 11;
+   * @generated from field: fidraq.payments.v1.CustomerDetails customer_details = 11;
    */
-  customer?: CustomerDetails | undefined;
+  customerDetails?: CustomerDetails | undefined;
 
   /**
    * When the attempt runs out of time if it is still open.
@@ -797,9 +832,9 @@ export declare type Attempt = Message<"fidraq.payments.v1.Attempt"> & {
   updateTime?: Timestamp | undefined;
 
   /**
-   * The id the gateway knows this attempt by, like the order id in the
-   * Mastercard Gateway. Search for it in the gateway's portal to find the
-   * payment there, for example to refund it. Empty if the gateway has none.
+   * The id the gateway knows this attempt by. Search for it in the gateway's
+   * portal to find the payment there, for example to refund it. Empty if the
+   * gateway has none.
    *
    * @generated from field: string gateway_reference = 15;
    */
@@ -813,7 +848,7 @@ export declare type Attempt = Message<"fidraq.payments.v1.Attempt"> & {
 export declare const AttemptSchema: GenMessage<Attempt>;
 
 /**
- * Where the attempt is in its life.
+ * Where the attempt is in its life. More values may be added.
  *
  * @generated from enum fidraq.payments.v1.Attempt.State
  */
@@ -823,61 +858,61 @@ export enum Attempt_State {
    *
    * @generated from enum value: STATE_UNSPECIFIED = 0;
    */
-  UNSPECIFIED = 0,
+  STATE_UNSPECIFIED = 0,
 
   /**
    * Created; nothing was sent to the gateway yet.
    *
-   * @generated from enum value: STATE_CREATED = 1;
+   * @generated from enum value: CREATED = 1;
    */
   CREATED = 1,
 
   /**
    * Waiting for the customer to finish a step such as 3-D Secure.
    *
-   * @generated from enum value: STATE_REQUIRES_ACTION = 2;
+   * @generated from enum value: REQUIRES_ACTION = 2;
    */
   REQUIRES_ACTION = 2,
 
   /**
    * The gateway is still deciding.
    *
-   * @generated from enum value: STATE_PROCESSING = 3;
+   * @generated from enum value: PROCESSING = 3;
    */
   PROCESSING = 3,
 
   /**
    * The charge was sent; waiting for the gateway's answer.
    *
-   * @generated from enum value: STATE_CAPTURING = 4;
+   * @generated from enum value: CAPTURING = 4;
    */
   CAPTURING = 4,
 
   /**
    * Paid. Final.
    *
-   * @generated from enum value: STATE_SUCCEEDED = 5;
+   * @generated from enum value: SUCCEEDED = 5;
    */
   SUCCEEDED = 5,
 
   /**
    * Declined or failed. Final.
    *
-   * @generated from enum value: STATE_FAILED = 6;
+   * @generated from enum value: FAILED = 6;
    */
   FAILED = 6,
 
   /**
    * Ran out of time before it was paid. Final.
    *
-   * @generated from enum value: STATE_EXPIRED = 7;
+   * @generated from enum value: EXPIRED = 7;
    */
   EXPIRED = 7,
 
   /**
    * Canceled before it was paid. Final.
    *
-   * @generated from enum value: STATE_CANCELED = 8;
+   * @generated from enum value: CANCELED = 8;
    */
   CANCELED = 8,
 }
@@ -888,7 +923,7 @@ export enum Attempt_State {
 export declare const Attempt_StateSchema: GenEnum<Attempt_State>;
 
 /**
- * Why an attempt was canceled.
+ * Why an attempt was canceled. More values may be added.
  *
  * @generated from enum fidraq.payments.v1.Attempt.CancellationReason
  */
@@ -898,19 +933,19 @@ export enum Attempt_CancellationReason {
    *
    * @generated from enum value: CANCELLATION_REASON_UNSPECIFIED = 0;
    */
-  UNSPECIFIED = 0,
+  CANCELLATION_REASON_UNSPECIFIED = 0,
 
   /**
    * The merchant canceled the intent or its session.
    *
-   * @generated from enum value: CANCELLATION_REASON_MERCHANT_CANCELED = 1;
+   * @generated from enum value: MERCHANT_CANCELED = 1;
    */
   MERCHANT_CANCELED = 1,
 
   /**
    * The customer canceled it or started another attempt.
    *
-   * @generated from enum value: CANCELLATION_REASON_CUSTOMER_CANCELED = 2;
+   * @generated from enum value: CUSTOMER_CANCELED = 2;
    */
   CUSTOMER_CANCELED = 2,
 }
@@ -921,7 +956,7 @@ export enum Attempt_CancellationReason {
 export declare const Attempt_CancellationReasonSchema: GenEnum<Attempt_CancellationReason>;
 
 /**
- * How the customer paid.
+ * How the customer paid. More values may be added.
  *
  * @generated from enum fidraq.payments.v1.Attempt.Method
  */
@@ -931,21 +966,14 @@ export enum Attempt_Method {
    *
    * @generated from enum value: METHOD_UNSPECIFIED = 0;
    */
-  UNSPECIFIED = 0,
+  METHOD_UNSPECIFIED = 0,
 
   /**
    * A card entered in the gateway's card form.
    *
-   * @generated from enum value: METHOD_CARD = 1;
+   * @generated from enum value: CARD = 1;
    */
   CARD = 1,
-
-  /**
-   * Apple Pay.
-   *
-   * @generated from enum value: METHOD_APPLE_PAY = 2;
-   */
-  APPLE_PAY = 2,
 }
 
 /**
@@ -1085,7 +1113,7 @@ export declare type Authentication = Message<"fidraq.payments.v1.Authentication"
 export declare const AuthenticationSchema: GenMessage<Authentication>;
 
 /**
- * How the customer was asked.
+ * How the customer was asked. More values may be added.
  *
  * @generated from enum fidraq.payments.v1.Authentication.Method
  */
@@ -1095,26 +1123,26 @@ export enum Authentication_Method {
    *
    * @generated from enum value: METHOD_UNSPECIFIED = 0;
    */
-  UNSPECIFIED = 0,
+  METHOD_UNSPECIFIED = 0,
 
   /**
    * 3-D Secure.
    *
-   * @generated from enum value: METHOD_THREE_D_SECURE = 1;
+   * @generated from enum value: THREE_D_SECURE = 1;
    */
   THREE_D_SECURE = 1,
 
   /**
    * A device wallet such as Apple Pay.
    *
-   * @generated from enum value: METHOD_DEVICE = 2;
+   * @generated from enum value: DEVICE = 2;
    */
   DEVICE = 2,
 
   /**
    * The customer was not asked.
    *
-   * @generated from enum value: METHOD_NONE = 3;
+   * @generated from enum value: NONE = 3;
    */
   NONE = 3,
 }
@@ -1125,7 +1153,7 @@ export enum Authentication_Method {
 export declare const Authentication_MethodSchema: GenEnum<Authentication_Method>;
 
 /**
- * What came of it.
+ * What came of it. More values may be added.
  *
  * @generated from enum fidraq.payments.v1.Authentication.Result
  */
@@ -1135,33 +1163,33 @@ export enum Authentication_Result {
    *
    * @generated from enum value: RESULT_UNSPECIFIED = 0;
    */
-  UNSPECIFIED = 0,
+  RESULT_UNSPECIFIED = 0,
 
   /**
    * The customer was authenticated.
    *
-   * @generated from enum value: RESULT_AUTHENTICATED = 1;
+   * @generated from enum value: AUTHENTICATED = 1;
    */
   AUTHENTICATED = 1,
 
   /**
    * Authentication was attempted but the issuer did not take part.
    *
-   * @generated from enum value: RESULT_ATTEMPTED = 2;
+   * @generated from enum value: ATTEMPTED = 2;
    */
   ATTEMPTED = 2,
 
   /**
    * The customer failed authentication.
    *
-   * @generated from enum value: RESULT_FAILED = 3;
+   * @generated from enum value: FAILED = 3;
    */
   FAILED = 3,
 
   /**
    * Authentication could not be done.
    *
-   * @generated from enum value: RESULT_UNAVAILABLE = 4;
+   * @generated from enum value: UNAVAILABLE = 4;
    */
   UNAVAILABLE = 4,
 }
@@ -1344,7 +1372,8 @@ export declare const EventSchema: GenMessage<Event>;
 
 /**
  * Where a resource lives. Test resources use test gateways only, and the two
- * environments never share gateways, intents or links.
+ * environments never share gateways, intents or links. More values may be
+ * added.
  *
  * @generated from enum fidraq.payments.v1.Environment
  */
@@ -1354,19 +1383,19 @@ export enum Environment {
    *
    * @generated from enum value: ENVIRONMENT_UNSPECIFIED = 0;
    */
-  UNSPECIFIED = 0,
+  ENVIRONMENT_UNSPECIFIED = 0,
 
   /**
    * Test payments against the gateway's test system.
    *
-   * @generated from enum value: ENVIRONMENT_TEST = 1;
+   * @generated from enum value: TEST = 1;
    */
   TEST = 1,
 
   /**
    * Real payments.
    *
-   * @generated from enum value: ENVIRONMENT_LIVE = 2;
+   * @generated from enum value: LIVE = 2;
    */
   LIVE = 2,
 }
@@ -1375,46 +1404,4 @@ export enum Environment {
  * Describes the enum fidraq.payments.v1.Environment.
  */
 export declare const EnvironmentSchema: GenEnum<Environment>;
-
-/**
- * How the customer sees a checkout session.
- *
- * @generated from enum fidraq.payments.v1.UiMode
- */
-export enum UiMode {
-  /**
-   * Never returned. In a request it means UI_MODE_HOSTED_PAGE.
-   *
-   * @generated from enum value: UI_MODE_UNSPECIFIED = 0;
-   */
-  UNSPECIFIED = 0,
-
-  /**
-   * A Fidraq page; send the customer to the session's url.
-   *
-   * @generated from enum value: UI_MODE_HOSTED_PAGE = 1;
-   */
-  HOSTED_PAGE = 1,
-
-  /**
-   * A Fidraq page inside the merchant's site, mounted with fidraq.js. The site
-   * must be one of the account's payment method domains.
-   *
-   * @generated from enum value: UI_MODE_EMBEDDED_PAGE = 2;
-   */
-  EMBEDDED_PAGE = 2,
-
-  /**
-   * The merchant's own page built with fidraq.js elements. The site must be
-   * one of the account's payment method domains.
-   *
-   * @generated from enum value: UI_MODE_ELEMENTS = 3;
-   */
-  ELEMENTS = 3,
-}
-
-/**
- * Describes the enum fidraq.payments.v1.UiMode.
- */
-export declare const UiModeSchema: GenEnum<UiMode>;
 

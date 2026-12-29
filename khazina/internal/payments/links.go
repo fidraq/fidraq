@@ -136,7 +136,7 @@ type linkInput struct {
 func (r CreatePaymentLinkRequest) clean() (linkInput, error) {
 	in := linkInput{ExpiresAt: r.ExpiresAt}
 	var err error
-	if in.Amount, in.Currency, err = r.Money.parse(); err != nil {
+	if in.Amount, in.Currency, err = r.Money.exact(); err != nil {
 		return in, err
 	}
 	if in.Description, err = validLines("description", r.Description, maxDescription); err != nil {

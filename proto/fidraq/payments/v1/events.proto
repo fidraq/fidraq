@@ -15,13 +15,65 @@ service EventService {
   // Gets one event.
   rpc GetEvent(GetEventRequest) returns (Event) {
     option (google.api.http) = {get: "/v1/events/{event_id}"};
-    option (gnostic.openapi.v3.operation) = {summary: "Get an event"};
+    option (gnostic.openapi.v3.operation) = {
+      summary: "Get an event"
+      responses: {
+        response_or_reference: [
+          {
+            name: "default"
+            value: {
+              response: {
+                description: "The request was refused or failed. The HTTP status says how, and the body says why."
+                content: {
+                  additional_properties: [
+                    {
+                      name: "application/json"
+                      value: {
+                        schema: {
+                          reference: {_ref: "#/components/schemas/fidraq.payments.v1.ErrorResponse"}
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    };
   }
 
   // Lists events oldest first, starting after the last one you have.
   rpc ListEvents(ListEventsRequest) returns (ListEventsResponse) {
     option (google.api.http) = {get: "/v1/events"};
-    option (gnostic.openapi.v3.operation) = {summary: "List events"};
+    option (gnostic.openapi.v3.operation) = {
+      summary: "List events"
+      responses: {
+        response_or_reference: [
+          {
+            name: "default"
+            value: {
+              response: {
+                description: "The request was refused or failed. The HTTP status says how, and the body says why."
+                content: {
+                  additional_properties: [
+                    {
+                      name: "application/json"
+                      value: {
+                        schema: {
+                          reference: {_ref: "#/components/schemas/fidraq.payments.v1.ErrorResponse"}
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    };
   }
 }
 

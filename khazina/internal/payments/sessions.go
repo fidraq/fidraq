@@ -159,7 +159,7 @@ func (in sessionInput) fingerprint() ([]byte, error) {
 func (r CreateCheckoutSessionRequest) clean() (sessionInput, error) {
 	var in sessionInput
 	var err error
-	if in.Amount, in.Currency, err = r.Money.parse(); err != nil {
+	if in.Amount, in.Currency, err = r.Money.exact(); err != nil {
 		return in, err
 	}
 	if in.Description, err = validLines("description", r.Description, maxDescription); err != nil {

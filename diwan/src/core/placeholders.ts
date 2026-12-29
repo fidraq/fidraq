@@ -36,7 +36,7 @@ export function placeholderIntents(count: number): PaymentIntent[] {
       currencyCode: "BHD",
       state: PaymentIntent_State.SUCCEEDED,
       description: descriptions[i % descriptions.length],
-      payer: { email: emails[i % emails.length] },
+      customerDetails: { email: emails[i % emails.length] },
       createTime: timestampNow(),
     }),
   )

@@ -227,19 +227,19 @@ export enum Environment {
    *
    * @generated from enum value: ENVIRONMENT_UNSPECIFIED = 0;
    */
-  UNSPECIFIED = 0,
+  ENVIRONMENT_UNSPECIFIED = 0,
 
   /**
    * Test payments.
    *
-   * @generated from enum value: ENVIRONMENT_TEST = 1;
+   * @generated from enum value: TEST = 1;
    */
   TEST = 1,
 
   /**
    * Real payments.
    *
-   * @generated from enum value: ENVIRONMENT_LIVE = 2;
+   * @generated from enum value: LIVE = 2;
    */
   LIVE = 2,
 }

@@ -23,7 +23,7 @@ func shopSession(key string, metadata map[string]string) *paymentspbv1.CreateChe
 func TestMetadataTravelsWithThePayment(t *testing.T) {
 	a := newAPI(t, 100)
 	srv := a.server()
-	as := withKey(a.ctx, a.key(developerpbv1.Environment_ENVIRONMENT_TEST))
+	as := withKey(a.ctx, a.key(developerpbv1.Environment_TEST))
 
 	cs, err := srv.sessions.CreateCheckoutSession(as, shopSession("", map[string]string{"order_id": "1042", "customer": "فيصل"}))
 	require.NoError(t, err)
@@ -36,7 +36,7 @@ func TestMetadataTravelsWithThePayment(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, plain.PaymentIntent.Metadata)
 
-	link, err := srv.links.CreatePaymentLink(as, &paymentspbv1.CreatePaymentLinkRequest{Amount: "5", CurrencyCode: "BHD", Description: "Gym month", Metadata: map[string]string{"plan": "monthly"}})
+	link, err := srv.links.CreatePaymentLink(as, &paymentspbv1.CreatePaymentLinkRequest{Amount: "5.000", CurrencyCode: "BHD", Description: "Gym month", Metadata: map[string]string{"plan": "monthly"}})
 	require.NoError(t, err)
 	require.Equal(t, map[string]string{"plan": "monthly"}, link.Metadata)
 	opened := a.visit(http.MethodPost, "/l/"+link.Id, nil, nil)
@@ -50,7 +50,7 @@ func TestMetadataTravelsWithThePayment(t *testing.T) {
 
 func TestMetadataHasLimits(t *testing.T) {
 	a := newAPI(t, 100)
-	as := withKey(a.ctx, a.key(developerpbv1.Environment_ENVIRONMENT_TEST))
+	as := withKey(a.ctx, a.key(developerpbv1.Environment_TEST))
 	many := map[string]string{}
 	for i := range 21 {
 		many[string(rune('a'+i))] = "x"
@@ -80,7 +80,7 @@ func TestMetadataHasLimits(t *testing.T) {
 func TestARetriedCreateReturnsWhatTheFirstOneMade(t *testing.T) {
 	a := newAPI(t, 100)
 	srv := a.server()
-	as := withKey(a.ctx, a.key(developerpbv1.Environment_ENVIRONMENT_TEST))
+	as := withKey(a.ctx, a.key(developerpbv1.Environment_TEST))
 	key := uuid.NewString()
 
 	first, err := srv.sessions.CreateCheckoutSession(as, shopSession(key, map[string]string{"order_id": "1042"}))
@@ -95,7 +95,7 @@ func TestARetriedCreateReturnsWhatTheFirstOneMade(t *testing.T) {
 	_, err = srv.sessions.CreateCheckoutSession(as, shopSession("not-a-uuid", nil))
 	require.Equal(t, "FIELD_PATTERN", explain(t, err).reason)
 
-	other, err := srv.sessions.CreateCheckoutSession(withKey(a.ctx, a.key(developerpbv1.Environment_ENVIRONMENT_LIVE)), shopSession(key, map[string]string{"order_id": "1042"}))
+	other, err := srv.sessions.CreateCheckoutSession(withKey(a.ctx, a.key(developerpbv1.Environment_LIVE)), shopSession(key, map[string]string{"order_id": "1042"}))
 	if err == nil {
 		require.NotEqual(t, first.Id, other.Id, "keys are kept per account and mode")
 	} else {
@@ -103,13 +103,13 @@ func TestARetriedCreateReturnsWhatTheFirstOneMade(t *testing.T) {
 	}
 
 	linkKey := uuid.NewString()
-	link := &paymentspbv1.CreatePaymentLinkRequest{Amount: "5", CurrencyCode: "BHD", Description: "Gym month", IdempotencyKey: linkKey}
+	link := &paymentspbv1.CreatePaymentLinkRequest{Amount: "5.000", CurrencyCode: "BHD", Description: "Gym month", IdempotencyKey: linkKey}
 	madeLink, err := srv.links.CreatePaymentLink(as, link)
 	require.NoError(t, err)
 	againLink, err := srv.links.CreatePaymentLink(as, link)
 	require.NoError(t, err)
 	require.Equal(t, madeLink.Id, againLink.Id)
-	link.Amount = "6"
+	link.Amount = "6.000"
 	_, err = srv.links.CreatePaymentLink(as, link)
 	require.Equal(t, "IDEMPOTENCY_KEY_REUSED", explain(t, err).reason)
 
@@ -121,7 +121,7 @@ func TestARetriedCreateReturnsWhatTheFirstOneMade(t *testing.T) {
 func TestRacingRetriesMakeOneSession(t *testing.T) {
 	a := newAPI(t, 100)
 	srv := a.server()
-	secret := a.key(developerpbv1.Environment_ENVIRONMENT_TEST)
+	secret := a.key(developerpbv1.Environment_TEST)
 	key := uuid.NewString()
 
 	const tries = 8
@@ -147,7 +147,7 @@ func TestRacingRetriesMakeOneSession(t *testing.T) {
 func TestTheHostedPageSendsTheCustomerBackToTheShop(t *testing.T) {
 	a := newAPI(t, 100)
 	srv := a.server()
-	as := withKey(a.ctx, a.key(developerpbv1.Environment_ENVIRONMENT_TEST))
+	as := withKey(a.ctx, a.key(developerpbv1.Environment_TEST))
 	req := shopSession("", nil)
 	req.ReturnUrl = "https://shop.example/orders/{CHECKOUT_SESSION_ID}"
 	cs, err := srv.sessions.CreateCheckoutSession(as, req)
