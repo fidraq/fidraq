@@ -60,13 +60,7 @@ func NewPoolWaiting(ctx context.Context, dsn string, wait time.Duration) (*pgxpo
 	if !strings.Contains(dsn, "pool_max_conns") {
 		cfg.MaxConns = defaultMaxConns
 	}
-	if cfg.ConnConfig.ConnectTimeout <= 0 || cfg.ConnConfig.ConnectTimeout > connectAttempt {
-		cfg.ConnConfig.ConnectTimeout = connectAttempt
-	}
-	lookup := cfg.ConnConfig.LookupFunc
-	cfg.ConnConfig.LookupFunc = func(ctx context.Context, host string) ([]string, error) {
-		return attempt(ctx, func(try context.Context) ([]string, error) { return lookup(try, host) })
-	}
+	limitConnects(cfg.ConnConfig)
 	var waiting singleflight.Group
 	var away atomic.Bool
 	cfg.BeforeConnect = func(connecting context.Context, conn *pgx.ConnConfig) error {
@@ -136,6 +130,20 @@ func waitForWriter(ctx context.Context, cfg *pgconn.Config, wait time.Duration) 
 	}
 }
 
+func limitConnects(cfg *pgx.ConnConfig) {
+	if cfg.ConnectTimeout <= 0 || cfg.ConnectTimeout > connectAttempt {
+		cfg.ConnectTimeout = connectAttempt
+	}
+	lookup := cfg.LookupFunc
+	cfg.LookupFunc = func(ctx context.Context, host string) ([]string, error) {
+		return attempt(ctx, func(try context.Context) ([]string, error) { return lookup(try, host) })
+	}
+}
+
+func connectOnce(ctx context.Context, cfg *pgx.ConnConfig) (*pgx.Conn, error) {
+	return attempt(ctx, func(try context.Context) (*pgx.Conn, error) { return pgx.ConnectConfig(try, cfg) })
+}
+
 func attempt[C any](ctx context.Context, connect func(context.Context) (C, error)) (C, error) {
 	ctx, cancel := context.WithTimeout(ctx, connectAttempt)
 	defer cancel()
@@ -198,10 +206,14 @@ func Migrate(ctx context.Context, dsn string) (err error) {
 }
 
 func connectWhenUp(ctx context.Context, dsn string) (*pgx.Conn, error) {
+	cfg, err := pgx.ParseConfig(dsn)
+	if err != nil {
+		return nil, fmt.Errorf("read the database address: %w", err)
+	}
 	ctx, cancel := context.WithTimeout(ctx, databaseWait)
 	defer cancel()
 	for {
-		conn, err := attempt(ctx, func(try context.Context) (*pgx.Conn, error) { return pgx.Connect(try, dsn) })
+		conn, err := connectOnce(ctx, cfg)
 		if err == nil {
 			return conn, nil
 		}
@@ -227,7 +239,12 @@ func migrateAll(ctx context.Context, dsn string) error {
 }
 
 func migrateRiver(ctx context.Context, dsn string) error {
-	pool, err := pgxpool.New(ctx, dsn)
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		return fmt.Errorf("read the database address: %w", err)
+	}
+	limitConnects(cfg.ConnConfig)
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return fmt.Errorf("open the database: %w", err)
 	}
@@ -284,7 +301,11 @@ func Fingerprint() (string, error) {
 }
 
 func setDefaultSearchPath(ctx context.Context, dsn string) (err error) {
-	conn, err := pgx.Connect(ctx, dsn)
+	cfg, err := pgx.ParseConfig(dsn)
+	if err != nil {
+		return fmt.Errorf("read the database address: %w", err)
+	}
+	conn, err := connectOnce(ctx, cfg)
 	if err != nil {
 		return fmt.Errorf("connect to set the search path: %w", err)
 	}
@@ -305,7 +326,7 @@ func migrateArea(ctx context.Context, dsn string, a area) (err error) {
 		return fmt.Errorf("read the database address: %w", err)
 	}
 	cfg.RuntimeParams["search_path"] = a.schema
-	conn, err := pgx.ConnectConfig(ctx, cfg)
+	conn, err := connectOnce(ctx, cfg)
 	if err != nil {
 		return fmt.Errorf("connect: %w", err)
 	}
