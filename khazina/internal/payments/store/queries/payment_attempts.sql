@@ -2,9 +2,9 @@
 INSERT INTO payment_attempts (
   id, account_id, environment, payment_intent_id, gateway_id, gateway_reference, payment_method_type,
   payment_method_details, payer_ip, payer_user_agent, idempotency_key, expires_at,
-  customer_name, customer_phone, customer_email, request_hash
+  customer_name, customer_phone, customer_email, request_hash, created_at, updated_at
 ) VALUES (
-  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16
+  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, sqlc.arg(created_at), sqlc.arg(created_at)
 )
 RETURNING *;
 
@@ -62,13 +62,13 @@ SET status = sqlc.arg(status),
     capturing_at = sqlc.narg(capturing_at),
     capture_sent_at = sqlc.narg(capture_sent_at),
     version = version + 1,
-    updated_at = NOW()
+    updated_at = sqlc.arg(updated_at)
 WHERE id = sqlc.arg(id) AND version = sqlc.arg(version)
 RETURNING *;
 
 -- name: MarkPaymentAttemptStarted :one
 UPDATE payment_attempts
-SET started_at = sqlc.arg(started_at), version = version + 1, updated_at = NOW()
+SET started_at = sqlc.arg(started_at), version = version + 1, updated_at = sqlc.arg(updated_at)
 WHERE id = sqlc.arg(id)
 RETURNING *;
 

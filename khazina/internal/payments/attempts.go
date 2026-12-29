@@ -195,6 +195,7 @@ func (l *locked) insert(ctx context.Context, in newAttempt) (store.PaymentAttemp
 		PayerUserAgent:       in.PayerUserAgent,
 		IdempotencyKey:       in.IdempotencyKey,
 		ExpiresAt:            expiresAt,
+		CreatedAt:            l.now,
 		CustomerName:         orNil(fill.Name),
 		CustomerPhone:        orNil(fill.Phone),
 		CustomerEmail:        orNil(fill.Email),
@@ -220,7 +221,7 @@ func (c *core) start(ctx context.Context, attemptID uuid.UUID, in gateway.StartI
 			claimed, err = l.write(ctx, expiry(current))
 			return err
 		}
-		claimed, err = l.q.MarkPaymentAttemptStarted(ctx, store.MarkPaymentAttemptStartedParams{ID: attemptID, StartedAt: &l.now})
+		claimed, err = l.q.MarkPaymentAttemptStarted(ctx, store.MarkPaymentAttemptStartedParams{ID: attemptID, StartedAt: &l.now, UpdatedAt: l.now})
 		won = err == nil
 		return err
 	})

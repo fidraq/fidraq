@@ -106,7 +106,7 @@ func TestCanceledWithoutReasonRefused(t *testing.T) {
 	w := newWorld(t)
 	attempt := w.seed.Attempt(w.intent, w.gateway.ID)
 
-	_, err := w.q.UpdatePaymentAttempt(w.ctx, seed.StatusParams(attempt, store.PaymentAttemptStatusCanceled))
+	_, err := w.q.UpdatePaymentAttempt(w.ctx, seed.StatusParams(attempt, store.PaymentAttemptStatusCanceled, w.now))
 	requireRefused(t, err, "payment_attempts_cancellation_reason")
 }
 
@@ -114,7 +114,7 @@ func TestCapturingWithoutCapturingAtRefused(t *testing.T) {
 	w := newWorld(t)
 	attempt := w.seed.Attempt(w.intent, w.gateway.ID)
 
-	_, err := w.q.UpdatePaymentAttempt(w.ctx, seed.StatusParams(attempt, store.PaymentAttemptStatusCapturing))
+	_, err := w.q.UpdatePaymentAttempt(w.ctx, seed.StatusParams(attempt, store.PaymentAttemptStatusCapturing, w.now))
 	requireRefused(t, err, "payment_attempts_capturing_at")
 }
 
@@ -139,6 +139,7 @@ func TestCanceledIntentWithoutReasonRefused(t *testing.T) {
 		ID:         w.intent.ID,
 		Status:     store.PaymentIntentStatusCanceled,
 		CanceledAt: &w.now,
+		UpdatedAt:  w.now,
 	})
 	requireRefused(t, err, "payment_intents_cancellation_reason")
 }
@@ -147,8 +148,9 @@ func TestSucceededIntentWithoutSucceededAtRefused(t *testing.T) {
 	w := newWorld(t)
 
 	_, err := w.q.UpdatePaymentIntentStatus(w.ctx, store.UpdatePaymentIntentStatusParams{
-		ID:     w.intent.ID,
-		Status: store.PaymentIntentStatusSucceeded,
+		ID:        w.intent.ID,
+		Status:    store.PaymentIntentStatusSucceeded,
+		UpdatedAt: w.now,
 	})
 	requireRefused(t, err, "payment_intents_succeeded_at")
 }
@@ -165,8 +167,9 @@ func TestCompleteSessionWithoutCompletedAtRefused(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = w.q.UpdateCheckoutSessionStatus(w.ctx, store.UpdateCheckoutSessionStatusParams{
-		ID:     session.ID,
-		Status: store.CheckoutSessionStatusComplete,
+		ID:        session.ID,
+		Status:    store.CheckoutSessionStatusComplete,
+		UpdatedAt: w.now,
 	})
 	requireRefused(t, err, "checkout_sessions_completed_at")
 }

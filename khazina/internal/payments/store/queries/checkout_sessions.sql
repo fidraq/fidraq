@@ -49,7 +49,7 @@ UPDATE checkout_sessions
 SET status = sqlc.arg(status),
     completed_at = sqlc.narg(completed_at),
     canceled_at = sqlc.narg(canceled_at),
-    updated_at = NOW()
+    updated_at = sqlc.arg(updated_at)
 WHERE id = sqlc.arg(id)
 RETURNING *;
 

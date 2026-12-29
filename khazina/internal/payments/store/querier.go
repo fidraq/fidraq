@@ -100,6 +100,7 @@ type Querier interface {
 	NoteGatewayNotificationReceived(ctx context.Context, arg NoteGatewayNotificationReceivedParams) error
 	NoteGatewayNotificationRefused(ctx context.Context, arg NoteGatewayNotificationRefusedParams) error
 	Now(ctx context.Context) (time.Time, error)
+	NowAfterLocking(ctx context.Context) (time.Time, error)
 	RecordDeliveryAttempt(ctx context.Context, arg RecordDeliveryAttemptParams) error
 	RenameGateway(ctx context.Context, arg RenameGatewayParams) (Gateway, error)
 	RestartDelivery(ctx context.Context, arg RestartDeliveryParams) error

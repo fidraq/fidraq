@@ -20,3 +20,14 @@ func (q *Queries) Now(ctx context.Context) (time.Time, error) {
 	err := row.Scan(&column_1)
 	return column_1, err
 }
+
+const nowAfterLocking = `-- name: NowAfterLocking :one
+SELECT clock_timestamp()::timestamptz
+`
+
+func (q *Queries) NowAfterLocking(ctx context.Context) (time.Time, error) {
+	row := q.db.QueryRow(ctx, nowAfterLocking)
+	var column_1 time.Time
+	err := row.Scan(&column_1)
+	return column_1, err
+}

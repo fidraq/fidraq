@@ -121,6 +121,7 @@ func (s *Seed) Session(intent store.PaymentIntent) store.CheckoutSession {
 func (s *Seed) AttemptParams(intent store.PaymentIntent, gatewayID uuid.UUID) store.InsertPaymentAttemptParams {
 	s.t.Helper()
 
+	now := s.now()
 	return store.InsertPaymentAttemptParams{
 		ID:                uuid.New(),
 		AccountID:         intent.AccountID,
@@ -132,7 +133,8 @@ func (s *Seed) AttemptParams(intent store.PaymentIntent, gatewayID uuid.UUID) st
 		PayerUserAgent:    "seed",
 		IdempotencyKey:    uuid.NewString(),
 		RequestHash:       make([]byte, 32),
-		ExpiresAt:         s.now().Add(15 * time.Minute),
+		ExpiresAt:         now.Add(15 * time.Minute),
+		CreatedAt:         now,
 	}
 }
 
@@ -147,13 +149,14 @@ func (s *Seed) Attempt(intent store.PaymentIntent, gatewayID uuid.UUID) store.Pa
 func (s *Seed) SetAttemptStatus(attempt store.PaymentAttempt, status store.PaymentAttemptStatus) store.PaymentAttempt {
 	s.t.Helper()
 
-	attempt, err := s.q.UpdatePaymentAttempt(context.Background(), StatusParams(attempt, status))
+	attempt, err := s.q.UpdatePaymentAttempt(context.Background(), StatusParams(attempt, status, s.now()))
 	require.NoError(s.t, err)
 	return attempt
 }
 
-func StatusParams(attempt store.PaymentAttempt, status store.PaymentAttemptStatus) store.UpdatePaymentAttemptParams {
+func StatusParams(attempt store.PaymentAttempt, status store.PaymentAttemptStatus, at time.Time) store.UpdatePaymentAttemptParams {
 	return store.UpdatePaymentAttemptParams{
+		UpdatedAt:     at,
 		ID:            attempt.ID,
 		Version:       attempt.Version,
 		Status:        status,
@@ -166,8 +169,8 @@ func StatusParams(attempt store.PaymentAttempt, status store.PaymentAttemptStatu
 func (s *Seed) CapturingParams(attempt store.PaymentAttempt) store.UpdatePaymentAttemptParams {
 	s.t.Helper()
 
-	params := StatusParams(attempt, store.PaymentAttemptStatusCapturing)
 	now := s.now()
+	params := StatusParams(attempt, store.PaymentAttemptStatusCapturing, now)
 	params.CapturingAt = &now
 	params.CaptureSentAt = &now
 	return params
