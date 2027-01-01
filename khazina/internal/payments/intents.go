@@ -537,7 +537,7 @@ type optionalBounds struct {
 
 func (c *core) intentFilters(ctx context.Context, r ListPaymentIntentsRequest) (intentFilters, error) {
 	var out intentFilters
-	email, err := validText("payer_email", strings.TrimSpace(r.PayerEmail), maxCustomerEmail)
+	email, err := validText("customer_email", strings.TrimSpace(r.PayerEmail), maxCustomerEmail)
 	if err != nil {
 		return out, err
 	}

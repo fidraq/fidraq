@@ -4,7 +4,7 @@
 
 import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import type { Message } from "@bufbuild/protobuf";
-import type { Attempt, Environment, GatewayRequest, PaymentIntent, PaymentIntent_State, PaymentIntentSchema } from "./types_pb";
+import type { Attempt, Environment, PaymentIntent, PaymentIntent_State, PaymentIntentSchema } from "./types_pb";
 
 /**
  * Describes the file fidraq/payments/v1/payment_intents.proto.
@@ -88,9 +88,9 @@ export declare type ListPaymentIntentsRequest = Message<"fidraq.payments.v1.List
    * Only intents whose customer gave this email, on the checkout or while
    * paying. Case does not matter.
    *
-   * @generated from field: string payer_email = 7;
+   * @generated from field: string customer_email = 7;
    */
-  payerEmail: string;
+  customerEmail: string;
 
   /**
    * Only intents for exactly this amount, as a plain decimal like 150.00.
@@ -234,67 +234,6 @@ export declare type ListAttemptsResponse = Message<"fidraq.payments.v1.ListAttem
 export declare const ListAttemptsResponseSchema: GenMessage<ListAttemptsResponse>;
 
 /**
- * The request for ListGatewayRequests.
- *
- * @generated from message fidraq.payments.v1.ListGatewayRequestsRequest
- */
-export declare type ListGatewayRequestsRequest = Message<"fidraq.payments.v1.ListGatewayRequestsRequest"> & {
-  /**
-   * The intent's id, starting with pi_.
-   *
-   * @generated from field: string payment_intent_id = 1;
-   */
-  paymentIntentId: string;
-
-  /**
-   * The most requests to return, 1 to 100. Unset returns 25.
-   *
-   * @generated from field: int32 page_size = 2;
-   */
-  pageSize: number;
-
-  /**
-   * The next_page_token of the previous page.
-   *
-   * @generated from field: string page_token = 3;
-   */
-  pageToken: string;
-};
-
-/**
- * Describes the message fidraq.payments.v1.ListGatewayRequestsRequest.
- * Use `create(ListGatewayRequestsRequestSchema)` to create a new message.
- */
-export declare const ListGatewayRequestsRequestSchema: GenMessage<ListGatewayRequestsRequest>;
-
-/**
- * The response for ListGatewayRequests.
- *
- * @generated from message fidraq.payments.v1.ListGatewayRequestsResponse
- */
-export declare type ListGatewayRequestsResponse = Message<"fidraq.payments.v1.ListGatewayRequestsResponse"> & {
-  /**
-   * One page of gateway requests.
-   *
-   * @generated from field: repeated fidraq.payments.v1.GatewayRequest gateway_requests = 1;
-   */
-  gatewayRequests: GatewayRequest[];
-
-  /**
-   * Pass as page_token for the next page. Empty on the last page.
-   *
-   * @generated from field: string next_page_token = 2;
-   */
-  nextPageToken: string;
-};
-
-/**
- * Describes the message fidraq.payments.v1.ListGatewayRequestsResponse.
- * Use `create(ListGatewayRequestsResponseSchema)` to create a new message.
- */
-export declare const ListGatewayRequestsResponseSchema: GenMessage<ListGatewayRequestsResponse>;
-
-/**
  * Reads and cancels payment intents. Intents are created through checkout
  * sessions.
  *
@@ -341,16 +280,6 @@ export declare const PaymentIntentService: GenService<{
     methodKind: "unary";
     input: typeof ListAttemptsRequestSchema;
     output: typeof ListAttemptsResponseSchema;
-  },
-  /**
-   * Lists the calls made to the gateway for an intent, newest first.
-   *
-   * @generated from rpc fidraq.payments.v1.PaymentIntentService.ListGatewayRequests
-   */
-  listGatewayRequests: {
-    methodKind: "unary";
-    input: typeof ListGatewayRequestsRequestSchema;
-    output: typeof ListGatewayRequestsResponseSchema;
   },
 }>;
 

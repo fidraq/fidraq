@@ -50,6 +50,7 @@ type Querier interface {
 	LockForSignIn(ctx context.Context, key string) error
 	LockUser(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 	Now(ctx context.Context) (time.Time, error)
+	NowAfterLocking(ctx context.Context) (time.Time, error)
 	RenameAccount(ctx context.Context, arg RenameAccountParams) error
 	RenameOrganization(ctx context.Context, arg RenameOrganizationParams) error
 	RevokeAPIKey(ctx context.Context, arg RevokeAPIKeyParams) error
@@ -57,7 +58,7 @@ type Querier interface {
 	SetWrongCodes(ctx context.Context, arg SetWrongCodesParams) error
 	TouchAPIKey(ctx context.Context, id uuid.UUID) error
 	TouchSession(ctx context.Context, arg TouchSessionParams) error
-	UpsertUserByEmail(ctx context.Context, email string) (User, error)
+	UpsertUserByEmail(ctx context.Context, arg UpsertUserByEmailParams) (User, error)
 }
 
 var _ Querier = (*Queries)(nil)

@@ -144,7 +144,7 @@ func (w *deliver) finish(ctx context.Context, args DeliverArgs, next decide) err
 	if err != nil || !ok {
 		return err
 	}
-	now, err := q.Now(ctx)
+	now, err := q.NowAfterLocking(ctx)
 	if err != nil {
 		return fmt.Errorf("read database time: %w", err)
 	}

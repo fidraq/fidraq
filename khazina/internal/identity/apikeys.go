@@ -100,15 +100,15 @@ func (k *APIKeys) Create(ctx context.Context, r CreateAPIKeyRequest) (APIKey, st
 	defer tx.Rollback(ctx)
 	q := k.queries.WithTx(tx)
 
-	now, err := q.Now(ctx)
-	if err != nil {
-		return APIKey{}, "", fmt.Errorf("read database time: %w", err)
-	}
 	if err := manager(ctx, q, r.AccountID, r.UserID); err != nil {
 		return APIKey{}, "", err
 	}
 	if _, err := q.LockAccount(ctx, r.AccountID); err != nil {
 		return APIKey{}, "", fmt.Errorf("lock the account: %w", err)
+	}
+	now, err := q.NowAfterLocking(ctx)
+	if err != nil {
+		return APIKey{}, "", fmt.Errorf("read database time: %w", err)
 	}
 	active, err := q.CountActiveAPIKeys(ctx, store.CountActiveAPIKeysParams{AccountID: r.AccountID, Environment: r.Environment})
 	if err != nil {
@@ -181,16 +181,16 @@ func (k *APIKeys) Revoke(ctx context.Context, r RevokeAPIKeyRequest) error {
 	defer tx.Rollback(ctx)
 	q := k.queries.WithTx(tx)
 
-	now, err := q.Now(ctx)
-	if err != nil {
-		return fmt.Errorf("read database time: %w", err)
-	}
 	key, err := q.GetAPIKeyForRevoke(ctx, r.KeyID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrAPIKeyNotFound
 	}
 	if err != nil {
 		return fmt.Errorf("read the key: %w", err)
+	}
+	now, err := q.NowAfterLocking(ctx)
+	if err != nil {
+		return fmt.Errorf("read database time: %w", err)
 	}
 	if err := manager(ctx, q, key.AccountID, r.UserID); err != nil {
 		if errors.Is(err, ErrAccountNotFound) {

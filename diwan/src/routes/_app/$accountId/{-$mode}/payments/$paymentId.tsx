@@ -3,11 +3,13 @@ import { createFileRoute, Link, notFound } from "@tanstack/react-router"
 import { useQueryClient } from "@tanstack/react-query"
 import { createConnectQueryKey, useMutation } from "@connectrpc/connect-query"
 import { CaretRight, CheckCircle, CircleDashed, CreditCard, Prohibit, XCircle } from "@phosphor-icons/react"
-import { cancelPaymentIntent, getPaymentIntent, listAttempts, listGatewayRequests } from "@fidraq/proto/fidraq/payments/v1/payment_intents-PaymentIntentService_connectquery"
+import { cancelPaymentIntent, getPaymentIntent, listAttempts } from "@fidraq/proto/fidraq/payments/v1/payment_intents-PaymentIntentService_connectquery"
+import { listGatewayRequests } from "@fidraq/proto/fidraq/dashboard/gateway/v1/gateway_requests-GatewayRequestService_connectquery"
 import { PaymentIntentService } from "@fidraq/proto/fidraq/payments/v1/payment_intents_pb"
 import { cancelCheckoutSession, listCheckoutSessions } from "@fidraq/proto/fidraq/payments/v1/checkout_sessions-CheckoutSessionService_connectquery"
 import { CheckoutSessionService } from "@fidraq/proto/fidraq/payments/v1/checkout_sessions_pb"
-import { Attempt_State, CheckoutSession_State, PaymentIntent_State, type Attempt, type CheckoutSession, type Environment, type GatewayRequest, type PaymentIntent } from "@fidraq/proto/fidraq/payments/v1/types_pb"
+import { Attempt_State, CheckoutSession_State, PaymentIntent_State, type Attempt, type CheckoutSession, type Environment, type PaymentIntent } from "@fidraq/proto/fidraq/payments/v1/types_pb"
+import { GatewayRequestService, type GatewayRequest } from "@fidraq/proto/fidraq/dashboard/gateway/v1/gateway_requests_pb"
 import type { Timestamp } from "@bufbuild/protobuf/wkt"
 import { timestampMs } from "@bufbuild/protobuf/wkt"
 import { queryOf } from "@/core/api/queries"
@@ -90,7 +92,7 @@ function Payment() {
         />
         <dl className="grid grid-cols-2 gap-x-6 gap-y-4 border-y py-4 md:flex md:divide-x md:py-3 rtl:md:divide-x-reverse">
           <Summary label={m.payment_last_update()}>{formatDateTime(intent.updateTime)}</Summary>
-          <Summary label={m.payments_customer()}>{intent.payer?.email || intent.payer?.name || "—"}</Summary>
+          <Summary label={m.payments_customer()}>{intent.customerDetails?.email || intent.customerDetails?.name || "—"}</Summary>
           <Summary label={m.payment_method()}>{card ? <CardLabel brand={card.brand} last4={card.last4} /> : "—"}</Summary>
         </dl>
       </div>
@@ -140,9 +142,9 @@ function Payment() {
 
       <Section title={m.payments_customer()}>
         <Details>
-          <Row label={m.customer_name()}>{intent.payer?.name || "—"}</Row>
-          <Row label={m.customer_email()}>{intent.payer?.email ? <span dir="ltr">{intent.payer.email}</span> : "—"}</Row>
-          <Row label={m.customer_phone()}>{intent.payer?.phone ? <span dir="ltr">{intent.payer.phone}</span> : "—"}</Row>
+          <Row label={m.customer_name()}>{intent.customerDetails?.name || "—"}</Row>
+          <Row label={m.customer_email()}>{intent.customerDetails?.email ? <span dir="ltr">{intent.customerDetails.email}</span> : "—"}</Row>
+          <Row label={m.customer_phone()}>{intent.customerDetails?.phone ? <span dir="ltr">{intent.customerDetails.phone}</span> : "—"}</Row>
         </Details>
       </Section>
 
@@ -382,7 +384,7 @@ function CancelPayment({ intent, session }: { intent: PaymentIntent; session: Ch
     } catch {
       return
     }
-    await Promise.all([PaymentIntentService, CheckoutSessionService].map((schema) => queryClient.invalidateQueries({ queryKey: createConnectQueryKey({ schema, cardinality: undefined }) })))
+    await Promise.all([PaymentIntentService, CheckoutSessionService, GatewayRequestService].map((schema) => queryClient.invalidateQueries({ queryKey: createConnectQueryKey({ schema, cardinality: undefined }) })))
     setOpen(false)
   }
   const [open, setOpen] = useState(false)

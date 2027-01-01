@@ -59,7 +59,7 @@ func (l Limits) interceptor() connect.ServerInterceptor {
 func New(traced connect.ServerInterceptor, s payments.GatewayNotificationService, limits Limits) (http.Handler, error) {
 	server := rpc.NewServer(traced, limits.interceptor(), apierr.Validation())
 	gatewayv1connect.RegisterGatewayNotificationServiceHandler(server, &handler{s: s, limits: limits})
-	return rpc.REST(server, payments.MaxNotificationBody)
+	return rpc.REST(server, payments.MaxNotificationBody, "")
 }
 
 type handler struct {

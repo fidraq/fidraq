@@ -13,9 +13,13 @@ You need a Fidraq account with a test gateway. Everything here runs in test mode
 
 1. **Get a test key.** In the dashboard, open Developers, then API keys, and create a key. It starts with `sk_test_`. Keep it on your server: it can create and cancel payments, so it must never reach a browser or a mobile app.
 
-2. **Create a checkout session.** A session is one payment page for one order. Send the amount as a decimal string in the currency's own units.
+2. **Create a checkout session.** A session is one payment page for one order. Send the amount as a decimal string in whole units of the currency, with every decimal the currency has: `"150.00"` for SAR, `"15.000"` for BHD.
 
    <Example op="create-a-checkout-session" />
+
+   :::note[Coming from Stripe]
+   Stripe takes amounts as integers in the smallest unit, so 15 riyals is `1500` there. Here it is `"15.00"`. To keep the two from being mixed up, a create refuses an amount without all its decimals: `"1500"` in SAR answers `AMOUNT_NEEDS_MINOR_DIGITS` and shows `"1500.00"`, the amount it would have meant. A currency without decimals, like JPY, is written `"1500"` in both, so there the check has nothing to catch.
+   :::
 
    The answer is the session. Its `url` is the payment page, its `id` starts with `cs_`, and `paymentIntent` is the payment it will collect.
 
@@ -29,7 +33,7 @@ You need a Fidraq account with a test gateway. Everything here runs in test mode
 
    <Example op="get-a-checkout-session" />
 
-   `paymentIntent.state` is `STATE_SUCCEEDED` once the money is taken.
+   `paymentIntent.state` is `SUCCEEDED` once the money is taken.
 
 </Steps>
 

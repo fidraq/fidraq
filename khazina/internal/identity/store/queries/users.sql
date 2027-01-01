@@ -1,6 +1,6 @@
 -- name: UpsertUserByEmail :one
-INSERT INTO users (email)
-VALUES ($1)
+INSERT INTO users (email, created_at, updated_at)
+VALUES ($1, $2, $2)
 ON CONFLICT (email) DO UPDATE SET email = users.email
 RETURNING *;
 

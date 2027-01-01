@@ -200,9 +200,9 @@ const insertPaymentAttempt = `-- name: InsertPaymentAttempt :one
 INSERT INTO payment_attempts (
   id, account_id, environment, payment_intent_id, gateway_id, gateway_reference, payment_method_type,
   payment_method_details, payer_ip, payer_user_agent, idempotency_key, expires_at,
-  customer_name, customer_phone, customer_email, request_hash
+  customer_name, customer_phone, customer_email, request_hash, created_at, updated_at
 ) VALUES (
-  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16
+  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $17
 )
 RETURNING id, account_id, environment, payment_intent_id, gateway_id, payment_method_type, status, cancellation_reason, gateway_data, gateway_reference, next_action, payment_method_details, authentication_method, authentication_status, eci, liability_shift, failure_code, gateway_failure_code, payer_ip, payer_user_agent, idempotency_key, request_hash, customer_email, customer_name, customer_phone, expires_at, version, capture_sent_at, started_at, capturing_at, created_at, updated_at
 `
@@ -224,6 +224,7 @@ type InsertPaymentAttemptParams struct {
 	CustomerPhone        *string
 	CustomerEmail        *string
 	RequestHash          []byte
+	CreatedAt            time.Time
 }
 
 func (q *Queries) InsertPaymentAttempt(ctx context.Context, arg InsertPaymentAttemptParams) (PaymentAttempt, error) {
@@ -244,6 +245,7 @@ func (q *Queries) InsertPaymentAttempt(ctx context.Context, arg InsertPaymentAtt
 		arg.CustomerPhone,
 		arg.CustomerEmail,
 		arg.RequestHash,
+		arg.CreatedAt,
 	)
 	var i PaymentAttempt
 	err := row.Scan(
@@ -719,18 +721,19 @@ func (q *Queries) LockPaymentAttempts(ctx context.Context, paymentIntentID uuid.
 
 const markPaymentAttemptStarted = `-- name: MarkPaymentAttemptStarted :one
 UPDATE payment_attempts
-SET started_at = $1, version = version + 1, updated_at = NOW()
-WHERE id = $2
+SET started_at = $1, version = version + 1, updated_at = $2
+WHERE id = $3
 RETURNING id, account_id, environment, payment_intent_id, gateway_id, payment_method_type, status, cancellation_reason, gateway_data, gateway_reference, next_action, payment_method_details, authentication_method, authentication_status, eci, liability_shift, failure_code, gateway_failure_code, payer_ip, payer_user_agent, idempotency_key, request_hash, customer_email, customer_name, customer_phone, expires_at, version, capture_sent_at, started_at, capturing_at, created_at, updated_at
 `
 
 type MarkPaymentAttemptStartedParams struct {
 	StartedAt *time.Time
+	UpdatedAt time.Time
 	ID        uuid.UUID
 }
 
 func (q *Queries) MarkPaymentAttemptStarted(ctx context.Context, arg MarkPaymentAttemptStartedParams) (PaymentAttempt, error) {
-	row := q.db.QueryRow(ctx, markPaymentAttemptStarted, arg.StartedAt, arg.ID)
+	row := q.db.QueryRow(ctx, markPaymentAttemptStarted, arg.StartedAt, arg.UpdatedAt, arg.ID)
 	var i PaymentAttempt
 	err := row.Scan(
 		&i.ID,
@@ -785,8 +788,8 @@ SET status = $1,
     capturing_at = $12,
     capture_sent_at = $13,
     version = version + 1,
-    updated_at = NOW()
-WHERE id = $14 AND version = $15
+    updated_at = $14
+WHERE id = $15 AND version = $16
 RETURNING id, account_id, environment, payment_intent_id, gateway_id, payment_method_type, status, cancellation_reason, gateway_data, gateway_reference, next_action, payment_method_details, authentication_method, authentication_status, eci, liability_shift, failure_code, gateway_failure_code, payer_ip, payer_user_agent, idempotency_key, request_hash, customer_email, customer_name, customer_phone, expires_at, version, capture_sent_at, started_at, capturing_at, created_at, updated_at
 `
 
@@ -804,6 +807,7 @@ type UpdatePaymentAttemptParams struct {
 	GatewayFailureCode   *string
 	CapturingAt          *time.Time
 	CaptureSentAt        *time.Time
+	UpdatedAt            time.Time
 	ID                   uuid.UUID
 	Version              int64
 }
@@ -823,6 +827,7 @@ func (q *Queries) UpdatePaymentAttempt(ctx context.Context, arg UpdatePaymentAtt
 		arg.GatewayFailureCode,
 		arg.CapturingAt,
 		arg.CaptureSentAt,
+		arg.UpdatedAt,
 		arg.ID,
 		arg.Version,
 	)

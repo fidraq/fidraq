@@ -11,9 +11,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/fidraq/fidraq/khazina/internal/identity"
-	identitystore "github.com/fidraq/fidraq/khazina/internal/identity/store"
 	"github.com/fidraq/fidraq/khazina/internal/payments"
-	"github.com/fidraq/fidraq/khazina/internal/payments/store"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/publicid"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
 	"github.com/fidraq/fidraq/khazina/internal/transport/apierr"
@@ -36,15 +34,13 @@ func NewKeyLimits(callsPerMinute, failuresPerMinute int, now func() time.Time) K
 	return KeyLimits{perKey: ratelimit.New(callsPerMinute, trackedKeys, now), failures: ratelimit.New(failuresPerMinute, trackedKeys, now)}
 }
 
-var keyEnvironments = map[identitystore.Environment]store.Environment{
-	identitystore.EnvironmentTest: store.EnvironmentTest,
-	identitystore.EnvironmentLive: store.EnvironmentLive,
-}
-
 func Keys(keys KeyAuthenticator, limits KeyLimits) connect.ServerInterceptor {
 	return func(next connect.ServerFunc) connect.ServerFunc {
 		return func(ctx context.Context, spec connect.Spec, stream connect.ServerStream) error {
 			secret, ok := rpc.SecretKey(ctx)
+			if ok && strings.HasPrefix(secret, identity.PublishableKeyMark) {
+				return apierr.New(ctx, connect.CodeUnauthenticated, reason.PublishableKeyNotAllowed)
+			}
 			if !ok || !strings.HasPrefix(secret, "sk_") {
 				return apierr.New(ctx, connect.CodeUnauthenticated, reason.APIKeyRequired)
 			}
@@ -61,7 +57,11 @@ func Keys(keys KeyAuthenticator, limits KeyLimits) connect.ServerInterceptor {
 				log.Ctx(ctx).Info().Msg("refused an API key over its rate limit")
 				return apierr.New(ctx, connect.CodeResourceExhausted, reason.RateLimited)
 			}
-			ctx = payments.WithCaller(ctx, payments.APIKey{KeyID: key.ID, AccountID: key.AccountID, Environment: keyEnvironments[key.Environment]})
+			env, err := rpc.PaymentsEnvironment(key.Environment)
+			if err != nil {
+				return apierr.From(ctx, err)
+			}
+			ctx = payments.WithCaller(ctx, payments.APIKey{KeyID: key.ID, AccountID: key.AccountID, Environment: env})
 			return next(ctx, spec, stream)
 		}
 	}

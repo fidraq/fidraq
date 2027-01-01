@@ -56,7 +56,7 @@ function isContact(value: string): value is Contact {
 }
 
 function customerFields(contact: Contact, askName: boolean) {
-  return { name: askName ? Ask.UNSPECIFIED : Ask.OFF, email: contacts[contact].email, phone: contacts[contact].phone }
+  return { name: askName ? Ask.REQUIREMENT_UNSPECIFIED : Ask.OFF, email: contacts[contact].email, phone: contacts[contact].phone }
 }
 
 function NewLink() {
@@ -100,7 +100,7 @@ function NewLink() {
           accountId,
           environment: paymentsEnvironment(mode),
           description: value.description.trim(),
-          amount: value.amount.trim(),
+          amount: exactAmount(value.amount, value.currency || defaultCurrency),
           currencyCode: value.currency || defaultCurrency,
           expireTime: value.expires && value.expireDay ? timestampFromDate(endOfDayIn(dayFromCalendar(value.expireDay))) : undefined,
           customerFields: customerFields(value.contact, value.askName),

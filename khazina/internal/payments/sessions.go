@@ -106,6 +106,7 @@ func (s *Sessions) Create(ctx context.Context, r CreateCheckoutSessionRequest) (
 			ExternalID:  in.ExternalID,
 			Customer:    in.Customer,
 			ExpiresAt:   now.Add(in.Lifetime),
+			Now:         now,
 			UIMode:      in.UIMode,
 			ReturnURL:   in.ReturnURL,
 			Metadata:    in.Metadata,
@@ -159,7 +160,7 @@ func (in sessionInput) fingerprint() ([]byte, error) {
 func (r CreateCheckoutSessionRequest) clean() (sessionInput, error) {
 	var in sessionInput
 	var err error
-	if in.Amount, in.Currency, err = r.Money.parse(); err != nil {
+	if in.Amount, in.Currency, err = r.Money.exact(); err != nil {
 		return in, err
 	}
 	if in.Description, err = validLines("description", r.Description, maxDescription); err != nil {
@@ -234,6 +235,7 @@ func (s *Sessions) View(ctx context.Context, r ViewCheckoutSessionRequest) (*Che
 		Customer:     session.Customer,
 		Form:         session.Fields.Form(),
 		TestMode:     session.Environment == store.EnvironmentTest,
+		Key:          PublishableKey{AccountID: session.AccountID, Environment: session.Environment},
 		Methods:      []gateway.MethodType{},
 		CardBrands:   []gateway.CardBrand{},
 	}

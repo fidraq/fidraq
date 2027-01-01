@@ -318,9 +318,12 @@ description = "golangci-lint on khazina"
 run = "cd khazina && golangci-lint run ./..."
 
 [tasks."lint:checkout"]
-description = "oxlint on the checkout page scripts (no build step, so nothing else checks them)"
+description = "oxlint on the checkout page scripts (no build step, so nothing else checks them), and the type check that holds fidraq.js to the fidraq.d.ts merchants read"
 depends = ["install"]
-run = "node_modules/.bin/oxlint --deny-warnings khazina/internal/transport/checkout/pages/assets/*.js"
+run = [
+  "node_modules/.bin/oxlint --deny-warnings khazina/internal/transport/checkout/pages/assets/*.js",
+  "node_modules/.bin/tsc -p khazina/tsconfig.fidraqjs.json",
+]
 
 [tasks."lint:diwan"]
 description = "oxlint (type-aware, on TypeScript 7) and the type check on diwan"
@@ -352,13 +355,13 @@ api-linter --config=api-linter.yaml --descriptor-set-in="$image" --set-exit-stat
 '''
 
 [tasks."lint:comments"]
-description = "Fail on comments in hand-written code (directives like //go: and //nolint, sqlc -- name: lines and migrations are allowed)"
+description = "Fail on comments in hand-written code (directives like //go:, //nolint and a one-line /** @type {…} */ for the type check, sqlc -- name: lines and migrations are allowed)"
 run = '''
 files=$(git ls-files --cached --others --exclude-standard 'khazina/*.go' 'khazina/*.js' 'khazina/tests/e2e/*.ts' 'khazina/dev/*.ts' 'diwan/*.js' 'diwan/*.ts' 'diwan/public/*.js' 'diwan/src/*.ts' 'diwan/src/*.tsx' 'docs/site/*.mjs' 'docs/site/src/*.ts' 'docs/site/src/*.astro' 'website/*.mjs' 'website/scripts/*.ts' 'website/src/*.ts' 'website/src/*.astro' 'packages/*.ts' \
   | grep -vE '^packages/proto/gen/|/src/paraglide/|routeTree\.gen\.ts$|/components/ui/' \
   | while IFS= read -r f; do [ -f "$f" ] && printf '%s\n' "$f"; done \
   | xargs grep -L 'Code generated .* DO NOT EDIT')
-hits=$(echo "$files" | xargs grep -nE '^[[:space:]]*(//|/\*|\{/\*)|[[:space:]]//[[:space:]]' | grep -vE '//(go:|nolint)' || true)
+hits=$(echo "$files" | xargs grep -nE '^[[:space:]]*(//|/\*|\{/\*)|[[:space:]]//[[:space:]]' | grep -vE '//(go:|nolint)|^[^:]+:[0-9]+:[[:space:]]*/\*\* @type \{[^*]*\} \*/$' || true)
 hits="$hits$(git ls-files --cached --others --exclude-standard 'khazina/internal/*/store/queries/*.sql' | xargs grep -nE -- '--' | grep -vE ':[0-9]+:-- name: ' || true)"
 [ -z "$hits" ] || { echo "$hits"; echo "comments are not allowed in hand-written code" >&2; exit 1; }
 '''

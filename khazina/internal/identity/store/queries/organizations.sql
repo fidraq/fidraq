@@ -12,8 +12,8 @@ JOIN organizations o ON o.id = m.organization_id
 WHERE m.user_id = $1 AND m.role = 'owner' AND o.deleted_at IS NULL;
 
 -- name: AddOrganizationMember :exec
-INSERT INTO organization_members (organization_id, user_id, role)
-VALUES ($1, $2, $3);
+INSERT INTO organization_members (organization_id, user_id, role, created_at)
+VALUES ($1, $2, $3, $4);
 
 -- name: ListOrganizationsWithAccountsForUser :many
 SELECT

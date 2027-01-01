@@ -32,18 +32,18 @@ const (
 	// Never valid in a request.
 	PaymentMethod_PAYMENT_METHOD_UNSPECIFIED PaymentMethod = 0
 	// A card entered in the gateway's card form.
-	PaymentMethod_PAYMENT_METHOD_CARD PaymentMethod = 1
+	PaymentMethod_CARD PaymentMethod = 1
 )
 
 // Enum value maps for PaymentMethod.
 var (
 	PaymentMethod_name = map[int32]string{
 		0: "PAYMENT_METHOD_UNSPECIFIED",
-		1: "PAYMENT_METHOD_CARD",
+		1: "CARD",
 	}
 	PaymentMethod_value = map[string]int32{
 		"PAYMENT_METHOD_UNSPECIFIED": 0,
-		"PAYMENT_METHOD_CARD":        1,
+		"CARD":                       1,
 	}
 )
 
@@ -81,34 +81,34 @@ const (
 	// Never returned.
 	PaymentIntentState_PAYMENT_INTENT_STATE_UNSPECIFIED PaymentIntentState = 0
 	// Waiting for the customer to pay.
-	PaymentIntentState_PAYMENT_INTENT_STATE_REQUIRES_PAYMENT_METHOD PaymentIntentState = 1
+	PaymentIntentState_REQUIRES_PAYMENT_METHOD PaymentIntentState = 1
 	// Waiting for the customer to finish a step such as 3-D Secure.
-	PaymentIntentState_PAYMENT_INTENT_STATE_REQUIRES_ACTION PaymentIntentState = 2
+	PaymentIntentState_REQUIRES_ACTION PaymentIntentState = 2
 	// A payment is in progress at the gateway.
-	PaymentIntentState_PAYMENT_INTENT_STATE_PROCESSING PaymentIntentState = 3
+	PaymentIntentState_PROCESSING PaymentIntentState = 3
 	// Paid.
-	PaymentIntentState_PAYMENT_INTENT_STATE_SUCCEEDED PaymentIntentState = 4
+	PaymentIntentState_SUCCEEDED PaymentIntentState = 4
 	// Canceled before it was paid.
-	PaymentIntentState_PAYMENT_INTENT_STATE_CANCELED PaymentIntentState = 5
+	PaymentIntentState_CANCELED PaymentIntentState = 5
 )
 
 // Enum value maps for PaymentIntentState.
 var (
 	PaymentIntentState_name = map[int32]string{
 		0: "PAYMENT_INTENT_STATE_UNSPECIFIED",
-		1: "PAYMENT_INTENT_STATE_REQUIRES_PAYMENT_METHOD",
-		2: "PAYMENT_INTENT_STATE_REQUIRES_ACTION",
-		3: "PAYMENT_INTENT_STATE_PROCESSING",
-		4: "PAYMENT_INTENT_STATE_SUCCEEDED",
-		5: "PAYMENT_INTENT_STATE_CANCELED",
+		1: "REQUIRES_PAYMENT_METHOD",
+		2: "REQUIRES_ACTION",
+		3: "PROCESSING",
+		4: "SUCCEEDED",
+		5: "CANCELED",
 	}
 	PaymentIntentState_value = map[string]int32{
-		"PAYMENT_INTENT_STATE_UNSPECIFIED":             0,
-		"PAYMENT_INTENT_STATE_REQUIRES_PAYMENT_METHOD": 1,
-		"PAYMENT_INTENT_STATE_REQUIRES_ACTION":         2,
-		"PAYMENT_INTENT_STATE_PROCESSING":              3,
-		"PAYMENT_INTENT_STATE_SUCCEEDED":               4,
-		"PAYMENT_INTENT_STATE_CANCELED":                5,
+		"PAYMENT_INTENT_STATE_UNSPECIFIED": 0,
+		"REQUIRES_PAYMENT_METHOD":          1,
+		"REQUIRES_ACTION":                  2,
+		"PROCESSING":                       3,
+		"SUCCEEDED":                        4,
+		"CANCELED":                         5,
 	}
 )
 
@@ -146,26 +146,26 @@ const (
 	// Never returned.
 	UiMode_UI_MODE_UNSPECIFIED UiMode = 0
 	// The Fidraq page.
-	UiMode_UI_MODE_HOSTED_PAGE UiMode = 1
+	UiMode_HOSTED_PAGE UiMode = 1
 	// The Fidraq page inside the merchant's site.
-	UiMode_UI_MODE_EMBEDDED_PAGE UiMode = 2
+	UiMode_EMBEDDED_PAGE UiMode = 2
 	// The merchant's own page built with fidraq.js elements.
-	UiMode_UI_MODE_ELEMENTS UiMode = 3
+	UiMode_ELEMENTS UiMode = 3
 )
 
 // Enum value maps for UiMode.
 var (
 	UiMode_name = map[int32]string{
 		0: "UI_MODE_UNSPECIFIED",
-		1: "UI_MODE_HOSTED_PAGE",
-		2: "UI_MODE_EMBEDDED_PAGE",
-		3: "UI_MODE_ELEMENTS",
+		1: "HOSTED_PAGE",
+		2: "EMBEDDED_PAGE",
+		3: "ELEMENTS",
 	}
 	UiMode_value = map[string]int32{
-		"UI_MODE_UNSPECIFIED":   0,
-		"UI_MODE_HOSTED_PAGE":   1,
-		"UI_MODE_EMBEDDED_PAGE": 2,
-		"UI_MODE_ELEMENTS":      3,
+		"UI_MODE_UNSPECIFIED": 0,
+		"HOSTED_PAGE":         1,
+		"EMBEDDED_PAGE":       2,
+		"ELEMENTS":            3,
 	}
 )
 
@@ -203,30 +203,30 @@ const (
 	// Never returned.
 	Checkout_STATE_UNSPECIFIED Checkout_State = 0
 	// The customer can pay.
-	Checkout_STATE_OPEN Checkout_State = 1
+	Checkout_OPEN Checkout_State = 1
 	// Paid.
-	Checkout_STATE_COMPLETE Checkout_State = 2
+	Checkout_COMPLETE Checkout_State = 2
 	// Closed unpaid when its time ran out.
-	Checkout_STATE_EXPIRED Checkout_State = 3
+	Checkout_EXPIRED Checkout_State = 3
 	// Closed unpaid by the merchant.
-	Checkout_STATE_CANCELED Checkout_State = 4
+	Checkout_CANCELED Checkout_State = 4
 )
 
 // Enum value maps for Checkout_State.
 var (
 	Checkout_State_name = map[int32]string{
 		0: "STATE_UNSPECIFIED",
-		1: "STATE_OPEN",
-		2: "STATE_COMPLETE",
-		3: "STATE_EXPIRED",
-		4: "STATE_CANCELED",
+		1: "OPEN",
+		2: "COMPLETE",
+		3: "EXPIRED",
+		4: "CANCELED",
 	}
 	Checkout_State_value = map[string]int32{
 		"STATE_UNSPECIFIED": 0,
-		"STATE_OPEN":        1,
-		"STATE_COMPLETE":    2,
-		"STATE_EXPIRED":     3,
-		"STATE_CANCELED":    4,
+		"OPEN":              1,
+		"COMPLETE":          2,
+		"EXPIRED":           3,
+		"CANCELED":          4,
 	}
 )
 
@@ -264,46 +264,46 @@ const (
 	// Never returned.
 	Attempt_STATE_UNSPECIFIED Attempt_State = 0
 	// Created; nothing was sent to the gateway yet.
-	Attempt_STATE_CREATED Attempt_State = 1
+	Attempt_CREATED Attempt_State = 1
 	// Waiting for the customer to finish a step; see next_action.
-	Attempt_STATE_REQUIRES_ACTION Attempt_State = 2
+	Attempt_REQUIRES_ACTION Attempt_State = 2
 	// The gateway is still deciding; poll GetAttempt.
-	Attempt_STATE_PROCESSING Attempt_State = 3
+	Attempt_PROCESSING Attempt_State = 3
 	// The charge was sent; waiting for the gateway's answer.
-	Attempt_STATE_CAPTURING Attempt_State = 4
+	Attempt_CAPTURING Attempt_State = 4
 	// Paid.
-	Attempt_STATE_SUCCEEDED Attempt_State = 5
+	Attempt_SUCCEEDED Attempt_State = 5
 	// Declined or failed; see failure_code.
-	Attempt_STATE_FAILED Attempt_State = 6
+	Attempt_FAILED Attempt_State = 6
 	// Ran out of time before it was paid.
-	Attempt_STATE_EXPIRED Attempt_State = 7
+	Attempt_EXPIRED Attempt_State = 7
 	// Canceled before it was paid.
-	Attempt_STATE_CANCELED Attempt_State = 8
+	Attempt_CANCELED Attempt_State = 8
 )
 
 // Enum value maps for Attempt_State.
 var (
 	Attempt_State_name = map[int32]string{
 		0: "STATE_UNSPECIFIED",
-		1: "STATE_CREATED",
-		2: "STATE_REQUIRES_ACTION",
-		3: "STATE_PROCESSING",
-		4: "STATE_CAPTURING",
-		5: "STATE_SUCCEEDED",
-		6: "STATE_FAILED",
-		7: "STATE_EXPIRED",
-		8: "STATE_CANCELED",
+		1: "CREATED",
+		2: "REQUIRES_ACTION",
+		3: "PROCESSING",
+		4: "CAPTURING",
+		5: "SUCCEEDED",
+		6: "FAILED",
+		7: "EXPIRED",
+		8: "CANCELED",
 	}
 	Attempt_State_value = map[string]int32{
-		"STATE_UNSPECIFIED":     0,
-		"STATE_CREATED":         1,
-		"STATE_REQUIRES_ACTION": 2,
-		"STATE_PROCESSING":      3,
-		"STATE_CAPTURING":       4,
-		"STATE_SUCCEEDED":       5,
-		"STATE_FAILED":          6,
-		"STATE_EXPIRED":         7,
-		"STATE_CANCELED":        8,
+		"STATE_UNSPECIFIED": 0,
+		"CREATED":           1,
+		"REQUIRES_ACTION":   2,
+		"PROCESSING":        3,
+		"CAPTURING":         4,
+		"SUCCEEDED":         5,
+		"FAILED":            6,
+		"EXPIRED":           7,
+		"CANCELED":          8,
 	}
 )
 
@@ -341,22 +341,22 @@ const (
 	// The attempt is not canceled.
 	Attempt_CANCELLATION_REASON_UNSPECIFIED Attempt_CancellationReason = 0
 	// The merchant canceled the checkout.
-	Attempt_CANCELLATION_REASON_MERCHANT_CANCELED Attempt_CancellationReason = 1
+	Attempt_MERCHANT_CANCELED Attempt_CancellationReason = 1
 	// The customer canceled it or started another attempt.
-	Attempt_CANCELLATION_REASON_CUSTOMER_CANCELED Attempt_CancellationReason = 2
+	Attempt_CUSTOMER_CANCELED Attempt_CancellationReason = 2
 )
 
 // Enum value maps for Attempt_CancellationReason.
 var (
 	Attempt_CancellationReason_name = map[int32]string{
 		0: "CANCELLATION_REASON_UNSPECIFIED",
-		1: "CANCELLATION_REASON_MERCHANT_CANCELED",
-		2: "CANCELLATION_REASON_CUSTOMER_CANCELED",
+		1: "MERCHANT_CANCELED",
+		2: "CUSTOMER_CANCELED",
 	}
 	Attempt_CancellationReason_value = map[string]int32{
-		"CANCELLATION_REASON_UNSPECIFIED":       0,
-		"CANCELLATION_REASON_MERCHANT_CANCELED": 1,
-		"CANCELLATION_REASON_CUSTOMER_CANCELED": 2,
+		"CANCELLATION_REASON_UNSPECIFIED": 0,
+		"MERCHANT_CANCELED":               1,
+		"CUSTOMER_CANCELED":               2,
 	}
 )
 
@@ -575,7 +575,7 @@ type CreateAttemptRequest struct {
 	//	*CreateAttemptRequest_Card
 	Method isCreateAttemptRequest_Method `protobuf_oneof:"method"`
 	// Customer details the merchant did not fix.
-	Customer *CustomerDetails `protobuf:"bytes,5,opt,name=customer,proto3" json:"customer,omitempty"`
+	CustomerDetails *CustomerDetails `protobuf:"bytes,5,opt,name=customer_details,json=customerDetails,proto3" json:"customer_details,omitempty"`
 	// An open attempt of this session to cancel first, so a second tab can take
 	// over. Without it, a second attempt is refused while one is open.
 	TakeoverAttemptId *string `protobuf:"bytes,6,opt,name=takeover_attempt_id,json=takeoverAttemptId,proto3,oneof" json:"takeover_attempt_id,omitempty"`
@@ -650,9 +650,9 @@ func (x *CreateAttemptRequest) GetCard() *CardInput {
 	return nil
 }
 
-func (x *CreateAttemptRequest) GetCustomer() *CustomerDetails {
+func (x *CreateAttemptRequest) GetCustomerDetails() *CustomerDetails {
 	if x != nil {
-		return x.Customer
+		return x.CustomerDetails
 	}
 	return nil
 }
@@ -839,7 +839,7 @@ type Checkout struct {
 	// Whether this checkout is in test mode, paid through a test gateway.
 	TestMode bool `protobuf:"varint,11,opt,name=test_mode,json=testMode,proto3" json:"test_mode,omitempty"`
 	// Customer details the merchant fixed; the page shows them read-only.
-	Customer *CustomerDetails `protobuf:"bytes,12,opt,name=customer,proto3" json:"customer,omitempty"`
+	CustomerDetails *CustomerDetails `protobuf:"bytes,12,opt,name=customer_details,json=customerDetails,proto3" json:"customer_details,omitempty"`
 	// Customer details the customer entered on an earlier attempt.
 	Entered *CustomerDetails `protobuf:"bytes,13,opt,name=entered,proto3" json:"entered,omitempty"`
 	// The ways the customer can pay.
@@ -847,7 +847,7 @@ type Checkout struct {
 	// The card brands the gateway accepts, like visa and mastercard.
 	CardBrands []string `protobuf:"bytes,15,rep,name=card_brands,json=cardBrands,proto3" json:"card_brands,omitempty"`
 	// Where to send the customer once the payment ends. Set only for
-	// UI_MODE_EMBEDDED_PAGE and UI_MODE_ELEMENTS.
+	// EMBEDDED_PAGE and ELEMENTS.
 	ReturnUrl string `protobuf:"bytes,16,opt,name=return_url,json=returnUrl,proto3" json:"return_url,omitempty"`
 	// The open or capturing attempt, if any, so the page can resume it.
 	ActiveAttempt *Attempt `protobuf:"bytes,17,opt,name=active_attempt,json=activeAttempt,proto3" json:"active_attempt,omitempty"`
@@ -962,9 +962,9 @@ func (x *Checkout) GetTestMode() bool {
 	return false
 }
 
-func (x *Checkout) GetCustomer() *CustomerDetails {
+func (x *Checkout) GetCustomerDetails() *CustomerDetails {
 	if x != nil {
-		return x.Customer
+		return x.CustomerDetails
 	}
 	return nil
 }
@@ -1020,7 +1020,7 @@ type Attempt struct {
 	// Why the attempt failed, such as card_declined or insufficient_funds.
 	FailureCode string `protobuf:"bytes,6,opt,name=failure_code,json=failureCode,proto3" json:"failure_code,omitempty"`
 	// The customer details the attempt was made with.
-	Customer *CustomerDetails `protobuf:"bytes,7,opt,name=customer,proto3" json:"customer,omitempty"`
+	CustomerDetails *CustomerDetails `protobuf:"bytes,7,opt,name=customer_details,json=customerDetails,proto3" json:"customer_details,omitempty"`
 	// When the attempt runs out of time if it is still open.
 	ExpireTime    *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=expire_time,json=expireTime,proto3" json:"expire_time,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -1099,9 +1099,9 @@ func (x *Attempt) GetFailureCode() string {
 	return ""
 }
 
-func (x *Attempt) GetCustomer() *CustomerDetails {
+func (x *Attempt) GetCustomerDetails() *CustomerDetails {
 	if x != nil {
-		return x.Customer
+		return x.CustomerDetails
 	}
 	return nil
 }
@@ -1967,14 +1967,14 @@ const file_fidraq_checkout_v1_checkout_proto_rawDesc = "" +
 	"\x06method\x18\x02 \x01(\x0e2!.fidraq.checkout.v1.PaymentMethodB\x0e\xe2A\x01\x02\xbaH\a\x82\x01\x04\x10\x01 \x00R\x06method\"W\n" +
 	"\x15PrepareMethodResponse\x124\n" +
 	"\x04card\x18\x01 \x01(\v2\x1e.fidraq.checkout.v1.CardConfigH\x00R\x04cardB\b\n" +
-	"\x06config\"\xe8\x03\n" +
+	"\x06config\"\xf7\x03\n" +
 	"\x14CreateAttemptRequest\x12K\n" +
 	"\x11payment_intent_id\x18\x01 \x01(\tB\x1f\xe2A\x01\x02\xbaH\x18r\x162\x14^pi_[0-9A-Za-z]{22}$R\x0fpaymentIntentId\x12=\n" +
 	"\x0fidempotency_key\x18\x02 \x01(\tB\x14\xe2A\x01\x02\xbaH\x05r\x03\xb0\x01\x01\xe2\x8c\xcf\xd7\b\x02\b\x01R\x0eidempotencyKey\x12H\n" +
 	"\abrowser\x18\x03 \x01(\v2\".fidraq.checkout.v1.BrowserDetailsB\n" +
 	"\xe2A\x01\x02\xbaH\x03\xc8\x01\x01R\abrowser\x123\n" +
-	"\x04card\x18\x04 \x01(\v2\x1d.fidraq.checkout.v1.CardInputH\x00R\x04card\x12E\n" +
-	"\bcustomer\x18\x05 \x01(\v2#.fidraq.checkout.v1.CustomerDetailsB\x04\xe2A\x01\x01R\bcustomer\x12U\n" +
+	"\x04card\x18\x04 \x01(\v2\x1d.fidraq.checkout.v1.CardInputH\x00R\x04card\x12T\n" +
+	"\x10customer_details\x18\x05 \x01(\v2#.fidraq.checkout.v1.CustomerDetailsB\x04\xe2A\x01\x01R\x0fcustomerDetails\x12U\n" +
 	"\x13takeover_attempt_id\x18\x06 \x01(\tB \xe2A\x01\x01\xbaH\x19r\x172\x15^att_[0-9A-Za-z]{22}$H\x01R\x11takeoverAttemptId\x88\x01\x01B\x0f\n" +
 	"\x06method\x12\x05\xbaH\x02\b\x01B\x16\n" +
 	"\x14_takeover_attempt_id\"T\n" +
@@ -1986,7 +1986,7 @@ const file_fidraq_checkout_v1_checkout_proto_rawDesc = "" +
 	"attempt_id\x18\x01 \x01(\tB \xe2A\x01\x02\xbaH\x19r\x172\x15^att_[0-9A-Za-z]{22}$R\tattemptId\"W\n" +
 	"\x14CancelAttemptRequest\x12?\n" +
 	"\n" +
-	"attempt_id\x18\x01 \x01(\tB \xe2A\x01\x02\xbaH\x19r\x172\x15^att_[0-9A-Za-z]{22}$R\tattemptId\"\xae\b\n" +
+	"attempt_id\x18\x01 \x01(\tB \xe2A\x01\x02\xbaH\x19r\x172\x15^att_[0-9A-Za-z]{22}$R\tattemptId\"\xa5\b\n" +
 	"\bCheckout\x124\n" +
 	"\x13checkout_session_id\x18\x01 \x01(\tB\x04\xe2A\x01\x03R\x11checkoutSessionId\x129\n" +
 	"\aui_mode\x18\x02 \x01(\x0e2\x1a.fidraq.checkout.v1.UiModeB\x04\xe2A\x01\x03R\x06uiMode\x12>\n" +
@@ -2000,22 +2000,21 @@ const file_fidraq_checkout_v1_checkout_proto_rawDesc = "" +
 	"\vdescription\x18\t \x01(\tB\x04\xe2A\x01\x03R\vdescription\x128\n" +
 	"\x15merchant_display_name\x18\n" +
 	" \x01(\tB\x04\xe2A\x01\x03R\x13merchantDisplayName\x12!\n" +
-	"\ttest_mode\x18\v \x01(\bB\x04\xe2A\x01\x03R\btestMode\x12E\n" +
-	"\bcustomer\x18\f \x01(\v2#.fidraq.checkout.v1.CustomerDetailsB\x04\xe2A\x01\x03R\bcustomer\x12C\n" +
+	"\ttest_mode\x18\v \x01(\bB\x04\xe2A\x01\x03R\btestMode\x12T\n" +
+	"\x10customer_details\x18\f \x01(\v2#.fidraq.checkout.v1.CustomerDetailsB\x04\xe2A\x01\x03R\x0fcustomerDetails\x12C\n" +
 	"\aentered\x18\r \x01(\v2#.fidraq.checkout.v1.CustomerDetailsB\x04\xe2A\x01\x03R\aentered\x12A\n" +
 	"\amethods\x18\x0e \x03(\x0e2!.fidraq.checkout.v1.PaymentMethodB\x04\xe2A\x01\x03R\amethods\x12%\n" +
 	"\vcard_brands\x18\x0f \x03(\tB\x04\xe2A\x01\x03R\n" +
 	"cardBrands\x12#\n" +
 	"\n" +
 	"return_url\x18\x10 \x01(\tB\x04\xe2A\x01\x03R\treturnUrl\x12H\n" +
-	"\x0eactive_attempt\x18\x11 \x01(\v2\x1b.fidraq.checkout.v1.AttemptB\x04\xe2A\x01\x03R\ractiveAttempt\"i\n" +
+	"\x0eactive_attempt\x18\x11 \x01(\v2\x1b.fidraq.checkout.v1.AttemptB\x04\xe2A\x01\x03R\ractiveAttempt\"Q\n" +
 	"\x05State\x12\x15\n" +
-	"\x11STATE_UNSPECIFIED\x10\x00\x12\x0e\n" +
-	"\n" +
-	"STATE_OPEN\x10\x01\x12\x12\n" +
-	"\x0eSTATE_COMPLETE\x10\x02\x12\x11\n" +
-	"\rSTATE_EXPIRED\x10\x03\x12\x12\n" +
-	"\x0eSTATE_CANCELED\x10\x04\"\xff\x06\n" +
+	"\x11STATE_UNSPECIFIED\x10\x00\x12\b\n" +
+	"\x04OPEN\x10\x01\x12\f\n" +
+	"\bCOMPLETE\x10\x02\x12\v\n" +
+	"\aEXPIRED\x10\x03\x12\f\n" +
+	"\bCANCELED\x10\x04\"\xb5\x06\n" +
 	"\aAttempt\x12\x14\n" +
 	"\x02id\x18\x01 \x01(\tB\x04\xe2A\x01\x03R\x02id\x12=\n" +
 	"\x05state\x18\x02 \x01(\x0e2!.fidraq.checkout.v1.Attempt.StateB\x04\xe2A\x01\x03R\x05state\x12e\n" +
@@ -2023,24 +2022,26 @@ const file_fidraq_checkout_v1_checkout_proto_rawDesc = "" +
 	"\vnext_action\x18\x04 \x01(\v2\x1e.fidraq.checkout.v1.NextActionB\x04\xe2A\x01\x03R\n" +
 	"nextAction\x12d\n" +
 	"\x16payment_method_details\x18\x05 \x01(\v2(.fidraq.checkout.v1.PaymentMethodDetailsB\x04\xe2A\x01\x03R\x14paymentMethodDetails\x12'\n" +
-	"\ffailure_code\x18\x06 \x01(\tB\x04\xe2A\x01\x03R\vfailureCode\x12E\n" +
-	"\bcustomer\x18\a \x01(\v2#.fidraq.checkout.v1.CustomerDetailsB\x04\xe2A\x01\x03R\bcustomer\x12A\n" +
+	"\ffailure_code\x18\x06 \x01(\tB\x04\xe2A\x01\x03R\vfailureCode\x12T\n" +
+	"\x10customer_details\x18\a \x01(\v2#.fidraq.checkout.v1.CustomerDetailsB\x04\xe2A\x01\x03R\x0fcustomerDetails\x12A\n" +
 	"\vexpire_time\x18\b \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\n" +
-	"expireTime\"\xc5\x01\n" +
+	"expireTime\"\x95\x01\n" +
 	"\x05State\x12\x15\n" +
-	"\x11STATE_UNSPECIFIED\x10\x00\x12\x11\n" +
-	"\rSTATE_CREATED\x10\x01\x12\x19\n" +
-	"\x15STATE_REQUIRES_ACTION\x10\x02\x12\x14\n" +
-	"\x10STATE_PROCESSING\x10\x03\x12\x13\n" +
-	"\x0fSTATE_CAPTURING\x10\x04\x12\x13\n" +
-	"\x0fSTATE_SUCCEEDED\x10\x05\x12\x10\n" +
-	"\fSTATE_FAILED\x10\x06\x12\x11\n" +
-	"\rSTATE_EXPIRED\x10\a\x12\x12\n" +
-	"\x0eSTATE_CANCELED\x10\b\"\x8f\x01\n" +
+	"\x11STATE_UNSPECIFIED\x10\x00\x12\v\n" +
+	"\aCREATED\x10\x01\x12\x13\n" +
+	"\x0fREQUIRES_ACTION\x10\x02\x12\x0e\n" +
+	"\n" +
+	"PROCESSING\x10\x03\x12\r\n" +
+	"\tCAPTURING\x10\x04\x12\r\n" +
+	"\tSUCCEEDED\x10\x05\x12\n" +
+	"\n" +
+	"\x06FAILED\x10\x06\x12\v\n" +
+	"\aEXPIRED\x10\a\x12\f\n" +
+	"\bCANCELED\x10\b\"g\n" +
 	"\x12CancellationReason\x12#\n" +
-	"\x1fCANCELLATION_REASON_UNSPECIFIED\x10\x00\x12)\n" +
-	"%CANCELLATION_REASON_MERCHANT_CANCELED\x10\x01\x12)\n" +
-	"%CANCELLATION_REASON_CUSTOMER_CANCELED\x10\x02\"L\n" +
+	"\x1fCANCELLATION_REASON_UNSPECIFIED\x10\x00\x12\x15\n" +
+	"\x11MERCHANT_CANCELED\x10\x01\x12\x15\n" +
+	"\x11CUSTOMER_CANCELED\x10\x02\"L\n" +
 	"\rActiveAttempt\x12;\n" +
 	"\aattempt\x18\x01 \x01(\v2\x1b.fidraq.checkout.v1.AttemptB\x04\xe2A\x01\x03R\aattempt\"\xd5\x01\n" +
 	"\n" +
@@ -2102,22 +2103,23 @@ const file_fidraq_checkout_v1_checkout_proto_rawDesc = "" +
 	"\x0fCustomerDetails\x12\x18\n" +
 	"\x04name\x18\x01 \x01(\tB\x04\xe2A\x01\x01R\x04name\x12\x1a\n" +
 	"\x05phone\x18\x02 \x01(\tB\x04\xe2A\x01\x01R\x05phone\x12\x1a\n" +
-	"\x05email\x18\x03 \x01(\tB\x04\xe2A\x01\x01R\x05email*H\n" +
+	"\x05email\x18\x03 \x01(\tB\x04\xe2A\x01\x01R\x05email*9\n" +
 	"\rPaymentMethod\x12\x1e\n" +
-	"\x1aPAYMENT_METHOD_UNSPECIFIED\x10\x00\x12\x17\n" +
-	"\x13PAYMENT_METHOD_CARD\x10\x01*\x82\x02\n" +
+	"\x1aPAYMENT_METHOD_UNSPECIFIED\x10\x00\x12\b\n" +
+	"\x04CARD\x10\x01*\x99\x01\n" +
 	"\x12PaymentIntentState\x12$\n" +
-	" PAYMENT_INTENT_STATE_UNSPECIFIED\x10\x00\x120\n" +
-	",PAYMENT_INTENT_STATE_REQUIRES_PAYMENT_METHOD\x10\x01\x12(\n" +
-	"$PAYMENT_INTENT_STATE_REQUIRES_ACTION\x10\x02\x12#\n" +
-	"\x1fPAYMENT_INTENT_STATE_PROCESSING\x10\x03\x12\"\n" +
-	"\x1ePAYMENT_INTENT_STATE_SUCCEEDED\x10\x04\x12!\n" +
-	"\x1dPAYMENT_INTENT_STATE_CANCELED\x10\x05*k\n" +
+	" PAYMENT_INTENT_STATE_UNSPECIFIED\x10\x00\x12\x1b\n" +
+	"\x17REQUIRES_PAYMENT_METHOD\x10\x01\x12\x13\n" +
+	"\x0fREQUIRES_ACTION\x10\x02\x12\x0e\n" +
+	"\n" +
+	"PROCESSING\x10\x03\x12\r\n" +
+	"\tSUCCEEDED\x10\x04\x12\f\n" +
+	"\bCANCELED\x10\x05*S\n" +
 	"\x06UiMode\x12\x17\n" +
-	"\x13UI_MODE_UNSPECIFIED\x10\x00\x12\x17\n" +
-	"\x13UI_MODE_HOSTED_PAGE\x10\x01\x12\x19\n" +
-	"\x15UI_MODE_EMBEDDED_PAGE\x10\x02\x12\x14\n" +
-	"\x10UI_MODE_ELEMENTS\x10\x032\x8b\a\n" +
+	"\x13UI_MODE_UNSPECIFIED\x10\x00\x12\x0f\n" +
+	"\vHOSTED_PAGE\x10\x01\x12\x11\n" +
+	"\rEMBEDDED_PAGE\x10\x02\x12\f\n" +
+	"\bELEMENTS\x10\x032\x8b\a\n" +
 	"\x0fCheckoutService\x12\x89\x01\n" +
 	"\vGetCheckout\x12&.fidraq.checkout.v1.GetCheckoutRequest\x1a\x1c.fidraq.checkout.v1.Checkout\"4\x82\xd3\xe4\x93\x02.\x12,/checkout/v1/checkouts/{checkout_session_id}\x12\xab\x01\n" +
 	"\rPrepareMethod\x12(.fidraq.checkout.v1.PrepareMethodRequest\x1a).fidraq.checkout.v1.PrepareMethodResponse\"E\x82\xd3\xe4\x93\x02?:\x01*\":/checkout/v1/checkouts/{checkout_session_id}:prepareMethod\x12\x9b\x01\n" +
@@ -2180,12 +2182,12 @@ var file_fidraq_checkout_v1_checkout_proto_depIdxs = []int32{
 	22, // 1: fidraq.checkout.v1.PrepareMethodResponse.card:type_name -> fidraq.checkout.v1.CardConfig
 	25, // 2: fidraq.checkout.v1.CreateAttemptRequest.browser:type_name -> fidraq.checkout.v1.BrowserDetails
 	24, // 3: fidraq.checkout.v1.CreateAttemptRequest.card:type_name -> fidraq.checkout.v1.CardInput
-	26, // 4: fidraq.checkout.v1.CreateAttemptRequest.customer:type_name -> fidraq.checkout.v1.CustomerDetails
+	26, // 4: fidraq.checkout.v1.CreateAttemptRequest.customer_details:type_name -> fidraq.checkout.v1.CustomerDetails
 	2,  // 5: fidraq.checkout.v1.Checkout.ui_mode:type_name -> fidraq.checkout.v1.UiMode
 	3,  // 6: fidraq.checkout.v1.Checkout.state:type_name -> fidraq.checkout.v1.Checkout.State
 	29, // 7: fidraq.checkout.v1.Checkout.expire_time:type_name -> google.protobuf.Timestamp
 	1,  // 8: fidraq.checkout.v1.Checkout.payment_intent_state:type_name -> fidraq.checkout.v1.PaymentIntentState
-	26, // 9: fidraq.checkout.v1.Checkout.customer:type_name -> fidraq.checkout.v1.CustomerDetails
+	26, // 9: fidraq.checkout.v1.Checkout.customer_details:type_name -> fidraq.checkout.v1.CustomerDetails
 	26, // 10: fidraq.checkout.v1.Checkout.entered:type_name -> fidraq.checkout.v1.CustomerDetails
 	0,  // 11: fidraq.checkout.v1.Checkout.methods:type_name -> fidraq.checkout.v1.PaymentMethod
 	14, // 12: fidraq.checkout.v1.Checkout.active_attempt:type_name -> fidraq.checkout.v1.Attempt
@@ -2193,7 +2195,7 @@ var file_fidraq_checkout_v1_checkout_proto_depIdxs = []int32{
 	5,  // 14: fidraq.checkout.v1.Attempt.cancellation_reason:type_name -> fidraq.checkout.v1.Attempt.CancellationReason
 	16, // 15: fidraq.checkout.v1.Attempt.next_action:type_name -> fidraq.checkout.v1.NextAction
 	20, // 16: fidraq.checkout.v1.Attempt.payment_method_details:type_name -> fidraq.checkout.v1.PaymentMethodDetails
-	26, // 17: fidraq.checkout.v1.Attempt.customer:type_name -> fidraq.checkout.v1.CustomerDetails
+	26, // 17: fidraq.checkout.v1.Attempt.customer_details:type_name -> fidraq.checkout.v1.CustomerDetails
 	29, // 18: fidraq.checkout.v1.Attempt.expire_time:type_name -> google.protobuf.Timestamp
 	14, // 19: fidraq.checkout.v1.ActiveAttempt.attempt:type_name -> fidraq.checkout.v1.Attempt
 	18, // 20: fidraq.checkout.v1.NextAction.form_post:type_name -> fidraq.checkout.v1.FormPost

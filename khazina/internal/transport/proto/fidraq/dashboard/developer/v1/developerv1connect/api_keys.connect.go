@@ -29,6 +29,9 @@ const (
 	ApiKeyServiceCreateApiKeyProcedure = "/fidraq.dashboard.developer.v1.ApiKeyService/CreateApiKey"
 	// ApiKeyServiceListApiKeysProcedure is the procedure name of the ApiKeyService's ListApiKeys RPC.
 	ApiKeyServiceListApiKeysProcedure = "/fidraq.dashboard.developer.v1.ApiKeyService/ListApiKeys"
+	// ApiKeyServiceGetPublishableKeyProcedure is the procedure name of the ApiKeyService's
+	// GetPublishableKey RPC.
+	ApiKeyServiceGetPublishableKeyProcedure = "/fidraq.dashboard.developer.v1.ApiKeyService/GetPublishableKey"
 	// ApiKeyServiceDeleteApiKeyProcedure is the procedure name of the ApiKeyService's DeleteApiKey RPC.
 	ApiKeyServiceDeleteApiKeyProcedure = "/fidraq.dashboard.developer.v1.ApiKeyService/DeleteApiKey"
 )
@@ -48,6 +51,13 @@ var (
 			Procedure:  ApiKeyServiceListApiKeysProcedure,
 		}
 	})
+	apiKeyServiceGetPublishableKeySpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_fidraq_dashboard_developer_v1_api_keys_proto.Services().ByName("ApiKeyService").Methods().ByName("GetPublishableKey"),
+			Procedure:  ApiKeyServiceGetPublishableKeyProcedure,
+		}
+	})
 	apiKeyServiceDeleteApiKeySpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
@@ -64,6 +74,10 @@ type ApiKeyServiceClient interface {
 	CreateApiKey(context.Context, *v1.CreateApiKeyRequest) (*v1.ApiKey, error)
 	// Lists an account's active keys in one environment, newest first.
 	ListApiKeys(context.Context, *v1.ListApiKeysRequest) (*v1.ListApiKeysResponse, error)
+	// Gets an account's publishable key in one environment: the key that
+	// fidraq.js takes in the merchant's page. It is not a secret, it is worked
+	// out from the account and never stored, and it cannot be revoked.
+	GetPublishableKey(context.Context, *v1.GetPublishableKeyRequest) (*v1.PublishableKey, error)
 	// Revokes a key. Calls made with it fail at once.
 	DeleteApiKey(context.Context, *v1.DeleteApiKeyRequest) (*emptypb.Empty, error)
 }
@@ -82,6 +96,10 @@ type ApiKeyServiceHandler interface {
 	CreateApiKey(context.Context, *v1.CreateApiKeyRequest) (*v1.ApiKey, error)
 	// Lists an account's active keys in one environment, newest first.
 	ListApiKeys(context.Context, *v1.ListApiKeysRequest) (*v1.ListApiKeysResponse, error)
+	// Gets an account's publishable key in one environment: the key that
+	// fidraq.js takes in the merchant's page. It is not a secret, it is worked
+	// out from the account and never stored, and it cannot be revoked.
+	GetPublishableKey(context.Context, *v1.GetPublishableKeyRequest) (*v1.PublishableKey, error)
 	// Revokes a key. Calls made with it fail at once.
 	DeleteApiKey(context.Context, *v1.DeleteApiKeyRequest) (*emptypb.Empty, error)
 }
@@ -93,6 +111,7 @@ func RegisterApiKeyServiceHandler(server *connect.Server, svc ApiKeyServiceHandl
 	server.Register(
 		connect.Method{Spec: apiKeyServiceCreateApiKeySpec(), Handler: adapter.createApiKey},
 		connect.Method{Spec: apiKeyServiceListApiKeysSpec(), Handler: adapter.listApiKeys},
+		connect.Method{Spec: apiKeyServiceGetPublishableKeySpec(), Handler: adapter.getPublishableKey},
 		connect.Method{Spec: apiKeyServiceDeleteApiKeySpec(), Handler: adapter.deleteApiKey},
 	)
 }
@@ -106,6 +125,10 @@ func (UnimplementedApiKeyServiceHandler) CreateApiKey(context.Context, *v1.Creat
 
 func (UnimplementedApiKeyServiceHandler) ListApiKeys(context.Context, *v1.ListApiKeysRequest) (*v1.ListApiKeysResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "fidraq.dashboard.developer.v1.ApiKeyService.ListApiKeys is not implemented")
+}
+
+func (UnimplementedApiKeyServiceHandler) GetPublishableKey(context.Context, *v1.GetPublishableKeyRequest) (*v1.PublishableKey, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "fidraq.dashboard.developer.v1.ApiKeyService.GetPublishableKey is not implemented")
 }
 
 func (UnimplementedApiKeyServiceHandler) DeleteApiKey(context.Context, *v1.DeleteApiKeyRequest) (*emptypb.Empty, error) {
@@ -127,6 +150,14 @@ func (c *apiKeyServiceClient) CreateApiKey(ctx context.Context, req *v1.CreateAp
 func (c *apiKeyServiceClient) ListApiKeys(ctx context.Context, req *v1.ListApiKeysRequest) (*v1.ListApiKeysResponse, error) {
 	var res v1.ListApiKeysResponse
 	if err := c.client.CallUnary(ctx, apiKeyServiceListApiKeysSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *apiKeyServiceClient) GetPublishableKey(ctx context.Context, req *v1.GetPublishableKeyRequest) (*v1.PublishableKey, error) {
+	var res v1.PublishableKey
+	if err := c.client.CallUnary(ctx, apiKeyServiceGetPublishableKeySpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -160,6 +191,18 @@ func (h apiKeyServiceHandler) listApiKeys(ctx context.Context, _ connect.Spec, s
 		return err
 	}
 	res, err := h.svc.ListApiKeys(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h apiKeyServiceHandler) getPublishableKey(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GetPublishableKeyRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.GetPublishableKey(ctx, &req)
 	if err != nil {
 		return err
 	}

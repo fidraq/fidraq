@@ -142,11 +142,11 @@ message Organization {
     // Never returned.
     ROLE_UNSPECIFIED = 0;
     // Owns the organization.
-    ROLE_OWNER = 1;
+    OWNER = 1;
     // Administers the organization.
-    ROLE_ADMIN = 2;
+    ADMIN = 2;
     // A member of the organization.
-    ROLE_MEMBER = 3;
+    MEMBER = 3;
   }
 
   // The organization's id, starting with org_.

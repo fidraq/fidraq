@@ -42,7 +42,7 @@ export function PaymentsTable({ intents }: { intents: PaymentIntent[] }) {
                 <IntentState state={intent.state} />
               </TableCell>
               <TableCell className="max-w-64 truncate">{intent.description}</TableCell>
-              <TableCell className="max-w-56 truncate text-muted-foreground">{intent.payer?.email}</TableCell>
+              <TableCell className="max-w-56 truncate text-muted-foreground">{intent.customerDetails?.email}</TableCell>
               <TableCell className="text-end text-muted-foreground tabular-nums">{formatShortDateTime(intent.createTime, now)}</TableCell>
             </TableRow>
           ))}
@@ -57,7 +57,7 @@ export function PaymentsTable({ intents }: { intents: PaymentIntent[] }) {
                 <IntentState state={intent.state} />
               </span>
               <span className="flex items-center justify-between gap-3 text-sm text-muted-foreground">
-                <span className="truncate">{intent.description || intent.payer?.email}</span>
+                <span className="truncate">{intent.description || intent.customerDetails?.email}</span>
                 <span className="shrink-0 tabular-nums">{formatShortDateTime(intent.createTime, now)}</span>
               </span>
             </Link>

@@ -255,11 +255,25 @@ const file_fidraq_payments_v1_events_proto_rawDesc = "" +
 	"\tpage_size\x18\x04 \x01(\x05B\x04\xe2A\x01\x01R\bpageSize\"b\n" +
 	"\x12ListEventsResponse\x121\n" +
 	"\x06events\x18\x01 \x03(\v2\x19.fidraq.payments.v1.EventR\x06events\x12\x19\n" +
-	"\bhas_more\x18\x02 \x01(\bR\ahasMore2\x8b\x02\n" +
-	"\fEventService\x12z\n" +
-	"\bGetEvent\x12#.fidraq.payments.v1.GetEventRequest\x1a\x19.fidraq.payments.v1.Event\".\xbaG\x0e\x12\fGet an event\x82\xd3\xe4\x93\x02\x17\x12\x15/v1/events/{event_id}\x12\x7f\n" +
+	"\bhas_more\x18\x02 \x01(\bR\ahasMore2\x8b\x05\n" +
+	"\fEventService\x12\xb9\x02\n" +
+	"\bGetEvent\x12#.fidraq.payments.v1.GetEventRequest\x1a\x19.fidraq.payments.v1.Event\"\xec\x01\xbaG\xcb\x01\x12\fGet an eventB\xba\x01\x12\xb7\x01\n" +
+	"\adefault\x12\xab\x01\n" +
+	"\xa8\x01\n" +
+	"SThe request was refused or failed. The HTTP status says how, and the body says why.\x1aQ\n" +
+	"O\n" +
+	"\x10application/json\x12;\n" +
+	"9\x127\n" +
+	"5#/components/schemas/fidraq.payments.v1.ErrorResponse\x82\xd3\xe4\x93\x02\x17\x12\x15/v1/events/{event_id}\x12\xbe\x02\n" +
 	"\n" +
-	"ListEvents\x12%.fidraq.payments.v1.ListEventsRequest\x1a&.fidraq.payments.v1.ListEventsResponse\"\"\xbaG\r\x12\vList events\x82\xd3\xe4\x93\x02\f\x12\n" +
+	"ListEvents\x12%.fidraq.payments.v1.ListEventsRequest\x1a&.fidraq.payments.v1.ListEventsResponse\"\xe0\x01\xbaG\xca\x01\x12\vList eventsB\xba\x01\x12\xb7\x01\n" +
+	"\adefault\x12\xab\x01\n" +
+	"\xa8\x01\n" +
+	"SThe request was refused or failed. The HTTP status says how, and the body says why.\x1aQ\n" +
+	"O\n" +
+	"\x10application/json\x12;\n" +
+	"9\x127\n" +
+	"5#/components/schemas/fidraq.payments.v1.ErrorResponse\x82\xd3\xe4\x93\x02\f\x12\n" +
 	"/v1/eventsB\xe8\x01\n" +
 	"\x16com.fidraq.payments.v1B\vEventsProtoP\x01ZWgithub.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/payments/v1;paymentsv1\xa2\x02\x03FPX\xaa\x02\x12Fidraq.Payments.V1\xca\x02\x12Fidraq\\Payments\\V1\xe2\x02\x1eFidraq\\Payments\\V1\\GPBMetadata\xea\x02\x14Fidraq::Payments::V1b\x06proto3"
 

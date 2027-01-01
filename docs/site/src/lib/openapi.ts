@@ -178,7 +178,7 @@ function example(raw: Schema, shape: Shape, depth = 0, name = ''): unknown {
   if (isDuration(raw)) return '1800s';
   const s = deref(raw);
   if (shape.verb && name === 'state' && s.enum) {
-    const ended = `STATE_${shape.verb.toUpperCase()}ED`;
+    const ended = `${shape.verb.toUpperCase()}ED`;
     if (s.enum.includes(ended)) {
       if (shape.settled) shape.settled.state = true;
       return ended;
@@ -348,7 +348,7 @@ function build(): Resource[] {
       const verb = path.match(/:([a-z]+)$/)?.[1];
       const settled = { state: false };
       const answer = example(okSchema, { mode: 'response', verb, settled }) ?? {};
-      if (verb && !settled.state) throw new Error(`${op.operationId} is a :${verb} method, but no state in its answer is STATE_${verb.toUpperCase()}ED; say in the protos what it leaves behind`);
+      if (verb && !settled.state) throw new Error(`${op.operationId} is a :${verb} method, but no state in its answer is ${verb.toUpperCase()}ED; say in the protos what it leaves behind`);
       const toField = (p: Parameter): Field => ({
         name: p.name,
         type: typeLabel(p.schema),

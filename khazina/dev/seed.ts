@@ -16,6 +16,7 @@ const shopPort = Number(process.env.DEV_SHOP_PORT ?? '4242');
 const shop = `http://localhost:${shopPort}`;
 const api = process.env.API_URL ?? 'http://localhost:8080';
 const keyFile = path.resolve(import.meta.dir, '.shop-key');
+const publishableKeyFile = path.resolve(import.meta.dir, '.shop-publishable-key');
 
 type Merchant = { session: string; accountId: string };
 
@@ -103,7 +104,7 @@ async function addLocalhost(m: Merchant) {
   }
 }
 
-type Mode = 'UI_MODE_HOSTED_PAGE' | 'UI_MODE_EMBEDDED_PAGE' | 'UI_MODE_ELEMENTS';
+type Mode = 'HOSTED_PAGE' | 'EMBEDDED_PAGE' | 'ELEMENTS';
 
 async function rest<T>(secret: string, method: string, route: string, body?: object, headers: Record<string, string> = {}): Promise<T> {
   const res = await fetch(new URL(route, api), {
@@ -142,6 +143,19 @@ async function shopKey(m: Merchant) {
   console.log(`✓ made a test secret key for the dev shop and saved it in ${path.relative(process.cwd(), keyFile)} (git ignores it)`);
 }
 
+async function shopPublishableKey(m: Merchant) {
+  const { key } = await client(ApiKeyService, dashboardApi, { session: m.session }).getPublishableKey({ accountId: m.accountId, environment: KeyEnvironment.TEST });
+  const fresh = `${publishableKeyFile}.${process.pid}`;
+  fs.writeFileSync(fresh, `${key}\n`);
+  fs.renameSync(fresh, publishableKeyFile);
+  console.log(`✓ saved the dev account's test publishable key in ${path.relative(process.cwd(), publishableKeyFile)} for fidraq.js in the dev shop`);
+}
+
+function readShopPublishableKey(): string {
+  if (!fs.existsSync(publishableKeyFile)) throw new Error('The dev shop has no publishable key yet. Run mise run dev:seed first.');
+  return fs.readFileSync(publishableKeyFile, 'utf8').trim();
+}
+
 function readShopKey(): string {
   if (!fs.existsSync(keyFile)) throw new Error('The dev shop has no secret key yet. Run mise run dev:seed first.');
   return fs.readFileSync(keyFile, 'utf8').trim();
@@ -153,8 +167,8 @@ async function session(secret: string, mode: Mode, description: string, amount: 
     amount,
     currencyCode: 'BHD',
     description,
-    ...(mode === 'UI_MODE_HOSTED_PAGE' ? {} : { returnUrl: `${shop}/thanks?session={CHECKOUT_SESSION_ID}` }),
-    ...(mode === 'UI_MODE_ELEMENTS' ? { customer: { name: 'Faisal Alqahtani', email: 'faisal@example.com' } } : {}),
+    ...(mode === 'HOSTED_PAGE' ? {} : { returnUrl: `${shop}/thanks?session={CHECKOUT_SESSION_ID}` }),
+    ...(mode === 'ELEMENTS' ? { customerDetails: { name: 'Faisal Alqahtani', email: 'faisal@example.com' } } : {}),
   };
   const attempt = { 'Idempotency-Key': crypto.randomUUID() };
   const create = () => rest<{ id: string; url?: string; clientSecret?: string }>(secret, 'POST', '/v1/checkoutSessions', order, attempt);
@@ -181,7 +195,8 @@ async function setup() {
   await connectGateway(merchant);
   await addLocalhost(merchant);
   await shopKey(merchant);
-  const hosted = await session(readShopKey(), 'UI_MODE_HOSTED_PAGE', 'Dev order', '1.250');
+  await shopPublishableKey(merchant);
+  const hosted = await session(readShopKey(), 'HOSTED_PAGE', 'Dev order', '1.250');
   console.log(`\nHosted checkout: ${hosted.url}`);
   console.log(`Dashboard:       ${dashboardUrl} (sign in as ${email}, the link lands in ${mailpit})`);
   console.log(`Dev shop:        mise run dev:shop, then open ${shop} for embedded and elements`);
@@ -197,6 +212,7 @@ function page(title: string, body: string) {
 async function serveShop() {
   const secret = readShopKey();
   if (!(await keyWorks(secret))) throw new Error('The dev shop key no longer works, maybe after mise run dev:reset. Run mise run dev:seed to make a new one.');
+  const publishableKey = JSON.stringify(readShopPublishableKey());
   const sdk = new URL('/v1/fidraq.js', checkoutBase).href;
 
   Bun.serve({
@@ -213,21 +229,21 @@ async function serveShop() {
         return html(page('Thanks', `<h1>Thanks for your order</h1><p>The checkout sent you back here with session <code>${(url.searchParams.get('session') ?? '').replace(/[^\w]/g, '')}</code>.</p><p><a href="/">Back to the shop</a></p>`));
       }
       if (url.pathname === '/embedded') {
-        const s = await session(secret, 'UI_MODE_EMBEDDED_PAGE', 'Dev shop order', '6.000');
+        const s = await session(secret, 'EMBEDDED_PAGE', 'Dev shop order', '6.000');
         return html(page('Embedded checkout', `<h1>Checkout</h1><div id="checkout"></div>
 <script src="${sdk}"></script>
 <script>
-Fidraq().initEmbeddedCheckout({ clientSecret: ${JSON.stringify(s.clientSecret)} }).then((c) => c.mount('#checkout'))
+Fidraq(${publishableKey}).initEmbeddedCheckout({ clientSecret: ${JSON.stringify(s.clientSecret)} }).then((c) => c.mount('#checkout'))
 </script>`));
       }
       if (url.pathname === '/elements') {
-        const s = await session(secret, 'UI_MODE_ELEMENTS', 'Dev shop basket', '4.500');
+        const s = await session(secret, 'ELEMENTS', 'Dev shop basket', '4.500');
         return html(page('Elements', `<h1>Your basket</h1><p>One coffee grinder, 4.500 BHD</p>
 <div id="payment"></div><button id="pay" disabled>Pay 4.500 BHD</button><p class="error" id="error"></p>
 <script src="${sdk}"></script>
 <script>
 (async () => {
-  const checkout = await Fidraq().initCheckout({ clientSecret: ${JSON.stringify(s.clientSecret)}, appearance: { variables: { colorPrimary: '#0b6e4f', borderRadius: '10px' } } })
+  const checkout = await Fidraq(${publishableKey}).initCheckout({ clientSecret: ${JSON.stringify(s.clientSecret)}, appearance: { variables: { colorPrimary: '#0b6e4f', borderRadius: '10px' } } })
   const pay = document.getElementById('pay')
   const error = document.getElementById('error')
   checkout.on('change', (e) => { pay.disabled = e.status !== 'open'; error.textContent = e.error?.message ?? '' })

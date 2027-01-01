@@ -22,7 +22,7 @@ import (
 func (a *api) endpoint(url string, types ...string) *developerpbv1.WebhookEndpoint {
 	a.t.Helper()
 	e, err := a.server().webhooks.CreateWebhookEndpoint(a.asMerchant(), &developerpbv1.CreateWebhookEndpointRequest{
-		AccountId: a.accountID(), Environment: developerpbv1.Environment_ENVIRONMENT_TEST,
+		AccountId: a.accountID(), Environment: developerpbv1.Environment_TEST,
 		WebhookEndpoint: &developerpbv1.WebhookEndpoint{Url: url, EventTypes: types},
 	})
 	require.NoError(a.t, err)
@@ -47,19 +47,19 @@ func TestAPaymentIsSentToEveryEndpointThatListensAndListedForCatchUp(t *testing.
 	cs := a.session()
 	a.pay(cs, "tok-approve", gatewaytest.Approve)
 
-	as := withKey(a.ctx, a.key(developerpbv1.Environment_ENVIRONMENT_TEST))
+	as := withKey(a.ctx, a.key(developerpbv1.Environment_TEST))
 	all, err := srv.events.ListEvents(as, &paymentspbv1.ListEventsRequest{})
 	require.NoError(t, err)
 	require.Len(t, all.Events, 2)
 	require.False(t, all.HasMore)
 	paid, completed := all.Events[0], all.Events[1]
 	require.Equal(t, "payment_intent.succeeded", paid.Type)
-	require.Equal(t, paymentspbv1.PaymentIntent_STATE_SUCCEEDED, paid.GetPaymentIntent().State)
-	require.Equal(t, "faisal@example.com", paid.GetPaymentIntent().Payer.Email)
+	require.Equal(t, paymentspbv1.PaymentIntent_SUCCEEDED, paid.GetPaymentIntent().State)
+	require.Equal(t, "faisal@example.com", paid.GetPaymentIntent().CustomerDetails.Email)
 	require.Equal(t, "checkout_session.completed", completed.Type)
-	require.Equal(t, paymentspbv1.CheckoutSession_STATE_COMPLETE, completed.GetCheckoutSession().State)
+	require.Equal(t, paymentspbv1.CheckoutSession_COMPLETE, completed.GetCheckoutSession().State)
 	require.Empty(t, completed.GetCheckoutSession().ClientSecret, "events never carry the secret that drives the checkout")
-	require.Equal(t, paymentspbv1.PaymentIntent_STATE_SUCCEEDED, completed.GetCheckoutSession().PaymentIntent.State)
+	require.Equal(t, paymentspbv1.PaymentIntent_SUCCEEDED, completed.GetCheckoutSession().PaymentIntent.State)
 
 	one, err := srv.events.GetEvent(as, &paymentspbv1.GetEventRequest{EventId: paid.Id})
 	require.NoError(t, err)
@@ -76,7 +76,7 @@ func TestAPaymentIsSentToEveryEndpointThatListensAndListedForCatchUp(t *testing.
 	require.NoError(t, err)
 	require.Len(t, deliveries.WebhookDeliveries, 2)
 	for _, d := range deliveries.WebhookDeliveries {
-		require.Equal(t, developerpbv1.WebhookDelivery_STATE_PENDING, d.State)
+		require.Equal(t, developerpbv1.WebhookDelivery_PENDING, d.State)
 	}
 	none, err := srv.webhooks.ListWebhookDeliveries(a.asMerchant(), &developerpbv1.ListWebhookDeliveriesRequest{WebhookEndpointId: other.Id})
 	require.NoError(t, err)
@@ -102,7 +102,7 @@ func TestACanceledSessionAndItsIntentSendTheirEvents(t *testing.T) {
 	cs := a.session()
 	_, err := a.sessions.CancelCheckoutSession(a.asMerchant(), &paymentspbv1.CancelCheckoutSessionRequest{CheckoutSessionId: cs.Id})
 	require.NoError(t, err)
-	list, err := a.server().events.ListEvents(withKey(a.ctx, a.key(developerpbv1.Environment_ENVIRONMENT_TEST)), &paymentspbv1.ListEventsRequest{})
+	list, err := a.server().events.ListEvents(withKey(a.ctx, a.key(developerpbv1.Environment_TEST)), &paymentspbv1.ListEventsRequest{})
 	require.NoError(t, err)
 	var types []string
 	for _, e := range list.Events {
@@ -123,13 +123,13 @@ func TestWebhookAddressesMustBePublicHTTPS(t *testing.T) {
 		"https://user:pass@shop.example/": "WEBHOOK_URL_INVALID",
 	} {
 		_, err := a.server().webhooks.CreateWebhookEndpoint(a.asMerchant(), &developerpbv1.CreateWebhookEndpointRequest{
-			AccountId: a.accountID(), Environment: developerpbv1.Environment_ENVIRONMENT_TEST,
+			AccountId: a.accountID(), Environment: developerpbv1.Environment_TEST,
 			WebhookEndpoint: &developerpbv1.WebhookEndpoint{Url: url, EventTypes: []string{"payment_intent.succeeded"}},
 		})
 		require.Equal(t, want, explain(t, err).reason, url)
 	}
 	_, err := a.server().webhooks.CreateWebhookEndpoint(a.asMerchant(), &developerpbv1.CreateWebhookEndpointRequest{
-		AccountId: a.accountID(), Environment: developerpbv1.Environment_ENVIRONMENT_TEST,
+		AccountId: a.accountID(), Environment: developerpbv1.Environment_TEST,
 		WebhookEndpoint: &developerpbv1.WebhookEndpoint{Url: "https://shop.example/hooks", EventTypes: []string{"charge.succeeded"}},
 	})
 	require.Equal(t, "WEBHOOK_EVENT_TYPE_UNKNOWN", explain(t, err).reason)
@@ -141,12 +141,12 @@ func TestAnAccountHasAtMostSixteenEndpointsPerMode(t *testing.T) {
 		a.endpoint("https://shop.example/hooks", "payment_intent.succeeded")
 	}
 	_, err := a.server().webhooks.CreateWebhookEndpoint(a.asMerchant(), &developerpbv1.CreateWebhookEndpointRequest{
-		AccountId: a.accountID(), Environment: developerpbv1.Environment_ENVIRONMENT_TEST,
+		AccountId: a.accountID(), Environment: developerpbv1.Environment_TEST,
 		WebhookEndpoint: &developerpbv1.WebhookEndpoint{Url: "https://shop.example/hooks", EventTypes: []string{"payment_intent.succeeded"}},
 	})
 	require.Equal(t, "WEBHOOK_ENDPOINTS_EXHAUSTED", explain(t, err).reason)
 	_, err = a.server().webhooks.CreateWebhookEndpoint(a.asMerchant(), &developerpbv1.CreateWebhookEndpointRequest{
-		AccountId: a.accountID(), Environment: developerpbv1.Environment_ENVIRONMENT_LIVE,
+		AccountId: a.accountID(), Environment: developerpbv1.Environment_LIVE,
 		WebhookEndpoint: &developerpbv1.WebhookEndpoint{Url: "https://shop.example/hooks", EventTypes: []string{"payment_intent.succeeded"}},
 	})
 	require.NoError(t, err, "live mode has its own sixteen")
@@ -159,7 +159,7 @@ func TestOnlyOwnersAndAdminsManageWebhooks(t *testing.T) {
 	a.join("member@example.com", a.account.OrganizationID, "member")
 	_, err := a.server().webhooks.RevealWebhookSecret(member, &developerpbv1.RevealWebhookSecretRequest{WebhookEndpointId: shop.Id})
 	require.Equal(t, "ROLE_NOT_ALLOWED", explain(t, err).reason)
-	_, err = a.server().webhooks.ListWebhookEndpoints(member, &developerpbv1.ListWebhookEndpointsRequest{AccountId: a.accountID(), Environment: developerpbv1.Environment_ENVIRONMENT_TEST})
+	_, err = a.server().webhooks.ListWebhookEndpoints(member, &developerpbv1.ListWebhookEndpointsRequest{AccountId: a.accountID(), Environment: developerpbv1.Environment_TEST})
 	require.Equal(t, "ROLE_NOT_ALLOWED", explain(t, err).reason)
 	_, err = a.server().webhooks.RevealWebhookSecret(a.stranger(), &developerpbv1.RevealWebhookSecretRequest{WebhookEndpointId: shop.Id})
 	require.Equal(t, "NOT_FOUND", explain(t, err).reason, "another organization's endpoint doesn't exist for you")
@@ -176,7 +176,7 @@ func TestTurningAnEndpointBackOnStartsItAfresh(t *testing.T) {
 	failing, err := a.server().webhooks.GetWebhookEndpoint(a.asMerchant(), &developerpbv1.GetWebhookEndpointRequest{WebhookEndpointId: shop.Id})
 	require.NoError(t, err)
 	require.True(t, now.Add(72*time.Hour).Equal(failing.TurnOffTime.AsTime()), "the dashboard shows the turn-off time Fidraq decides")
-	list, err := a.server().webhooks.ListWebhookEndpoints(a.asMerchant(), &developerpbv1.ListWebhookEndpointsRequest{AccountId: a.accountID(), Environment: developerpbv1.Environment_ENVIRONMENT_TEST})
+	list, err := a.server().webhooks.ListWebhookEndpoints(a.asMerchant(), &developerpbv1.ListWebhookEndpointsRequest{AccountId: a.accountID(), Environment: developerpbv1.Environment_TEST})
 	require.NoError(t, err)
 	require.EqualValues(t, 16, list.MaxWebhookEndpoints)
 	require.NoError(t, a.q.DisableEndpoint(a.ctx, store.DisableEndpointParams{ID: id, DisabledAt: &now}))
@@ -201,19 +201,19 @@ func TestAKeyReadsOnlyItsOwnEvents(t *testing.T) {
 	a := newAPI(t, 100)
 	cs := a.session()
 	a.pay(cs, "tok-approve", gatewaytest.Approve)
-	mine, err := a.server().events.ListEvents(withKey(a.ctx, a.key(developerpbv1.Environment_ENVIRONMENT_TEST)), &paymentspbv1.ListEventsRequest{})
+	mine, err := a.server().events.ListEvents(withKey(a.ctx, a.key(developerpbv1.Environment_TEST)), &paymentspbv1.ListEventsRequest{})
 	require.NoError(t, err)
 	require.NotEmpty(t, mine.Events)
 	evt := mine.Events[0].Id
 
-	live := withKey(a.ctx, a.key(developerpbv1.Environment_ENVIRONMENT_LIVE))
+	live := withKey(a.ctx, a.key(developerpbv1.Environment_LIVE))
 	_, err = a.server().events.GetEvent(live, &paymentspbv1.GetEventRequest{EventId: evt})
 	require.Equal(t, "NOT_FOUND", explain(t, err).reason, "a live key never sees test events")
 	_, err = a.server().events.ListEvents(live, &paymentspbv1.ListEventsRequest{AfterEventId: evt})
 	require.Equal(t, "EVENT_TOO_OLD", explain(t, err).reason)
 
 	b := newAPI(t, 100)
-	theirs := withKey(b.ctx, b.key(developerpbv1.Environment_ENVIRONMENT_TEST))
+	theirs := withKey(b.ctx, b.key(developerpbv1.Environment_TEST))
 	_, err = b.server().events.GetEvent(theirs, &paymentspbv1.GetEventRequest{EventId: evt})
 	require.Equal(t, "NOT_FOUND", explain(t, err).reason, "another account's key never sees these events")
 }
@@ -221,7 +221,7 @@ func TestAKeyReadsOnlyItsOwnEvents(t *testing.T) {
 func TestCatchUpNeverSkipsAnEventWhoseTransactionCommitsLate(t *testing.T) {
 	a := newAPI(t, 100)
 	pool := a.db.(*pgxpool.Pool)
-	as := withKey(a.ctx, a.key(developerpbv1.Environment_ENVIRONMENT_TEST))
+	as := withKey(a.ctx, a.key(developerpbv1.Environment_TEST))
 	event := func(tx pgx.Tx) {
 		now, err := store.New(tx).Now(a.ctx)
 		require.NoError(t, err)

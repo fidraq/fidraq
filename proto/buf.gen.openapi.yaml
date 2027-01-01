@@ -12,4 +12,3 @@ plugins:
       - short-service-tags
       - short-operation-ids
       - with-google-error-detail
-      - trim-unused-types

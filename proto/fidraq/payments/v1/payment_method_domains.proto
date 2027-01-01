@@ -19,19 +19,97 @@ service PaymentMethodDomainService {
       post: "/v1/paymentMethodDomains"
       body: "payment_method_domain"
     };
-    option (gnostic.openapi.v3.operation) = {summary: "Add a domain"};
+    option (gnostic.openapi.v3.operation) = {
+      summary: "Add a domain"
+      responses: {
+        response_or_reference: [
+          {
+            name: "default"
+            value: {
+              response: {
+                description: "The request was refused or failed. The HTTP status says how, and the body says why."
+                content: {
+                  additional_properties: [
+                    {
+                      name: "application/json"
+                      value: {
+                        schema: {
+                          reference: {_ref: "#/components/schemas/fidraq.payments.v1.ErrorResponse"}
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    };
   }
 
   // Gets one domain.
   rpc GetPaymentMethodDomain(GetPaymentMethodDomainRequest) returns (PaymentMethodDomain) {
     option (google.api.http) = {get: "/v1/paymentMethodDomains/{payment_method_domain_id}"};
-    option (gnostic.openapi.v3.operation) = {summary: "Get a domain"};
+    option (gnostic.openapi.v3.operation) = {
+      summary: "Get a domain"
+      responses: {
+        response_or_reference: [
+          {
+            name: "default"
+            value: {
+              response: {
+                description: "The request was refused or failed. The HTTP status says how, and the body says why."
+                content: {
+                  additional_properties: [
+                    {
+                      name: "application/json"
+                      value: {
+                        schema: {
+                          reference: {_ref: "#/components/schemas/fidraq.payments.v1.ErrorResponse"}
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    };
   }
 
   // Lists an account's domains in one environment, newest first.
   rpc ListPaymentMethodDomains(ListPaymentMethodDomainsRequest) returns (ListPaymentMethodDomainsResponse) {
     option (google.api.http) = {get: "/v1/paymentMethodDomains"};
-    option (gnostic.openapi.v3.operation) = {summary: "List domains"};
+    option (gnostic.openapi.v3.operation) = {
+      summary: "List domains"
+      responses: {
+        response_or_reference: [
+          {
+            name: "default"
+            value: {
+              response: {
+                description: "The request was refused or failed. The HTTP status says how, and the body says why."
+                content: {
+                  additional_properties: [
+                    {
+                      name: "application/json"
+                      value: {
+                        schema: {
+                          reference: {_ref: "#/components/schemas/fidraq.payments.v1.ErrorResponse"}
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    };
   }
 
   // Turns a domain on or off.
@@ -40,7 +118,33 @@ service PaymentMethodDomainService {
       patch: "/v1/paymentMethodDomains/{payment_method_domain_id}"
       body: "payment_method_domain"
     };
-    option (gnostic.openapi.v3.operation) = {summary: "Update a domain"};
+    option (gnostic.openapi.v3.operation) = {
+      summary: "Update a domain"
+      responses: {
+        response_or_reference: [
+          {
+            name: "default"
+            value: {
+              response: {
+                description: "The request was refused or failed. The HTTP status says how, and the body says why."
+                content: {
+                  additional_properties: [
+                    {
+                      name: "application/json"
+                      value: {
+                        schema: {
+                          reference: {_ref: "#/components/schemas/fidraq.payments.v1.ErrorResponse"}
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    };
   }
 }
 

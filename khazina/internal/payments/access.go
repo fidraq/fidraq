@@ -48,6 +48,9 @@ func (c *core) customerSession(ctx context.Context, cl Customer, id uuid.UUID) (
 	if err != nil {
 		return store.CheckoutSession{}, identity.Account{}, notFound(err, "get session")
 	}
+	if err := allowKey(cl.Key, row); err != nil {
+		return store.CheckoutSession{}, identity.Account{}, err
+	}
 	account, err := c.account(ctx, row.AccountID)
 	if err != nil {
 		return store.CheckoutSession{}, identity.Account{}, err
@@ -56,6 +59,23 @@ func (c *core) customerSession(ctx context.Context, cl Customer, id uuid.UUID) (
 		return store.CheckoutSession{}, identity.Account{}, err
 	}
 	return row, account, nil
+}
+
+func allowKey(key CustomerKey, session store.CheckoutSession) error {
+	switch k := key.(type) {
+	case OwnPage:
+		return nil
+	case PublishableKey:
+		if k.AccountID != session.AccountID {
+			return newError(ErrUnauthenticated, reason.PublishableKeyInvalid)
+		}
+		if k.Environment != session.Environment {
+			return newError(ErrUnauthenticated, reason.PublishableKeyWrongMode)
+		}
+		return nil
+	default:
+		return newError(ErrUnauthenticated, reason.PublishableKeyRequired)
+	}
 }
 
 func (c *core) allowOrigin(origin string) error {

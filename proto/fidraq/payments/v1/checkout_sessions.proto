@@ -22,6 +22,30 @@ service CheckoutSessionService {
     };
     option (gnostic.openapi.v3.operation) = {
       summary: "Create a checkout session"
+      responses: {
+        response_or_reference: [
+          {
+            name: "default"
+            value: {
+              response: {
+                description: "The request was refused or failed. The HTTP status says how, and the body says why."
+                content: {
+                  additional_properties: [
+                    {
+                      name: "application/json"
+                      value: {
+                        schema: {
+                          reference: {_ref: "#/components/schemas/fidraq.payments.v1.ErrorResponse"}
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
       parameters: [
         {
           parameter: {
@@ -45,7 +69,33 @@ service CheckoutSessionService {
   // Gets one session.
   rpc GetCheckoutSession(GetCheckoutSessionRequest) returns (CheckoutSession) {
     option (google.api.http) = {get: "/v1/checkoutSessions/{checkout_session_id}"};
-    option (gnostic.openapi.v3.operation) = {summary: "Get a checkout session"};
+    option (gnostic.openapi.v3.operation) = {
+      summary: "Get a checkout session"
+      responses: {
+        response_or_reference: [
+          {
+            name: "default"
+            value: {
+              response: {
+                description: "The request was refused or failed. The HTTP status says how, and the body says why."
+                content: {
+                  additional_properties: [
+                    {
+                      name: "application/json"
+                      value: {
+                        schema: {
+                          reference: {_ref: "#/components/schemas/fidraq.payments.v1.ErrorResponse"}
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    };
   }
 
   // Cancels an open session and its intent. Fails while a payment is being
@@ -55,13 +105,65 @@ service CheckoutSessionService {
       post: "/v1/checkoutSessions/{checkout_session_id}:cancel"
       body: "*"
     };
-    option (gnostic.openapi.v3.operation) = {summary: "Cancel a checkout session"};
+    option (gnostic.openapi.v3.operation) = {
+      summary: "Cancel a checkout session"
+      responses: {
+        response_or_reference: [
+          {
+            name: "default"
+            value: {
+              response: {
+                description: "The request was refused or failed. The HTTP status says how, and the body says why."
+                content: {
+                  additional_properties: [
+                    {
+                      name: "application/json"
+                      value: {
+                        schema: {
+                          reference: {_ref: "#/components/schemas/fidraq.payments.v1.ErrorResponse"}
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    };
   }
 
   // Lists an account's sessions in one environment, newest first.
   rpc ListCheckoutSessions(ListCheckoutSessionsRequest) returns (ListCheckoutSessionsResponse) {
     option (google.api.http) = {get: "/v1/checkoutSessions"};
-    option (gnostic.openapi.v3.operation) = {summary: "List checkout sessions"};
+    option (gnostic.openapi.v3.operation) = {
+      summary: "List checkout sessions"
+      responses: {
+        response_or_reference: [
+          {
+            name: "default"
+            value: {
+              response: {
+                description: "The request was refused or failed. The HTTP status says how, and the body says why."
+                content: {
+                  additional_properties: [
+                    {
+                      name: "application/json"
+                      value: {
+                        schema: {
+                          reference: {_ref: "#/components/schemas/fidraq.payments.v1.ErrorResponse"}
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    };
   }
 }
 
@@ -82,13 +184,14 @@ message CreateCheckoutSessionRequest {
     (google.api.field_behavior) = OPTIONAL,
     (buf.validate.field).enum.defined_only = true
   ];
-  // How the customer sees the checkout. Unset means UI_MODE_HOSTED_PAGE.
-  UiMode ui_mode = 3 [
+  // How the customer sees the checkout. Unset means HOSTED_PAGE.
+  CheckoutSession.UiMode ui_mode = 3 [
     (google.api.field_behavior) = OPTIONAL,
     (buf.validate.field).enum.defined_only = true
   ];
-  // The amount as a plain decimal, like 150.00. At most as many decimals as
-  // the currency has.
+  // The amount as a plain decimal with every minor digit of the currency,
+  // like 150.00 for SAR or 15.000 for BHD. An amount without every digit is
+  // refused, so an amount meant in minor units is never taken as whole ones.
   string amount = 4 [
     (google.api.field_behavior) = REQUIRED,
     (gnostic.openapi.v3.property) = {
@@ -118,12 +221,12 @@ message CreateCheckoutSessionRequest {
   ];
   // Customer details to fix in the payment element; the customer cannot
   // change them.
-  CustomerDetails customer = 8 [(google.api.field_behavior) = OPTIONAL];
+  CustomerDetails customer_details = 8 [(google.api.field_behavior) = OPTIONAL];
   // Where to send the customer after paying, an https address on your site.
   // {CHECKOUT_SESSION_ID} in it is replaced with the session's id, so your
   // page can look the session up and check that it is paid. Required for
-  // UI_MODE_EMBEDDED_PAGE and UI_MODE_ELEMENTS. Optional for
-  // UI_MODE_HOSTED_PAGE, which then also links back to it; without it the
+  // EMBEDDED_PAGE and ELEMENTS. Optional for
+  // HOSTED_PAGE, which then also links back to it; without it the
   // hosted page shows its own paid screen.
   string return_url = 9 [
     (google.api.field_behavior) = OPTIONAL,

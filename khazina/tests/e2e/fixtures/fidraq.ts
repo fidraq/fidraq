@@ -1,6 +1,6 @@
 import type { DescService } from '@bufbuild/protobuf';
 import type { Client } from '@connectrpc/connect';
-import { client, reason, signIn } from '@fidraq/devkit';
+import { client, reason, restClient, signIn } from '@fidraq/devkit';
 import { ApiKeyService, Environment as KeyEnvironment } from '@fidraq/proto/fidraq/dashboard/developer/v1/api_keys_pb';
 import { Environment as GatewayEnvironment, GatewayService, Notifications_State } from '@fidraq/proto/fidraq/dashboard/gateway/v1/gateway_pb';
 import { WorkspaceService } from '@fidraq/proto/fidraq/dashboard/workspace/v1/workspace_pb';
@@ -8,7 +8,7 @@ import { CheckoutSessionService } from '@fidraq/proto/fidraq/payments/v1/checkou
 import { PaymentIntentService } from '@fidraq/proto/fidraq/payments/v1/payment_intents_pb';
 import { PaymentLinkService } from '@fidraq/proto/fidraq/payments/v1/payment_links_pb';
 import { PaymentMethodDomainService } from '@fidraq/proto/fidraq/payments/v1/payment_method_domains_pb';
-import { Attempt_State, Environment, UiMode, type CheckoutSession, type PaymentLink } from '@fidraq/proto/fidraq/payments/v1/types_pb';
+import { Attempt_State, Environment, CheckoutSession_UiMode, type CheckoutSession, type PaymentLink } from '@fidraq/proto/fidraq/payments/v1/types_pb';
 import fs from 'fs';
 import { expect, FrameLocator, Page } from '@playwright/test';
 import { tunnelHeaders } from './edge';
@@ -42,7 +42,7 @@ export function dashboard<S extends DescService>(service: S, session: string): C
 }
 
 export function api<S extends DescService>(service: S, m: Merchant): Client<S> {
-  return client(service, publicApi(), { bearer: m.secret, headers: tunnelHeaders });
+  return restClient(service, publicApi(), { bearer: m.secret, headers: tunnelHeaders });
 }
 
 export function logSize(): number {
@@ -80,7 +80,12 @@ export async function apiKey(token: string, accountId: string): Promise<{ id: st
   return { id, secret };
 }
 
-export async function checkoutSession(m: Merchant, amount: string, description: string, mode: UiMode = UiMode.HOSTED_PAGE, returnUrl = ''): Promise<CheckoutSession> {
+export async function publishableKey(m: Merchant, environment: KeyEnvironment = KeyEnvironment.TEST): Promise<string> {
+  const { key } = await dashboard(ApiKeyService, m.token).getPublishableKey({ accountId: m.accountId, environment });
+  return key;
+}
+
+export async function checkoutSession(m: Merchant, amount: string, description: string, mode: CheckoutSession_UiMode = CheckoutSession_UiMode.HOSTED_PAGE, returnUrl = ''): Promise<CheckoutSession> {
   return api(CheckoutSessionService, m).createCheckoutSession({
     uiMode: mode,
     amount,
@@ -214,5 +219,5 @@ export async function expectPaid(page: Page | FrameLocator, timeout = 60000) {
 
 export async function gatewayUpdates(m: Merchant): Promise<Notifications_State> {
   const { gateways } = await dashboard(GatewayService, m.token).listGateways({ accountId: m.accountId, environment: GatewayEnvironment.TEST });
-  return gateways[0]?.notifications?.state ?? Notifications_State.UNSPECIFIED;
+  return gateways[0]?.notifications?.state ?? Notifications_State.STATE_UNSPECIFIED;
 }

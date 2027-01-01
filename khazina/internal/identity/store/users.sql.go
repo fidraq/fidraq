@@ -57,14 +57,19 @@ func (q *Queries) SetUserName(ctx context.Context, arg SetUserNameParams) error 
 }
 
 const upsertUserByEmail = `-- name: UpsertUserByEmail :one
-INSERT INTO users (email)
-VALUES ($1)
+INSERT INTO users (email, created_at, updated_at)
+VALUES ($1, $2, $2)
 ON CONFLICT (email) DO UPDATE SET email = users.email
 RETURNING id, name, email, created_at, updated_at, deleted_at
 `
 
-func (q *Queries) UpsertUserByEmail(ctx context.Context, email string) (User, error) {
-	row := q.db.QueryRow(ctx, upsertUserByEmail, email)
+type UpsertUserByEmailParams struct {
+	Email     string
+	CreatedAt time.Time
+}
+
+func (q *Queries) UpsertUserByEmail(ctx context.Context, arg UpsertUserByEmailParams) (User, error) {
+	row := q.db.QueryRow(ctx, upsertUserByEmail, arg.Email, arg.CreatedAt)
 	var i User
 	err := row.Scan(
 		&i.ID,

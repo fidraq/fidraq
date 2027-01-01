@@ -18,6 +18,7 @@ type Handlers struct {
 	Auth      authv1connect.AuthServiceHandler
 	Workspace workspacev1connect.WorkspaceServiceHandler
 	Gateway   gatewayv1connect.GatewayServiceHandler
+	Requests  gatewayv1connect.GatewayRequestServiceHandler
 	Activity  activityv1connect.ActivityServiceHandler
 	Developer developerv1connect.ApiKeyServiceHandler
 	Webhooks  developerv1connect.WebhookEndpointServiceHandler
@@ -29,10 +30,11 @@ func Mount(r chi.Router, traced connect.ServerInterceptor, h Handlers, also func
 	authv1connect.RegisterAuthServiceHandler(server, h.Auth)
 	workspacev1connect.RegisterWorkspaceServiceHandler(server, h.Workspace)
 	gatewayv1connect.RegisterGatewayServiceHandler(server, h.Gateway)
+	gatewayv1connect.RegisterGatewayRequestServiceHandler(server, h.Requests)
 	activityv1connect.RegisterActivityServiceHandler(server, h.Activity)
 	developerv1connect.RegisterApiKeyServiceHandler(server, h.Developer)
 	developerv1connect.RegisterWebhookEndpointServiceHandler(server, h.Webhooks)
-	names := []string{authv1connect.AuthServiceName, workspacev1connect.WorkspaceServiceName, gatewayv1connect.GatewayServiceName, activityv1connect.ActivityServiceName, developerv1connect.ApiKeyServiceName, developerv1connect.WebhookEndpointServiceName}
+	names := []string{authv1connect.AuthServiceName, workspacev1connect.WorkspaceServiceName, gatewayv1connect.GatewayServiceName, gatewayv1connect.GatewayRequestServiceName, activityv1connect.ActivityServiceName, developerv1connect.ApiKeyServiceName, developerv1connect.WebhookEndpointServiceName}
 	names = append(names, also(server)...)
 	rpc.Mount(r, server)
 

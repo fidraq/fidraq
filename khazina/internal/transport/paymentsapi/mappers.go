@@ -20,59 +20,58 @@ import (
 
 var (
 	environments = map[store.Environment]paymentspbv1.Environment{
-		store.EnvironmentTest: paymentspbv1.Environment_ENVIRONMENT_TEST,
-		store.EnvironmentLive: paymentspbv1.Environment_ENVIRONMENT_LIVE,
+		store.EnvironmentTest: paymentspbv1.Environment_TEST,
+		store.EnvironmentLive: paymentspbv1.Environment_LIVE,
 	}
 	intentStates = map[store.PaymentIntentStatus]paymentspbv1.PaymentIntent_State{
-		store.PaymentIntentStatusRequiresPaymentMethod: paymentspbv1.PaymentIntent_STATE_REQUIRES_PAYMENT_METHOD,
-		store.PaymentIntentStatusRequiresAction:        paymentspbv1.PaymentIntent_STATE_REQUIRES_ACTION,
-		store.PaymentIntentStatusProcessing:            paymentspbv1.PaymentIntent_STATE_PROCESSING,
-		store.PaymentIntentStatusSucceeded:             paymentspbv1.PaymentIntent_STATE_SUCCEEDED,
-		store.PaymentIntentStatusCanceled:              paymentspbv1.PaymentIntent_STATE_CANCELED,
+		store.PaymentIntentStatusRequiresPaymentMethod: paymentspbv1.PaymentIntent_REQUIRES_PAYMENT_METHOD,
+		store.PaymentIntentStatusRequiresAction:        paymentspbv1.PaymentIntent_REQUIRES_ACTION,
+		store.PaymentIntentStatusProcessing:            paymentspbv1.PaymentIntent_PROCESSING,
+		store.PaymentIntentStatusSucceeded:             paymentspbv1.PaymentIntent_SUCCEEDED,
+		store.PaymentIntentStatusCanceled:              paymentspbv1.PaymentIntent_CANCELED,
 	}
 	intentCancellations = map[store.PaymentIntentCancellationReason]paymentspbv1.PaymentIntent_CancellationReason{
-		store.PaymentIntentCancellationReasonMerchantCanceled: paymentspbv1.PaymentIntent_CANCELLATION_REASON_MERCHANT_CANCELED,
-		store.PaymentIntentCancellationReasonExpired:          paymentspbv1.PaymentIntent_CANCELLATION_REASON_EXPIRED,
+		store.PaymentIntentCancellationReasonMerchantCanceled: paymentspbv1.PaymentIntent_MERCHANT_CANCELED,
+		store.PaymentIntentCancellationReasonExpired:          paymentspbv1.PaymentIntent_EXPIRED,
 	}
-	uiModes = map[store.CheckoutUiMode]paymentspbv1.UiMode{
-		store.CheckoutUiModeHostedPage:   paymentspbv1.UiMode_UI_MODE_HOSTED_PAGE,
-		store.CheckoutUiModeEmbeddedPage: paymentspbv1.UiMode_UI_MODE_EMBEDDED_PAGE,
-		store.CheckoutUiModeElements:     paymentspbv1.UiMode_UI_MODE_ELEMENTS,
+	uiModes = map[store.CheckoutUiMode]paymentspbv1.CheckoutSession_UiMode{
+		store.CheckoutUiModeHostedPage:   paymentspbv1.CheckoutSession_HOSTED_PAGE,
+		store.CheckoutUiModeEmbeddedPage: paymentspbv1.CheckoutSession_EMBEDDED_PAGE,
+		store.CheckoutUiModeElements:     paymentspbv1.CheckoutSession_ELEMENTS,
 	}
 	sessionStates = map[store.CheckoutSessionStatus]paymentspbv1.CheckoutSession_State{
-		store.CheckoutSessionStatusOpen:     paymentspbv1.CheckoutSession_STATE_OPEN,
-		store.CheckoutSessionStatusComplete: paymentspbv1.CheckoutSession_STATE_COMPLETE,
-		store.CheckoutSessionStatusExpired:  paymentspbv1.CheckoutSession_STATE_EXPIRED,
-		store.CheckoutSessionStatusCanceled: paymentspbv1.CheckoutSession_STATE_CANCELED,
+		store.CheckoutSessionStatusOpen:     paymentspbv1.CheckoutSession_OPEN,
+		store.CheckoutSessionStatusComplete: paymentspbv1.CheckoutSession_COMPLETE,
+		store.CheckoutSessionStatusExpired:  paymentspbv1.CheckoutSession_EXPIRED,
+		store.CheckoutSessionStatusCanceled: paymentspbv1.CheckoutSession_CANCELED,
 	}
 	attemptStates = map[store.PaymentAttemptStatus]paymentspbv1.Attempt_State{
-		store.PaymentAttemptStatusCreated:        paymentspbv1.Attempt_STATE_CREATED,
-		store.PaymentAttemptStatusRequiresAction: paymentspbv1.Attempt_STATE_REQUIRES_ACTION,
-		store.PaymentAttemptStatusProcessing:     paymentspbv1.Attempt_STATE_PROCESSING,
-		store.PaymentAttemptStatusCapturing:      paymentspbv1.Attempt_STATE_CAPTURING,
-		store.PaymentAttemptStatusSucceeded:      paymentspbv1.Attempt_STATE_SUCCEEDED,
-		store.PaymentAttemptStatusFailed:         paymentspbv1.Attempt_STATE_FAILED,
-		store.PaymentAttemptStatusExpired:        paymentspbv1.Attempt_STATE_EXPIRED,
-		store.PaymentAttemptStatusCanceled:       paymentspbv1.Attempt_STATE_CANCELED,
+		store.PaymentAttemptStatusCreated:        paymentspbv1.Attempt_CREATED,
+		store.PaymentAttemptStatusRequiresAction: paymentspbv1.Attempt_REQUIRES_ACTION,
+		store.PaymentAttemptStatusProcessing:     paymentspbv1.Attempt_PROCESSING,
+		store.PaymentAttemptStatusCapturing:      paymentspbv1.Attempt_CAPTURING,
+		store.PaymentAttemptStatusSucceeded:      paymentspbv1.Attempt_SUCCEEDED,
+		store.PaymentAttemptStatusFailed:         paymentspbv1.Attempt_FAILED,
+		store.PaymentAttemptStatusExpired:        paymentspbv1.Attempt_EXPIRED,
+		store.PaymentAttemptStatusCanceled:       paymentspbv1.Attempt_CANCELED,
 	}
 	attemptCancellations = map[store.PaymentAttemptCancellationReason]paymentspbv1.Attempt_CancellationReason{
-		store.PaymentAttemptCancellationReasonMerchantCanceled: paymentspbv1.Attempt_CANCELLATION_REASON_MERCHANT_CANCELED,
-		store.PaymentAttemptCancellationReasonCustomerCanceled: paymentspbv1.Attempt_CANCELLATION_REASON_CUSTOMER_CANCELED,
+		store.PaymentAttemptCancellationReasonMerchantCanceled: paymentspbv1.Attempt_MERCHANT_CANCELED,
+		store.PaymentAttemptCancellationReasonCustomerCanceled: paymentspbv1.Attempt_CUSTOMER_CANCELED,
 	}
 	attemptMethods = map[store.PaymentMethodType]paymentspbv1.Attempt_Method{
-		store.PaymentMethodTypeCard:     paymentspbv1.Attempt_METHOD_CARD,
-		store.PaymentMethodTypeApplePay: paymentspbv1.Attempt_METHOD_APPLE_PAY,
+		store.PaymentMethodTypeCard: paymentspbv1.Attempt_CARD,
 	}
 	authenticationMethods = map[store.AuthenticationMethod]paymentspbv1.Authentication_Method{
-		store.AuthenticationMethodThreeDSecure: paymentspbv1.Authentication_METHOD_THREE_D_SECURE,
-		store.AuthenticationMethodDevice:       paymentspbv1.Authentication_METHOD_DEVICE,
-		store.AuthenticationMethodNone:         paymentspbv1.Authentication_METHOD_NONE,
+		store.AuthenticationMethodThreeDSecure: paymentspbv1.Authentication_THREE_D_SECURE,
+		store.AuthenticationMethodDevice:       paymentspbv1.Authentication_DEVICE,
+		store.AuthenticationMethodNone:         paymentspbv1.Authentication_NONE,
 	}
 	authenticationResults = map[store.AuthenticationStatus]paymentspbv1.Authentication_Result{
-		store.AuthenticationStatusAuthenticated: paymentspbv1.Authentication_RESULT_AUTHENTICATED,
-		store.AuthenticationStatusAttempted:     paymentspbv1.Authentication_RESULT_ATTEMPTED,
-		store.AuthenticationStatusFailed:        paymentspbv1.Authentication_RESULT_FAILED,
-		store.AuthenticationStatusUnavailable:   paymentspbv1.Authentication_RESULT_UNAVAILABLE,
+		store.AuthenticationStatusAuthenticated: paymentspbv1.Authentication_AUTHENTICATED,
+		store.AuthenticationStatusAttempted:     paymentspbv1.Authentication_ATTEMPTED,
+		store.AuthenticationStatusFailed:        paymentspbv1.Authentication_FAILED,
+		store.AuthenticationStatusUnavailable:   paymentspbv1.Authentication_UNAVAILABLE,
 	}
 )
 
@@ -109,6 +108,17 @@ func where(ctx context.Context, rawAccount string, rawEnv paymentspbv1.Environme
 		}
 	}
 	return accountID, env, nil
+}
+
+func dashboardField(ctx context.Context, sent bool, field string) error {
+	caller, err := payments.CallerFrom(ctx)
+	if err != nil {
+		return apierr.From(ctx, err)
+	}
+	if _, isKey := caller.(payments.APIKey); isKey && sent {
+		return apierr.New(ctx, connect.CodeInvalidArgument, reason.FieldUnknown, reason.Params{"field": field})
+	}
+	return nil
 }
 
 var keyOnly = map[store.Environment]reason.Reason{
@@ -152,7 +162,7 @@ func toIntent(p payments.PaymentIntent) (*paymentspbv1.PaymentIntent, error) {
 		Metadata:           p.Metadata,
 		Description:        p.Description,
 		ExternalId:         p.ExternalID,
-		Payer:              toCustomer(p.Payer),
+		CustomerDetails:    toCustomer(p.Payer),
 		SucceedTime:        rpc.Timestamp(p.SucceededAt),
 		CancelTime:         rpc.Timestamp(p.CanceledAt),
 		CreateTime:         timestamppb.New(p.CreatedAt),
@@ -178,21 +188,21 @@ func toSession(s payments.CheckoutSession) (*paymentspbv1.CheckoutSession, error
 		return nil, err
 	}
 	out := &paymentspbv1.CheckoutSession{
-		UiMode:         mode,
-		ReturnUrl:      s.ReturnURL,
-		Id:             publicid.Encode(publicid.Session, s.ID),
-		AccountId:      publicid.Encode(publicid.Account, s.AccountID),
-		Environment:    env,
-		PaymentIntent:  intent,
-		State:          state,
-		Customer:       toCustomer(s.Customer),
-		CustomerFields: toFields(s.Fields),
-		Url:            s.URL,
-		ExpireTime:     timestamppb.New(s.ExpiresAt),
-		CompleteTime:   rpc.Timestamp(s.CompletedAt),
-		CancelTime:     rpc.Timestamp(s.CanceledAt),
-		CreateTime:     timestamppb.New(s.CreatedAt),
-		UpdateTime:     timestamppb.New(s.UpdatedAt),
+		UiMode:          mode,
+		ReturnUrl:       s.ReturnURL,
+		Id:              publicid.Encode(publicid.Session, s.ID),
+		AccountId:       publicid.Encode(publicid.Account, s.AccountID),
+		Environment:     env,
+		PaymentIntent:   intent,
+		State:           state,
+		CustomerDetails: toCustomer(s.Customer),
+		CustomerFields:  toFields(s.Fields),
+		Url:             s.URL,
+		ExpireTime:      timestamppb.New(s.ExpiresAt),
+		CompleteTime:    rpc.Timestamp(s.CompletedAt),
+		CancelTime:      rpc.Timestamp(s.CanceledAt),
+		CreateTime:      timestamppb.New(s.CreatedAt),
+		UpdateTime:      timestamppb.New(s.UpdatedAt),
 	}
 	if s.LinkID != nil {
 		out.PaymentLinkId = publicid.Encode(publicid.Link, *s.LinkID)
@@ -220,7 +230,7 @@ func toLink(l payments.PaymentLink) (*paymentspbv1.PaymentLink, error) {
 		CurrencyCode:   string(l.Currency),
 		Description:    l.Description,
 		Metadata:       l.Metadata,
-		Active:         l.IsActive,
+		Active:         &l.IsActive,
 		Url:            l.URL,
 		ExpireTime:     rpc.Timestamp(l.ExpiresAt),
 		CreateTime:     timestamppb.New(l.CreatedAt),
@@ -253,7 +263,6 @@ func toAttempt(a payments.Attempt) (*paymentspbv1.Attempt, error) {
 	return &paymentspbv1.Attempt{
 		Id:                   publicid.Encode(publicid.Attempt, a.ID),
 		PaymentIntentId:      publicid.Encode(publicid.Intent, a.IntentID),
-		GatewayId:            publicid.Encode(publicid.Gateway, a.GatewayID),
 		Method:               method,
 		State:                state,
 		CancellationReason:   reason,
@@ -267,7 +276,7 @@ func toAttempt(a payments.Attempt) (*paymentspbv1.Attempt, error) {
 		FailureCode:        a.FailureCode,
 		GatewayFailureCode: a.GatewayFailureCode,
 		GatewayReference:   a.GatewayReference,
-		Customer:           toCustomer(a.Customer),
+		CustomerDetails:    toCustomer(a.Customer),
 		ExpireTime:         timestamppb.New(a.ExpiresAt),
 		CreateTime:         timestamppb.New(a.CreatedAt),
 		UpdateTime:         timestamppb.New(a.UpdatedAt),
@@ -282,26 +291,6 @@ func toMethodDetails(d *gateway.PaymentMethodDetails) *paymentspbv1.PaymentMetho
 	return &paymentspbv1.PaymentMethodDetails{Details: &paymentspbv1.PaymentMethodDetails_Card{Card: &paymentspbv1.CardDetails{
 		Brand: c.Brand, LocalBrand: c.LocalBrand, Last4: c.Last4, ExpiryMonth: int32(c.ExpMonth), ExpiryYear: int32(c.ExpYear), Funding: c.Funding, RegionCode: c.Country,
 	}}}
-}
-
-func toGatewayRequest(r payments.GatewayRequest) *paymentspbv1.GatewayRequest {
-	out := &paymentspbv1.GatewayRequest{
-		Id:              publicid.Encode(publicid.GatewayRequest, r.ID),
-		HttpMethod:      r.Method,
-		Url:             r.URL,
-		RequestHeaders:  r.RequestHeaders,
-		RequestBody:     r.RequestBody,
-		ResponseHeaders: r.ResponseHeaders,
-		ResponseBody:    r.ResponseBody,
-		HttpStatus:      int32(r.HTTPStatus),
-		Error:           r.Error,
-		StartTime:       timestamppb.New(r.StartedAt),
-		FinishTime:      rpc.Timestamp(r.FinishedAt),
-	}
-	if r.AttemptID != nil {
-		out.AttemptId = publicid.Encode(publicid.Attempt, *r.AttemptID)
-	}
-	return out
 }
 
 func listOf[T, P any](items []T, convert func(T) (P, error)) ([]P, error) {
@@ -362,9 +351,9 @@ func keyOf(ctx context.Context, field string) (string, error) {
 
 var requirements = map[paymentspbv1.CustomerFields_Requirement]payments.Requirement{
 	paymentspbv1.CustomerFields_REQUIREMENT_UNSPECIFIED: payments.RequirementDefault,
-	paymentspbv1.CustomerFields_REQUIREMENT_OFF:         payments.RequirementOff,
-	paymentspbv1.CustomerFields_REQUIREMENT_OPTIONAL:    payments.RequirementOptional,
-	paymentspbv1.CustomerFields_REQUIREMENT_REQUIRED:    payments.RequirementRequired,
+	paymentspbv1.CustomerFields_OFF:                     payments.RequirementOff,
+	paymentspbv1.CustomerFields_OPTIONAL:                payments.RequirementOptional,
+	paymentspbv1.CustomerFields_REQUIRED:                payments.RequirementRequired,
 }
 
 func requirementOf(r paymentspbv1.CustomerFields_Requirement) payments.Requirement {

@@ -8,7 +8,7 @@ import { sessionCookie } from '@fidraq/devkit';
 import { WorkspaceService } from '@fidraq/proto/fidraq/dashboard/workspace/v1/workspace_pb';
 import { Environment } from '@fidraq/proto/fidraq/dashboard/developer/v1/api_keys_pb';
 import { WebhookEndpointService } from '@fidraq/proto/fidraq/dashboard/developer/v1/webhooks_pb';
-import { PaymentIntentService } from '@fidraq/proto/fidraq/payments/v1/payment_intents_pb';
+import { GatewayRequestService } from '@fidraq/proto/fidraq/dashboard/gateway/v1/gateway_requests_pb';
 import { devices, test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { dashboard as dashboardUrl } from '../../khazina/tests/e2e/fixtures/dashboard';
 import { tunnelHeaders } from '../../khazina/tests/e2e/fixtures/edge';
@@ -252,7 +252,7 @@ async function record(browser: Browser, merchant: Merchant, hooks: string, lang:
 
   const paid = (await call(merchant, 'GET', `/v1/checkoutSessions/${session.id}`)).json;
   const paymentIntentId: string = paid.paymentIntent.id;
-  expect(paid.paymentIntent.state, 'the recorded payment succeeded').toBe('STATE_SUCCEEDED');
+  expect(paid.paymentIntent.state, 'the recorded payment succeeded').toBe('SUCCEEDED');
 
   let event: any;
   await expect
@@ -263,7 +263,7 @@ async function record(browser: Browser, merchant: Merchant, hooks: string, lang:
     }, { message: 'the payment_intent.succeeded event of the recorded payment', timeout: 30000 })
     .toBe(true);
 
-  const { gatewayRequests } = await dashboardApi(PaymentIntentService, merchant.token).listGatewayRequests({ paymentIntentId, pageSize: 50 });
+  const { gatewayRequests } = await dashboardApi(GatewayRequestService, merchant.token).listGatewayRequests({ paymentIntentId, pageSize: 50 });
   const sentToBank = (gatewayRequests ?? []).toReversed().find((r) => /"apiOperation"\s*:\s*"PAY"/.test(r.requestBody ?? ''));
   if (!sentToBank?.finishTime) throw new Error(`payment ${paymentIntentId} has no answered PAY request to the gateway among its ${gatewayRequests?.length ?? 0} bank requests`);
 

@@ -239,10 +239,10 @@ func TestTheCheckoutSaysSoWhenItCannotTakeCards(t *testing.T) {
 func TestTheMerchantsDetailsAreLockedAndEverythingIsEscaped(t *testing.T) {
 	a := newAPI(t, 30)
 	cs, err := a.sessions.CreateCheckoutSession(a.asMerchant(), &paymentspbv1.CreateCheckoutSessionRequest{
-		AccountId: a.accountID(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST, Amount: "3", CurrencyCode: "BHD",
-		Description: "Tea & <b>cakes</b>",
-		Customer:    &paymentspbv1.CustomerDetails{Name: "Faisal <script>alert(1)</script>"},
-		Ttl:         durationpb.New(time.Hour),
+		AccountId: a.accountID(), Environment: paymentspbv1.Environment_TEST, Amount: "3.000", CurrencyCode: "BHD",
+		Description:     "Tea & <b>cakes</b>",
+		CustomerDetails: &paymentspbv1.CustomerDetails{Name: "Faisal <script>alert(1)</script>"},
+		Ttl:             durationpb.New(time.Hour),
 	})
 	require.NoError(t, err)
 
@@ -284,7 +284,7 @@ func TestTheBanksReturnContinuesTheAttemptOnce(t *testing.T) {
 	require.Contains(t, got.header.Get("Content-Security-Policy"), "frame-ancestors 'self'", "the return runs inside the challenge window on our own page")
 	paid, err := a.checkout.GetAttempt(a.asCustomer(a.secretOf(cs)), &checkoutpbv1.GetAttemptRequest{AttemptId: attempt.Id})
 	require.NoError(t, err)
-	require.Equal(t, checkoutpbv1.Attempt_STATE_SUCCEEDED, paid.State)
+	require.Equal(t, checkoutpbv1.Attempt_SUCCEEDED, paid.State)
 
 	again := a.visit(http.MethodGet, "/c/"+cs.Id+"/attempts/"+attempt.Id+"/return", nil, nil)
 	require.Equal(t, http.StatusOK, again.status)
@@ -304,7 +304,7 @@ func TestTheReturnDecidesFromTheGatewayNotFromWhatWasPosted(t *testing.T) {
 	require.Equal(t, 0, a.fake.Captures(attemptID), "a forged PROCEED moves no money")
 	failed, err := a.checkout.GetAttempt(a.asCustomer(a.secretOf(cs)), &checkoutpbv1.GetAttemptRequest{AttemptId: attempt.Id})
 	require.NoError(t, err)
-	require.Equal(t, checkoutpbv1.Attempt_STATE_FAILED, failed.State)
+	require.Equal(t, checkoutpbv1.Attempt_FAILED, failed.State)
 }
 
 func TestAReturnOverTheLimitLeavesTheAttemptForTheCheckoutToContinue(t *testing.T) {
@@ -321,7 +321,7 @@ func TestAReturnOverTheLimitLeavesTheAttemptForTheCheckoutToContinue(t *testing.
 	require.Equal(t, 0, a.fake.Continues(attemptID))
 	waiting, err := a.checkout.GetAttempt(a.asCustomer(a.secretOf(cs)), &checkoutpbv1.GetAttemptRequest{AttemptId: attempt.Id})
 	require.NoError(t, err)
-	require.Equal(t, checkoutpbv1.Attempt_STATE_REQUIRES_ACTION, waiting.State, "nothing is decided without the gateway; the checkout continues it")
+	require.Equal(t, checkoutpbv1.Attempt_REQUIRES_ACTION, waiting.State, "nothing is decided without the gateway; the checkout continues it")
 }
 
 func TestAReturnForAnotherSessionsAttemptDoesNothing(t *testing.T) {
@@ -395,8 +395,9 @@ func TestTwoTabsGetTheActiveAttemptInTheErrorTheScriptReads(t *testing.T) {
 	req, err := http.NewRequestWithContext(a.ctx, http.MethodPost, a.url+"/fidraq.checkout.v1.CheckoutService/CreateAttempt", strings.NewReader(string(body)))
 	require.NoError(t, err)
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+a.secretOf(cs))
-	req.Header.Set("X-Forwarded-For", "212.26.0.1")
+	for name, value := range a.customer(a.secretOf(cs), nil) {
+		req.Header.Set(name, value)
+	}
 	res, err := http.DefaultClient.Do(req)
 	require.NoError(t, err)
 	defer func() { require.NoError(t, res.Body.Close()) }()
@@ -420,7 +421,7 @@ func TestTwoTabsGetTheActiveAttemptInTheErrorTheScriptReads(t *testing.T) {
 		if d.Type == "fidraq.checkout.v1.ActiveAttempt" {
 			found = true
 			require.Equal(t, first.Id, d.Debug.Attempt.ID)
-			require.Equal(t, "STATE_REQUIRES_ACTION", d.Debug.Attempt.State)
+			require.Equal(t, "REQUIRES_ACTION", d.Debug.Attempt.State)
 		}
 	}
 	require.True(t, found, "the element frame finds the other tab's attempt in this detail's JSON")
@@ -429,7 +430,7 @@ func TestTwoTabsGetTheActiveAttemptInTheErrorTheScriptReads(t *testing.T) {
 func (a *api) link(active bool) *paymentspbv1.PaymentLink {
 	a.t.Helper()
 	link, err := a.links.CreatePaymentLink(a.asMerchant(), &paymentspbv1.CreatePaymentLinkRequest{
-		AccountId: a.accountID(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST, Amount: "5", CurrencyCode: "BHD", Description: "Gym month",
+		AccountId: a.accountID(), Environment: paymentspbv1.Environment_TEST, Amount: "5.000", CurrencyCode: "BHD", Description: "Gym month",
 	})
 	require.NoError(a.t, err)
 	if !active {
@@ -452,7 +453,7 @@ func TestALinkPageShowsWhatIsSoldAndCreatesNothing(t *testing.T) {
 	require.Contains(t, got.body, `<form class="pay" method="post" action="/l/`+link.Id+`">`)
 	require.NotContains(t, got.body, "<input", "the customer's details are asked on the checkout, by the payment element")
 	sessions, err := a.sessions.ListCheckoutSessions(a.asMerchant(), &paymentspbv1.ListCheckoutSessionsRequest{
-		AccountId: a.accountID(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST,
+		AccountId: a.accountID(), Environment: paymentspbv1.Environment_TEST,
 	})
 	require.NoError(t, err)
 	require.Empty(t, sessions.CheckoutSessions, "a WhatsApp preview never creates a session")
@@ -461,8 +462,8 @@ func TestALinkPageShowsWhatIsSoldAndCreatesNothing(t *testing.T) {
 func TestOpeningALinkGoesToANewCheckoutThatAsksTheLinksDetails(t *testing.T) {
 	a := newAPI(t, 30)
 	link, err := a.links.CreatePaymentLink(a.asMerchant(), &paymentspbv1.CreatePaymentLinkRequest{
-		AccountId: a.accountID(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST, Amount: "5", CurrencyCode: "BHD", Description: "Gym month",
-		CustomerFields: &paymentspbv1.CustomerFields{Email: paymentspbv1.CustomerFields_REQUIREMENT_OFF, Phone: paymentspbv1.CustomerFields_REQUIREMENT_REQUIRED},
+		AccountId: a.accountID(), Environment: paymentspbv1.Environment_TEST, Amount: "5.000", CurrencyCode: "BHD", Description: "Gym month",
+		CustomerFields: &paymentspbv1.CustomerFields{Email: paymentspbv1.CustomerFields_OFF, Phone: paymentspbv1.CustomerFields_REQUIRED},
 	})
 	require.NoError(t, err)
 
@@ -488,10 +489,10 @@ func TestAPhoneTheMerchantGaveShowsItsOwnCountryLocked(t *testing.T) {
 		"+80012345678":  {"", "+80012345678"},
 	} {
 		cs, err := a.sessions.CreateCheckoutSession(a.asMerchant(), &paymentspbv1.CreateCheckoutSessionRequest{
-			AccountId: a.accountID(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST, Amount: "3", CurrencyCode: "BHD", Description: "Delivery",
-			Customer:       &paymentspbv1.CustomerDetails{Phone: e164},
-			CustomerFields: &paymentspbv1.CustomerFields{Phone: paymentspbv1.CustomerFields_REQUIREMENT_REQUIRED},
-			Ttl:            durationpb.New(time.Hour),
+			AccountId: a.accountID(), Environment: paymentspbv1.Environment_TEST, Amount: "3.000", CurrencyCode: "BHD", Description: "Delivery",
+			CustomerDetails: &paymentspbv1.CustomerDetails{Phone: e164},
+			CustomerFields:  &paymentspbv1.CustomerFields{Phone: paymentspbv1.CustomerFields_REQUIRED},
+			Ttl:             durationpb.New(time.Hour),
 		})
 		require.NoError(t, err)
 		element := a.visit(http.MethodGet, "/c/"+cs.Id+"/element", nil, nil).body
@@ -605,7 +606,7 @@ func TestHomeSumsUpTodayInTheViewersZone(t *testing.T) {
 	cs := a.hostedSession()
 	a.pay(cs, "tok-home", gatewaytest.Approve)
 
-	got, err := a.activity.GetActivitySummary(a.asMerchant(), &activitypbv1.GetActivitySummaryRequest{AccountId: a.accountID(), Environment: activitypbv1.Environment_ENVIRONMENT_TEST, TimeZone: "Pacific/Kiritimati"})
+	got, err := a.activity.GetActivitySummary(a.asMerchant(), &activitypbv1.GetActivitySummaryRequest{AccountId: a.accountID(), Environment: activitypbv1.Environment_TEST, TimeZone: "Pacific/Kiritimati"})
 	require.NoError(t, err)
 	require.Equal(t, "Pacific/Kiritimati", got.TimeZone)
 	require.Len(t, got.Currencies, 1)
@@ -621,22 +622,22 @@ func TestHomeSumsUpTodayInTheViewersZone(t *testing.T) {
 	hour := time.Now().In(kiritimati).Hour()
 	require.Equal(t, cs.PaymentIntent.Amount, bhd.TodayHourlyAmounts[hour], "the payment sits in this hour on the viewer's clock")
 
-	_, err = a.activity.GetActivitySummary(a.asArabicMerchant(), &activitypbv1.GetActivitySummaryRequest{AccountId: a.accountID(), Environment: activitypbv1.Environment_ENVIRONMENT_TEST, TimeZone: "Riyadh"})
+	_, err = a.activity.GetActivitySummary(a.asArabicMerchant(), &activitypbv1.GetActivitySummaryRequest{AccountId: a.accountID(), Environment: activitypbv1.Environment_TEST, TimeZone: "Riyadh"})
 	problem := explain(t, err)
 	require.Equal(t, connect.CodeInvalidArgument, problem.code)
 	require.Equal(t, "TIME_ZONE_UNKNOWN", problem.reason)
 	require.Contains(t, problem.localized, "Riyadh ليست منطقة زمنية معروفة")
 
-	_, err = a.activity.GetActivitySummary(a.asMerchant(), &activitypbv1.GetActivitySummaryRequest{AccountId: a.accountID(), Environment: activitypbv1.Environment_ENVIRONMENT_TEST})
+	_, err = a.activity.GetActivitySummary(a.asMerchant(), &activitypbv1.GetActivitySummaryRequest{AccountId: a.accountID(), Environment: activitypbv1.Environment_TEST})
 	require.Equal(t, "FIELD_REQUIRED", explain(t, err).reason)
 }
 
 func TestASharedCheckoutLinkPreviewsTheBusinessAndAmountButNoCustomer(t *testing.T) {
 	a := newAPI(t, 30)
 	cs, err := a.sessions.CreateCheckoutSession(a.asMerchant(), &paymentspbv1.CreateCheckoutSessionRequest{
-		AccountId: a.accountID(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST, UiMode: paymentspbv1.UiMode_UI_MODE_HOSTED_PAGE,
+		AccountId: a.accountID(), Environment: paymentspbv1.Environment_TEST, UiMode: paymentspbv1.CheckoutSession_HOSTED_PAGE,
 		Amount: "12.500", CurrencyCode: "BHD", Description: "Order 1001",
-		Customer: &paymentspbv1.CustomerDetails{Name: "Faisal Alqahtani", Email: "faisal@example.com", Phone: "+966501234567"},
+		CustomerDetails: &paymentspbv1.CustomerDetails{Name: "Faisal Alqahtani", Email: "faisal@example.com", Phone: "+966501234567"},
 	})
 	require.NoError(t, err)
 
@@ -691,14 +692,14 @@ func TestTheMerchantChoosesWhichDetailsTheCheckoutAsksFor(t *testing.T) {
 	a := newAPI(t, 30)
 	create := func(fields *paymentspbv1.CustomerFields) *paymentspbv1.CheckoutSession {
 		cs, err := a.sessions.CreateCheckoutSession(a.asMerchant(), &paymentspbv1.CreateCheckoutSessionRequest{
-			AccountId: a.accountID(), Environment: paymentspbv1.Environment_ENVIRONMENT_TEST, UiMode: paymentspbv1.UiMode_UI_MODE_HOSTED_PAGE,
-			Amount: "3", CurrencyCode: "BHD", Description: "Delivery", CustomerFields: fields,
+			AccountId: a.accountID(), Environment: paymentspbv1.Environment_TEST, UiMode: paymentspbv1.CheckoutSession_HOSTED_PAGE,
+			Amount: "3.000", CurrencyCode: "BHD", Description: "Delivery", CustomerFields: fields,
 		})
 		require.NoError(t, err)
 		return cs
 	}
 	lean := create(nil)
-	delivery := create(&paymentspbv1.CustomerFields{Phone: paymentspbv1.CustomerFields_REQUIREMENT_REQUIRED, Email: paymentspbv1.CustomerFields_REQUIREMENT_OPTIONAL})
+	delivery := create(&paymentspbv1.CustomerFields{Phone: paymentspbv1.CustomerFields_REQUIRED, Email: paymentspbv1.CustomerFields_OPTIONAL})
 
 	leanPage := a.visit(http.MethodGet, "/c/"+lean.Id+"/element", nil, nil).body
 	deliveryPage := a.visit(http.MethodGet, "/c/"+delivery.Id+"/element", nil, nil).body
@@ -711,7 +712,7 @@ func TestTheMerchantChoosesWhichDetailsTheCheckoutAsksFor(t *testing.T) {
 	require.Regexp(t, `name="email" value="" autocomplete="email" dir="ltr" aria-describedby="email-error" autocorrect="off" maxlength="320" spellcheck="false" id="field-email"> <span class="pill" aria-hidden="true">Optional`, deliveryPage)
 	require.Contains(t, leanPage, `type="email" name="email" value="" autocomplete="email" dir="ltr" required aria-describedby="email-error" autocorrect="off" maxlength="320" spellcheck="false"`, "browsers offer the saved email and phones do not correct it")
 	require.Contains(t, leanPage, `type="text" name="name" value="" autocomplete="cc-name" dir="auto" required aria-describedby="name-error" autocapitalize="words" autocorrect="off" maxlength="100" spellcheck="false"`, "the name on the card fills with the saved card and is never corrected")
-	require.Equal(t, paymentspbv1.CustomerFields_REQUIREMENT_REQUIRED, delivery.CustomerFields.Phone)
+	require.Equal(t, paymentspbv1.CustomerFields_REQUIRED, delivery.CustomerFields.Phone)
 	require.Equal(t, paymentspbv1.CustomerFields_REQUIREMENT_UNSPECIFIED, lean.CustomerFields.Phone)
 
 	tries := 0
@@ -719,7 +720,7 @@ func TestTheMerchantChoosesWhichDetailsTheCheckoutAsksFor(t *testing.T) {
 		tries++
 		token := "tok-fields-" + string(rune('a'+tries))
 		r := attemptRequest(cs.PaymentIntent.Id, token)
-		r.Customer = customer
+		r.CustomerDetails = customer
 		a.fake.WillForToken(token, gatewaytest.Approve)
 		_, err := a.checkout.CreateAttempt(a.asCustomer(a.secretOf(cs)), r)
 		return err
@@ -727,35 +728,35 @@ func TestTheMerchantChoosesWhichDetailsTheCheckoutAsksFor(t *testing.T) {
 	noEmail := explain(t, pay(lean, &checkoutpbv1.CustomerDetails{Name: "Faisal Alqahtani", Phone: "+966501234567"}))
 	require.Equal(t, "CUSTOMER_EMAIL_REQUIRED", noEmail.reason, "by default the email is asked for and a phone does not stand in for it")
 	require.Len(t, noEmail.violations, 1)
-	require.Equal(t, "customer.email", noEmail.violations[0].GetField())
+	require.Equal(t, "customer_details.email", noEmail.violations[0].GetField())
 	twoLines := explain(t, pay(lean, &checkoutpbv1.CustomerDetails{Name: "Faisal\nAlqahtani", Email: "faisal@example.com"}))
 	require.Equal(t, "TEXT_NOT_ONE_LINE", twoLines.reason)
 	require.Len(t, twoLines.violations, 1)
-	require.Equal(t, "customer.name", twoLines.violations[0].GetField(), "a name on two lines is refused on the name box, like any other name problem")
+	require.Equal(t, "customer_details.name", twoLines.violations[0].GetField(), "a name on two lines is refused on the name box, like any other name problem")
 	require.Equal(t, "CUSTOMER_NAME_REQUIRED", explain(t, pay(lean, &checkoutpbv1.CustomerDetails{Email: "faisal@example.com"})).reason)
 	require.Equal(t, "CUSTOMER_PHONE_REQUIRED", explain(t, pay(delivery, &checkoutpbv1.CustomerDetails{Name: "Faisal Alqahtani", Email: "faisal@example.com"})).reason)
 	require.NoError(t, pay(delivery, &checkoutpbv1.CustomerDetails{Name: "Faisal Alqahtani", Phone: "+966501234567"}))
 
 	short := attemptRequest(lean.PaymentIntent.Id, "tok-fields-short")
-	short.Customer = &checkoutpbv1.CustomerDetails{Name: "Faisal Alqahtani", Email: "faisal@example.com", Phone: "05012"}
+	short.CustomerDetails = &checkoutpbv1.CustomerDetails{Name: "Faisal Alqahtani", Email: "faisal@example.com", Phone: "05012"}
 	_, err := a.checkout.CreateAttempt(a.asArabicCustomer(a.secretOf(lean)), short)
 	refused := explain(t, err)
 	require.Equal(t, "PHONE_INVALID", refused.reason)
 	require.Equal(t, "ar", refused.locale)
 	require.Len(t, refused.violations, 1, "the error names the box to fix")
-	require.Equal(t, "customer.phone", refused.violations[0].GetField())
+	require.Equal(t, "customer_details.phone", refused.violations[0].GetField())
 	require.Equal(t, "PHONE_INVALID", refused.violations[0].GetReason())
 	require.Equal(t, refused.localized, refused.violations[0].GetLocalizedMessage().GetMessage())
 	require.Contains(t, refused.violations[0].GetDescription(), "country code")
 
 	local := attemptRequest(lean.PaymentIntent.Id, "tok-fields-local")
-	local.Customer = &checkoutpbv1.CustomerDetails{Name: "Faisal Alqahtani", Email: "faisal@example.com", Phone: "3600 1234"}
+	local.CustomerDetails = &checkoutpbv1.CustomerDetails{Name: "Faisal Alqahtani", Email: "faisal@example.com", Phone: "3600 1234"}
 	a.fake.WillForToken("tok-fields-local", gatewaytest.Approve)
 	_, err = a.checkout.CreateAttempt(a.asCustomer(a.secretOf(lean)), local)
 	require.NoError(t, err)
 	paid, err := a.sessions.GetCheckoutSession(a.asMerchant(), &paymentspbv1.GetCheckoutSessionRequest{CheckoutSessionId: lean.Id})
 	require.NoError(t, err)
-	require.Equal(t, "+97336001234", paid.PaymentIntent.Payer.GetPhone(), "a Bahraini dinar checkout reads a local number as Bahraini and keeps the full number")
+	require.Equal(t, "+97336001234", paid.PaymentIntent.CustomerDetails.GetPhone(), "a Bahraini dinar checkout reads a local number as Bahraini and keeps the full number")
 }
 
 func TestASharedPaymentLinkShowsAPictureOfWhatItAsksFor(t *testing.T) {
@@ -804,8 +805,10 @@ func TestAnswersThatAreDataCanNeverBeShownAsAPage(t *testing.T) {
 	)
 	type call struct{ name, method, host, path string }
 	data := []call{
-		{"the public API", http.MethodPost, api, paymentsv1connect.PaymentIntentServiceListPaymentIntentsProcedure},
-		{"the public REST API", http.MethodGet, api, "/v1/paymentIntents"},
+		{"the public API", http.MethodGet, api, "/v1/paymentIntents"},
+		{"a Connect call, which the API host does not take", http.MethodPost, api, paymentsv1connect.PaymentIntentServiceListPaymentIntentsProcedure},
+		{"the root of the API", http.MethodGet, api, "/"},
+		{"an unknown address on the API", http.MethodGet, api, "/nothing-here"},
 		{"a payment update", http.MethodPost, api, "/v1/gateways/gw_unknown/notifications"},
 		{"the dashboard API", http.MethodPost, dashboard, dashboardAPIPath + workspacev1connect.WorkspaceServiceGetWorkspaceProcedure},
 		{"the checkout API", http.MethodPost, checkout, checkoutv1connect.CheckoutServiceGetCheckoutProcedure},
@@ -815,8 +818,6 @@ func TestAnswersThatAreDataCanNeverBeShownAsAPage(t *testing.T) {
 		{"fidraq.js", http.MethodGet, checkout, "/v1/fidraq.js"},
 		{"a link preview picture", http.MethodGet, checkout, "/c/" + session.Id + "/image.png"},
 		{"the health check", http.MethodGet, api, "/health"},
-		{"an unknown address on the API", http.MethodGet, api, "/nothing-here"},
-		{"an unknown address on the dashboard", http.MethodGet, dashboard, "/nothing-here"},
 	}
 	for layout, router := range map[string]http.Handler{"one host": BuildRouter(a.deps), "three hosts": a.split()} {
 		answer := func(c call) http.Header {

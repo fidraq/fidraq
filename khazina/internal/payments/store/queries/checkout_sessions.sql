@@ -2,9 +2,10 @@
 INSERT INTO checkout_sessions (
   account_id, environment, payment_intent_id, payment_link_id,
   customer_name, customer_phone, customer_email, expires_at,
-  ui_mode, return_url, name_field, email_field, phone_field
+  ui_mode, return_url, name_field, email_field, phone_field,
+  created_at, updated_at
 ) VALUES (
-  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13
+  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $14
 )
 RETURNING *;
 
@@ -49,7 +50,7 @@ UPDATE checkout_sessions
 SET status = sqlc.arg(status),
     completed_at = sqlc.narg(completed_at),
     canceled_at = sqlc.narg(canceled_at),
-    updated_at = NOW()
+    updated_at = sqlc.arg(updated_at)
 WHERE id = sqlc.arg(id)
 RETURNING *;
 

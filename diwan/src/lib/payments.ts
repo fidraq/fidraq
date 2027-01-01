@@ -46,7 +46,7 @@ export function failureLabel(code: string): string {
 }
 
 const authentication: Record<Authentication_Result, () => string> = {
-  [Authentication_Result.UNSPECIFIED]: m.authentication_none,
+  [Authentication_Result.RESULT_UNSPECIFIED]: m.authentication_none,
   [Authentication_Result.AUTHENTICATED]: m.authentication_authenticated,
   [Authentication_Result.ATTEMPTED]: m.authentication_attempted,
   [Authentication_Result.FAILED]: m.authentication_failed,

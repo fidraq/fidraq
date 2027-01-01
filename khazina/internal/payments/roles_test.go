@@ -64,7 +64,7 @@ func TestMembersTakePaymentsButCannotChangeDomains(t *testing.T) {
 	s := newShop(t)
 	member := WithCaller(s.ctx, User{UserID: s.seed.Teammate(s.account, identitystore.OrganizationRoleMember).ID})
 
-	session, err := s.sessions.Create(member, CreateCheckoutSessionRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest, Money: Money{Amount: "1", Currency: "BHD"}})
+	session, err := s.sessions.Create(member, CreateCheckoutSessionRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest, Money: Money{Amount: "1.000", Currency: "BHD"}})
 	require.NoError(t, err)
 	_, err = s.sessions.Cancel(member, CancelCheckoutSessionRequest{ID: session.ID})
 	require.NoError(t, err)
@@ -82,7 +82,7 @@ func TestMembersTakePaymentsButCannotChangeDomains(t *testing.T) {
 
 func TestOnlyOwnersAndAdminsReadRawGatewayRequests(t *testing.T) {
 	s := newShop(t)
-	session, err := s.sessions.Create(s.asUser(), CreateCheckoutSessionRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest, Money: Money{Amount: "1", Currency: "BHD"}})
+	session, err := s.sessions.Create(s.asUser(), CreateCheckoutSessionRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest, Money: Money{Amount: "1.000", Currency: "BHD"}})
 	require.NoError(t, err)
 	member := WithCaller(s.ctx, User{UserID: s.seed.Teammate(s.account, identitystore.OrganizationRoleMember).ID})
 	admin := WithCaller(s.ctx, User{UserID: s.seed.Teammate(s.account, identitystore.OrganizationRoleAdmin).ID})

@@ -18,7 +18,7 @@ import { m } from "@/paraglide/messages"
 import { isolate } from "@/lib/bidi"
 
 const badges: Record<Notifications_State, { tone: Tone; label: () => string }> = {
-  [Notifications_State.UNSPECIFIED]: { tone: "neutral", label: () => m.gateway_updates_off() },
+  [Notifications_State.STATE_UNSPECIFIED]: { tone: "neutral", label: () => m.gateway_updates_off() },
   [Notifications_State.NOT_SET_UP]: { tone: "neutral", label: () => m.gateway_updates_off() },
   [Notifications_State.NEEDS_PUBLIC_URL]: { tone: "warning", label: () => m.gateway_updates_unreachable() },
   [Notifications_State.WAITING]: { tone: "info", label: () => m.gateway_updates_waiting() },
@@ -51,7 +51,7 @@ export function GatewayUpdates({ gateway, mode, onChanged }: { gateway: Gateway;
   const state = gateway.notifications?.state ?? Notifications_State.NOT_SET_UP
   const badge = badges[state]
   const reachable = state !== Notifications_State.NEEDS_PUBLIC_URL
-  const setUp = state !== Notifications_State.NOT_SET_UP && state !== Notifications_State.UNSPECIFIED
+  const setUp = state !== Notifications_State.NOT_SET_UP && state !== Notifications_State.STATE_UNSPECIFIED
   const needsFix = state === Notifications_State.REFUSED || state === Notifications_State.MISSING
 
   return (

@@ -267,26 +267,26 @@ export enum Organization_Role {
    *
    * @generated from enum value: ROLE_UNSPECIFIED = 0;
    */
-  UNSPECIFIED = 0,
+  ROLE_UNSPECIFIED = 0,
 
   /**
    * Owns the organization.
    *
-   * @generated from enum value: ROLE_OWNER = 1;
+   * @generated from enum value: OWNER = 1;
    */
   OWNER = 1,
 
   /**
    * Administers the organization.
    *
-   * @generated from enum value: ROLE_ADMIN = 2;
+   * @generated from enum value: ADMIN = 2;
    */
   ADMIN = 2,
 
   /**
    * A member of the organization.
    *
-   * @generated from enum value: ROLE_MEMBER = 3;
+   * @generated from enum value: MEMBER = 3;
    */
   MEMBER = 3,
 }

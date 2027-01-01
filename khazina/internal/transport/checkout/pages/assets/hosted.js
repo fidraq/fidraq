@@ -3,6 +3,7 @@
 
   const CHANNEL = "fidraq.v1"
   const data = JSON.parse(document.getElementById("checkout-data").textContent)
+  const KEY_REFUSALS = ["publishable_key_invalid", "publishable_key_wrong_mode"]
   const FINAL = new Set(["paid", "session_expired", "session_canceled", "unavailable"])
 
   const $ = (selector, root = document) => root.querySelector(selector)
@@ -247,7 +248,7 @@
     return report
   }
 
-  async function start(clientSecret) {
+  async function start({ secret, key }) {
     const label = payLabel()
     label.dataset.label = label.textContent
     $("[data-pay-form]").addEventListener("submit", pay)
@@ -260,10 +261,24 @@
     $("[data-pay-here]").addEventListener("click", payHere)
     $("[data-wait]").addEventListener("click", wait)
 
-    const fidraq = window.Fidraq({ locale: data.lang })
-    state.checkout = await fidraq.initCheckout({ clientSecret })
+    let fidraq
+    try {
+      fidraq = window.Fidraq(key, { locale: data.lang })
+    } catch (error) {
+      banner(t("error_generic"))
+      console.warn(`Fidraq: the embedded checkout was opened without a publishable key. ${error.message}`)
+      toParent({ type: "refused", reason: KEY_REFUSALS[0], message: error.message })
+      return
+    }
+    state.checkout = await fidraq.initCheckout({ clientSecret: secret })
     state.checkout.on("change", onChange)
     const element = state.checkout.createPaymentElement()
+    element.on("loaderror", ({ error }) => {
+      if (KEY_REFUSALS.includes(error.code)) {
+        banner(error.message)
+        toParent({ type: "refused", reason: error.code, message: error.message })
+      }
+    })
     element.mount("[data-payment-element]")
   }
 
@@ -280,7 +295,7 @@
         window.removeEventListener("message", onMessage)
         parentOrigin = event.origin
         reportSize?.()
-        resolve(message.secret)
+        resolve({ secret: message.secret, key: message.key })
       }
       window.addEventListener("message", onMessage)
       toParent({ type: "hello" })
@@ -288,9 +303,9 @@
   }
 
   const reportSize = watchSize()
-  const begin = (secret) => {
+  const begin = (opened) => {
     if (!FINAL.has(data.screen)) {
-      start(secret)
+      start(opened)
     } else if (data.screen === "paid") {
       paid(returnedHere())
     }
@@ -298,6 +313,6 @@
   if (data.embedded) {
     secretFromParent().then(begin)
   } else {
-    begin(data.clientSecret)
+    begin({ secret: data.clientSecret, key: data.key })
   }
 })()

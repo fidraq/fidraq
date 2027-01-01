@@ -200,7 +200,9 @@ func (w *connectWorld) storedPassword(id uuid.UUID) string {
 func (w *connectWorld) replaceSecret(id uuid.UUID, secret []byte) {
 	w.t.Helper()
 	row := w.row(id)
-	_, err := w.q.RotateGatewaySecret(w.ctx, store.RotateGatewaySecretParams{ID: id, Secret: secret, CheckedSecret: row.Secret, Capabilities: row.Capabilities})
+	now, err := w.q.Now(w.ctx)
+	require.NoError(w.t, err)
+	_, err = w.q.RotateGatewaySecret(w.ctx, store.RotateGatewaySecretParams{ID: id, Secret: secret, CheckedSecret: row.Secret, Capabilities: row.Capabilities, Now: now})
 	require.NoError(w.t, err)
 }
 

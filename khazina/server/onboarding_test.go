@@ -57,7 +57,7 @@ func TestOnboardingNamesThePersonAndCreatesTheirFirstAccount(t *testing.T) {
 	require.True(t, strings.HasPrefix(organization.Id, "org_"))
 	require.Equal(t, "Layla's organization", organization.DisplayName)
 	require.Equal(t, "Qahwa Roasters", organization.Accounts[0].DisplayName)
-	require.Equal(t, workspacepbv1.Organization_ROLE_OWNER, organization.Role)
+	require.Equal(t, workspacepbv1.Organization_OWNER, organization.Role)
 	require.Len(t, organization.Accounts, 1)
 	require.True(t, strings.HasPrefix(organization.Accounts[0].Id, "acct_"))
 

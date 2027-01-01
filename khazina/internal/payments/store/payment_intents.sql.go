@@ -15,8 +15,8 @@ import (
 )
 
 const createPaymentIntent = `-- name: CreatePaymentIntent :one
-INSERT INTO payment_intents (account_id, environment, amount_minor, currency, description, external_id, metadata)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO payment_intents (account_id, environment, amount_minor, currency, description, external_id, metadata, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)
 RETURNING id, account_id, environment, amount_minor, currency, status, cancellation_reason, description, external_id, metadata, succeeded_at, canceled_at, created_at, updated_at
 `
 
@@ -28,6 +28,7 @@ type CreatePaymentIntentParams struct {
 	Description *string
 	ExternalID  *string
 	Metadata    metadata.Metadata
+	CreatedAt   time.Time
 }
 
 func (q *Queries) CreatePaymentIntent(ctx context.Context, arg CreatePaymentIntentParams) (PaymentIntent, error) {
@@ -39,6 +40,7 @@ func (q *Queries) CreatePaymentIntent(ctx context.Context, arg CreatePaymentInte
 		arg.Description,
 		arg.ExternalID,
 		arg.Metadata,
+		arg.CreatedAt,
 	)
 	var i PaymentIntent
 	err := row.Scan(
@@ -291,8 +293,8 @@ SET status = $1,
     cancellation_reason = $2,
     succeeded_at = $3,
     canceled_at = $4,
-    updated_at = NOW()
-WHERE id = $5
+    updated_at = $5
+WHERE id = $6
 RETURNING id, account_id, environment, amount_minor, currency, status, cancellation_reason, description, external_id, metadata, succeeded_at, canceled_at, created_at, updated_at
 `
 
@@ -301,6 +303,7 @@ type UpdatePaymentIntentStatusParams struct {
 	CancellationReason *PaymentIntentCancellationReason
 	SucceededAt        *time.Time
 	CanceledAt         *time.Time
+	UpdatedAt          time.Time
 	ID                 uuid.UUID
 }
 
@@ -310,6 +313,7 @@ func (q *Queries) UpdatePaymentIntentStatus(ctx context.Context, arg UpdatePayme
 		arg.CancellationReason,
 		arg.SucceededAt,
 		arg.CanceledAt,
+		arg.UpdatedAt,
 		arg.ID,
 	)
 	var i PaymentIntent

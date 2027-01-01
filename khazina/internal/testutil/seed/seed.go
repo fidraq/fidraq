@@ -48,6 +48,7 @@ func (s *Seed) AccountWithOwner() (identitystore.Account, identitystore.User) {
 		OrganizationID: organization.ID,
 		UserID:         user.ID,
 		Role:           identitystore.OrganizationRoleOwner,
+		CreatedAt:      time.Now(),
 	})
 	require.NoError(s.t, err)
 
@@ -81,10 +82,11 @@ func (s *Seed) Gateway(accountID uuid.UUID, environment store.Environment) store
 		ID:            gateway.ID,
 		CheckedSecret: gateway.Secret,
 		Capabilities:  []byte(`{"card_brands":["mastercard","visa"],"currencies":["BHD"]}`),
+		Now:           s.now(),
 	})
 	require.NoError(s.t, err)
 
-	_, err = s.q.RouteCurrencies(ctx, store.RouteCurrenciesParams{AccountID: accountID, Environment: environment, Currencies: []string{"BHD"}, GatewayID: gateway.ID})
+	_, err = s.q.RouteCurrencies(ctx, store.RouteCurrenciesParams{AccountID: accountID, Environment: environment, Currencies: []string{"BHD"}, GatewayID: gateway.ID, Now: s.now()})
 	require.NoError(s.t, err)
 	gateway, err = s.q.GetGateway(ctx, gateway.ID)
 	require.NoError(s.t, err)
@@ -99,6 +101,7 @@ func (s *Seed) PaymentIntent(accountID uuid.UUID, environment store.Environment)
 		Environment: environment,
 		AmountMinor: 1000,
 		Currency:    "BHD",
+		CreatedAt:   s.now(),
 	})
 	require.NoError(s.t, err)
 	return intent
@@ -113,6 +116,7 @@ func (s *Seed) Session(intent store.PaymentIntent) store.CheckoutSession {
 		PaymentIntentID: intent.ID,
 		ExpiresAt:       s.now().Add(24 * time.Hour),
 		UiMode:          store.CheckoutUiModeHostedPage,
+		CreatedAt:       s.now(),
 	})
 	require.NoError(s.t, err)
 	return session
@@ -121,6 +125,7 @@ func (s *Seed) Session(intent store.PaymentIntent) store.CheckoutSession {
 func (s *Seed) AttemptParams(intent store.PaymentIntent, gatewayID uuid.UUID) store.InsertPaymentAttemptParams {
 	s.t.Helper()
 
+	now := s.now()
 	return store.InsertPaymentAttemptParams{
 		ID:                uuid.New(),
 		AccountID:         intent.AccountID,
@@ -132,7 +137,8 @@ func (s *Seed) AttemptParams(intent store.PaymentIntent, gatewayID uuid.UUID) st
 		PayerUserAgent:    "seed",
 		IdempotencyKey:    uuid.NewString(),
 		RequestHash:       make([]byte, 32),
-		ExpiresAt:         s.now().Add(15 * time.Minute),
+		ExpiresAt:         now.Add(15 * time.Minute),
+		CreatedAt:         now,
 	}
 }
 
@@ -147,13 +153,14 @@ func (s *Seed) Attempt(intent store.PaymentIntent, gatewayID uuid.UUID) store.Pa
 func (s *Seed) SetAttemptStatus(attempt store.PaymentAttempt, status store.PaymentAttemptStatus) store.PaymentAttempt {
 	s.t.Helper()
 
-	attempt, err := s.q.UpdatePaymentAttempt(context.Background(), StatusParams(attempt, status))
+	attempt, err := s.q.UpdatePaymentAttempt(context.Background(), StatusParams(attempt, status, s.now()))
 	require.NoError(s.t, err)
 	return attempt
 }
 
-func StatusParams(attempt store.PaymentAttempt, status store.PaymentAttemptStatus) store.UpdatePaymentAttemptParams {
+func StatusParams(attempt store.PaymentAttempt, status store.PaymentAttemptStatus, at time.Time) store.UpdatePaymentAttemptParams {
 	return store.UpdatePaymentAttemptParams{
+		UpdatedAt:     at,
 		ID:            attempt.ID,
 		Version:       attempt.Version,
 		Status:        status,
@@ -166,8 +173,8 @@ func StatusParams(attempt store.PaymentAttempt, status store.PaymentAttemptStatu
 func (s *Seed) CapturingParams(attempt store.PaymentAttempt) store.UpdatePaymentAttemptParams {
 	s.t.Helper()
 
-	params := StatusParams(attempt, store.PaymentAttemptStatusCapturing)
 	now := s.now()
+	params := StatusParams(attempt, store.PaymentAttemptStatusCapturing, now)
 	params.CapturingAt = &now
 	params.CaptureSentAt = &now
 	return params
@@ -199,6 +206,7 @@ func (s *Seed) Teammate(account identitystore.Account, role identitystore.Organi
 		OrganizationID: account.OrganizationID,
 		UserID:         user.ID,
 		Role:           role,
+		CreatedAt:      time.Now(),
 	})
 	require.NoError(s.t, err)
 	return user
@@ -206,7 +214,7 @@ func (s *Seed) Teammate(account identitystore.Account, role identitystore.Organi
 
 func (s *Seed) user(ctx context.Context, name string) identitystore.User {
 	s.t.Helper()
-	user, err := s.identity.UpsertUserByEmail(ctx, uuid.NewString()+"@example.com")
+	user, err := s.identity.UpsertUserByEmail(ctx, identitystore.UpsertUserByEmailParams{Email: uuid.NewString() + "@example.com", CreatedAt: time.Now()})
 	require.NoError(s.t, err)
 	require.NoError(s.t, s.identity.SetUserName(ctx, identitystore.SetUserNameParams{ID: user.ID, Name: name, UpdatedAt: time.Now()}))
 	user.Name = name

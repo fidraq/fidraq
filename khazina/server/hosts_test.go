@@ -49,7 +49,8 @@ func TestEachHostServesOnlyItsOwnSide(t *testing.T) {
 	require.Equal(t, http.StatusNotFound, status(t, h, http.MethodPost, "checkout.fidraq.test", payments))
 	require.Equal(t, http.StatusNotFound, status(t, h, http.MethodPost, "checkout.fidraq.test", dashboard))
 
-	require.Equal(t, http.StatusUnauthorized, status(t, h, http.MethodPost, "api.fidraq.test", payments))
+	require.Equal(t, http.StatusUnauthorized, status(t, h, http.MethodGet, "api.fidraq.test", "/v1/paymentIntents"))
+	require.Equal(t, http.StatusNotFound, status(t, h, http.MethodPost, "api.fidraq.test", payments), "the API host takes REST only")
 	require.Equal(t, http.StatusNotFound, status(t, h, http.MethodPost, "API.Fidraq.test", dashboard))
 	require.Equal(t, http.StatusNotFound, status(t, h, http.MethodPost, "api.fidraq.test", onDashboard(dashboard)))
 
@@ -89,7 +90,8 @@ func TestCheckoutHostShowsItsOwnNotFoundPage(t *testing.T) {
 
 	api := page(a.split(), "api.fidraq.test", "/pay/nothing-here", "en")
 	require.Equal(t, http.StatusNotFound, api.Code)
-	require.NotContains(t, api.Body.String(), "fd-stray", "the API host answers machines, so it keeps the plain not found")
+	require.NotContains(t, api.Body.String(), "fd-stray", "the API host answers machines, so it never shows a page")
+	require.Contains(t, api.Header().Get("Content-Type"), "json")
 
 	withDashboard := *a.deps
 	withDashboard.hosts = config.Hosts{API: "api.fidraq.test", Checkout: "pay.fidraq.test", Dashboard: "pay.fidraq.test", DashboardOrigin: "https://pay.fidraq.test"}
@@ -106,5 +108,7 @@ func TestOneHostServesBothSides(t *testing.T) {
 	a := newAPI(t, 100)
 	h := BuildRouter(a.deps)
 	require.Equal(t, http.StatusOK, status(t, h, http.MethodGet, "localhost:8080", "/assets/v1/fidraq.js"))
-	require.Equal(t, http.StatusUnauthorized, status(t, h, http.MethodPost, "localhost:8080", "/fidraq.payments.v1.PaymentIntentService/ListPaymentIntents"))
+	require.Equal(t, http.StatusUnauthorized, status(t, h, http.MethodGet, "localhost:8080", "/v1/paymentIntents"))
+	require.Equal(t, http.StatusUnauthorized, status(t, h, http.MethodPost, "localhost:8080", "/api/fidraq.payments.v1.PaymentIntentService/ListPaymentIntents"))
+	require.Equal(t, http.StatusNotFound, status(t, h, http.MethodPost, "localhost:8080", "/fidraq.payments.v1.PaymentIntentService/ListPaymentIntents"))
 }
