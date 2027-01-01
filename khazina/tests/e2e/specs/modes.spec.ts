@@ -14,12 +14,14 @@ import {
   fillCard,
   fillDetails,
   frictionlessCard,
+  layoutShift,
   passChallenge,
   paymentElement,
   paymentMethodDomain,
   publishableKey,
   sandboxMerchant,
   watchForPolicyViolations,
+  watchLayoutShift,
 } from '../fixtures/fidraq';
 
 const shop = 'https://shop.example';
@@ -68,11 +70,12 @@ function elementsPage(baseURL: string, key: string, clientSecret: string, custom
 function embeddedPage(baseURL: string, key: string, clientSecret: string) {
   return `<!doctype html><meta charset="utf-8"><title>Shop</title>
 <h1>Checkout</h1>
-<div id="checkout"></div>
+<div id="checkout" style="min-block-size: 640px"></div>
+<p>Questions about your order? Write to us.</p>
 <script src="${sdk(baseURL)}"></script>
 <script>
 (async () => {
-  const fidraq = Fidraq(${JSON.stringify(key)}, { locale: 'en' })
+  const fidraq = Fidraq(${JSON.stringify(key)}, { locale: new URLSearchParams(location.search).get('lang') || 'en' })
   const embedded = await fidraq.initEmbeddedCheckout({ clientSecret: ${JSON.stringify(clientSecret)} })
   embedded.mount('#checkout')
 })()
@@ -187,6 +190,38 @@ test('a merchant embeds the checkout, 3-D Secure opens over their page and the c
   const paid = await checkoutStatus(merchant, session.id);
   expect(paid.state).toBe(CheckoutSession_State.COMPLETE);
   expect(violations).toEqual([]);
+});
+
+test('the embedded checkout and the merchant page around it never move while the card form loads', async ({ page, baseURL }) => {
+  test.setTimeout(240000);
+  const merchant = await sandboxMerchant();
+  await paymentMethodDomain(merchant, 'shop.example');
+  const session = await checkoutSession(merchant, '6.000', 'Order 5002', CheckoutSession_UiMode.EMBEDDED_PAGE, `${shop}/thanks`);
+  await serveShop(page, shop, embeddedPage(baseURL!, await publishableKey(merchant), session.clientSecret));
+  await watchLayoutShift(page);
+  const measured: string[] = [];
+  for (const [device, width, height] of [['phone', 390, 844], ['desktop', 1440, 900]] as const) {
+    for (const [lang, scheme] of [['en', 'light'], ['ar', 'dark']] as const) {
+      await page.setViewportSize({ width, height });
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto(`${shop}/checkout?lang=${lang}`);
+      const embedded = page.frameLocator('#checkout iframe');
+      await cardFormReady(embedded);
+      await expect(embedded.locator('[data-pay]')).toBeEnabled();
+      await expect(embedded.locator('.element-placeholder'), 'the card form took the placeholder\'s place').toHaveCount(0);
+      const frame = page.locator('#checkout iframe');
+      const inside = (await (await frame.elementHandle())!.contentFrame())!;
+      await inside.evaluate(() => document.fonts.ready);
+      const drawn = () => inside.evaluate(() => Math.ceil(document.documentElement.getBoundingClientRect().height));
+      await expect.poll(async () => (await frame.evaluate((f: HTMLIFrameElement) => f.offsetHeight)) - (await drawn()), 'the merchant page gave the frame the height the checkout asked for').toBe(0);
+      const framed = await layoutShift(inside);
+      const around = await layoutShift(page);
+      measured.push(`${device} ${lang} ${scheme}: embedded ${framed.toFixed(4)}, merchant page ${around.toFixed(4)}`);
+      expect(framed, `the embedded checkout on a ${device} in ${lang} is drawn styled and at its final size from its first frame`).toBeLessThan(0.01);
+      expect(around, `the merchant page on a ${device} in ${lang} barely moves when the frame takes the checkout's height`).toBeLessThan(0.01);
+    }
+  }
+  console.log(`layout shift while the embedded card form loads\n${measured.join('\n')}`);
 });
 
 test('confirm before the element is ready answers instead of hanging, and the element comes back after unmount or destroy', async ({ page, baseURL }) => {
