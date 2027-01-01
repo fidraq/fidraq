@@ -42,7 +42,7 @@ func (r Requirement) valid() bool {
 	return false
 }
 
-func (f CustomerFields) clean() (CustomerFields, error) {
+func (f CustomerFields) Clean() (CustomerFields, error) {
 	for field, r := range map[string]Requirement{"customer_fields.name": f.Name, "customer_fields.email": f.Email, "customer_fields.phone": f.Phone} {
 		if !r.valid() {
 			return f, invalid(reason.FieldNotInList, reason.Params{"field": field})

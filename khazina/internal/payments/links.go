@@ -145,7 +145,7 @@ func (r CreatePaymentLinkRequest) clean() (linkInput, error) {
 	if in.Description == "" {
 		return in, invalid(reason.DescriptionRequired)
 	}
-	if in.Fields, err = r.Fields.clean(); err != nil {
+	if in.Fields, err = r.Fields.Clean(); err != nil {
 		return in, err
 	}
 	in.Metadata, err = validMetadata(r.Metadata)

@@ -138,11 +138,16 @@ type Checkout struct {
 	Assets   Assets
 	Summary  Summary
 	Screen   Screen
-	Brands   []Brand
 	Customer Customer
 	Embedded bool
 	Element  string
 	Data     any
+	Preview  *Preview
+}
+
+type Preview struct {
+	Origin        string
+	CurrencyNames string
 }
 
 type Element struct {
@@ -165,11 +170,9 @@ func (c Checkout) shows(s Screen) bool {
 }
 
 type Link struct {
-	Copy          Copy
-	Assets        Assets
-	Summary       Summary
-	PreviewOrigin string
-	CurrencyNames string
+	Copy    Copy
+	Assets  Assets
+	Summary Summary
 }
 
 type Return struct {
@@ -199,13 +202,6 @@ func direction(kind string) string {
 
 const deviceTheme = "device"
 
-func linkBody(previewOrigin, currencyNames string) templ.Attributes {
-	if previewOrigin == "" {
-		return templ.Attributes{"data-theme": deviceTheme}
-	}
-	return templ.Attributes{"data-preview-origin": previewOrigin, "data-currency-names": currencyNames}
-}
-
 func payTemplate(c Copy, s Summary) templ.Attributes {
 	if !s.Preview {
 		return nil
@@ -213,8 +209,17 @@ func payTemplate(c Copy, s Summary) templ.Attributes {
 	return templ.Attributes{"data-template": c.T("pay")}
 }
 
-func bodyClass(embedded bool) templ.Attributes {
-	if embedded {
+func (c Checkout) summary() Summary {
+	s := c.Summary
+	s.Preview = c.Preview != nil
+	return s
+}
+
+func (c Checkout) body() templ.Attributes {
+	switch {
+	case c.Preview != nil:
+		return templ.Attributes{"data-theme": deviceTheme, "data-preview-origin": c.Preview.Origin, "data-currency-names": c.Preview.CurrencyNames}
+	case c.Embedded:
 		return templ.Attributes{"class": "embedded"}
 	}
 	return templ.Attributes{"data-theme": deviceTheme}

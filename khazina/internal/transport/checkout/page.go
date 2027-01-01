@@ -502,19 +502,24 @@ func (p *Pages) link(w http.ResponseWriter, r *http.Request) {
 		p.render(w, ctx, http.StatusOK, nil, "'none'", pages.LinkPage(pages.Link{Copy: c, Assets: p.assets.Paths, Summary: summary}))
 		return
 	}
-	p.render(w, ctx, http.StatusOK, nil, "'none'", pages.CheckoutPage(pages.Checkout{
+	checkout := p.linkCheckout(c, summary, page.Form, page.Currency)
+	checkout.Data = pageData{
+		Link:   keepLanguage(r, "/l/"+publicid.Encode(publicid.Link, linkID), c),
+		Lang:   c.Lang.String(),
+		Screen: pages.ScreenPay,
+		Text:   c.Texts(pages.HostedTexts),
+	}
+	p.render(w, ctx, http.StatusOK, nil, "'none'", pages.CheckoutPage(checkout))
+}
+
+func (p *Pages) linkCheckout(c pages.Copy, summary pages.Summary, form payments.CustomerForm, currency money.Currency) pages.Checkout {
+	return pages.Checkout{
 		Copy:     c,
 		Assets:   p.assets.Paths,
 		Summary:  summary,
 		Screen:   pages.ScreenPay,
-		Customer: customerFields(payments.CustomerDetails{}, payments.CustomerDetails{}, page.Form, page.Currency),
-		Data: pageData{
-			Link:   keepLanguage(r, "/l/"+publicid.Encode(publicid.Link, linkID), c),
-			Lang:   c.Lang.String(),
-			Screen: pages.ScreenPay,
-			Text:   c.Texts(pages.HostedTexts),
-		},
-	}))
+		Customer: customerFields(payments.CustomerDetails{}, payments.CustomerDetails{}, form, currency),
+	}
 }
 
 func (p *Pages) linkPreview(w http.ResponseWriter, r *http.Request) {
@@ -524,13 +529,19 @@ func (p *Pages) linkPreview(w http.ResponseWriter, r *http.Request) {
 		p.failed(w, ctx, c, err)
 		return
 	}
-	p.render(w, ctx, http.StatusOK, nil, p.dashboard, pages.LinkPage(pages.Link{
-		Copy:          c,
-		Assets:        p.assets.Paths,
-		Summary:       pages.Summary{Preview: true, Legal: p.legal},
-		PreviewOrigin: p.dashboard,
-		CurrencyNames: string(names),
-	}))
+	query := r.URL.Query()
+	fields, err := payments.CustomerFields{
+		Name:  payments.Requirement(query.Get("name")),
+		Email: payments.Requirement(query.Get("email")),
+		Phone: payments.Requirement(query.Get("phone")),
+	}.Clean()
+	if err != nil {
+		p.render(w, ctx, http.StatusUnprocessableEntity, nil, p.dashboard, pages.MessagePage(pages.Message{Copy: c, Legal: p.legal, Assets: p.assets.Paths, Title: c.T("error_generic")}))
+		return
+	}
+	checkout := p.linkCheckout(c, pages.Summary{Legal: p.legal, OtherLanguage: withLanguage(r.URL, c.Other())}, fields.Form(), "")
+	checkout.Preview = &pages.Preview{Origin: p.dashboard, CurrencyNames: string(names)}
+	p.render(w, ctx, http.StatusOK, nil, p.dashboard, pages.CheckoutPage(checkout))
 }
 
 type openedLink struct {
