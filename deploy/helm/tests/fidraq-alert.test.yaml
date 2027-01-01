@@ -136,3 +136,70 @@ tests:
       - eval_time: 30m
         alertname: FidraqDatabaseMetricsMissing
         exp_alerts: []
+
+  - name: one of two database instances missing or down for 15 minutes pages, another namespace's and another database's instances do not count
+    interval: 1m
+    input_series:
+      - series: 'cnpg_collector_up{namespace="default",pod="fidraq-db-1"}'
+        values: '1x40'
+      - series: 'cnpg_collector_up{namespace="default",pod="fidraq-db-2"}'
+        values: '1x4 0x35'
+      - series: 'cnpg_collector_up{namespace="default",pod="fidraq-db-restore-check-1"}'
+        values: '1x40'
+      - series: 'cnpg_collector_up{namespace="elsewhere",pod="fidraq-db-2"}'
+        values: '1x40'
+    alert_rule_test:
+      - eval_time: 18m
+        alertname: FidraqDatabaseInstanceDown
+        exp_alerts: []
+      - eval_time: 21m
+        alertname: FidraqDatabaseInstanceDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: default
+            exp_annotations:
+              summary: Fidraq's database is running on fewer copies than it should
+              description: Fewer than 2 Postgres instances of fidraq-db in default have been up for 15 minutes. Payments work while one instance is up, but once only one is left nothing can take over from it. Run kubectl get pods,clusters.postgresql.cnpg.io -n default to see which one is missing and why.
+
+  - name: both database instances up, and a short restart of one, stay quiet
+    interval: 1m
+    input_series:
+      - series: 'cnpg_collector_up{namespace="default",pod="fidraq-db-1"}'
+        values: '1x40'
+      - series: 'cnpg_collector_up{namespace="default",pod="fidraq-db-2"}'
+        values: '1x9 _x10 1x20'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: FidraqDatabaseInstanceDown
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: FidraqDatabaseInstanceDown
+        exp_alerts: []
+
+  - name: an instance whose metrics are gone, and every instance reporting down, both page
+    interval: 1m
+    input_series:
+      - series: 'cnpg_collector_up{namespace="default",pod="fidraq-db-1"}'
+        values: '1x40 0x40'
+      - series: 'cnpg_collector_up{namespace="default",pod="fidraq-db-2"}'
+        values: '1x4 stale _x34 0x40'
+    alert_rule_test:
+      - eval_time: 21m
+        alertname: FidraqDatabaseInstanceDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: default
+            exp_annotations:
+              summary: Fidraq's database is running on fewer copies than it should
+              description: Fewer than 2 Postgres instances of fidraq-db in default have been up for 15 minutes. Payments work while one instance is up, but once only one is left nothing can take over from it. Run kubectl get pods,clusters.postgresql.cnpg.io -n default to see which one is missing and why.
+      - eval_time: 60m
+        alertname: FidraqDatabaseInstanceDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: default
+            exp_annotations:
+              summary: Fidraq's database is running on fewer copies than it should
+              description: Fewer than 2 Postgres instances of fidraq-db in default have been up for 15 minutes. Payments work while one instance is up, but once only one is left nothing can take over from it. Run kubectl get pods,clusters.postgresql.cnpg.io -n default to see which one is missing and why.
