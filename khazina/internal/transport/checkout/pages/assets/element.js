@@ -253,7 +253,6 @@
         }
         const fields = ROLES.map((role) => `card.${role}`)
         const roleOf = (field) => ROLES.find((role) => field === role || field === `card.${role}` || field === selectors[role])
-        const next = { number: "expiryMonth", expiryMonth: "expiryYear", expiryYear: "securityCode" }
         const moveTo = (role) => {
           const frame = document.getElementById(selectors[role])
           if (frame instanceof HTMLIFrameElement) {
@@ -261,7 +260,6 @@
           }
           gateway.setFocus(`card.${role}`)
         }
-        const longNumbers = new Set(["maestro", "unionpay"])
         let updated = null
         pinSizes()
         await new Promise((resolve, reject) => {
@@ -319,12 +317,6 @@
             return
           }
           ui.validity(role, verdictOf(result))
-          if (!result.isValid || cursor() !== role) {
-            return
-          }
-          if (next[role] && !(role === "number" && longNumbers.has(state.brand))) {
-            moveTo(next[role])
-          }
         })
         gateway.onEmptinessChange(["card.securityCode"], (_, result) => {
           if (!result.isEmpty) {
@@ -398,6 +390,23 @@
       inside = here
       post({ type: here ? "focus" : "blur" })
     }
+  }
+
+  function watchEarlyFocus() {
+    const placeholderOf = (target) => ROLES.find((role) => target === document.getElementById(INPUTS[role])) ?? null
+    document.addEventListener("focusin", (event) => {
+      if (!state.cardReady) {
+        state.wanted = placeholderOf(event.target)
+      }
+    })
+    document.addEventListener("pointerdown", (event) => {
+      if (!placeholderOf(event.target)) {
+        state.wanted = null
+      }
+    })
+    window.addEventListener("blur", () => {
+      state.wanted = null
+    })
   }
 
   function watchFocus() {
@@ -572,13 +581,6 @@
         postComplete()
       })
     }
-    const name = $('input[name="name"]:not([data-locked])')
-    name?.addEventListener("keydown", (event) => {
-      if (event.key === "Backspace" && name.value === "" && !event.repeat) {
-        event.preventDefault()
-        state.card?.focus("securityCode")
-      }
-    })
   }
 
   let phonePicker = false
@@ -707,16 +709,6 @@
     if (state.card) {
       return
     }
-    for (const [role, id] of Object.entries(INPUTS)) {
-      document.getElementById(id)?.addEventListener("pointerdown", () => {
-        if (!state.cardReady) {
-          state.wanted = role
-        }
-      })
-    }
-    window.addEventListener("blur", () => {
-      state.wanted = null
-    })
     const [prepare] = await Promise.allSettled([prepared, checked])
     if (state.checkout?.state !== "OPEN") {
       return
@@ -1341,6 +1333,7 @@
     loadScript(src).catch(() => {})
   }
   watchContact()
+  watchEarlyFocus()
   watchFocus()
   watchPhonePicker()
   const hello = () => window.parent.postMessage({ fidraq: CHANNEL, type: "hello" }, "*")

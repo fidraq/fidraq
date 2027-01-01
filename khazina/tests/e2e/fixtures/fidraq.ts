@@ -197,6 +197,46 @@ export async function cardFormReady(page: Page | FrameLocator, element: FrameLoc
   expect(narrow, 'every secure card field takes real space in its cell').toEqual([]);
 }
 
+export async function recordCardVerdicts(page: Page) {
+  await page.addInitScript(() => {
+    if (!location.pathname.endsWith('/element')) return;
+    const verdicts: string[] = [];
+    let gateway: object | undefined;
+    Object.defineProperty(window, 'fidraqCardVerdicts', { value: verdicts });
+    Object.defineProperty(window, 'PaymentSession', {
+      configurable: true,
+      get: () => gateway,
+      set(value: object) {
+        gateway = new Proxy(value, {
+          get(target, key) {
+            const member = Reflect.get(target, key);
+            if (key !== 'onValidityChange' || typeof member !== 'function') return typeof member === 'function' ? member.bind(target) : member;
+            return (fields: string[], callback: (field: string, result: { isValid: boolean; errorReason?: string }) => void) =>
+              member.call(target, fields, (field: string, result: { isValid: boolean; errorReason?: string }) => {
+                callback(field, result);
+                verdicts.push(result.isValid ? `${field} valid` : `${field} invalid ${result.errorReason ?? ''}`.trim());
+              });
+          },
+        });
+      },
+    });
+  });
+}
+
+export async function cardVerdicts(element: FrameLocator): Promise<string[]> {
+  return element.locator('body').evaluate(() => [...(window as unknown as { fidraqCardVerdicts: string[] }).fidraqCardVerdicts]);
+}
+
+export async function gatewayJudged(element: FrameLocator, id: string, verdict: 'valid' | 'invalid') {
+  await expect
+    .poll(async () => (await cardVerdicts(element)).filter((v) => v.startsWith(`#${id} `)).at(-1)?.split(' ')[1], { message: `the gateway calls ${id} ${verdict}; its sandbox can take a while to check a number`, timeout: 20000 })
+    .toBe(verdict);
+}
+
+export function typedAs(digits: string) {
+  return new RegExp(`^${digits.split('').join(' ?')}$`);
+}
+
 export function cardField(element: FrameLocator, id: string) {
   return element.frameLocator(`iframe[id="#${id}"]`).locator('input:not([aria-hidden="true"])');
 }
@@ -220,7 +260,7 @@ export async function fillCard(element: FrameLocator, card: typeof challengeCard
     const input = cardField(element, id);
     await input.click();
     await input.pressSequentially(value, { delay: 20 });
-    await expect(input, `the ${id} box holds exactly what was typed`).toHaveValue(new RegExp(`^${value.split('').join(' ?')}$`));
+    await expect(input, `the ${id} box holds exactly what was typed`).toHaveValue(typedAs(value));
   }
 }
 

@@ -6,6 +6,7 @@ import { CheckoutSession_State, CustomerFields_Requirement, CheckoutSession_UiMo
 import { test, expect } from '../fixtures/test';
 import {
   api,
+  cardField,
   cardFormReady,
   challengeCard,
   checkoutSession,
@@ -20,6 +21,7 @@ import {
   paymentMethodDomain,
   publishableKey,
   sandboxMerchant,
+  typedAs,
   watchForPolicyViolations,
   watchLayoutShift,
 } from '../fixtures/fidraq';
@@ -124,6 +126,54 @@ test('a merchant builds their own page with fidraq.js elements, the element asks
   expect(intent.customerDetails?.email).toBe('abualbaqa.alrundi@example.com');
   expect(intent.customerDetails?.name).toBe('Saleh Al-Rundi');
   expect(violations).toEqual([]);
+});
+
+test('a click on a card box before the card form is ready puts the cursor there once it is, unless the customer has moved on', async ({ page, baseURL }) => {
+  const merchant = await sandboxMerchant();
+  await paymentMethodDomain(merchant, 'shop.example');
+  const session = await checkoutSession(merchant, '4.500', 'Order 4002', CheckoutSession_UiMode.ELEMENTS, `${shop}/thanks?session={CHECKOUT_SESSION_ID}`);
+  await serveShop(page, shop, elementsPage(baseURL!, await publishableKey(merchant), session.clientSecret));
+  const element = paymentElement(page);
+  const email = element.locator('input[name="email"]');
+  const lit = element.locator('[data-cell][data-focus]');
+  let holding = true;
+  const held: Array<() => void> = [];
+  await page.route('**/form/version/*/merchant/*/session.js', async (route) => {
+    if (holding) await new Promise<void>((resolve) => held.push(resolve));
+    await route.continue();
+  });
+  const started = async () => {
+    await expect.poll(() => held.length, { message: "the gateway's card form script is held" }).toBeGreaterThan(0);
+    await expect.poll(() => element.locator('body').evaluate(() => document.readyState), { message: "the element's own script has run" }).not.toBe('loading');
+  };
+  const release = () => {
+    holding = false;
+    held.splice(0).forEach((resume) => resume());
+  };
+
+  await page.goto(`${shop}/basket`, { waitUntil: 'commit' });
+  await started();
+  await expect(element.locator('.cells[data-loading]'), 'the card form is still loading').toBeAttached();
+  await element.locator('#card-number').click();
+  await email.click();
+  await page.keyboard.type('abualbaqa.alrundi@example.com');
+  release();
+  await cardFormReady(page);
+  await page.keyboard.type('.sa');
+  await expect(email, 'the customer moved on to the email, so the card form arriving leaves the cursor there').toBeFocused();
+  await expect(email, 'and every key lands in the email').toHaveValue('abualbaqa.alrundi@example.com.sa');
+  await expect(lit, 'no card box takes the cursor').toHaveCount(0);
+
+  holding = true;
+  await page.reload({ waitUntil: 'commit' });
+  await started();
+  await expect(element.locator('.cells[data-loading]')).toBeAttached();
+  await element.locator('#card-number').click();
+  release();
+  await cardFormReady(page);
+  await expect(lit, 'the card number the customer clicked gets the cursor once the card form is ready').toHaveAttribute('data-focus', 'number');
+  await page.keyboard.type(frictionlessCard.number);
+  await expect(cardField(element, 'card-number')).toHaveValue(typedAs(frictionlessCard.number));
 });
 
 test('a merchant who asks the details on their own page turns the fields off and passes them to confirm', async ({ page, baseURL }) => {

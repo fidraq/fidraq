@@ -381,6 +381,16 @@
   color: var(--muted);
 }
 
+.return-link {
+  color: inherit;
+  text-decoration-color: var(--line);
+  text-underline-offset: 3px;
+}
+
+.return-link:hover {
+  text-decoration-color: currentColor;
+}
+
 .status-close {
   margin-block-start: calc(var(--space) * 3);
   color: var(--faint);
