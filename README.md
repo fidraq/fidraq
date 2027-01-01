@@ -48,7 +48,7 @@ curl -X POST https://api.fidraq.com/v1/checkoutSessions \
   -u "$FIDRAQ_SECRET_KEY:" \
   -H "Idempotency-Key: $(uuidgen)" \
   -H "Content-Type: application/json" \
-  -d '{"amount": "150.00", "currencyCode": "SAR", "description": "Order 1001"}'
+  -d '{"amount": "15.000", "currencyCode": "BHD", "description": "Order 1001"}'
 ```
 
 The [quickstart](https://docs.fidraq.com/quickstart/) goes on with test cards and reading the result.
