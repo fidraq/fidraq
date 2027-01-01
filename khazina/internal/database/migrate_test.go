@@ -63,6 +63,30 @@ func TestAServerWhoseFirstTryHangsConnectsOnceTheDatabaseAnswers(t *testing.T) {
 	}
 }
 
+func TestAServerStopsWithAPlainReasonWhenALaterStartupConnectionHangs(t *testing.T) {
+	for logins, stopped := range map[int]string{
+		1: "migrate identity: connect",
+		2: "migrate payments: connect",
+		3: "migrate river",
+		4: "connect to set the search path",
+	} {
+		t.Run(stopped, func(t *testing.T) {
+			t.Parallel()
+			writer, dsn := testutil.StartMovingWriter(t, testutil.EmptyDB(t))
+			writer.ServeLoginsThenGoSilent(logins)
+			done := make(chan error, 1)
+			go func() { done <- database.Migrate(context.Background(), dsn) }()
+			select {
+			case err := <-done:
+				require.ErrorContains(t, err, stopped)
+			case <-time.After(30 * time.Second):
+				writer.Become(testutil.WriterGone)
+				t.Fatal("the server kept waiting on a connection that never answered")
+			}
+		})
+	}
+}
+
 var oneTransaction = regexp.MustCompile(`(?im)^\s*(begin|commit|rollback|start\s+transaction|vacuum|create\s+(unique\s+)?index\s+concurrently|drop\s+index\s+concurrently|alter\s+system|reindex\s+.*concurrently)\b`)
 
 func TestEveryMigrationRunsInOneTransactionSoAStoppedOneLeavesNothingBehind(t *testing.T) {

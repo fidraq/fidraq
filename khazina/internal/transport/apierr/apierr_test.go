@@ -5,10 +5,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connectproto"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/text/language"
@@ -19,6 +22,7 @@ import (
 	"github.com/fidraq/fidraq/khazina/internal/payments"
 	"github.com/fidraq/fidraq/khazina/internal/payments/store"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
+	"github.com/fidraq/fidraq/khazina/internal/testutil"
 )
 
 type sent struct {
@@ -155,12 +159,47 @@ func violations(t *testing.T, err *connect.Error) []*errdetails.BadRequest_Field
 	return nil
 }
 
+func refusedWith(t *testing.T, code string) error {
+	t.Helper()
+	writer, dsn := testutil.StartMovingWriter(t, "postgres://fidraq:fidraq@127.0.0.1:1/fidraq?sslmode=disable")
+	writer.RefuseLoginsWith(code)
+	_, err := pgconn.Connect(context.Background(), dsn)
+	var refused *pgconn.PgError
+	require.ErrorAs(t, err, &refused)
+	require.Equal(t, code, refused.Code)
+	return err
+}
+
+func TestADatabaseWithNoFreeConnectionIsATryAgainThatStillAlerts(t *testing.T) {
+	var logs bytes.Buffer
+	ctx := zerolog.New(&logs).WithContext(arabic())
+
+	out := decode(t, From(ctx, fmt.Errorf("begin: %w", refusedWith(t, "53300"))))
+
+	require.Equal(t, connect.CodeUnavailable, out.code)
+	require.Equal(t, string(reason.ServiceUnavailable), out.info.GetReason())
+	require.Contains(t, logs.String(), `"alert":"internal_error"`, "a database with no free connection is ours to fix, so it must still alert")
+}
+
 func TestADatabaseThatStayedAwayIsATryAgainNotOurBugAndNotTheGateway(t *testing.T) {
 	away := fmt.Errorf("begin: %w", fmt.Errorf("%w for 20s: dial tcp 10.1.2.3:5432: connection refused", database.ErrDatabaseAway))
+	_, refused := pgconn.Connect(context.Background(), "postgres://fidraq:fidraq@127.0.0.1:1/fidraq?sslmode=disable")
+	require.Error(t, refused)
+	silent, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, silent.Close()) })
+	limited, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	_, hung := pgconn.Connect(limited, "postgres://fidraq:fidraq@"+silent.Addr().String()+"/fidraq?sslmode=disable")
+	require.ErrorIs(t, hung, context.DeadlineExceeded)
+	stopping := refusedWith(t, "57P01")
 	for name, err := range map[string]error{
-		"alone":                       away,
-		"while recording a bank call": errors.Join(&payments.Error{Kind: payments.ErrGateway, Reason: reason.GatewayUnavailable}, away),
-		"inside a service error":      &payments.Error{Kind: payments.ErrConflict, Reason: reason.SessionCanceled, Cause: away},
+		"alone": away,
+		"a connection refused right after the writer answered":             fmt.Errorf("begin: %w", refused),
+		"a connection that never answered right after the writer answered": fmt.Errorf("begin: %w", hung),
+		"a login refused because the database is stopping":                 fmt.Errorf("begin: %w", stopping),
+		"while recording a bank call":                                      errors.Join(&payments.Error{Kind: payments.ErrGateway, Reason: reason.GatewayUnavailable}, away),
+		"inside a service error":                                           &payments.Error{Kind: payments.ErrConflict, Reason: reason.SessionCanceled, Cause: away},
 	} {
 		var logs bytes.Buffer
 		ctx := zerolog.New(&logs).WithContext(arabic())
