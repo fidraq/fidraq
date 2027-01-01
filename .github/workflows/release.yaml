@@ -20,6 +20,7 @@ jobs:
     secrets: inherit
     with:
       image_name: khazina
+      description: Fidraq's API and checkout pages.
       context_path: ./khazina
       build_args: VERSION=${{ github.ref_name }}
 
@@ -29,6 +30,7 @@ jobs:
     secrets: inherit
     with:
       image_name: diwan
+      description: Fidraq's merchant dashboard.
       context_path: .
       dockerfile_name: diwan/Dockerfile
       target: prod
