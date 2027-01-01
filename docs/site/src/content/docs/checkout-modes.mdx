@@ -58,7 +58,7 @@ If you ask for these details on your own page instead, turn those fields off in 
 
 A payment link opens a new checkout when the customer continues, and that checkout's element asks for the link's fields.
 
-The element emits `ready`, `change`, `focus`, `blur`, and `loaderror` if it cannot load within 30 seconds, most often because the site is not a payment method domain. Types are at `/v1/fidraq.d.ts`.
+The element emits `ready`, `change`, `focus`, `blur`, and `loaderror` if it cannot load within 30 seconds, most often because the site is not a payment method domain. `focus` fires when the cursor comes into the element and `blur` when it leaves it, not on each move between its own boxes. Types are at `/v1/fidraq.d.ts`.
 
 The publishable key must be the key of the account and the mode that made the session. `Fidraq()` throws a `FidraqUsageError` with the code `invalid_publishable_key` when the key is missing or does not start with `pk_test_` or `pk_live_`. Fidraq checks the rest when the page loads, and nothing can be paid until the key is right, so you see the mistake the first time you open the page:
 
