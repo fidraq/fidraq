@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.1.0-rc.6](https://github.com/fidraq/fidraq/compare/v0.1.0-rc.5...v0.1.0-rc.6) (2027-01-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* **api:** freeze the v0.1 API: one wire shape, REST only, a publishable key, gateway requests in the dashboard ([#47](https://github.com/fidraq/fidraq/issues/47))
+
+### Features
+
+* **api:** freeze the v0.1 API: one wire shape, REST only, a publishable key, gateway requests in the dashboard ([#47](https://github.com/fidraq/fidraq/issues/47)) ([d183c0b](https://github.com/fidraq/fidraq/commit/d183c0baf21c12208d9f77b6a95d9135784c1fdf))
+* **checkout:** a payment link opens straight into its checkout ([#54](https://github.com/fidraq/fidraq/issues/54)) ([1507e91](https://github.com/fidraq/fidraq/commit/1507e91fb56f9c6a65b0b99d36f2f5f6da0ec827))
+
+
+### Fixes
+
+* **checkout:** only the box with the cursor looks focused, also when it is ours ([#57](https://github.com/fidraq/fidraq/issues/57)) ([cbb2d54](https://github.com/fidraq/fidraq/commit/cbb2d5417b9f677b39a8a6900a53b3cb1f3317ff))
+* **checkout:** the embedded checkout no longer jumps when it first appears ([#55](https://github.com/fidraq/fidraq/issues/55)) ([b75842a](https://github.com/fidraq/fidraq/commit/b75842ad9c297b2f252b45928c19ab19b9a9d296))
+* **deps:** patch the OpenTelemetry exporters, glob and minimatch advisories ([#49](https://github.com/fidraq/fidraq/issues/49)) ([c553d54](https://github.com/fidraq/fidraq/commit/c553d54972947435921b5cd457a28236b537769e))
+* **diwan:** answer 404 for paths that are not the dashboard's ([#51](https://github.com/fidraq/fidraq/issues/51)) ([c81f42b](https://github.com/fidraq/fidraq/commit/c81f42beed2df7d3c4b299742a73e26e0c10184b))
+* **khazina:** no database connect, ping or startup step can hang past 2 seconds ([#46](https://github.com/fidraq/fidraq/issues/46)) ([a049c65](https://github.com/fidraq/fidraq/commit/a049c65c241a0530902123dfc3c48158c99cbc23))
+
 ## [0.1.0-rc.5](https://github.com/fidraq/fidraq/compare/v0.1.0-rc.4...v0.1.0-rc.5) (2026-12-27)
 
 
