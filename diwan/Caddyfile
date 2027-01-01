@@ -32,7 +32,22 @@
 	}
 
 	handle {
-		try_files {path} /index.html
-		file_server
+		@file file
+		handle @file {
+			file_server
+		}
+
+		@app path / /welcome /sign-in /acct_*
+		handle @app {
+			rewrite * /index.html
+			file_server
+		}
+
+		handle {
+			rewrite * /index.html
+			file_server {
+				status 404
+			}
+		}
 	}
 }
