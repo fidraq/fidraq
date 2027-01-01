@@ -38,6 +38,7 @@ const orders: Record<Lang, { amount: string; currencyCode: string; description: 
   ar: { amount, currencyCode, description: 'طلب 1001' },
 };
 const shop: Record<Lang, string> = { en: 'Gharnata Coffee', ar: 'قهوة غرناطة' };
+const langs: Lang[] = ['en', 'ar'];
 const payer = { email: 'abualbaqa.alrundi@example.com', name: 'Saleh Al-Rundi' };
 
 function env(name: string): string {
@@ -355,7 +356,7 @@ function masked(text: string, gatewayAnswer: string): string {
   return hosted;
 }
 
-async function record(browser: Browser, merchant: Merchant, hooks: string, lang: Lang, safari?: (sessionUrl: string, name: string, lang: Lang) => Promise<void>): Promise<Run> {
+async function record(browser: Browser, merchant: Merchant, hooks: string, lang: Lang, safari?: (sessionUrl: string, name: string, lang: Lang) => Promise<void>): Promise<{ run: Run; paymentIntentId: string }> {
   await dashboardApi(WorkspaceService, merchant.token).updateAccount({ accountId: merchant.accountId, account: { displayName: shop[lang] }, updateMask: { paths: ['display_name'] } });
   const link = (await call(merchant, 'POST', '/v1/paymentLinks', orders[lang])).json;
   const preview = await reach(`${env('KHAZINA_TEST_BASE_URL')}/l/${link.id}/image.png?lang=${lang}`, { headers: { ...tunnelHeaders(), 'Accept-Language': lang } });
@@ -402,6 +403,24 @@ async function record(browser: Browser, merchant: Merchant, hooks: string, lang:
   const toldMs = Math.round(firstTry! - ms(sentToBank.finishTime));
   expect(toldMs, "Fidraq tried to send the webhook after the bank's answer to PAY, both on Fidraq's own clock").toBeGreaterThan(0);
 
+  await wide.close();
+  await hand.close();
+  const run: Run = {
+    recordTime: new Date().toISOString(),
+    amount,
+    currencyCode,
+    toldMs,
+    request,
+    gateway: { sent: pretty(sentToBank.requestBody), received: pretty(sentToBank.responseBody) },
+    webhook: { sent: JSON.stringify(event, null, 2) },
+  };
+  return { run: JSON.parse(masked(JSON.stringify(run), sentToBank.responseBody)), paymentIntentId };
+}
+
+async function shootBoards(browser: Browser, merchant: Merchant, lang: Lang, paymentIntentId: string) {
+  await dashboardApi(WorkspaceService, merchant.token).updateAccount({ accountId: merchant.accountId, account: { displayName: shop[lang] }, updateMask: { paths: ['display_name'] } });
+  const wide = await open(browser, lang, false);
+  const hand = await open(browser, lang, true);
   const home = new URL(dashboardUrl()).origin;
   const board = await signIn(wide, merchant, lang);
   await board.goto(`${home}/${merchant.accountId}/test/payments/${paymentIntentId}`, { waitUntil: 'networkidle' });
@@ -422,16 +441,6 @@ async function record(browser: Browser, merchant: Merchant, hooks: string, lang:
 
   await wide.close();
   await hand.close();
-  const run: Run = {
-    recordTime: new Date().toISOString(),
-    amount,
-    currencyCode,
-    toldMs,
-    request,
-    gateway: { sent: pretty(sentToBank.requestBody), received: pretty(sentToBank.responseBody) },
-    webhook: { sent: JSON.stringify(event, null, 2) },
-  };
-  return JSON.parse(masked(JSON.stringify(run), sentToBank.responseBody));
 }
 
 test('record one real test payment in each language for the website', async ({ browser }) => {
@@ -458,9 +467,11 @@ test('record one real test payment in each language for the website', async ({ b
     });
     const safari = simulator && door ? (url: string, name: string, lang: Lang) => shootInSafari(simulator, door, url, name, lang) : undefined;
     await payEarlier(browser, merchant);
-    runs = { en: await record(browser, merchant, hooks, 'en', safari), ar: await record(browser, merchant, hooks, 'ar', safari) };
+    const recorded = { en: await record(browser, merchant, hooks, 'en', safari), ar: await record(browser, merchant, hooks, 'ar', safari) };
     await dashboardApi(WorkspaceService, merchant.token).updateAccount({ accountId: merchant.accountId, account: { displayName: shop.en }, updateMask: { paths: ['display_name'] } });
     for (const theme of themes) await film(browser, merchant, theme);
+    for (const lang of langs) await shootBoards(browser, merchant, lang, recorded[lang].paymentIntentId);
+    runs = { en: recorded.en.run, ar: recorded.ar.run };
   } finally {
     await door?.close();
     if (simulator) {

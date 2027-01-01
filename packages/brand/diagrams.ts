@@ -692,7 +692,7 @@ const socialDesktop: Diagram = {
   height: 640,
   raster: { scale: 2, themes: ['dark'], bleed: true, ground: () => token('light', 'foreground') },
   title: 'Fidraq: open source card payments through your own bank’s gateway',
-  desc: 'The Fidraq wordmark in English and Arabic on navy, with the lines: open source, card payments through your own bank’s gateway, a checkout with 3-D Secure, payment links, a dashboard and an API, and the repository address github.com/fidraq/fidraq. Beside it, the Fidraq dashboard home shows a gross volume of BHD 162.150 from 13 test payments today, 3 needing attention, and the latest payments, and in front of it an iPhone shows the payment page for a test order of 15.000 BHD.',
+  desc: 'The Fidraq wordmark in English and Arabic on navy, with the lines: open source, card payments through your own bank’s gateway, a checkout with 3-D Secure, payment links, a dashboard and an API, and the repository address github.com/fidraq/fidraq. Beside it, the Fidraq dashboard home shows a gross volume of BHD 222.150 from 17 test payments today, 3 needing attention, and the latest payments, and in front of it an iPhone shows the payment page for a test order of 15.000 BHD.',
   draw(sheet) {
     const c = sheet.colours;
     const left = 72;
