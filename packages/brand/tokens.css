@@ -22,6 +22,8 @@
   --fd-ring: rgb(19 32 58 / 0.5);
   --fd-success: #1d6b3f;
   --fd-success-soft: #e7f4ec;
+  --fd-success-mark: #13a06b;
+  --fd-success-mark-foreground: #ffffff;
   --fd-danger: #b5341c;
   --fd-danger-soft: #fdf0ec;
   --fd-warning: #7a5a00;
@@ -87,6 +89,8 @@
   --fd-ring: rgb(255 255 255 / 0.5);
   --fd-success: #6fcf97;
   --fd-success-soft: rgb(111 207 151 / 0.12);
+  --fd-success-mark: #4cc38a;
+  --fd-success-mark-foreground: #0c2a1b;
   --fd-danger: #f58c74;
   --fd-danger-soft: rgb(245 140 116 / 0.12);
   --fd-warning: #e8c15a;

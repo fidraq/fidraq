@@ -108,3 +108,22 @@ func Mark(c *lawh.Canvas, x, y, size float32, tile, ink color.RGBA) error {
 	c.Fill(&dot, Brand)
 	return nil
 }
+
+type Icon string
+
+func (i Icon) Path() string {
+	return iconPaths[i]
+}
+
+func DrawIcon(c *lawh.Canvas, icon Icon, x, y, size float32, ink color.RGBA) error {
+	d, ok := iconPaths[icon]
+	if !ok {
+		return fmt.Errorf("the brand has no %q icon", icon)
+	}
+	var p lawh.Path
+	if err := p.SVG(d, lawh.Transform{Scale: size / IconGrid, X: x, Y: y}); err != nil {
+		return fmt.Errorf("the %s icon: %w", icon, err)
+	}
+	c.Fill(&p, ink)
+	return nil
+}

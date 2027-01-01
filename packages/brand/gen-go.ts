@@ -1,6 +1,7 @@
 import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
+import { iconViewBox, icons } from './icons.ts';
 import { wordmarks } from './wordmark.ts';
 
 const out = process.argv[2];
@@ -76,6 +77,16 @@ var appMark = markShape{
 \tdotR:   ${markDot[3]},
 }
 
+const IconGrid = ${iconViewBox}
+
+const (
+${Object.keys(icons).map((name) => `\tIcon${goName(name)} Icon = ${JSON.stringify(name)}`).join('\n')}
+)
+
+var iconPaths = map[Icon]string{
+${Object.entries(icons).map(([name, d]) => `\tIcon${goName(name)}: ${JSON.stringify(d)},`).join('\n')}
+}
+
 var fontFiles = map[int][]string{
 ${weights.map((w) => `\t${w}: {${fonts.map((f) => JSON.stringify(`fonts/${f.name}-${w}.woff`)).join(', ')}},`).join('\n')}
 }
@@ -83,4 +94,4 @@ ${weights.map((w) => `\t${w}: {${fonts.map((f) => JSON.stringify(`fonts/${f.name
 
 writeFileSync(join(out, 'brand_gen.go'), go);
 const written = readdirSync(join(out, 'fonts')).length;
-console.log(`wrote ${join(out, 'brand_gen.go')}, ${colours.length} colours and ${written} font files`);
+console.log(`wrote ${join(out, 'brand_gen.go')}, ${colours.length} colours, ${Object.keys(icons).length} icons and ${written} font files`);
