@@ -479,3 +479,7 @@ body.embedded .app {
     transition: none;
   }
 }
+
+body[data-preview-origin] .button.primary:disabled {
+  opacity: 1;
+}

@@ -163,9 +163,10 @@ func TestTheLinkPreviewShowsOnlyInsideTheDashboard(t *testing.T) {
 	require.Contains(t, preview.body, `data-preview-origin="https://dashboard.fidraq.test"`, "the script accepts values only from the dashboard's origin")
 	require.Contains(t, preview.body, `dir="rtl"`)
 	require.Contains(t, preview.body, `&#34;BHD&#34;:&#34;د.ب.`, "the preview names the currency the way the checkout does")
-	require.NotContains(t, preview.body, "method=\"post\"", "the preview form cannot send anything")
-	require.Contains(t, preview.body, `<button class="button" type="button" disabled>`, "the preview's button does nothing")
-	require.NotContains(t, preview.body, "<input", "the link page asks nothing; the checkout's payment element does")
+	require.Contains(t, preview.body, `<button class="button primary" type="submit" data-pay disabled>`, "the preview shows the link's own Pay button, which does nothing")
+	require.Contains(t, preview.body, `data-template="ادفع {amount}"`, "the preview's script writes the draft's amount into the button")
+	require.NotContains(t, preview.body, "checkout-data", "the preview never runs the checkout, so it can open nothing")
+	require.NotContains(t, preview.body, "<input", "the details are asked in the payment element, which a preview has none of")
 
 	posted := a.visit(http.MethodPost, "/l/preview", nil, nil)
 	require.NotEqual(t, http.StatusOK, posted.status, "nothing can be opened through the preview")
@@ -442,24 +443,43 @@ func (a *api) link(active bool) *paymentspbv1.PaymentLink {
 	return link
 }
 
-func TestALinkPageShowsWhatIsSoldAndCreatesNothing(t *testing.T) {
+func TestALinkPageIsTheCheckoutAndCreatesNothing(t *testing.T) {
 	a := newAPI(t, 30)
 	link := a.link(true)
 
-	got := a.visit(http.MethodGet, "/l/"+link.Id, nil, nil)
+	got := a.visit(http.MethodGet, "/l/"+link.Id+"?lang=ar", nil, nil)
 
 	require.Equal(t, http.StatusOK, got.status)
 	require.Contains(t, got.body, "Gym month")
-	require.Contains(t, got.body, `<form class="pay" method="post" action="/l/`+link.Id+`">`)
-	require.NotContains(t, got.body, "<input", "the customer's details are asked on the checkout, by the payment element")
+	require.Contains(t, got.body, `<form class="pay" data-pay-form novalidate>`, "the link page is the checkout's own page")
+	require.Contains(t, got.body, `<button class="button primary" type="submit" data-pay disabled>`, "Pay waits for the card form")
+	require.Contains(t, got.body, "<noscript>", "without scripts the page says why there is no card form")
+	require.NotContains(t, got.body, "<iframe", "no session yet, so no card form to load")
+	require.NotContains(t, got.body, `method="post"`)
+	data := got.data(t)
+	require.Equal(t, "pay", data["screen"])
+	require.Equal(t, "/l/"+link.Id+"?lang=ar", data["link"], "the page's script opens the link itself, in the language chosen")
+	require.NotContains(t, data, "sessionId")
+	require.NotContains(t, data, "clientSecret")
+	require.Contains(t, got.body, `<meta property="og:title"`, "chat apps still get the link's preview")
 	sessions, err := a.sessions.ListCheckoutSessions(a.asMerchant(), &paymentspbv1.ListCheckoutSessionsRequest{
 		AccountId: a.accountID(), Environment: paymentspbv1.Environment_TEST,
 	})
 	require.NoError(t, err)
-	require.Empty(t, sessions.CheckoutSessions, "a WhatsApp preview never creates a session")
+	require.Empty(t, sessions.CheckoutSessions, "a WhatsApp preview, which runs no script, never creates a session")
 }
 
-func TestOpeningALinkGoesToANewCheckoutThatAsksTheLinksDetails(t *testing.T) {
+func (a *api) openLink(path string, headers map[string]string) (page, map[string]string) {
+	a.t.Helper()
+	got := a.visit(http.MethodPost, path, headers, nil)
+	require.Equal(a.t, "application/json", got.header.Get("Content-Type"), "the page's script reads the answer")
+	require.Equal(a.t, "no-store", got.header.Get("Cache-Control"), "an answer with a session's secret is never kept")
+	var answer map[string]string
+	require.NoError(a.t, json.Unmarshal([]byte(got.body), &answer))
+	return got, answer
+}
+
+func TestOpeningALinkGivesThePageANewCheckoutThatAsksTheLinksDetails(t *testing.T) {
 	a := newAPI(t, 30)
 	link, err := a.links.CreatePaymentLink(a.asMerchant(), &paymentspbv1.CreatePaymentLinkRequest{
 		AccountId: a.accountID(), Environment: paymentspbv1.Environment_TEST, Amount: "5.000", CurrencyCode: "BHD", Description: "Gym month",
@@ -467,14 +487,22 @@ func TestOpeningALinkGoesToANewCheckoutThatAsksTheLinksDetails(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	got := a.visit(http.MethodPost, "/l/"+link.Id+"?lang=ar", nil, nil)
+	got, opened := a.openLink("/l/"+link.Id+"?lang=ar", nil)
 
-	require.Equal(t, http.StatusSeeOther, got.status)
-	location, err := url.Parse(got.header.Get("Location"))
-	require.NoError(t, err)
-	require.True(t, strings.HasPrefix(location.Path, "/c/cs_"))
-	require.Equal(t, "ar", location.Query().Get("lang"), "the language the customer chose follows them")
-	element := a.visit(http.MethodGet, location.Path+"/element", nil, nil)
+	require.Equal(t, http.StatusOK, got.status)
+	session := opened["sessionId"]
+	require.True(t, strings.HasPrefix(session, "cs_"))
+	require.True(t, strings.HasPrefix(opened["clientSecret"], session+"_secret_"), "the page drives fidraq.js with the new session's secret")
+	require.True(t, strings.HasPrefix(opened["key"], "pk_test_"))
+	require.Equal(t, "/c/"+session+"?lang=ar", opened["url"], "the address the page moves to keeps the language the customer chose")
+	require.Equal(t, "/c/"+session+"?lang=en", opened["otherLanguage"], "the language switch stays on this checkout instead of opening the link again")
+	require.Equal(t, "/c/"+session+"/element?lang=ar&theme=device", opened["element"], "the card form follows the device's light or dark look, as on the checkout")
+
+	reloaded := a.visit(http.MethodGet, opened["url"], nil, nil)
+	require.Equal(t, http.StatusOK, reloaded.status)
+	require.Equal(t, session, reloaded.data(t)["sessionId"], "a reload lands on the same session")
+	require.Equal(t, opened["clientSecret"], reloaded.data(t)["clientSecret"])
+	element := a.visit(http.MethodGet, "/c/"+session+"/element", nil, nil)
 	require.Regexp(t, `name="phone" value="" autocomplete="tel" dir="ltr" required`, element.body, "the link's own choice of details is asked in the element")
 	require.Regexp(t, `<option value="BH" data-dial="973" selected>\+973</option>`, element.body, "a dinar link's phone box starts at Bahrain")
 	require.NotContains(t, element.body, `name="email"`)
@@ -510,26 +538,30 @@ func TestALinkWithNoGatewayTellsThePayerNotTheMerchant(t *testing.T) {
 	_, err := a.gateways.DeactivateGateway(a.asMerchant(), &gatewaypbv1.DeactivateGatewayRequest{GatewayId: publicid.Encode(publicid.Gateway, a.gateway.ID)})
 	require.NoError(t, err)
 
-	got := a.visit(http.MethodPost, "/l/"+link.Id, nil, nil)
+	got, opened := a.openLink("/l/"+link.Id, nil)
 
 	require.Equal(t, http.StatusConflict, got.status)
-	require.Contains(t, got.body, "can&#39;t accept card payments at the moment")
-	require.NotContains(t, got.body, "gateway", "a payer is never told to set up a gateway")
+	require.Contains(t, opened["error"], "can't accept card payments at the moment")
+	require.NotContains(t, opened["error"], "gateway", "a payer is never told to set up a gateway")
+	require.Empty(t, opened["sessionId"])
 }
 
-func TestALinkRefusesFormsFromOtherSites(t *testing.T) {
+func TestALinkOpensOnlyFromItsOwnPage(t *testing.T) {
 	a := newAPI(t, 30)
 	link := a.link(true)
-	var form url.Values
 
 	for name, headers := range map[string]map[string]string{
 		"other origin":     {"Origin": "https://evil.example"},
 		"cross-site fetch": {"Sec-Fetch-Site": "cross-site"},
 	} {
-		require.Equal(t, http.StatusForbidden, a.visit(http.MethodPost, "/l/"+link.Id, headers, form).status, name)
+		got, opened := a.openLink("/l/"+link.Id, headers)
+		require.Equal(t, http.StatusForbidden, got.status, name)
+		require.Empty(t, opened["sessionId"], name)
 	}
-	require.Equal(t, http.StatusSeeOther, a.visit(http.MethodPost, "/l/"+link.Id, map[string]string{"Origin": "https://checkout.fidraq.test"}, form).status)
-	require.Equal(t, http.StatusSeeOther, a.visit(http.MethodPost, "/l/"+link.Id, map[string]string{"Origin": "null", "Sec-Fetch-Site": "same-origin"}, form).status, "a browser that sends Sec-Fetch-Site is trusted on it, whatever its Origin says")
+	got, _ := a.openLink("/l/"+link.Id, map[string]string{"Origin": "https://checkout.fidraq.test"})
+	require.Equal(t, http.StatusOK, got.status)
+	got, _ = a.openLink("/l/"+link.Id, map[string]string{"Origin": "null", "Sec-Fetch-Site": "same-origin"})
+	require.Equal(t, http.StatusOK, got.status, "a browser that sends Sec-Fetch-Site is trusted on it, whatever its Origin says")
 }
 
 func TestAnInactiveLinkSaysSo(t *testing.T) {
@@ -539,21 +571,27 @@ func TestAnInactiveLinkSaysSo(t *testing.T) {
 	got := a.visit(http.MethodGet, "/l/"+link.Id, nil, nil)
 
 	require.Contains(t, got.body, "This payment link isn&#39;t available")
-	require.NotContains(t, got.body, `<form class="pay" method="post"`)
+	require.NotContains(t, got.body, "data-pay-form")
+	require.NotContains(t, got.body, "checkout-data", "nothing on the page tries to open it")
+	refused, opened := a.openLink("/l/"+link.Id, nil)
+	require.Equal(t, http.StatusConflict, refused.status, "a page opened before the link was turned off is refused too")
+	require.NotEmpty(t, opened["error"])
+	require.Empty(t, opened["sessionId"])
 }
 
 func TestOpeningLinksIsLimitedPerNetwork(t *testing.T) {
 	a := newAPI(t, 2)
 	link := a.link(true)
-	var form url.Values
 
 	for range 2 {
-		require.Equal(t, http.StatusSeeOther, a.visit(http.MethodPost, "/l/"+link.Id, nil, form).status)
+		got, _ := a.openLink("/l/"+link.Id, nil)
+		require.Equal(t, http.StatusOK, got.status)
 	}
-	refused := a.visit(http.MethodPost, "/l/"+link.Id, nil, form)
+	refused, opened := a.openLink("/l/"+link.Id, nil)
 
 	require.Equal(t, http.StatusTooManyRequests, refused.status)
-	require.Contains(t, refused.body, "Too many tries from your network")
+	require.Contains(t, opened["error"], "Too many tries from your network")
+	require.Empty(t, opened["sessionId"])
 }
 
 func TestAssetsKeepOneAddressPerMajorVersion(t *testing.T) {
@@ -812,6 +850,7 @@ func TestAnswersThatAreDataCanNeverBeShownAsAPage(t *testing.T) {
 		{"a payment update", http.MethodPost, api, "/v1/gateways/gw_unknown/notifications"},
 		{"the dashboard API", http.MethodPost, dashboard, dashboardAPIPath + workspacev1connect.WorkspaceServiceGetWorkspaceProcedure},
 		{"the checkout API", http.MethodPost, checkout, checkoutv1connect.CheckoutServiceGetCheckoutProcedure},
+		{"opening a payment link", http.MethodPost, checkout, "/l/plink_0000000000000000000000"},
 	}
 	files := []call{
 		{"a stylesheet", http.MethodGet, checkout, "/assets/v1/checkout.css"},

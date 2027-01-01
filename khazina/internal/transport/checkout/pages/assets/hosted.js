@@ -302,6 +302,51 @@
     })
   }
 
+  function shown() {
+    return new Promise((resolve) => {
+      const check = () => {
+        if (!("prerendering" in document && document.prerendering) && document.visibilityState === "visible") {
+          document.removeEventListener("visibilitychange", check)
+          document.removeEventListener("prerenderingchange", check)
+          resolve(undefined)
+        }
+      }
+      document.addEventListener("visibilitychange", check)
+      document.addEventListener("prerenderingchange", check)
+      check()
+    })
+  }
+
+  async function openLink() {
+    await shown()
+    let response
+    try {
+      response = await fetch(data.link, { method: "POST", headers: { Accept: "application/json" } })
+    } catch {
+      banner(t("error_offline"))
+      return
+    }
+    const answer = await response.json().catch(() => ({}))
+    if (!response.ok || !answer.sessionId) {
+      banner(answer.error || t("error_generic"))
+      return
+    }
+    data.sessionId = answer.sessionId
+    history.replaceState(history.state, "", answer.url)
+    const language = $("a.language")
+    if (language) {
+      language.href = answer.otherLanguage
+    }
+    const frame = document.createElement("iframe")
+    frame.dataset.fidraqElement = ""
+    frame.src = answer.element
+    frame.title = ""
+    frame.allow = "payment"
+    frame.setAttribute("allowtransparency", "true")
+    $("[data-payment-element]").append(frame)
+    return { secret: answer.clientSecret, key: answer.key }
+  }
+
   const reportSize = watchSize()
   const begin = (opened) => {
     if (!FINAL.has(data.screen)) {
@@ -312,6 +357,8 @@
   }
   if (data.embedded) {
     secretFromParent().then(begin)
+  } else if (data.link) {
+    openLink().then((opened) => opened && begin(opened))
   } else {
     begin({ secret: data.clientSecret, key: data.key })
   }

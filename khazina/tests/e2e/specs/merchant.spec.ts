@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures/test';
 import { cardFormReady, expectPaid, fillCard, fillDetails, frictionlessCard, paidAttempt, paymentElement, publishableKey, sandboxMerchant, watchForPolicyViolations } from '../fixtures/fidraq';
@@ -18,13 +19,14 @@ test('a merchant sells through a payment link and sees the payment in the dashbo
   await signInThroughDashboard(page, 'en', sandboxMerchantEmail);
   await expectHome(page, 'en');
   const testMode = `${dashboard()}/${merchant.accountId}/test`;
+  const item = `Saudi coffee, 250 g, batch ${randomUUID().slice(0, 8)}`;
 
   await page.goto(`${testMode}/settings/gateways`);
   await expect(page.getByText('Credimax sandbox')).toBeVisible();
   await expect(page.getByText(t('gateway_active')).first()).toBeVisible();
 
   await page.goto(`${testMode}/links/new`);
-  await page.getByLabel(t('link_what')).fill('Saudi coffee, 250 g');
+  await page.getByLabel(t('link_what')).fill(item);
   await page.getByLabel(t('link_price')).fill('1.250');
   await page.getByRole('button', { name: t('link_create_submit') }).click();
   await page.waitForURL((url) => /\/links\/[^/]+$/.test(url.pathname) && !url.pathname.endsWith('/links/new'));
@@ -34,8 +36,7 @@ test('a merchant sells through a payment link and sees the payment in the dashbo
 
   const shopper = await context.newPage();
   await shopper.goto(linkUrl);
-  await expect(shopper.getByText('Saudi coffee, 250 g')).toBeVisible();
-  await shopper.locator('form.pay button[type="submit"]').click();
+  await expect(shopper.getByText(item)).toBeVisible();
   await expect(shopper).toHaveURL(/\/c\/cs_/);
   await cardFormReady(shopper);
   await fillDetails(shopper);
@@ -48,7 +49,7 @@ test('a merchant sells through a payment link and sees the payment in the dashbo
   expect(paid.gatewayReference, 'MPGS knows the payment by a reference Fidraq chose').not.toBe('');
 
   await page.goto(`${testMode}/payments`);
-  const row = page.getByRole('row').filter({ hasText: 'Saudi coffee, 250 g' });
+  const row = page.getByRole('row').filter({ hasText: item });
   await expect(row).toHaveCount(1);
   await row.click();
   await expect(page).toHaveURL(new RegExp(`/payments/${paid.paymentIntentId}$`));

@@ -108,6 +108,15 @@ export async function paymentLink(m: Merchant, amount: string, description: stri
   return dashboard(PaymentLinkService, m.token).createPaymentLink({ accountId: m.accountId, environment: Environment.TEST, amount, currencyCode: 'BHD', description });
 }
 
+export async function turnOffLink(m: Merchant, paymentLinkId: string) {
+  await dashboard(PaymentLinkService, m.token).updatePaymentLink({ paymentLinkId, paymentLink: { active: false }, updateMask: { paths: ['active'] } });
+}
+
+export async function linkSessions(m: Merchant, paymentLinkId: string): Promise<string[]> {
+  const { checkoutSessions } = await api(CheckoutSessionService, m).listCheckoutSessions({ paymentLinkId, pageSize: 100 });
+  return checkoutSessions.map((s) => s.id);
+}
+
 export async function checkoutStatus(m: Merchant, checkoutSessionId: string): Promise<CheckoutSession> {
   return api(CheckoutSessionService, m).getCheckoutSession({ checkoutSessionId });
 }

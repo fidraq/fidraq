@@ -18,10 +18,12 @@ import {
   fillDetails,
   frictionlessCard,
   gatewayUpdates,
+  linkSessions,
   passChallenge,
   paymentElement,
   paymentLink,
   sandboxMerchant,
+  turnOffLink,
   watchForPolicyViolations,
 } from '../fixtures/fidraq';
 
@@ -74,27 +76,72 @@ test('a customer pays a checkout with a 3-D Secure card through the MPGS sandbox
   expect(violations).toEqual([]);
 });
 
-test('a customer opens a payment link in Arabic and lands on its checkout', async ({ page }, info) => {
+test('a customer opens a payment link in Arabic and gets its card form on that same page, which a reload keeps', async ({ page }, info) => {
   const merchant = await sandboxMerchant();
   const link = await paymentLink(merchant, '5.000', 'اشتراك النادي الشهري');
   const violations = await watchForPolicyViolations(page);
+  const loads: string[] = [];
+  page.on('request', (request) => {
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) loads.push(request.url());
+  });
 
   await page.goto(`${link.url}?lang=ar`);
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   await expect(page.getByText('اشتراك النادي الشهري')).toBeVisible();
-  await page.screenshot({ path: info.outputPath('link-ar.png'), fullPage: true });
+  await expect(page.locator('[data-pay-label]')).toHaveText('ادفع \u20685.000 د.ب.\u200f\u2069');
 
-  await expect(page.locator('input'), 'the link page asks nothing; the checkout does').toHaveCount(0);
-  await page.locator('form.pay button[type="submit"]').click();
-
-  await expect(page).toHaveURL(/\/c\/cs_[^?]+\?lang=ar$/);
-  await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
+  await expect(page, 'once the page opens its checkout, the address is that checkout, in the same language').toHaveURL(/\/c\/cs_[^?]+\?lang=ar$/);
+  const sessionId = new URL(page.url()).pathname.split('/')[2];
   await cardFormReady(page);
+  await expect(page.locator('[data-pay]'), 'Pay is ready with the card form').toBeEnabled();
+  expect(loads, 'the browser loaded one page; the checkout came to it').toEqual([`${link.url}?lang=ar`]);
+  expect(await linkSessions(merchant, link.id), 'one visit, one checkout').toEqual([sessionId]);
   await expect(paymentElement(page).getByLabel('البريد الإلكتروني'), "the link's details are asked inside the payment element").toBeVisible();
   await expect(paymentElement(page).getByLabel('الاسم على البطاقة')).toBeVisible();
   await expect(paymentElement(page).locator('html')).toHaveAttribute('dir', 'rtl');
-  await page.screenshot({ path: info.outputPath('checkout-ar.png'), fullPage: true });
+  await page.screenshot({ path: info.outputPath('link-ar.png'), fullPage: true });
+  await expect(page.locator('footer a.language'), 'switching the language stays on this checkout').toHaveAttribute('href', `/c/${sessionId}?lang=en`);
+
+  await page.reload();
+  await expect(page).toHaveURL(new RegExp(`/c/${sessionId}\\?lang=ar$`));
+  await cardFormReady(page);
+  expect(await linkSessions(merchant, link.id), 'a reload stays on the same checkout').toEqual([sessionId]);
   expect(violations).toEqual([]);
+});
+
+test('a link turned off while its page was loading says so on the page and opens nothing', async ({ page }) => {
+  const merchant = await sandboxMerchant();
+  const link = await paymentLink(merchant, '4.000', 'Order 1012');
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(`${link.url}`, async (route) => {
+    if (route.request().method() === 'POST') await held;
+    await route.fallback();
+  });
+
+  await page.goto(link.url);
+  await expect(page.getByText('Order 1012')).toBeVisible();
+  await turnOffLink(merchant, link.id);
+  release();
+
+  await expect(page.locator('[data-banner]'), "the server's own words for a link that was turned off").toHaveText('This payment link is not active.');
+  await expect(page.locator('[data-pay]'), 'nothing to pay with, so Pay stays off').toBeDisabled();
+  expect(new URL(page.url()).pathname).toBe(new URL(link.url).pathname);
+  await expect(paymentElement(page).locator('body')).toHaveCount(0);
+  expect(await linkSessions(merchant, link.id)).toEqual([]);
+});
+
+test('a chat app fetching a payment link for its preview opens no checkout', async () => {
+  const merchant = await sandboxMerchant();
+  const link = await paymentLink(merchant, '3.000', 'Najdi dates, 1 kg');
+
+  const preview = await fetch(link.url, { headers: { ...tunnelHeaders(), 'User-Agent': 'WhatsApp/2.24.1 A' } });
+
+  expect(preview.status).toBe(200);
+  const body = await preview.text();
+  expect(body, 'the preview still gets the title and picture').toContain('<meta property="og:title"');
+  expect(body).toContain('<meta property="og:image"');
+  expect(await linkSessions(merchant, link.id), 'fetching the page runs no script, so nothing opens').toEqual([]);
 });
 
 test("the checkout footer links the operator's own terms and privacy pages, in the page's language", async ({ page, request }) => {

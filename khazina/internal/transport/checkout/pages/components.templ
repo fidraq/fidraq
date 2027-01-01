@@ -28,6 +28,25 @@ templ message(title, body string) {
 	</div>
 }
 
+templ payForm(c Copy, s Summary, element string) {
+	<form class="pay" data-pay-form novalidate>
+		<div class="payment-element" data-payment-element>
+			if element != "" {
+				<iframe data-fidraq-element src={ element } title="" allow="payment" allowtransparency="true"></iframe>
+			}
+		</div>
+		<button class="button primary" type="submit" data-pay disabled>
+			<span class="button-label" data-pay-label { payTemplate(c, s)... }>{ c.F("pay", map[string]string{"amount": s.Amount}) }</span>
+			<span class="button-spinner" aria-hidden="true"></span>
+			@checkMark()
+		</button>
+		<p class="note">
+			@lockMark()
+			<span>{ c.T("secure_note") }</span>
+		</p>
+	</form>
+}
+
 templ contactFields(c Copy, a Assets, cust Customer) {
 	if cust.Email.Shown() {
 		@field(c, "email", "email", "email", "email", cust.Email, cust.Email.Required(), templ.Attributes{"maxlength": "320", "spellcheck": "false", "autocorrect": "off"})
