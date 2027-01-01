@@ -71,7 +71,7 @@ func TestADescriptionOnSeveralLinesKeepsItsBreaksAndStaysWithinTwoLines(t *testi
 func TestLettersOurFontsCannotDrawAreLeftOutNotDrawnAsBoxes(t *testing.T) {
 	r, err := NewRenderer()
 	require.NoError(t, err)
-	require.Equal(t, "Qahwa  ", r.fonts.Regular.Drawable("Qahwa 中文 😀"))
+	require.Equal(t, "Gharnata  ", r.fonts.Regular.Drawable("Gharnata 中文 😀"))
 	require.Equal(t, "قهوة غرناطة 12.500", r.fonts.Regular.Drawable("قهوة غرناطة 12.500"))
 }
 

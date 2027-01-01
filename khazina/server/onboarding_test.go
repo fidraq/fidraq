@@ -126,10 +126,10 @@ func TestNamesMustBeOneLineOfAtMostAHundredCharacters(t *testing.T) {
 	for name, want := range map[string]string{
 		"   ":                    "FIELD_REQUIRED",
 		strings.Repeat("ق", 101): "TEXT_TOO_LONG",
-		"Qahwa\nRoasters":        "TEXT_NOT_ONE_LINE",
-		"Qahwa\u202eRoasters":    "TEXT_NOT_ONE_LINE",
-		"Qahwa\u2066Roasters":    "TEXT_NOT_ONE_LINE",
-		"Qahwa\u2029Roasters":    "TEXT_NOT_ONE_LINE",
+		"Gharnata\nCoffee":       "TEXT_NOT_ONE_LINE",
+		"Gharnata\u202eCoffee":   "TEXT_NOT_ONE_LINE",
+		"Gharnata\u2066Coffee":   "TEXT_NOT_ONE_LINE",
+		"Gharnata\u2029Coffee":   "TEXT_NOT_ONE_LINE",
 	} {
 		require.Equal(t, want, explain(t, second(b.create(name, "Shop", uuid.NewString()))).reason, "organization %q", name)
 		require.Equal(t, want, explain(t, second(b.create("Org", name, uuid.NewString()))).reason, "account %q", name)
@@ -164,15 +164,15 @@ func TestOwnersAndAdminsRenameTheirOrganizationAndNoOneElseCan(t *testing.T) {
 	a := build(t, 100)
 	owner := a.browser()
 	owner.signIn("abualbaqa.alrundi@example.com")
-	organization, err := owner.createOrganization("Qahwa", uuid.NewString())
+	organization, err := owner.createOrganization("Gharnata", uuid.NewString())
 	require.NoError(t, err)
 
-	renamed, err := owner.rename(organization.Id, "  Qahwa Group  ")
+	renamed, err := owner.rename(organization.Id, "  Gharnata Group  ")
 	require.NoError(t, err)
-	require.Equal(t, "Qahwa Group", renamed.DisplayName)
+	require.Equal(t, "Gharnata Group", renamed.DisplayName)
 	ws, err := owner.workspace()
 	require.NoError(t, err)
-	require.Equal(t, "Qahwa Group", ws.Organizations[0].DisplayName)
+	require.Equal(t, "Gharnata Group", ws.Organizations[0].DisplayName)
 
 	stranger := a.browser()
 	stranger.signIn("omar@example.com")
@@ -194,7 +194,7 @@ func TestOwnersAndAdminsRenameTheirOrganizationAndNoOneElseCan(t *testing.T) {
 	blank := explain(t, second(owner.rename(organization.Id, "   ")))
 	require.Equal(t, "FIELD_REQUIRED", blank.reason)
 	require.Equal(t, "organization.display_name", blank.metadata["field"], "the field path starts from the request")
-	require.Equal(t, "FIELD_PATTERN", explain(t, second(owner.rename("org_nope", "Qahwa"))).reason)
+	require.Equal(t, "FIELD_PATTERN", explain(t, second(owner.rename("org_nope", "Gharnata"))).reason)
 }
 
 func (a *api) decodeOrg(id string) uuid.UUID {
@@ -220,7 +220,7 @@ func TestOwnersAndAdminsRenameTheirBusinessAndNoOneElseCan(t *testing.T) {
 	a := build(t, 100)
 	owner := a.browser()
 	owner.signIn("abualbaqa.alrundi@example.com")
-	organization, err := owner.createOrganization("Qahwa", uuid.NewString())
+	organization, err := owner.createOrganization("Gharnata", uuid.NewString())
 	require.NoError(t, err)
 	account := organization.Accounts[0]
 
@@ -231,7 +231,7 @@ func TestOwnersAndAdminsRenameTheirBusinessAndNoOneElseCan(t *testing.T) {
 	ws, err := owner.workspace()
 	require.NoError(t, err)
 	require.Equal(t, "Gharnata Coffee", ws.Organizations[0].Accounts[0].DisplayName)
-	require.Equal(t, "Qahwa org", ws.Organizations[0].DisplayName, "renaming the business leaves the organization alone")
+	require.Equal(t, "Gharnata org", ws.Organizations[0].DisplayName, "renaming the business leaves the organization alone")
 
 	stranger := a.browser()
 	stranger.signIn("omar@example.com")
@@ -253,7 +253,7 @@ func TestOwnersAndAdminsRenameTheirBusinessAndNoOneElseCan(t *testing.T) {
 	blank := explain(t, second(owner.renameAccount(account.Id, "   ")))
 	require.Equal(t, "FIELD_REQUIRED", blank.reason)
 	require.Equal(t, "account.display_name", blank.metadata["field"], "the field path starts from the request")
-	require.Equal(t, "TEXT_NOT_ONE_LINE", explain(t, second(owner.renameAccount(account.Id, "Qahwa\nRoasters"))).reason)
+	require.Equal(t, "TEXT_NOT_ONE_LINE", explain(t, second(owner.renameAccount(account.Id, "Gharnata\nCoffee"))).reason)
 	require.Equal(t, "TEXT_TOO_LONG", explain(t, second(owner.renameAccount(account.Id, strings.Repeat("ق", 101)))).reason)
-	require.Equal(t, "FIELD_PATTERN", explain(t, second(owner.renameAccount("acct_nope", "Qahwa"))).reason)
+	require.Equal(t, "FIELD_PATTERN", explain(t, second(owner.renameAccount("acct_nope", "Gharnata"))).reason)
 }
