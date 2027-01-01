@@ -40,11 +40,11 @@ type Look struct {
 var looks = map[Screen]Look{
 	ScreenPay:             {Tone: linkimage.Open, Share: "share_title"},
 	ScreenPaid:            {Tone: linkimage.Paid, Icon: brand.IconCheck, Title: "paid_title", Body: "paid_body", Share: "share_title_paid"},
-	ScreenSessionExpired:  {Tone: linkimage.Closed, Icon: brand.IconHourglass, Title: "session_expired_title", Body: "session_expired_body", Share: "share_title_session_expired"},
-	ScreenSessionCanceled: {Tone: linkimage.Closed, Icon: brand.IconX, Title: "session_canceled_title", Body: "session_canceled_body", Share: "share_title_session_canceled"},
-	ScreenUnavailable:     {Tone: linkimage.Closed, Icon: brand.IconProhibit, Title: "unavailable_title", Body: "unavailable_body", Share: "share_title_unavailable"},
-	ScreenLinkUnavailable: {Tone: linkimage.Closed, Icon: brand.IconLinkBreak, Title: "link_unavailable_title", Body: "link_unavailable_body", Share: "share_title_link_unavailable"},
-	ScreenExhausted:       {Tone: linkimage.Closed, Icon: brand.IconProhibit, Title: "exhausted_title", Body: "exhausted_body"},
+	ScreenSessionExpired:  {Tone: linkimage.Final, Icon: brand.IconHourglass, Title: "session_expired_title", Body: "session_expired_body", Share: "share_title_session_expired"},
+	ScreenSessionCanceled: {Tone: linkimage.Final, Icon: brand.IconX, Title: "session_canceled_title", Body: "session_canceled_body", Share: "share_title_session_canceled"},
+	ScreenUnavailable:     {Tone: linkimage.Unavailable, Icon: brand.IconProhibit, Title: "unavailable_title", Body: "unavailable_body", Share: "share_title_unavailable"},
+	ScreenLinkUnavailable: {Tone: linkimage.Final, Icon: brand.IconLinkBreak, Title: "link_unavailable_title", Body: "link_unavailable_body", Share: "share_title_link_unavailable"},
+	ScreenExhausted:       {Tone: linkimage.Final, Icon: brand.IconProhibit, Title: "exhausted_title", Body: "exhausted_body"},
 }
 
 func (s Screen) Look() Look {
@@ -149,7 +149,7 @@ func shareOf(c Copy, s Summary, screen Screen) *Share {
 	}
 	description := s.Description
 	switch {
-	case look.Tone == linkimage.Closed:
+	case look.Tone == linkimage.Unavailable, look.Tone == linkimage.Final:
 		description = c.F(look.Body, about)
 	case description != "":
 	case look.Tone == linkimage.Paid:

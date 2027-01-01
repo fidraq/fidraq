@@ -72,11 +72,11 @@ func TestThePageAndItsLinkImageShowTheSameState(t *testing.T) {
 			tone    linkimage.Tone
 		}{
 			{store.CheckoutSessionStatusOpen, cards, pages.ScreenPay, linkimage.Open},
-			{store.CheckoutSessionStatusOpen, nil, pages.ScreenUnavailable, linkimage.Closed},
+			{store.CheckoutSessionStatusOpen, nil, pages.ScreenUnavailable, linkimage.Unavailable},
 			{store.CheckoutSessionStatusComplete, cards, pages.ScreenPaid, linkimage.Paid},
 			{store.CheckoutSessionStatusComplete, nil, pages.ScreenPaid, linkimage.Paid},
-			{store.CheckoutSessionStatusExpired, cards, pages.ScreenSessionExpired, linkimage.Closed},
-			{store.CheckoutSessionStatusCanceled, nil, pages.ScreenSessionCanceled, linkimage.Closed},
+			{store.CheckoutSessionStatusExpired, cards, pages.ScreenSessionExpired, linkimage.Final},
+			{store.CheckoutSessionStatusCanceled, nil, pages.ScreenSessionCanceled, linkimage.Final},
 		} {
 			view := &payments.CheckoutView{Status: tc.status, Methods: tc.methods, MerchantName: summary.Merchant, Amount: 12500, Currency: money.Currency("BHD")}
 			screen := screenOf(view)

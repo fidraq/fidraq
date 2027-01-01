@@ -1,12 +1,20 @@
 :root {
-  --success: var(--brand-success-mark);
-  --success-ink: var(--brand-success-mark-foreground);
+  --status-paid: var(--brand-status-paid);
+  --status-paid-foreground: var(--brand-status-paid-foreground);
+  --status-unavailable: var(--brand-status-unavailable);
+  --status-unavailable-foreground: var(--brand-status-unavailable-foreground);
+  --status-final: var(--brand-status-final);
+  --status-final-foreground: var(--brand-status-final-foreground);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:has(body[data-theme="device"]) {
-    --success: var(--brand-success-mark-dark);
-    --success-ink: var(--brand-success-mark-foreground-dark);
+    --status-paid: var(--brand-status-paid-dark);
+    --status-paid-foreground: var(--brand-status-paid-foreground-dark);
+    --status-unavailable: var(--brand-status-unavailable-dark);
+    --status-unavailable-foreground: var(--brand-status-unavailable-foreground-dark);
+    --status-final: var(--brand-status-final-dark);
+    --status-final-foreground: var(--brand-status-final-foreground-dark);
   }
 
   :root:has(body[data-theme="device"]) .badge {
@@ -323,7 +331,7 @@
 }
 
 .button[data-state="succeeded"] {
-  background: var(--success);
+  background: var(--status-paid);
 }
 
 .button[data-state="succeeded"] .button-check {
@@ -506,13 +514,18 @@ body.embedded .app {
 }
 
 .mark[data-tone="paid"] {
-  --mark-fill: var(--success);
-  --mark-ink: var(--success-ink);
+  --mark-fill: var(--status-paid);
+  --mark-ink: var(--status-paid-foreground);
 }
 
-.mark[data-tone="closed"] {
-  --mark-fill: color-mix(in srgb, var(--fidraq-color-text) 9%, var(--fidraq-color-background));
-  --mark-ink: var(--muted);
+.mark[data-tone="unavailable"] {
+  --mark-fill: var(--status-unavailable);
+  --mark-ink: var(--status-unavailable-foreground);
+}
+
+.mark[data-tone="final"] {
+  --mark-fill: var(--status-final);
+  --mark-ink: var(--status-final-foreground);
 }
 
 .mark svg {

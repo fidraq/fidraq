@@ -1,6 +1,14 @@
 :root {
-  --brand-success-mark: #13a06b;
-  --brand-success-mark-dark: #4cc38a;
-  --brand-success-mark-foreground: #ffffff;
-  --brand-success-mark-foreground-dark: #0c2a1b;
+  --brand-status-paid: #13a06b;
+  --brand-status-paid-dark: #4cc38a;
+  --brand-status-paid-foreground: #ffffff;
+  --brand-status-paid-foreground-dark: #0c2a1b;
+  --brand-status-unavailable: #bd7a00;
+  --brand-status-unavailable-dark: #f2b541;
+  --brand-status-unavailable-foreground: #ffffff;
+  --brand-status-unavailable-foreground-dark: #2b1d00;
+  --brand-status-final: #13203a;
+  --brand-status-final-dark: #eceef2;
+  --brand-status-final-foreground: #ffffff;
+  --brand-status-final-foreground-dark: #121417;
 }

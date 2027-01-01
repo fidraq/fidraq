@@ -2,9 +2,11 @@ package linkimage
 
 import (
 	"bytes"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
 	"sync"
@@ -30,7 +32,15 @@ func paid(c Card) Card {
 }
 
 func closed(c Card, icon brand.Icon, message string) Card {
-	c.Tone, c.Icon, c.Message = Closed, icon, message
+	c.Tone, c.Icon, c.Message = Final, icon, message
+	return c
+}
+
+func unavailable(c Card) Card {
+	c.Tone, c.Icon, c.Message = Unavailable, brand.IconProhibit, "Card payments aren't available right now"
+	if c.RTL {
+		c.Message = "الدفع بالبطاقة غير متاح حاليًا"
+	}
 	return c
 }
 
@@ -65,8 +75,8 @@ func samples() map[string]Card {
 		"expired-ar":          closed(arabic, brand.IconHourglass, "انتهت صلاحية صفحة الدفع هذه"),
 		"canceled-en":         closed(english, brand.IconX, "This payment was canceled"),
 		"canceled-ar":         closed(arabic, brand.IconX, "أُلغيت عملية الدفع هذه"),
-		"unavailable-en":      closed(english, brand.IconProhibit, "Card payments aren't available right now"),
-		"unavailable-ar":      closed(arabic, brand.IconProhibit, "الدفع بالبطاقة غير متاح حاليًا"),
+		"unavailable-en":      unavailable(english),
+		"unavailable-ar":      unavailable(arabic),
 		"link-unavailable-en": closed(english, brand.IconLinkBreak, "This payment link isn't available"),
 		"link-unavailable-ar": closed(testArabic, brand.IconLinkBreak, "رابط الدفع هذا غير متاح"),
 	}
@@ -126,22 +136,64 @@ func TestEveryStateIsASharpPNGSmallEnoughForEveryChatApp(t *testing.T) {
 func TestTheDotInTheAmountShowsTheState(t *testing.T) {
 	r, err := NewRenderer()
 	require.NoError(t, err)
+	disc := scaled(side, bottom-markSize, side+markSize, bottom)
+	discArea := int(math.Round(math.Pi * markSize * markSize / 4 * pixelScale * pixelScale))
+
 	open, _ := draw(t, r, english)
 	assert.Positive(t, count(open, brand.Brand, amountBand), "an open checkout's amount has the vermilion dot")
-	assert.Zero(t, count(open, brand.SuccessMark, whole), "nothing green before it is paid")
+	for _, c := range []color.RGBA{brand.StatusPaid, brand.StatusUnavailable} {
+		assert.Zero(t, count(open, c, whole), "no state colour while it can be paid")
+	}
 
 	done, _ := draw(t, r, paid(english))
 	assert.Zero(t, count(done, brand.Brand, amountBand), "a paid checkout has no vermilion dot")
-	assert.Positive(t, count(done, brand.SuccessMark, amountBand), "the dot in the amount turns the page's green")
-	assert.Positive(t, count(done, brand.SuccessMarkForeground, scaled(side, bottom-markSize, side+markSize, bottom)), "the tick is drawn inside the green mark")
+	assert.Positive(t, count(done, brand.StatusPaid, amountBand), "the dot in the amount turns the page's green")
+	assert.Greater(t, count(done, brand.StatusPaid, disc), discArea/2, "a solid green disc")
+	assert.Positive(t, count(done, brand.StatusPaidForeground, disc), "the tick is drawn inside the green disc")
 
-	for _, c := range []Card{closed(english, brand.IconHourglass, "This payment page has expired"), closed(english, brand.IconX, "This payment was canceled")} {
+	paused, _ := draw(t, r, unavailable(english))
+	assert.Zero(t, count(paused, brand.Brand, amountBand), "no vermilion dot while cards can't be taken")
+	assert.Positive(t, count(paused, brand.StatusUnavailable, amountBand), "the dot turns amber")
+	assert.Greater(t, count(paused, brand.StatusUnavailable, disc), discArea/2, "a solid amber disc")
+	assert.Positive(t, count(paused, brand.StatusUnavailableForeground, disc), "its icon is drawn inside the amber disc")
+	assert.Positive(t, count(paused, pale, amountBand), "the amount is pale while it can't be paid")
+
+	for _, c := range []Card{closed(english, brand.IconHourglass, "This payment page has expired"), closed(english, brand.IconX, "This payment was canceled"), closed(english, brand.IconLinkBreak, "This payment link isn't available")} {
 		img, _ := draw(t, r, c)
 		assert.Zero(t, count(img, brand.Brand, amountBand), c.Message)
-		assert.Zero(t, count(img, brand.SuccessMark, whole), c.Message)
-		assert.Zero(t, count(img, ink, amountBand), "%s: the amount is pale once it can no longer be paid", c.Message)
-		assert.Positive(t, count(img, pale, amountBand), c.Message)
+		assert.Zero(t, count(img, brand.StatusPaid, whole), c.Message)
+		assert.Zero(t, count(img, brand.StatusUnavailable, whole), c.Message)
+		assert.Greater(t, count(img, brand.StatusFinal, disc), discArea/2, "%s: a solid dark disc", c.Message)
+		assert.Positive(t, count(img, brand.StatusFinalForeground, disc), "%s: its icon is drawn inside the dark disc", c.Message)
+		assert.Positive(t, count(img, pale, amountBand), "%s: the amount is pale once it can no longer be paid", c.Message)
+		first, last := columns(img, brand.StatusFinal, amountBand)
+		assert.Less(t, last-first, amountMost*pixelScale/4, "%s: only the dot in the amount takes the dark colour", c.Message)
 	}
+}
+
+func TestThePageAndTheImageColourEveryStateFromTheSameTokens(t *testing.T) {
+	generated, err := os.ReadFile(filepath.Join("..", "pages", "assets", "brand.css"))
+	require.NoError(t, err)
+	page, err := os.ReadFile(filepath.Join("..", "pages", "assets", "page.css"))
+	require.NoError(t, err)
+	hex := func(c color.RGBA) string { return fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B) }
+	for _, tone := range []Tone{Paid, Unavailable, Final} {
+		l, err := lookOf(tone)
+		require.NoError(t, err)
+		name := "--brand-status-" + string(tone)
+		assert.Contains(t, string(generated), name+": "+hex(l.fill)+";", "%s: the page's disc is the image's disc", tone)
+		assert.Contains(t, string(generated), name+"-foreground: "+hex(l.glyph)+";", "%s: the page's icon is the image's icon", tone)
+		assert.Equal(t, l.fill, l.dot, "%s: the dot in the amount is the disc's colour", tone)
+		for _, rule := range []string{
+			"--status-" + string(tone) + ": var(" + name + ");",
+			"--status-" + string(tone) + ": var(" + name + "-dark);",
+			".mark[data-tone=\"" + string(tone) + "\"] {\n  --mark-fill: var(--status-" + string(tone) + ");\n  --mark-ink: var(--status-" + string(tone) + "-foreground);",
+		} {
+			assert.Contains(t, string(page), rule, "%s: the page reads the generated token", tone)
+		}
+	}
+	_, err = lookOf(Tone("closed"))
+	require.Error(t, err, "a tone without its own colours is refused")
 }
 
 func columns(img image.Image, want color.RGBA, area image.Rectangle) (first, last int) {
@@ -179,7 +231,7 @@ func TestArabicMirrorsTheCard(t *testing.T) {
 		assert.Equal(t, tc.rtl, badge > middle, "%s: the merchant and its badge sit at the start", tc.name)
 		assert.Equal(t, tc.rtl, dot > middle, "%s: the amount sits at the start", tc.name)
 		done, _ := draw(t, r, paid(tc.card))
-		mark, _ := columns(done, brand.SuccessMark, footer)
+		mark, _ := columns(done, brand.StatusPaid, footer)
 		require.Positive(t, mark, tc.name)
 		assert.Equal(t, tc.rtl, mark > middle, "%s: the state mark sits at the start", tc.name)
 	}

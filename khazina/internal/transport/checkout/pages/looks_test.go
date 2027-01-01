@@ -21,7 +21,7 @@ func TestEveryScreenSaysWhatItIsOnThePageAndWhenShared(t *testing.T) {
 				require.Equal(t, linkimage.Open, look.Tone)
 				continue
 			}
-			require.Contains(t, []linkimage.Tone{linkimage.Paid, linkimage.Closed}, look.Tone, s)
+			require.Contains(t, []linkimage.Tone{linkimage.Paid, linkimage.Unavailable, linkimage.Final}, look.Tone, s)
 			require.NotEmpty(t, look.Icon.Path(), "%s shows an icon", s)
 			require.True(t, c.Has(look.Title), "%s has a title in %s", s, lang)
 			require.True(t, c.Has(look.Body), "%s has a body in %s", s, lang)

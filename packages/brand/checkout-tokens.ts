@@ -14,7 +14,7 @@ function block(selector: string): string {
   return tokens.slice(start, tokens.indexOf('}', start));
 }
 
-const shared = ['success-mark', 'success-mark-foreground'];
+const shared = ['paid', 'unavailable', 'final'].flatMap((tone) => [`status-${tone}`, `status-${tone}-foreground`]);
 function colour(css: string, name: string, theme: string): string {
   const found = css.match(new RegExp(`--fd-${name}: (#[0-9a-f]{6});`));
   if (!found?.[1]) throw new Error(`packages/brand/tokens.css has no plain --fd-${name} colour in its ${theme} theme`);

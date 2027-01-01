@@ -33,15 +33,17 @@ const (
 	detailSize   = 34
 	messageSize  = 40
 	markSize     = 60
+	haloWidth    = markSize * 10 / 56
 	messageGap   = 24
 )
 
 type Tone string
 
 const (
-	Open   Tone = "open"
-	Paid   Tone = "paid"
-	Closed Tone = "closed"
+	Open        Tone = "open"
+	Paid        Tone = "paid"
+	Unavailable Tone = "unavailable"
+	Final       Tone = "final"
 )
 
 type Card struct {
@@ -66,14 +68,13 @@ func mix(fg, bg color.RGBA, alpha float64) color.RGBA {
 }
 
 var (
-	paper      = brand.Background
-	ink        = brand.Foreground
-	muted      = mix(ink, paper, 0.6)
-	faint      = mix(ink, paper, 0.4)
-	pale       = mix(ink, paper, 0.25)
-	closedFill = mix(ink, paper, 0.09)
-	badgeFill  = mix(brand.TestFrame, paper, 0.3)
-	badgeInk   = mix(brand.Warning, ink, 0.8)
+	paper     = brand.Background
+	ink       = brand.Foreground
+	muted     = mix(ink, paper, 0.6)
+	faint     = mix(ink, paper, 0.4)
+	pale      = mix(ink, paper, 0.25)
+	badgeFill = mix(brand.TestFrame, paper, 0.3)
+	badgeInk  = mix(brand.Warning, ink, 0.8)
 )
 
 type look struct {
@@ -81,14 +82,20 @@ type look struct {
 	fill, glyph, halo              color.RGBA
 }
 
+func status(disc, glyph, digits, currency, message color.RGBA) look {
+	return look{digits: digits, dot: disc, currency: currency, message: message, fill: disc, glyph: glyph, halo: mix(disc, paper, 0.15)}
+}
+
 func lookOf(t Tone) (look, error) {
 	switch t {
 	case Open:
 		return look{digits: ink, dot: brand.Brand, currency: muted}, nil
 	case Paid:
-		return look{digits: ink, dot: brand.SuccessMark, currency: muted, message: brand.SuccessMark, fill: brand.SuccessMark, glyph: brand.SuccessMarkForeground, halo: mix(brand.SuccessMark, paper, 0.15)}, nil
-	case Closed:
-		return look{digits: pale, dot: pale, currency: pale, message: muted, fill: closedFill, glyph: muted, halo: mix(closedFill, paper, 0.15)}, nil
+		return status(brand.StatusPaid, brand.StatusPaidForeground, ink, muted, brand.StatusPaid), nil
+	case Unavailable:
+		return status(brand.StatusUnavailable, brand.StatusUnavailableForeground, pale, pale, ink), nil
+	case Final:
+		return status(brand.StatusFinal, brand.StatusFinalForeground, pale, pale, ink), nil
 	}
 	return look{}, fmt.Errorf("a link image has no look for the tone %q", t)
 }
@@ -219,14 +226,14 @@ func (r *Renderer) footer(p page, l look) (float32, error) {
 	}
 	middle := float32(bottom) - markSize/2
 	cx := p.mirror(side, markSize) + markSize/2
-	p.shape(l.halo, func(z *lawh.Path) { z.Circle(cx, middle, markSize/2+markSize*0.18) })
+	p.shape(l.halo, func(z *lawh.Path) { z.Circle(cx, middle, markSize/2+haloWidth) })
 	p.shape(l.fill, func(z *lawh.Path) { z.Circle(cx, middle, markSize/2) })
 	if err := brand.DrawIcon(p.Canvas, card.Icon, cx-markSize/4, middle-markSize/4, markSize/2, l.glyph); err != nil {
 		return 0, err
 	}
 	message := p.set(card.Message, r.fonts.Semibold, messageSize, room-markSize-messageGap, 1)
 	p.text(message, side+markSize+messageGap, middle+messageSize*capHigh/2, l.message)
-	return middle - markSize/2 - markSize*0.18 - 40, nil
+	return middle - markSize/2 - haloWidth - 40, nil
 }
 
 type amountRun struct {
