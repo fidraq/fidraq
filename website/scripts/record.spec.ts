@@ -13,7 +13,7 @@ import { GatewayRequestService } from '@fidraq/proto/fidraq/dashboard/gateway/v1
 import { devices, test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { dashboard as dashboardUrl } from '../../khazina/tests/e2e/fixtures/dashboard';
 import { tunnelHeaders } from '../../khazina/tests/e2e/fixtures/edge';
-import { cardFormReady, challengeCard, challengeWindow, dashboard as dashboardApi, expectPaid, fillCard, fillDetails, passChallenge, paymentElement, sandboxMerchant, type Merchant } from '../../khazina/tests/e2e/fixtures/fidraq';
+import { cardFormReady, challengeCard, challengeWindow, dashboard as dashboardApi, declinedCard, expectPaid, fillCard, fillDetails, frictionlessCard, passChallenge, paymentElement, sandboxMerchant, type Merchant } from '../../khazina/tests/e2e/fixtures/fidraq';
 
 type Lang = 'en' | 'ar';
 type Theme = 'light' | 'dark';
@@ -26,6 +26,7 @@ const safariDir = path.resolve(__dirname, '../.record/safari');
 const bezelDir = path.resolve(__dirname, '../src/assets/apple-bezels');
 const themes: Theme[] = ['light', 'dark'];
 const desktop = { width: 1440, height: 900 };
+const compact = { width: 1024, height: 1100 };
 const iPhone = devices['iPhone 15 Pro'];
 const screen = { width: glass.width / iPhone.deviceScaleFactor, height: glass.height / iPhone.deviceScaleFactor };
 const island = 62;
@@ -263,6 +264,40 @@ async function film(browser: Browser, merchant: Merchant, theme: Theme) {
   fs.writeFileSync(path.join(recordingDir, `test-payment-${theme}.gif`), gif);
 }
 
+const earlier = [
+  { amount: '4.500', declined: false },
+  { amount: '12.750', declined: false },
+  { amount: '7.250', declined: true },
+  { amount: '22.000', declined: false },
+  { amount: '3.900', declined: false },
+  { amount: '18.500', declined: false },
+  { amount: '9.000', declined: true },
+  { amount: '6.250', declined: false },
+  { amount: '27.300', declined: false },
+  { amount: '11.400', declined: false },
+  { amount: '5.750', declined: true },
+  { amount: '14.200', declined: false },
+  { amount: '8.600', declined: false },
+  { amount: '2.750', declined: false },
+];
+
+async function payEarlier(browser: Browser, merchant: Merchant) {
+  const context = await open(browser, 'en', false);
+  for (const [i, order] of earlier.entries()) {
+    const created = await call(merchant, 'POST', '/v1/checkoutSessions', { amount: order.amount, currencyCode, description: `Order ${990 + i}` });
+    const page = await context.newPage();
+    await page.goto(`${created.json.url}?lang=en`);
+    await cardFormReady(page);
+    await fillDetails(page, payer.email, payer.name);
+    await fillCard(paymentElement(page), order.declined ? declinedCard : frictionlessCard);
+    await page.locator('[data-pay]').click();
+    if (order.declined) await expect(page.locator('[data-screen="failed"]'), `the bank declines the test card for order ${990 + i}`).toBeVisible({ timeout: 60000 });
+    else await expectPaid(page);
+    await page.close();
+  }
+  await context.close();
+}
+
 type Paid = { created: { text: string; json: any } };
 
 async function pay(context: BrowserContext, merchant: Merchant, lang: Lang, names: { open: string[]; filled?: string; bank: string[]; paid?: string }, safari?: (sessionUrl: string, name: string) => Promise<void>): Promise<Paid> {
@@ -377,6 +412,9 @@ async function record(browser: Browser, merchant: Merchant, hooks: string, lang:
   await board.goto(`${home}/${merchant.accountId}/test`, { waitUntil: 'networkidle' });
   await expect(board.getByText(orders[lang].description).first(), 'the home page lists the recorded payment among the recent ones').toBeVisible();
   await shootDashboard(board, 'home', lang);
+  await board.setViewportSize(compact);
+  await shootDashboard(board, 'home-compact', lang);
+  await board.setViewportSize(desktop);
   const pocket = await signIn(hand, merchant, lang);
   await pocket.goto(`${home}/${merchant.accountId}/test/payments/${paymentIntentId}`, { waitUntil: 'networkidle' });
   await expect(pocket.getByText(paymentIntentId).first(), 'the dashboard on the phone shows the recorded payment').toBeVisible();
@@ -419,6 +457,7 @@ test('record one real test payment in each language for the website', async ({ b
       webhookEndpoint: { url: 'https://webhooks.invalid/gharnata-coffee', eventTypes: ['payment_intent.succeeded'] },
     });
     const safari = simulator && door ? (url: string, name: string, lang: Lang) => shootInSafari(simulator, door, url, name, lang) : undefined;
+    await payEarlier(browser, merchant);
     runs = { en: await record(browser, merchant, hooks, 'en', safari), ar: await record(browser, merchant, hooks, 'ar', safari) };
     await dashboardApi(WorkspaceService, merchant.token).updateAccount({ accountId: merchant.accountId, account: { displayName: shop.en }, updateMask: { paths: ['display_name'] } });
     for (const theme of themes) await film(browser, merchant, theme);
