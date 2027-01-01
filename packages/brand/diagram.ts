@@ -10,7 +10,7 @@ export type Theme = 'light' | 'dark';
 export type Lettering = 'text' | 'outline';
 export type Tone = 'ink' | 'card' | 'money' | 'accent';
 type Side = 'above' | 'below' | 'left' | 'right' | 'on';
-type Face = 'sans' | 'mono';
+type Face = 'sans' | 'mono' | 'arabic';
 type Weight = 400 | 500 | 600;
 export type Type = { size: number; weight: Weight; face: Face };
 type Point = readonly [number, number];
@@ -19,9 +19,10 @@ type Run = { value: string; type: Type; fill: string };
 const require = createRequire(import.meta.url);
 const here = dirname(require.resolve('./package.json'));
 
-const families: Record<Face, { pkg: string; stack: string }> = {
+const families: Record<Face, { pkg: string; stack: string; subset?: string }> = {
   sans: { pkg: '@fontsource/ibm-plex-sans', stack: "'IBM Plex Sans Variable', 'IBM Plex Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" },
   mono: { pkg: '@fontsource/ibm-plex-mono', stack: "'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" },
+  arabic: { pkg: '@fontsource/ibm-plex-sans-arabic', stack: "'IBM Plex Sans Arabic', ui-sans-serif, system-ui, sans-serif", subset: 'arabic' },
 };
 
 const loaded = new Map<string, Font>();
@@ -30,30 +31,54 @@ function font(type: Type): Font {
   const key = `${type.face}-${type.weight}`;
   const known = loaded.get(key);
   if (known) return known;
-  const { pkg } = families[type.face];
-  const file = join(dirname(require.resolve(`${pkg}/package.json`)), 'files', `${pkg.split('/')[1]}-latin-${type.weight}-normal.woff`);
+  const { pkg, subset = 'latin' } = families[type.face];
+  const file = join(dirname(require.resolve(`${pkg}/package.json`)), 'files', `${pkg.split('/')[1]}-${subset}-${type.weight}-normal.woff`);
   const opened = create(readFileSync(file));
   if (!('layout' in opened)) throw new Error(`${file} holds several fonts, but a diagram needs one`);
   loaded.set(key, opened);
   return opened;
 }
 
-type Laid = { glyphs: { id: number; d: string; x: number }[]; width: number };
+type Piece = { key: string; scale: number; left: number; glyphs: { id: number; d: string; x: number; y: number }[] };
+type Laid = { pieces: Piece[]; width: number };
+
+const fallback: Partial<Record<Face, Face>> = { arabic: 'sans' };
+
+function pieces(value: string, type: Type): { text: string; type: Type }[] {
+  const behind = fallback[type.face];
+  if (!behind) return [{ text: value, type }];
+  const face = font(type);
+  const spare: Type = { ...type, face: behind };
+  const runs: { text: string; type: Type }[] = [];
+  for (const letter of value) {
+    const last = runs[runs.length - 1];
+    const kind = face.hasGlyphForCodePoint(letter.codePointAt(0) ?? 0) ? type : spare;
+    if (last?.type === kind) last.text += letter;
+    else runs.push({ text: letter, type: kind });
+  }
+  return runs.reverse();
+}
 
 function lay(value: string, type: Type): Laid {
-  const face = font(type);
-  const scale = type.size / face.unitsPerEm;
-  const run = face.layout(value);
-  let pen = 0;
-  const glyphs = run.glyphs.map((glyph, i) => {
-    if (glyph.id === 0) throw new Error(`"${value}" has a character that IBM Plex ${type.face} ${type.weight} (the latin file) cannot draw: use another character`);
-    const position = run.positions[i];
-    if (!position) throw new Error(`"${value}" was laid out without a position for every glyph`);
-    const placed = { id: glyph.id, d: glyph.path.toSVG(), x: pen + position.xOffset };
-    pen += position.xAdvance;
-    return placed;
+  let left = 0;
+  const laid = pieces(value, type).map(({ text, type: kind }) => {
+    const face = font(kind);
+    const scale = kind.size / face.unitsPerEm;
+    const run = face.layout(text);
+    let pen = 0;
+    const glyphs = run.glyphs.map((glyph, i) => {
+      if (glyph.id === 0) throw new Error(`"${value}" has a character that IBM Plex ${kind.face} ${kind.weight} (the ${families[kind.face].subset ?? 'latin'} file) cannot draw: use another character`);
+      const position = run.positions[i];
+      if (!position) throw new Error(`"${value}" was laid out without a position for every glyph`);
+      const placed = { id: glyph.id, d: glyph.path.toSVG(), x: pen + position.xOffset, y: position.yOffset };
+      pen += position.xAdvance;
+      return placed;
+    });
+    const piece = { key: `${kind.face}${kind.weight}`, scale, left, glyphs };
+    left += pen * scale;
+    return piece;
   });
-  return { glyphs, width: pen * scale };
+  return { pieces: laid, width: left };
 }
 
 const widthOf = (value: string, type: Type) => lay(value, type).width;
@@ -193,20 +218,22 @@ export class Sheet {
   }
 
   private glyphs(x: number, y: number, value: string, kind: Type, fill: string): string {
-    const face = font(kind);
-    const scale = (kind.size / face.unitsPerEm).toFixed(5);
-    const uses = lay(value, kind)
-      .glyphs.filter((glyph) => glyph.d !== '')
-      .map((glyph) => {
-        const key = this.id(`${kind.face}${kind.weight}-${glyph.id}`);
-        this.defs.set(key, `<path id="${key}" d="${glyph.d}"/>`);
-        return `<use href="#${key}" x="${n(glyph.x)}"/>`;
-      });
-    return `<g transform="translate(${n(x)} ${n(y)}) scale(${scale} -${scale})" fill="${fill}">${uses.join('')}</g>`;
+    const groups = lay(value, kind).pieces.map((piece, _, all) => {
+      const uses = piece.glyphs
+        .filter((glyph) => glyph.d !== '')
+        .map((glyph) => {
+          const key = this.id(`${piece.key}-${glyph.id}`);
+          this.defs.set(key, `<path id="${key}" d="${glyph.d}"/>`);
+          return `<use href="#${key}" x="${n(glyph.x)}"${glyph.y === 0 ? '' : ` y="${n(glyph.y)}"`}/>`;
+        });
+      const scale = piece.scale.toFixed(5);
+      return `<g transform="translate(${n(x + piece.left)} ${n(y)}) scale(${scale} -${scale})"${all.length === 1 ? ` fill="${fill}"` : ''}>${uses.join('')}</g>`;
+    });
+    return groups.length === 1 ? (groups[0] ?? '') : `<g fill="${fill}">${groups.join('')}</g>`;
   }
 
   private attrs(kind: Type, fill: string) {
-    return `${kind.face === 'mono' ? ` font-family="${escape(families.mono.stack)}"` : ''} font-size="${n(kind.size)}" font-weight="${kind.weight}" fill="${fill}"`;
+    return `${kind.face === 'sans' ? '' : ` font-family="${escape(families[kind.face].stack)}"`} font-size="${n(kind.size)}" font-weight="${kind.weight}" fill="${fill}"`;
   }
 
   rect(x: number, y: number, w: number, h: number, radius: number, fill: string, stroke?: string, dash?: string) {
@@ -291,6 +318,31 @@ export class Sheet {
     this.text(x, y + 3.6, value, type.count, c.canvas, c.title, { anchor: 'middle' });
   }
 
+  wrap(value: string, kind: Type, room: number, most: number): string[] {
+    const words = value.split(' ');
+    const fill = (limit: number) =>
+      words.reduce<string[]>((rows, word) => {
+        const last = rows[rows.length - 1];
+        if (last !== undefined && widthOf(`${last} ${word}`, kind) <= limit) rows[rows.length - 1] = `${last} ${word}`;
+        else rows.push(word);
+        return rows;
+      }, []);
+    const loose = fill(room * fit);
+    if (loose.some((row) => widthOf(row, kind) > room * fit)) throw new Error(`${this.slug}: a word in "${value}" is wider than the ${Math.floor(room)} it has: shorten it or give it more room`);
+    if (loose.length > most) throw new Error(`${this.slug}: "${value}" needs ${loose.length} lines but has room for ${most}: shorten it or give it more room`);
+    let [low, high] = [0, room * fit];
+    while (high - low > 0.5) {
+      const middle = (low + high) / 2;
+      if (fill(middle).length > loose.length) low = middle;
+      else high = middle;
+    }
+    return fill(high);
+  }
+
+  disc(cx: number, cy: number, r: number, fill: string) {
+    this.parts.push(`<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(r)}" fill="${fill}"/>`);
+  }
+
   measure(value: string, kind: keyof typeof type | Type): number {
     return widthOf(value, typeof kind === 'string' ? type[kind] : kind);
   }
@@ -324,6 +376,11 @@ export class Sheet {
     }
     const spans = runs.map((run) => `<tspan${this.attrs(run.type, run.fill)}>${escape(run.value)}</tspan>`).join('');
     this.parts.push(`<text x="${n(x)}" y="${n(y)}">${spans}</text>`);
+  }
+
+  wordmarkWidth(height: number, language: 'en' | 'ar' = 'en'): number {
+    const [, , wide = 1, tall = 1] = wordmarks[language].viewBox.split(' ').map(Number);
+    return (wide * height) / tall;
   }
 
   wordmark(x: number, y: number, height: number, on: string, language: 'en' | 'ar' = 'en'): number {
