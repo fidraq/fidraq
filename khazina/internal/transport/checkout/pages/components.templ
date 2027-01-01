@@ -18,6 +18,21 @@ templ status(c Copy, titleKey, bodyKey string, spinner bool) {
 	</div>
 }
 
+templ ending(c Copy, s Summary, name Screen) {
+	<div class="status">
+		@mark(name.Look())
+		<h1 class="status-title">{ c.T(name.Look().Title) }</h1>
+		<p class="status-body">{ c.F(name.Look().Body, map[string]string{"amount": s.Amount, "merchant": s.Merchant}) }</p>
+		{ children... }
+	</div>
+}
+
+templ mark(look Look) {
+	<div class="mark" data-tone={ string(look.Tone) } aria-hidden="true">
+		<svg viewBox={ iconBox } width="28" height="28"><path d={ look.Icon.Path() }></path></svg>
+	</div>
+}
+
 templ message(title, body string) {
 	<div class="status">
 		{ children... }
@@ -53,10 +68,10 @@ templ payForm(c Copy, s Summary, element string, waiting *Customer) {
 templ elementPlaceholder(c Copy, cust Customer) {
 	<div class="element-placeholder" aria-hidden="true">
 		if cust.Email.Shown() {
-			@placeholderField(c.T("email"))
+			@placeholderField(c, "email", cust.Email)
 		}
 		if cust.Phone.Shown() {
-			@placeholderField(c.T("phone"))
+			@placeholderField(c, "phone", cust.Phone)
 		}
 		<div class="field">
 			<span class="label">{ c.T("card_information") }</span>
@@ -67,21 +82,30 @@ templ elementPlaceholder(c Copy, cust Customer) {
 			</div>
 		</div>
 		if cust.Name.Shown() {
-			@placeholderField(c.T("name_on_card"))
+			@placeholderField(c, "name_on_card", cust.Name)
 		}
 	</div>
 }
 
-templ placeholderField(label string) {
+templ placeholderField(c Copy, key string, f Field) {
 	<div class="field">
-		<span class="label">{ label }</span>
-		<span class="cell"><span class="shimmer"></span></span>
+		<span class="label">{ c.T(key) }</span>
+		<span class="cell">
+			<span class="shimmer"></span>
+			@optionalPill(c, f)
+		</span>
 	</div>
+}
+
+templ optionalPill(c Copy, f Field) {
+	if f.Optional() {
+		<span class="pill" aria-hidden="true">{ c.T("optional") }</span>
+	}
 }
 
 templ contactFields(c Copy, a Assets, cust Customer) {
 	if cust.Email.Shown() {
-		@field(c, "email", "email", "email", "email", cust.Email, cust.Email.Required(), templ.Attributes{"maxlength": "320", "spellcheck": "false", "autocorrect": "off"})
+		@field(c, "email", "email", "email", "email", cust.Email, templ.Attributes{"maxlength": "320", "spellcheck": "false", "autocorrect": "off"})
 	}
 	if cust.Phone.Shown() {
 		@phoneField(c, a, cust.Phone, cust.Country)
@@ -90,15 +114,15 @@ templ contactFields(c Copy, a Assets, cust Customer) {
 
 templ nameField(c Copy, f Field) {
 	if f.Shown() {
-		@field(c, "name", "name_on_card", "text", "cc-name", f, f.Required(), templ.Attributes{"maxlength": "100", "spellcheck": "false", "autocapitalize": "words", "autocorrect": "off"})
+		@field(c, "name", "name_on_card", "text", "cc-name", f, templ.Attributes{"maxlength": "100", "spellcheck": "false", "autocapitalize": "words", "autocorrect": "off"})
 	}
 }
 
-templ field(c Copy, name, key, kind, autocomplete string, f Field, required bool, limits templ.Attributes) {
+templ field(c Copy, name, key, kind, autocomplete string, f Field, limits templ.Attributes) {
 	<div class="field">
 		<label class="label" for={ "field-" + name }>{ c.T(key) }</label>
 		<span class="cell">
-			@fieldInput(c, name, kind, autocomplete, f, required, limits)
+			@fieldInput(c, name, kind, autocomplete, f, limits)
 		</span>
 		@fieldProblem(name, f)
 	</div>
@@ -118,20 +142,18 @@ templ phoneField(c Copy, a Assets, f Field, country PhoneCountry) {
 					<option value={ country.Region } data-dial={ country.Dial } selected>{ "+" + country.Dial }</option>
 				</select>
 			</span>
-			@fieldInput(c, "phone", "tel", "tel", f, f.Required(), templ.Attributes{"maxlength": "20"})
+			@fieldInput(c, "phone", "tel", "tel", f, templ.Attributes{"maxlength": "20"})
 		</span>
 		@fieldProblem("phone", f)
 	</div>
 }
 
-templ fieldInput(c Copy, name, kind, autocomplete string, f Field, required bool, limits templ.Attributes) {
+templ fieldInput(c Copy, name, kind, autocomplete string, f Field, limits templ.Attributes) {
 	if f.Locked {
 		<input class="input" type={ kind } name={ name } value={ f.Value } readonly data-locked dir={ direction(kind) } id={ "field-" + name }/>
 	} else {
-		<input class="input" type={ kind } name={ name } value={ f.Value } autocomplete={ autocomplete } dir={ direction(kind) } required?={ required } aria-describedby={ name + "-error" } { limits... } id={ "field-" + name }/>
-		if !required {
-			<span class="pill" aria-hidden="true">{ c.T("optional") }</span>
-		}
+		<input class="input" type={ kind } name={ name } value={ f.Value } autocomplete={ autocomplete } dir={ direction(kind) } required?={ f.Required() } aria-describedby={ name + "-error" } { limits... } id={ "field-" + name }/>
+		@optionalPill(c, f)
 	}
 }
 

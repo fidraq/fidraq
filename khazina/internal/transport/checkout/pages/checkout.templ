@@ -1,7 +1,7 @@
 package pages
 
 templ CheckoutPage(v Checkout) {
-	@payLayout(v.Copy, v.Assets, v.summary(), v.body()) {
+	@payLayout(v.Copy, v.Assets, v.summary(), v.Screen, v.body()) {
 		<noscript><p class="banner">{ v.Copy.T("noscript") }</p></noscript>
 		<p class="banner" data-banner role="alert" hidden></p>
 		@screen(ScreenPay, v.shows(ScreenPay)) {
@@ -23,14 +23,11 @@ templ CheckoutPage(v Checkout) {
 			@status(v.Copy, "confirming_title", "confirming_body", true)
 		}
 		@screen(ScreenPaid, v.shows(ScreenPaid)) {
-			<div class="status">
-				<div class="tick" aria-hidden="true"></div>
-				<h1 class="status-title">{ v.Copy.T("paid_title") }</h1>
-				<p class="status-body">{ v.Copy.F("paid_body", map[string]string{"amount": v.Summary.Amount, "merchant": v.Summary.Merchant}) }</p>
+			@ending(v.Copy, v.Summary, ScreenPaid) {
 				if !v.Embedded {
 					<p class="status-close">{ v.Copy.T("paid_close") }</p>
 				}
-			</div>
+			}
 		}
 		@screen("failed", false) {
 			<div class="status">
@@ -49,17 +46,10 @@ templ CheckoutPage(v Checkout) {
 				<button class="button secondary" type="button" data-pay-here>{ v.Copy.T("pay_here") }</button>
 			</div>
 		}
-		@screen("exhausted", false) {
-			@message(v.Copy.T("exhausted_title"), v.Copy.F("exhausted_body", map[string]string{"merchant": v.Summary.Merchant}))
-		}
-		@screen(ScreenSessionExpired, v.shows(ScreenSessionExpired)) {
-			@message(v.Copy.T("session_expired_title"), v.Copy.F("session_expired_body", map[string]string{"merchant": v.Summary.Merchant}))
-		}
-		@screen(ScreenSessionCanceled, v.shows(ScreenSessionCanceled)) {
-			@message(v.Copy.T("session_canceled_title"), v.Copy.F("session_canceled_body", map[string]string{"merchant": v.Summary.Merchant}))
-		}
-		@screen(ScreenUnavailable, v.shows(ScreenUnavailable)) {
-			@message(v.Copy.T("unavailable_title"), v.Copy.F("unavailable_body", map[string]string{"merchant": v.Summary.Merchant}))
+		for _, name := range []Screen{ScreenExhausted, ScreenSessionExpired, ScreenSessionCanceled, ScreenUnavailable} {
+			@screen(name, v.shows(name)) {
+				@ending(v.Copy, v.Summary, name)
+			}
 		}
 		if v.Preview != nil {
 			<script src={ v.Assets.Preview } defer></script>

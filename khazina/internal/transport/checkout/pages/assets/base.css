@@ -46,7 +46,6 @@
   --field-invalid-focus: 0 0 0 1px var(--fidraq-color-danger), 0 0 0 4px var(--danger-ring);
   --tint: color-mix(in srgb, var(--fidraq-color-primary) 9%, var(--fidraq-color-background));
   --tint-strong: color-mix(in srgb, var(--fidraq-color-primary) 16%, var(--fidraq-color-background));
-  --success: #13a06b;
   --space: var(--fidraq-spacing-unit);
   --radius: var(--fidraq-border-radius);
 
@@ -81,8 +80,6 @@
     --fidraq-color-danger: #f07a62;
     --primary-text: #121417;
     --canvas: #0c0d10;
-    --success: #4cc38a;
-    --tick-mark: #0c2a1b;
     color-scheme: dark;
   }
 }

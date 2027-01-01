@@ -51,3 +51,13 @@ func TestTheMarkIsAnFAndADotOnARoundedTile(t *testing.T) {
 	require.Equal(t, white, img.RGBAAt(38, 60), "the stem of the f")
 	require.Equal(t, brand.Brand, img.RGBAAt(69, 28), "the dot")
 }
+
+func TestTheIconsThePageShowsDrawInTheCards(t *testing.T) {
+	c := lawh.NewCanvas(256, 256, 1, brand.Background)
+	require.NoError(t, brand.DrawIcon(c, brand.IconCheck, 0, 0, 256, brand.Foreground))
+	img := c.Image()
+	require.Equal(t, brand.Foreground, img.RGBAAt(96, 183), "on the stroke of the tick")
+	require.Equal(t, brand.Background, img.RGBAAt(128, 60), "above the tick stays empty")
+	require.NotEmpty(t, brand.IconCheck.Path(), "the page draws the same path")
+	require.Error(t, brand.DrawIcon(c, brand.Icon("star"), 0, 0, 24, brand.Foreground))
+}

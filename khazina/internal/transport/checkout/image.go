@@ -141,20 +141,27 @@ type offer struct {
 	testMode    bool
 }
 
-func cardOf(c pages.Copy, o offer) (linkimage.Card, error) {
-	number, err := o.amount.Format(o.currency)
+func cardOf(c pages.Copy, o offer, screen pages.Screen) (linkimage.Card, error) {
+	whole, fraction, err := o.amount.Digits(o.currency)
 	if err != nil {
 		return linkimage.Card{}, err
 	}
+	look := screen.Look()
 	card := linkimage.Card{
 		Merchant:    o.merchant,
-		Number:      number,
+		Whole:       whole,
+		Fraction:    fraction,
 		Currency:    o.currency.Name(c.Lang),
 		Description: o.description,
 		Pay:         strings.TrimRight(c.T("share_description"), "."),
-		Footer:      c.T("footer"),
+		Tone:        look.Tone,
+		Icon:        look.Icon,
+		Powered:     c.T("powered_by"),
 		RTL:         c.Dir() == "rtl",
 		Language:    c.Lang.String(),
+	}
+	if look.Title != "" {
+		card.Message = c.T(look.Title)
 	}
 	if o.testMode {
 		card.Badge = c.T("test_mode")
@@ -162,31 +169,12 @@ func cardOf(c pages.Copy, o offer) (linkimage.Card, error) {
 	return card, nil
 }
 
-func linkCard(c pages.Copy, page *payments.LinkPage) (linkimage.Card, error) {
-	card, err := cardOf(c, offer{page.MerchantName, page.Amount, page.Currency, page.Description, page.TestMode})
-	if err != nil {
-		return linkimage.Card{}, err
-	}
-	if !page.Available {
-		card.Ended = c.T("link_unavailable_title")
-	}
-	return card, nil
+func linkCard(c pages.Copy, page *payments.LinkPage, screen pages.Screen) (linkimage.Card, error) {
+	return cardOf(c, offer{page.MerchantName, page.Amount, page.Currency, page.Description, page.TestMode}, screen)
 }
 
 func sessionCard(c pages.Copy, view *payments.CheckoutView) (linkimage.Card, error) {
-	card, err := cardOf(c, offer{view.MerchantName, view.Amount, view.Currency, view.Description, view.TestMode})
-	if err != nil {
-		return linkimage.Card{}, err
-	}
-	switch view.Status {
-	case store.CheckoutSessionStatusComplete:
-		card.Ended = c.T("paid_title")
-	case store.CheckoutSessionStatusExpired:
-		card.Ended = c.T("session_expired_title")
-	case store.CheckoutSessionStatusCanceled:
-		card.Ended = c.T("session_canceled_title")
-	}
-	return card, nil
+	return cardOf(c, offer{view.MerchantName, view.Amount, view.Currency, view.Description, view.TestMode}, screenOf(view))
 }
 
 func (p *Pages) imageURL(c pages.Copy, path string, card linkimage.Card) string {
@@ -239,7 +227,7 @@ func (p *Pages) linkImage(w http.ResponseWriter, r *http.Request) {
 		p.imageFailed(w, ctx, err)
 		return
 	}
-	card, err := linkCard(c, page)
+	card, err := linkCard(c, page, linkScreen(page))
 	if err != nil {
 		p.imageFailed(w, ctx, err)
 		return

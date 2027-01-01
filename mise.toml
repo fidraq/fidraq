@@ -298,11 +298,12 @@ run = [
 ]
 
 [tasks."gen:brand"]
-description = "Copy the brand colours, wordmarks and card fonts from packages/brand into khazina/internal/pkg/brand, which draws the share cards and checkout link previews"
+description = "Copy the brand colours, wordmarks, icons and card fonts from packages/brand into khazina/internal/pkg/brand, which draws the share cards and checkout link previews, and the colours the checkout page shares with those previews into its brand.css"
 depends = ["install"]
 run = [
   "bun packages/brand/gen-go.ts khazina/internal/pkg/brand",
   "gofmt -w khazina/internal/pkg/brand/brand_gen.go",
+  "bun packages/brand/checkout-tokens.ts khazina/internal/transport/checkout/pages/assets/brand.css",
 ]
 
 [tasks."gen:flags"]

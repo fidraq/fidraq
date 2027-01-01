@@ -38,13 +38,13 @@ func LinkPage(v Link) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = message(v.Copy.T("link_unavailable_title"), v.Copy.F("link_unavailable_body", map[string]string{"merchant": v.Summary.Merchant})).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = ending(v.Copy, v.Summary, v.Screen).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = payLayout(v.Copy, v.Assets, v.Summary, templ.Attributes{"data-theme": deviceTheme}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var2), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = payLayout(v.Copy, v.Assets, v.Summary, v.Screen, templ.Attributes{"data-theme": deviceTheme}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var2), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

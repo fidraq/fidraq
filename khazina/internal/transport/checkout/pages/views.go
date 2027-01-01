@@ -1,17 +1,20 @@
 package pages
 
 import (
+	"fmt"
 	"strconv"
 
 	"github.com/a-h/templ"
 	"golang.org/x/text/language"
 
+	"github.com/fidraq/fidraq/khazina/internal/pkg/brand"
 	"github.com/fidraq/fidraq/khazina/internal/transport/checkout/linkimage"
 )
 
 var (
 	shareWidth  = strconv.Itoa(linkimage.Width)
 	shareHeight = strconv.Itoa(linkimage.Height)
+	iconBox     = fmt.Sprintf("0 0 %d %d", brand.IconGrid, brand.IconGrid)
 )
 
 type Screen string
@@ -22,7 +25,31 @@ const (
 	ScreenSessionExpired  Screen = "session_expired"
 	ScreenSessionCanceled Screen = "session_canceled"
 	ScreenUnavailable     Screen = "unavailable"
+	ScreenLinkUnavailable Screen = "link_unavailable"
+	ScreenExhausted       Screen = "exhausted"
 )
+
+type Look struct {
+	Tone  linkimage.Tone
+	Icon  brand.Icon
+	Title string
+	Body  string
+	Share string
+}
+
+var looks = map[Screen]Look{
+	ScreenPay:             {Tone: linkimage.Open, Share: "share_title"},
+	ScreenPaid:            {Tone: linkimage.Paid, Icon: brand.IconCheck, Title: "paid_title", Body: "paid_body", Share: "share_title_paid"},
+	ScreenSessionExpired:  {Tone: linkimage.Final, Icon: brand.IconHourglass, Title: "session_expired_title", Body: "session_expired_body", Share: "share_title_session_expired"},
+	ScreenSessionCanceled: {Tone: linkimage.Final, Icon: brand.IconX, Title: "session_canceled_title", Body: "session_canceled_body", Share: "share_title_session_canceled"},
+	ScreenUnavailable:     {Tone: linkimage.Unavailable, Icon: brand.IconProhibit, Title: "unavailable_title", Body: "unavailable_body", Share: "share_title_unavailable"},
+	ScreenLinkUnavailable: {Tone: linkimage.Final, Icon: brand.IconLinkBreak, Title: "link_unavailable_title", Body: "link_unavailable_body", Share: "share_title_link_unavailable"},
+	ScreenExhausted:       {Tone: linkimage.Final, Icon: brand.IconProhibit, Title: "exhausted_title", Body: "exhausted_body"},
+}
+
+func (s Screen) Look() Look {
+	return looks[s]
+}
 
 func (a Assets) ArabicFonts() []string {
 	var out []string
@@ -73,6 +100,10 @@ func (f Field) Required() bool {
 	return f.Ask == "required"
 }
 
+func (f Field) Optional() bool {
+	return !f.Locked && !f.Required()
+}
+
 type Customer struct {
 	Name    Field
 	Phone   Field
@@ -106,16 +137,24 @@ type Share struct {
 	Image       string
 }
 
-func shareOf(c Copy, s Summary) *Share {
+func shareOf(c Copy, s Summary, screen Screen) *Share {
 	if s.Preview || s.Merchant == "" {
 		return nil
 	}
-	title := c.F("share_title", map[string]string{"amount": s.Amount, "merchant": s.Merchant})
+	look := screen.Look()
+	about := map[string]string{"amount": s.Amount, "merchant": s.Merchant}
+	title := c.F(look.Share, about)
 	if s.TestMode {
 		title = c.F("share_title_test", map[string]string{"title": title})
 	}
 	description := s.Description
-	if description == "" {
+	switch {
+	case look.Tone == linkimage.Unavailable, look.Tone == linkimage.Final:
+		description = c.F(look.Body, about)
+	case description != "":
+	case look.Tone == linkimage.Paid:
+		description = c.F(look.Body, about)
+	default:
 		description = c.T("share_description")
 	}
 	return &Share{Site: s.Merchant, Title: title, Description: description, Locale: c.T("share_locale"), Image: s.ShareImage}
@@ -173,6 +212,7 @@ type Link struct {
 	Copy    Copy
 	Assets  Assets
 	Summary Summary
+	Screen  Screen
 }
 
 type Return struct {

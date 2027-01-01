@@ -303,7 +303,7 @@ func document(c Copy, h head, body templ.Attributes) templ.Component {
 	})
 }
 
-func payLayout(c Copy, assets Assets, s Summary, body templ.Attributes) templ.Component {
+func payLayout(c Copy, assets Assets, s Summary, screen Screen, body templ.Attributes) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -523,7 +523,7 @@ func payLayout(c Copy, assets Assets, s Summary, body templ.Attributes) templ.Co
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = document(c, head{Title: c.F("pay_merchant", map[string]string{"merchant": s.Merchant}), Style: assets.Style, Fonts: assets.ArabicFonts(), Share: shareOf(c, s)}, body).Render(templ.WithChildren(ctx, templ_7745c5c3_Var18), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = document(c, head{Title: c.F("pay_merchant", map[string]string{"merchant": s.Merchant}), Style: assets.Style, Fonts: assets.ArabicFonts(), Share: shareOf(c, s, screen)}, body).Render(templ.WithChildren(ctx, templ_7745c5c3_Var18), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

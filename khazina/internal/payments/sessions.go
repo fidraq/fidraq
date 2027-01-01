@@ -255,7 +255,11 @@ func (s *Sessions) View(ctx context.Context, r ViewCheckoutSessionRequest) (*Che
 	if session.Status != store.CheckoutSessionStatusOpen {
 		return view, nil
 	}
-	if g, err := s.c.routedGateway(ctx, session.AccountID, session.Environment, session.Intent.Currency); err == nil {
+	g, cards, err := s.c.cardGateway(ctx, session.AccountID, session.Environment, session.Intent.Currency)
+	if err != nil {
+		return nil, err
+	}
+	if cards {
 		assets, err := s.c.gateways.ClientAssets(g)
 		if err != nil {
 			return nil, err
@@ -268,8 +272,6 @@ func (s *Sessions) View(ctx context.Context, r ViewCheckoutSessionRequest) (*Che
 		view.CardBrands = caps.CardBrands
 		view.ClientOrigins = assets.Origins
 		view.ClientScripts = assets.Scripts
-	} else if !errors.Is(err, ErrConflict) && !errors.Is(err, ErrInvalid) {
-		return nil, err
 	}
 	active, err := s.c.activeAttempt(ctx, session.Intent.ID)
 	if err != nil {

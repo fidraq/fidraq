@@ -51,6 +51,17 @@ func (c *core) routedGateway(ctx context.Context, accountID uuid.UUID, env store
 	return g, invalid(reason.CurrencyNotAccepted, reason.Params{"currency": string(currency)})
 }
 
+func (c *core) cardGateway(ctx context.Context, accountID uuid.UUID, env store.Environment, currency money.Currency) (store.Gateway, bool, error) {
+	g, err := c.routedGateway(ctx, accountID, env, currency)
+	switch {
+	case err == nil:
+		return g, true, nil
+	case errors.Is(err, ErrConflict), errors.Is(err, ErrInvalid):
+		return g, false, nil
+	}
+	return g, false, err
+}
+
 func (c *core) routesOf(ctx context.Context, q *store.Queries, ids ...uuid.UUID) (map[uuid.UUID][]money.Currency, error) {
 	rows, err := q.ListRoutesOfGateways(ctx, ids)
 	if err != nil {

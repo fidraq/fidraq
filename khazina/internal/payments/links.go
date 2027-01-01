@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/fidraq/fidraq/khazina/internal/identity"
+	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
 	"github.com/fidraq/fidraq/khazina/internal/payments/store"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/metadata"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/money"
@@ -202,7 +203,18 @@ func (l *Links) Show(ctx context.Context, r ShowPaymentLinkRequest) (*LinkPage, 
 		return nil, err
 	}
 	_, closed := openUntil(row, now)
-	return &LinkPage{ID: row.ID, MerchantName: account.Name, Amount: row.AmountMinor, Currency: row.Currency, Description: row.Description, TestMode: row.Environment == store.EnvironmentTest, Available: closed == nil, Form: fieldsOf(row.NameField, row.EmailField, row.PhoneField).Form()}, nil
+	page := &LinkPage{ID: row.ID, MerchantName: account.Name, Amount: row.AmountMinor, Currency: row.Currency, Description: row.Description, TestMode: row.Environment == store.EnvironmentTest, Available: closed == nil, Methods: []gateway.MethodType{}, Form: fieldsOf(row.NameField, row.EmailField, row.PhoneField).Form()}
+	if !page.Available {
+		return page, nil
+	}
+	_, cards, err := l.c.cardGateway(ctx, row.AccountID, row.Environment, row.Currency)
+	if err != nil {
+		return nil, err
+	}
+	if cards {
+		page.Methods = append(page.Methods, gateway.MethodCard)
+	}
+	return page, nil
 }
 
 func (l *Links) List(ctx context.Context, r ListPaymentLinksRequest) (List[PaymentLink], error) {

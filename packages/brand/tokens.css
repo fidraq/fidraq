@@ -22,6 +22,12 @@
   --fd-ring: rgb(19 32 58 / 0.5);
   --fd-success: #1d6b3f;
   --fd-success-soft: #e7f4ec;
+  --fd-status-paid: #13a06b;
+  --fd-status-paid-foreground: #ffffff;
+  --fd-status-unavailable: #bd7a00;
+  --fd-status-unavailable-foreground: #ffffff;
+  --fd-status-final: #13203a;
+  --fd-status-final-foreground: #ffffff;
   --fd-danger: #b5341c;
   --fd-danger-soft: #fdf0ec;
   --fd-warning: #7a5a00;
@@ -87,6 +93,12 @@
   --fd-ring: rgb(255 255 255 / 0.5);
   --fd-success: #6fcf97;
   --fd-success-soft: rgb(111 207 151 / 0.12);
+  --fd-status-paid: #4cc38a;
+  --fd-status-paid-foreground: #0c2a1b;
+  --fd-status-unavailable: #f2b541;
+  --fd-status-unavailable-foreground: #2b1d00;
+  --fd-status-final: #eceef2;
+  --fd-status-final-foreground: #121417;
   --fd-danger: #f58c74;
   --fd-danger-soft: rgb(245 140 116 / 0.12);
   --fd-warning: #e8c15a;

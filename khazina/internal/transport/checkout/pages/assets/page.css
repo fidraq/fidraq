@@ -1,4 +1,22 @@
+:root {
+  --status-paid: var(--brand-status-paid);
+  --status-paid-foreground: var(--brand-status-paid-foreground);
+  --status-unavailable: var(--brand-status-unavailable);
+  --status-unavailable-foreground: var(--brand-status-unavailable-foreground);
+  --status-final: var(--brand-status-final);
+  --status-final-foreground: var(--brand-status-final-foreground);
+}
+
 @media (prefers-color-scheme: dark) {
+  :root:has(body[data-theme="device"]) {
+    --status-paid: var(--brand-status-paid-dark);
+    --status-paid-foreground: var(--brand-status-paid-foreground-dark);
+    --status-unavailable: var(--brand-status-unavailable-dark);
+    --status-unavailable-foreground: var(--brand-status-unavailable-foreground-dark);
+    --status-final: var(--brand-status-final-dark);
+    --status-final-foreground: var(--brand-status-final-foreground-dark);
+  }
+
   :root:has(body[data-theme="device"]) .badge {
     background: color-mix(in srgb, #f5b83d 18%, var(--fidraq-color-background));
     color: #f5c869;
@@ -313,7 +331,7 @@
 }
 
 .button[data-state="succeeded"] {
-  background: var(--success);
+  background: var(--status-paid);
 }
 
 .button[data-state="succeeded"] .button-check {
@@ -349,15 +367,15 @@
   text-align: center;
 }
 
-.screen:not([hidden]) > .status > .tick {
-  animation: tick-in 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.25) both;
+.screen:not([hidden]) > .status > .mark {
+  animation: mark-in 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.25) both;
 }
 
-.screen:not([hidden]) > .status > .tick ~ * {
+.screen:not([hidden]) > .status > .mark ~ * {
   animation: status-in 0.28s ease-out 0.08s both;
 }
 
-@keyframes tick-in {
+@keyframes mark-in {
   from {
     opacity: 0;
     transform: scale(0.6);
@@ -426,6 +444,10 @@
   padding: 3px;
 }
 
+.element-placeholder .pill {
+  margin-inline-start: auto;
+}
+
 .element-placeholder > .field:last-child {
   margin-block-end: 0;
 }
@@ -479,26 +501,35 @@ body.embedded .app {
   animation: spin 0.9s linear infinite;
 }
 
-.tick {
-  position: relative;
+.mark {
+  display: grid;
+  place-items: center;
   inline-size: 56px;
   block-size: 56px;
   margin-inline: auto;
   border-radius: 50%;
-  background: var(--success);
-  box-shadow: 0 0 0 10px color-mix(in srgb, var(--success) 15%, transparent);
+  background: var(--mark-fill);
+  color: var(--mark-ink);
+  box-shadow: 0 0 0 10px color-mix(in srgb, var(--mark-fill) 15%, transparent);
 }
 
-.tick::after {
-  content: "";
-  position: absolute;
-  inset-inline-start: 21px;
-  inset-block-start: 14px;
-  inline-size: 12px;
-  block-size: 22px;
-  border: solid var(--tick-mark, #fff);
-  border-width: 0 4px 4px 0;
-  transform: rotate(45deg);
+.mark[data-tone="paid"] {
+  --mark-fill: var(--status-paid);
+  --mark-ink: var(--status-paid-foreground);
+}
+
+.mark[data-tone="unavailable"] {
+  --mark-fill: var(--status-unavailable);
+  --mark-ink: var(--status-unavailable-foreground);
+}
+
+.mark[data-tone="final"] {
+  --mark-fill: var(--status-final);
+  --mark-ink: var(--status-final-foreground);
+}
+
+.mark svg {
+  fill: currentColor;
 }
 
 .lone {
@@ -527,8 +558,8 @@ body.embedded .app {
     animation-duration: 3s;
   }
 
-  .screen:not([hidden]) > .status > .tick,
-  .screen:not([hidden]) > .status > .tick ~ * {
+  .screen:not([hidden]) > .status > .mark,
+  .screen:not([hidden]) > .status > .mark ~ * {
     animation: none;
   }
 

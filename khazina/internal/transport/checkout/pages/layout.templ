@@ -42,8 +42,8 @@ templ document(c Copy, h head, body templ.Attributes) {
 	</html>
 }
 
-templ payLayout(c Copy, assets Assets, s Summary, body templ.Attributes) {
-	@document(c, head{Title: c.F("pay_merchant", map[string]string{"merchant": s.Merchant}), Style: assets.Style, Fonts: assets.ArabicFonts(), Share: shareOf(c, s)}, body) {
+templ payLayout(c Copy, assets Assets, s Summary, screen Screen, body templ.Attributes) {
+	@document(c, head{Title: c.F("pay_merchant", map[string]string{"merchant": s.Merchant}), Style: assets.Style, Fonts: assets.ArabicFonts(), Share: shareOf(c, s, screen)}, body) {
 		<div class="app">
 			<aside class="overview">
 				<div class="business">

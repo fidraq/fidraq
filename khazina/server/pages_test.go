@@ -299,12 +299,15 @@ func TestTheCheckoutShowsHowTheSessionEnded(t *testing.T) {
 func TestTheCheckoutSaysSoWhenItCannotTakeCards(t *testing.T) {
 	a := newAPI(t, 30)
 	cs := a.hostedSession()
+	open := sharedImage(t, a.visit(http.MethodGet, "/c/"+cs.Id, nil, nil))
 	_, err := a.gateways.DeactivateGateway(a.asMerchant(), &gatewaypbv1.DeactivateGatewayRequest{GatewayId: publicid.Encode(publicid.Gateway, a.gateway.ID)})
 	require.NoError(t, err)
 
 	got := a.visit(http.MethodGet, "/c/"+cs.Id, nil, nil)
 
 	require.Equal(t, "unavailable", got.data(t)["screen"])
+	require.Contains(t, got.body, `<meta property="og:title" content="Test mode: `+"\u2068"+`Card payments to `+"\u2068"+`Test Account`+"\u2069"+` aren&#39;t available right now`+"\u2069"+`">`, "the preview says cards cannot be taken, like the page")
+	require.NotEqual(t, open, sharedImage(t, got), "the picture of a checkout that cannot take cards is not the picture of one that can")
 	require.NotContains(t, got.body, "data-fidraq-element", "no card form to start when cards cannot be taken")
 	element := a.visit(http.MethodGet, "/c/"+cs.Id+"/element", nil, nil)
 	require.NotContains(t, element.header.Get("Content-Security-Policy"), "gateway.fidraq.test", "no gateway, no gateway scripts")
@@ -544,6 +547,29 @@ func TestALinkPageIsTheCheckoutAndCreatesNothing(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.Empty(t, sessions.CheckoutSessions, "a WhatsApp preview, which runs no script, never creates a session")
+}
+
+func TestALinkWhoseMerchantCannotTakeCardsSaysSoBeforeAnyoneTriesToPay(t *testing.T) {
+	a := newAPI(t, 30)
+	link := a.link(true)
+	open := a.visit(http.MethodGet, "/l/"+link.Id, nil, nil)
+	_, err := a.gateways.DeactivateGateway(a.asMerchant(), &gatewaypbv1.DeactivateGatewayRequest{GatewayId: publicid.Encode(publicid.Gateway, a.gateway.ID)})
+	require.NoError(t, err)
+
+	got := a.visit(http.MethodGet, "/l/"+link.Id, nil, nil)
+
+	require.Equal(t, http.StatusOK, got.status)
+	require.Contains(t, got.body, `<h1 class="status-title">Card payments aren&#39;t available right now</h1>`, "the page says what the checkout it would open says")
+	require.NotContains(t, got.body, "data-pay-form", "no Pay button that cannot work")
+	require.NotContains(t, got.body, "checkout-data", "no script that would try to open the link")
+	require.Contains(t, got.body, `<meta property="og:title" content="Test mode: `+"\u2068"+`Card payments to `+"\u2068"+`Test Account`+"\u2069"+` aren&#39;t available right now`+"\u2069"+`">`, "the preview says so too")
+	require.NotEqual(t, sharedImage(t, open), sharedImage(t, got), "the picture changes with it")
+
+	_, err = a.gateways.ActivateGateway(a.asMerchant(), &gatewaypbv1.ActivateGatewayRequest{GatewayId: publicid.Encode(publicid.Gateway, a.gateway.ID)})
+	require.NoError(t, err)
+	again := a.visit(http.MethodGet, "/l/"+link.Id, nil, nil)
+	require.Contains(t, again.body, "data-pay-form", "the link takes cards again once the gateway is back")
+	require.Equal(t, sharedImage(t, open), sharedImage(t, again))
 }
 
 func (a *api) openLink(path string, headers map[string]string) (page, map[string]string) {
@@ -805,6 +831,37 @@ func TestASharedCheckoutLinkPreviewsTheBusinessAndAmountButNoCustomer(t *testing
 	require.Equal(t, "text/plain; charset=utf-8", missing.header.Get("Content-Type"), "a picture address never answers with a web page")
 }
 
+var ogImage = regexp.MustCompile(`<meta property="og:image" content="([^"]+)">`)
+
+func sharedImage(t *testing.T, p page) string {
+	t.Helper()
+	found := ogImage.FindStringSubmatch(p.body)
+	require.Len(t, found, 2, "the page names its picture for chat apps")
+	return html.UnescapeString(found[1])
+}
+
+func TestAPaidCheckoutsPreviewSaysItWasPaid(t *testing.T) {
+	a := newAPI(t, 30)
+	cs := a.hostedSession()
+	before := sharedImage(t, a.visit(http.MethodGet, "/c/"+cs.Id+"?lang=en", nil, nil))
+
+	a.pay(cs, "tok-shared", gatewaytest.Approve)
+
+	english := a.visit(http.MethodGet, "/c/"+cs.Id+"?lang=en", nil, nil)
+	arabic := a.visit(http.MethodGet, "/c/"+cs.Id+"?lang=ar", nil, nil)
+	after := sharedImage(t, english)
+	require.NotEqual(t, before, after, "paying changes the picture's address, so anyone sharing the page afterwards gets the paid picture")
+	require.Contains(t, english.body, `<meta property="og:title" content="Test mode: `+"\u2068\u2068"+`12.500 BHD`+"\u2069"+` paid to `+"\u2068"+`Test Account`+"\u2069\u2069"+`">`)
+	require.Contains(t, arabic.body, `<meta property="og:title" content="وضع الاختبار: `+"\u2068"+`تم دفع `+"\u2068"+`12.500 د.ب.`)
+	require.Contains(t, english.body, `<meta property="og:description" content="Order 1001">`, "the paid preview still says what was bought")
+	address, err := url.Parse(after)
+	require.NoError(t, err)
+	got := a.visit(http.MethodGet, address.RequestURI(), nil, nil)
+	require.Equal(t, http.StatusOK, got.status)
+	_, err = png.Decode(strings.NewReader(got.body))
+	require.NoError(t, err)
+}
+
 func TestTheMerchantChoosesWhichDetailsTheCheckoutAsksFor(t *testing.T) {
 	a := newAPI(t, 30)
 	create := func(fields *paymentspbv1.CustomerFields) *paymentspbv1.CheckoutSession {
@@ -826,7 +883,7 @@ func TestTheMerchantChoosesWhichDetailsTheCheckoutAsksFor(t *testing.T) {
 	require.NotContains(t, leanPage, `name="phone"`)
 	require.NotContains(t, leanPage, `class="pill"`, "the lean page asks only for what it needs")
 	require.Regexp(t, `name="phone" value="" autocomplete="tel" dir="ltr" required aria-describedby="phone-error"`, deliveryPage)
-	require.Regexp(t, `name="email" value="" autocomplete="email" dir="ltr" aria-describedby="email-error" autocorrect="off" maxlength="320" spellcheck="false" id="field-email"> <span class="pill" aria-hidden="true">Optional`, deliveryPage)
+	require.Regexp(t, `name="email" value="" autocomplete="email" dir="ltr" aria-describedby="email-error" autocorrect="off" maxlength="320" spellcheck="false" id="field-email">\s*<span class="pill" aria-hidden="true">Optional`, deliveryPage)
 	require.Contains(t, leanPage, `type="email" name="email" value="" autocomplete="email" dir="ltr" required aria-describedby="email-error" autocorrect="off" maxlength="320" spellcheck="false"`, "browsers offer the saved email and phones do not correct it")
 	require.Contains(t, leanPage, `type="text" name="name" value="" autocomplete="cc-name" dir="auto" required aria-describedby="name-error" autocapitalize="words" autocorrect="off" maxlength="100" spellcheck="false"`, "the name on the card fills with the saved card and is never corrected")
 	require.Equal(t, paymentspbv1.CustomerFields_REQUIRED, delivery.CustomerFields.Phone)

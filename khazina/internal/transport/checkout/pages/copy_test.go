@@ -21,7 +21,7 @@ import (
 const failurePrefix = "failure_"
 
 var (
-	codeSources = []string{"assets/element.js", "assets/hosted.js", "../page.go"}
+	codeSources = []string{"assets/element.js", "assets/hosted.js", "../page.go", "../image.go"}
 	scriptTexts = regexp.MustCompile(`\bt\(\s*"([a-z_]+)"`)
 )
 
@@ -87,7 +87,7 @@ func everyPage(c Copy) []templ.Component {
 		out = append(out, ElementPage(Element{Copy: c, Brands: Brands(brandOrder), Customer: shown, Data: map[string]any{}}))
 	}
 	out = append(out, ChallengePage(Challenge{Copy: c}))
-	out = append(out, LinkPage(Link{Copy: c, Summary: summary}))
+	out = append(out, LinkPage(Link{Copy: c, Summary: summary, Screen: ScreenLinkUnavailable}))
 	out = append(out, CheckoutPage(Checkout{Copy: c, Screen: ScreenPay, Customer: asked, Preview: &Preview{Origin: "https://dashboard.fidraq.test"}}))
 	plain := summary
 	plain.Description = ""

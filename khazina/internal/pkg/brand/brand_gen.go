@@ -5,58 +5,64 @@ package brand
 import "image/color"
 
 var (
-	Background               = color.RGBA{0xff, 0xff, 0xff, 0xff}
-	Foreground               = color.RGBA{0x13, 0x20, 0x3a, 0xff}
-	Card                     = color.RGBA{0xff, 0xff, 0xff, 0xff}
-	CardForeground           = color.RGBA{0x13, 0x20, 0x3a, 0xff}
-	Popover                  = color.RGBA{0xff, 0xff, 0xff, 0xff}
-	PopoverForeground        = color.RGBA{0x13, 0x20, 0x3a, 0xff}
-	Primary                  = color.RGBA{0xc9, 0x37, 0x1d, 0xff}
-	PrimaryHover             = color.RGBA{0xad, 0x2e, 0x17, 0xff}
-	PrimaryForeground        = color.RGBA{0xff, 0xff, 0xff, 0xff}
-	Brand                    = color.RGBA{0xe5, 0x48, 0x2c, 0xff}
-	Secondary                = color.RGBA{0xf6, 0xf7, 0xf9, 0xff}
-	SecondaryForeground      = color.RGBA{0x13, 0x20, 0x3a, 0xff}
-	Muted                    = color.RGBA{0xf6, 0xf7, 0xf9, 0xff}
-	MutedForeground          = color.RGBA{0x56, 0x60, 0x7a, 0xff}
-	Accent                   = color.RGBA{0xee, 0xf0, 0xf4, 0xff}
-	AccentForeground         = color.RGBA{0x13, 0x20, 0x3a, 0xff}
-	Destructive              = color.RGBA{0xb5, 0x34, 0x1c, 0xff}
-	Success                  = color.RGBA{0x1d, 0x6b, 0x3f, 0xff}
-	SuccessSoft              = color.RGBA{0xe7, 0xf4, 0xec, 0xff}
-	Danger                   = color.RGBA{0xb5, 0x34, 0x1c, 0xff}
-	DangerSoft               = color.RGBA{0xfd, 0xf0, 0xec, 0xff}
-	Warning                  = color.RGBA{0x7a, 0x5a, 0x00, 0xff}
-	WarningSoft              = color.RGBA{0xff, 0xf3, 0xcd, 0xff}
-	Info                     = color.RGBA{0x1f, 0x4f, 0xa3, 0xff}
-	InfoSoft                 = color.RGBA{0xe8, 0xef, 0xfc, 0xff}
-	Neutral                  = color.RGBA{0x56, 0x60, 0x7a, 0xff}
-	NeutralSoft              = color.RGBA{0xee, 0xf0, 0xf4, 0xff}
-	TestFrame                = color.RGBA{0xf5, 0xb8, 0x3d, 0xff}
-	TestFrameForeground      = color.RGBA{0x2b, 0x1d, 0x00, 0xff}
-	Skeleton                 = color.RGBA{0xe8, 0xea, 0xee, 0xff}
-	Chart1                   = color.RGBA{0xe5, 0x48, 0x2c, 0xff}
-	Chart2                   = color.RGBA{0xc3, 0xc8, 0xd2, 0xff}
-	Chart3                   = color.RGBA{0x13, 0x20, 0x3a, 0xff}
-	Chart4                   = color.RGBA{0x1d, 0x6b, 0x3f, 0xff}
-	Chart5                   = color.RGBA{0x7a, 0x5a, 0x00, 0xff}
-	ChartToday               = color.RGBA{0xe5, 0x48, 0x2c, 0xff}
-	ChartYesterday           = color.RGBA{0x4a, 0x6a, 0xa8, 0xff}
-	Sidebar                  = color.RGBA{0xff, 0xff, 0xff, 0xff}
-	SidebarForeground        = color.RGBA{0x13, 0x20, 0x3a, 0xff}
-	SidebarPrimary           = color.RGBA{0xc9, 0x37, 0x1d, 0xff}
-	SidebarPrimaryForeground = color.RGBA{0xff, 0xff, 0xff, 0xff}
-	SidebarAccent            = color.RGBA{0xf6, 0xf7, 0xf9, 0xff}
-	SidebarAccentForeground  = color.RGBA{0x13, 0x20, 0x3a, 0xff}
-	Text                     = color.RGBA{0x34, 0x40, 0x5a, 0xff}
-	Faint                    = color.RGBA{0x8a, 0x92, 0xa6, 0xff}
-	CodeBg                   = color.RGBA{0x13, 0x20, 0x3a, 0xff}
-	CodeBar                  = color.RGBA{0x0f, 0x1a, 0x30, 0xff}
-	CodeBorder               = color.RGBA{0x13, 0x20, 0x3a, 0xff}
-	MethodGet                = color.RGBA{0x2f, 0x7d, 0x5b, 0xff}
-	MethodPost               = color.RGBA{0x2c, 0x5f, 0xbf, 0xff}
-	MethodPatch              = color.RGBA{0xa8, 0x64, 0x12, 0xff}
-	MethodDelete             = color.RGBA{0xb4, 0x23, 0x18, 0xff}
+	Background                  = color.RGBA{0xff, 0xff, 0xff, 0xff}
+	Foreground                  = color.RGBA{0x13, 0x20, 0x3a, 0xff}
+	Card                        = color.RGBA{0xff, 0xff, 0xff, 0xff}
+	CardForeground              = color.RGBA{0x13, 0x20, 0x3a, 0xff}
+	Popover                     = color.RGBA{0xff, 0xff, 0xff, 0xff}
+	PopoverForeground           = color.RGBA{0x13, 0x20, 0x3a, 0xff}
+	Primary                     = color.RGBA{0xc9, 0x37, 0x1d, 0xff}
+	PrimaryHover                = color.RGBA{0xad, 0x2e, 0x17, 0xff}
+	PrimaryForeground           = color.RGBA{0xff, 0xff, 0xff, 0xff}
+	Brand                       = color.RGBA{0xe5, 0x48, 0x2c, 0xff}
+	Secondary                   = color.RGBA{0xf6, 0xf7, 0xf9, 0xff}
+	SecondaryForeground         = color.RGBA{0x13, 0x20, 0x3a, 0xff}
+	Muted                       = color.RGBA{0xf6, 0xf7, 0xf9, 0xff}
+	MutedForeground             = color.RGBA{0x56, 0x60, 0x7a, 0xff}
+	Accent                      = color.RGBA{0xee, 0xf0, 0xf4, 0xff}
+	AccentForeground            = color.RGBA{0x13, 0x20, 0x3a, 0xff}
+	Destructive                 = color.RGBA{0xb5, 0x34, 0x1c, 0xff}
+	Success                     = color.RGBA{0x1d, 0x6b, 0x3f, 0xff}
+	SuccessSoft                 = color.RGBA{0xe7, 0xf4, 0xec, 0xff}
+	StatusPaid                  = color.RGBA{0x13, 0xa0, 0x6b, 0xff}
+	StatusPaidForeground        = color.RGBA{0xff, 0xff, 0xff, 0xff}
+	StatusUnavailable           = color.RGBA{0xbd, 0x7a, 0x00, 0xff}
+	StatusUnavailableForeground = color.RGBA{0xff, 0xff, 0xff, 0xff}
+	StatusFinal                 = color.RGBA{0x13, 0x20, 0x3a, 0xff}
+	StatusFinalForeground       = color.RGBA{0xff, 0xff, 0xff, 0xff}
+	Danger                      = color.RGBA{0xb5, 0x34, 0x1c, 0xff}
+	DangerSoft                  = color.RGBA{0xfd, 0xf0, 0xec, 0xff}
+	Warning                     = color.RGBA{0x7a, 0x5a, 0x00, 0xff}
+	WarningSoft                 = color.RGBA{0xff, 0xf3, 0xcd, 0xff}
+	Info                        = color.RGBA{0x1f, 0x4f, 0xa3, 0xff}
+	InfoSoft                    = color.RGBA{0xe8, 0xef, 0xfc, 0xff}
+	Neutral                     = color.RGBA{0x56, 0x60, 0x7a, 0xff}
+	NeutralSoft                 = color.RGBA{0xee, 0xf0, 0xf4, 0xff}
+	TestFrame                   = color.RGBA{0xf5, 0xb8, 0x3d, 0xff}
+	TestFrameForeground         = color.RGBA{0x2b, 0x1d, 0x00, 0xff}
+	Skeleton                    = color.RGBA{0xe8, 0xea, 0xee, 0xff}
+	Chart1                      = color.RGBA{0xe5, 0x48, 0x2c, 0xff}
+	Chart2                      = color.RGBA{0xc3, 0xc8, 0xd2, 0xff}
+	Chart3                      = color.RGBA{0x13, 0x20, 0x3a, 0xff}
+	Chart4                      = color.RGBA{0x1d, 0x6b, 0x3f, 0xff}
+	Chart5                      = color.RGBA{0x7a, 0x5a, 0x00, 0xff}
+	ChartToday                  = color.RGBA{0xe5, 0x48, 0x2c, 0xff}
+	ChartYesterday              = color.RGBA{0x4a, 0x6a, 0xa8, 0xff}
+	Sidebar                     = color.RGBA{0xff, 0xff, 0xff, 0xff}
+	SidebarForeground           = color.RGBA{0x13, 0x20, 0x3a, 0xff}
+	SidebarPrimary              = color.RGBA{0xc9, 0x37, 0x1d, 0xff}
+	SidebarPrimaryForeground    = color.RGBA{0xff, 0xff, 0xff, 0xff}
+	SidebarAccent               = color.RGBA{0xf6, 0xf7, 0xf9, 0xff}
+	SidebarAccentForeground     = color.RGBA{0x13, 0x20, 0x3a, 0xff}
+	Text                        = color.RGBA{0x34, 0x40, 0x5a, 0xff}
+	Faint                       = color.RGBA{0x8a, 0x92, 0xa6, 0xff}
+	CodeBg                      = color.RGBA{0x13, 0x20, 0x3a, 0xff}
+	CodeBar                     = color.RGBA{0x0f, 0x1a, 0x30, 0xff}
+	CodeBorder                  = color.RGBA{0x13, 0x20, 0x3a, 0xff}
+	MethodGet                   = color.RGBA{0x2f, 0x7d, 0x5b, 0xff}
+	MethodPost                  = color.RGBA{0x2c, 0x5f, 0xbf, 0xff}
+	MethodPatch                 = color.RGBA{0xa8, 0x64, 0x12, 0xff}
+	MethodDelete                = color.RGBA{0xb4, 0x23, 0x18, 0xff}
 )
 
 var wordmarks = map[string]wordmark{
@@ -73,6 +79,24 @@ var appMark = markShape{
 	dotX:   686.0,
 	dotY:   180,
 	dotR:   42,
+}
+
+const IconGrid = 256
+
+const (
+	IconCheck     Icon = "check"
+	IconHourglass Icon = "hourglass"
+	IconX         Icon = "x"
+	IconProhibit  Icon = "prohibit"
+	IconLinkBreak Icon = "link-break"
+)
+
+var iconPaths = map[Icon]string{
+	IconCheck:     "M232.49,80.49l-128,128a12,12,0,0,1-17,0l-56-56a12,12,0,1,1,17-17L96,183,215.51,63.51a12,12,0,0,1,17,17Z",
+	IconHourglass: "M204,75.64V40a20,20,0,0,0-20-20H72A20,20,0,0,0,52,40V76a20.1,20.1,0,0,0,8,16l48,36L60,164a20.1,20.1,0,0,0-8,16v36a20,20,0,0,0,20,20H184a20,20,0,0,0,20-20V180.36a20.13,20.13,0,0,0-7.94-16L147.9,128l48.16-36.4A20.13,20.13,0,0,0,204,75.64ZM180,44V72H76V44Zm-52,69L105.33,96h45.1Zm52,99H76V182l40-30v16a12,12,0,0,0,24,0V152.11l40,30.24Z",
+	IconX:         "M208.49,191.51a12,12,0,0,1-17,17L128,145,64.49,208.49a12,12,0,0,1-17-17L111,128,47.51,64.49a12,12,0,0,1,17-17L128,111l63.51-63.52a12,12,0,0,1,17,17L145,128Z",
+	IconProhibit:  "M128,20A108,108,0,1,0,236,128,108.12,108.12,0,0,0,128,20Zm84,108a83.6,83.6,0,0,1-16.75,50.28L77.72,60.75A84,84,0,0,1,212,128ZM44,128A83.6,83.6,0,0,1,60.75,77.72L178.28,195.25A84,84,0,0,1,44,128Z",
+	IconLinkBreak: "M195.8,60.2a28,28,0,0,0-39.51-.09L144.68,72.28a12,12,0,1,1-17.36-16.56L139,43.43l.2-.2a52,52,0,0,1,73.54,73.54l-.2.2-12.29,11.71a12,12,0,0,1-16.56-17.36l12.17-11.61A28,28,0,0,0,195.8,60.2ZM111.32,183.72,99.71,195.89a28,28,0,0,1-39.6-39.6l12.17-11.61a12,12,0,0,0-16.56-17.36L43.43,139l-.2.2a52,52,0,0,0,73.54,73.54l.2-.2,11.71-12.29a12,12,0,1,0-17.36-16.56ZM216,148H192a12,12,0,0,0,0,24h24a12,12,0,0,0,0-24ZM40,108H64a12,12,0,0,0,0-24H40a12,12,0,0,0,0,24Zm120,72a12,12,0,0,0-12,12v24a12,12,0,0,0,24,0V192A12,12,0,0,0,160,180ZM96,76a12,12,0,0,0,12-12V40a12,12,0,0,0-24,0V64A12,12,0,0,0,96,76Z",
 }
 
 var fontFiles = map[int][]string{

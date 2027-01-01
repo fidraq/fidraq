@@ -364,6 +364,16 @@ func screenOf(view *payments.CheckoutView) pages.Screen {
 	return pages.ScreenPay
 }
 
+func linkScreen(page *payments.LinkPage) pages.Screen {
+	if !page.Available {
+		return pages.ScreenLinkUnavailable
+	}
+	if len(page.Methods) == 0 {
+		return pages.ScreenUnavailable
+	}
+	return pages.ScreenPay
+}
+
 func pageAncestors(view *payments.CheckoutView) string {
 	if view.UIMode == store.CheckoutUiModeEmbeddedPage {
 		return sources(view.FrameHosts)
@@ -484,7 +494,8 @@ func (p *Pages) link(w http.ResponseWriter, r *http.Request) {
 		p.failed(w, ctx, c, err)
 		return
 	}
-	card, err := linkCard(c, page)
+	screen := linkScreen(page)
+	card, err := linkCard(c, page, screen)
 	if err != nil {
 		p.failed(w, ctx, c, err)
 		return
@@ -498,26 +509,26 @@ func (p *Pages) link(w http.ResponseWriter, r *http.Request) {
 		OtherLanguage: withLanguage(r.URL, c.Other()),
 		ShareImage:    p.imageURL(c, "/l/"+publicid.Encode(publicid.Link, linkID), card),
 	}
-	if !page.Available {
-		p.render(w, ctx, http.StatusOK, nil, "'none'", pages.LinkPage(pages.Link{Copy: c, Assets: p.assets.Paths, Summary: summary}))
+	if screen != pages.ScreenPay {
+		p.render(w, ctx, http.StatusOK, nil, "'none'", pages.LinkPage(pages.Link{Copy: c, Assets: p.assets.Paths, Summary: summary, Screen: screen}))
 		return
 	}
-	checkout := p.linkCheckout(c, summary, page.Form, page.Currency)
+	checkout := p.linkCheckout(c, summary, screen, page.Form, page.Currency)
 	checkout.Data = pageData{
 		Link:   keepLanguage(r, "/l/"+publicid.Encode(publicid.Link, linkID), c),
 		Lang:   c.Lang.String(),
-		Screen: pages.ScreenPay,
+		Screen: screen,
 		Text:   c.Texts(pages.HostedTexts),
 	}
 	p.render(w, ctx, http.StatusOK, nil, "'none'", pages.CheckoutPage(checkout))
 }
 
-func (p *Pages) linkCheckout(c pages.Copy, summary pages.Summary, form payments.CustomerForm, currency money.Currency) pages.Checkout {
+func (p *Pages) linkCheckout(c pages.Copy, summary pages.Summary, screen pages.Screen, form payments.CustomerForm, currency money.Currency) pages.Checkout {
 	return pages.Checkout{
 		Copy:     c,
 		Assets:   p.assets.Paths,
 		Summary:  summary,
-		Screen:   pages.ScreenPay,
+		Screen:   screen,
 		Customer: customerFields(payments.CustomerDetails{}, payments.CustomerDetails{}, form, currency),
 	}
 }
@@ -539,7 +550,7 @@ func (p *Pages) linkPreview(w http.ResponseWriter, r *http.Request) {
 		p.render(w, ctx, http.StatusUnprocessableEntity, nil, p.dashboard, pages.MessagePage(pages.Message{Copy: c, Legal: p.legal, Assets: p.assets.Paths, Title: c.T("error_generic")}))
 		return
 	}
-	checkout := p.linkCheckout(c, pages.Summary{Legal: p.legal, OtherLanguage: withLanguage(r.URL, c.Other())}, fields.Form(), "")
+	checkout := p.linkCheckout(c, pages.Summary{Legal: p.legal, OtherLanguage: withLanguage(r.URL, c.Other())}, pages.ScreenPay, fields.Form(), "")
 	checkout.Preview = &pages.Preview{Origin: p.dashboard, CurrencyNames: string(names)}
 	p.render(w, ctx, http.StatusOK, nil, p.dashboard, pages.CheckoutPage(checkout))
 }
