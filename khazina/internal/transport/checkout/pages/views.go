@@ -100,6 +100,10 @@ func (f Field) Required() bool {
 	return f.Ask == "required"
 }
 
+func (f Field) Optional() bool {
+	return !f.Locked && !f.Required()
+}
+
 type Customer struct {
 	Name    Field
 	Phone   Field

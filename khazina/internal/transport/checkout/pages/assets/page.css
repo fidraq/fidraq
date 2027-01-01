@@ -436,6 +436,10 @@
   padding: 3px;
 }
 
+.element-placeholder .pill {
+  margin-inline-start: auto;
+}
+
 .element-placeholder > .field:last-child {
   margin-block-end: 0;
 }

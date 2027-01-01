@@ -67,13 +67,3 @@
 .phone:has(.input[data-locked]) .country {
   color: var(--muted);
 }
-
-.pill {
-  flex: none;
-  padding: 0 calc(var(--space) * 1);
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.5;
-}
