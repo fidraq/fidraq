@@ -29,13 +29,15 @@ fidraq.js takes two things from you. The first is your publishable key, which sa
 
 ```html
 <script src="https://checkout.fidraq.com/v1/fidraq.js"></script>
-<div id="checkout"></div>
+<div id="checkout" style="min-height: 640px"></div>
 <script type="module">
   const fidraq = Fidraq('pk_test_...', { locale: 'ar' });
   const checkout = await fidraq.initEmbeddedCheckout({ clientSecret });
   checkout.mount('#checkout');
 </script>
 ```
+
+Give the box you mount the embedded page into a minimum height of 640px, as above or in your CSS, so the rest of your page does not jump down when the checkout appears. fidraq.js then fits the frame to the checkout's real height.
 
 With elements, you draw the page and Fidraq adds the payment element: the details the session asks for and the card form, in one frame. The hosted and embedded pages use this same element, so the customer sees the same boxes in every mode.
 
