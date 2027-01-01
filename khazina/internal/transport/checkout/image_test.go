@@ -88,12 +88,21 @@ func TestThePageAndItsLinkImageShowTheSameState(t *testing.T) {
 			require.Equal(t, string(screen), page.screen)
 			agree(t, page, card)
 		}
-		for available, want := range map[bool]pages.Screen{true: pages.ScreenPay, false: pages.ScreenLinkUnavailable} {
-			link := &payments.LinkPage{MerchantName: summary.Merchant, Amount: 12500, Currency: money.Currency("BHD"), Available: available}
+		for _, tc := range []struct {
+			available bool
+			methods   []gateway.MethodType
+			want      pages.Screen
+		}{
+			{true, []gateway.MethodType{gateway.MethodCard}, pages.ScreenPay},
+			{true, []gateway.MethodType{}, pages.ScreenUnavailable},
+			{false, []gateway.MethodType{}, pages.ScreenLinkUnavailable},
+		} {
+			want := tc.want
+			link := &payments.LinkPage{MerchantName: summary.Merchant, Amount: 12500, Currency: money.Currency("BHD"), Available: tc.available, Methods: tc.methods}
 			require.Equal(t, want, linkScreen(link))
 			card, err := linkCard(c, link, want)
 			require.NoError(t, err)
-			if available {
+			if want == pages.ScreenPay {
 				require.Equal(t, linkimage.Open, card.Tone)
 				continue
 			}

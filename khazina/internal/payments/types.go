@@ -85,6 +85,7 @@ type LinkPage struct {
 	Description  string
 	TestMode     bool
 	Available    bool
+	Methods      []gateway.MethodType
 	Form         CustomerForm
 }
 

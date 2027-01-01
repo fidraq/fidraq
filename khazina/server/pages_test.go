@@ -549,6 +549,29 @@ func TestALinkPageIsTheCheckoutAndCreatesNothing(t *testing.T) {
 	require.Empty(t, sessions.CheckoutSessions, "a WhatsApp preview, which runs no script, never creates a session")
 }
 
+func TestALinkWhoseMerchantCannotTakeCardsSaysSoBeforeAnyoneTriesToPay(t *testing.T) {
+	a := newAPI(t, 30)
+	link := a.link(true)
+	open := a.visit(http.MethodGet, "/l/"+link.Id, nil, nil)
+	_, err := a.gateways.DeactivateGateway(a.asMerchant(), &gatewaypbv1.DeactivateGatewayRequest{GatewayId: publicid.Encode(publicid.Gateway, a.gateway.ID)})
+	require.NoError(t, err)
+
+	got := a.visit(http.MethodGet, "/l/"+link.Id, nil, nil)
+
+	require.Equal(t, http.StatusOK, got.status)
+	require.Contains(t, got.body, `<h1 class="status-title">Card payments aren&#39;t available right now</h1>`, "the page says what the checkout it would open says")
+	require.NotContains(t, got.body, "data-pay-form", "no Pay button that cannot work")
+	require.NotContains(t, got.body, "checkout-data", "no script that would try to open the link")
+	require.Contains(t, got.body, `<meta property="og:title" content="Test mode: `+"\u2068"+`Card payments to `+"\u2068"+`Test Account`+"\u2069"+` aren&#39;t available right now`+"\u2069"+`">`, "the preview says so too")
+	require.NotEqual(t, sharedImage(t, open), sharedImage(t, got), "the picture changes with it")
+
+	_, err = a.gateways.ActivateGateway(a.asMerchant(), &gatewaypbv1.ActivateGatewayRequest{GatewayId: publicid.Encode(publicid.Gateway, a.gateway.ID)})
+	require.NoError(t, err)
+	again := a.visit(http.MethodGet, "/l/"+link.Id, nil, nil)
+	require.Contains(t, again.body, "data-pay-form", "the link takes cards again once the gateway is back")
+	require.Equal(t, sharedImage(t, open), sharedImage(t, again))
+}
+
 func (a *api) openLink(path string, headers map[string]string) (page, map[string]string) {
 	a.t.Helper()
 	got := a.visit(http.MethodPost, path, headers, nil)

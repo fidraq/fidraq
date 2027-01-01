@@ -368,6 +368,9 @@ func linkScreen(page *payments.LinkPage) pages.Screen {
 	if !page.Available {
 		return pages.ScreenLinkUnavailable
 	}
+	if len(page.Methods) == 0 {
+		return pages.ScreenUnavailable
+	}
 	return pages.ScreenPay
 }
 

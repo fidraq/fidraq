@@ -787,7 +787,7 @@ func TestPaymentLinks(t *testing.T) {
 
 	shown, err := s.links.Show(visitor, ShowPaymentLinkRequest{ID: link.ID})
 	require.NoError(t, err)
-	require.Equal(t, LinkPage{ID: link.ID, MerchantName: "Test Account", Amount: 5000, Currency: money.Currency("BHD"), Description: "Gym month", TestMode: true, Available: true, Form: CustomerForm{Name: AskRequired, Email: AskRequired, Phone: AskOff}}, *shown)
+	require.Equal(t, LinkPage{ID: link.ID, MerchantName: "Test Account", Amount: 5000, Currency: money.Currency("BHD"), Description: "Gym month", TestMode: true, Available: true, Methods: []gateway.MethodType{gateway.MethodCard}, Form: CustomerForm{Name: AskRequired, Email: AskRequired, Phone: AskOff}}, *shown)
 	_, err = s.links.Get(visitor, GetPaymentLinkRequest{ID: link.ID})
 	require.ErrorIs(t, err, ErrNotFound)
 
@@ -816,6 +816,7 @@ func TestPaymentLinks(t *testing.T) {
 	closed, err := s.links.Show(visitor, ShowPaymentLinkRequest{ID: link.ID})
 	require.NoError(t, err)
 	require.False(t, closed.Available)
+	require.Empty(t, closed.Methods, "a closed link offers nothing to pay with")
 	_, err = s.links.Show(s.asUser(), ShowPaymentLinkRequest{ID: link.ID})
 	require.ErrorIs(t, err, ErrNotFound)
 
