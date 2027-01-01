@@ -1,7 +1,6 @@
 import { Sheet, token, type, windowBar } from './diagram.ts';
-import { readFileSync } from 'node:fs';
-import { bezel, finishes, screen, type Finish } from './phone.ts';
-import { bezelFile, recorded } from './shots.ts';
+import { bezel, finishes } from './phone.ts';
+import { bezels, compact, desk, hand, recorded } from './shots.ts';
 import type { Lettering, Palette, Theme, Tone, Type } from './diagram.ts';
 
 export const themes: Theme[] = ['light', 'dark'];
@@ -636,9 +635,6 @@ const selfHost: Diagram = {
 };
 
 
-const bezels: Record<Finish, Buffer> = { silver: readFileSync(bezelFile('silver')), black: readFileSync(bezelFile('black')) };
-const desk = { width: 2880, height: 1800 };
-const hand = { width: screen.width, height: screen.height };
 
 const heroLayout = (() => {
   const window = { x: 24, y: 24, w: 650 };
@@ -694,22 +690,25 @@ const socialDesktop: Diagram = {
   width: 1280,
   height: 640,
   raster: { scale: 2, themes: ['dark'], bleed: true, ground: () => token('light', 'foreground') },
-  title: 'Fidraq: card payments through your own bank’s gateway',
-  desc: 'The Fidraq wordmark in English and Arabic on navy, with the line: card payments through your own bank’s gateway. Open source: a checkout with 3-D Secure, payment links, a dashboard and an API. Beside it, the Fidraq dashboard home shows a gross volume of BHD 30.000 today from test payments, and in front of it an iPhone shows the payment page for a test order of 15.000 BHD.',
+  title: 'Fidraq: open source card payments through your own bank’s gateway',
+  desc: 'The Fidraq wordmark in English and Arabic on navy, with the lines: open source, card payments through your own bank’s gateway, a checkout with 3-D Secure, payment links, a dashboard and an API, and the repository address github.com/fidraq/fidraq. Beside it, the Fidraq dashboard home shows a gross volume of BHD 162.150 from 13 test payments today, 3 needing attention, and the latest payments, and in front of it an iPhone shows the payment page for a test order of 15.000 BHD.',
   draw(sheet) {
     const c = sheet.colours;
-    const left = 96;
-    sheet.wordmark(left, 118, 92, c.canvas);
-    sheet.wordmark(left, 246, 112, c.canvas, 'ar');
-    const big: Type = { size: 36, weight: 600, face: 'sans' };
-    const lede: Type = { size: 22, weight: 400, face: 'sans' };
-    sheet.text(left, 460, 'Card payments through', big, c.title, c.canvas);
-    sheet.text(left, 504, 'your own bank’s gateway', big, c.title, c.canvas);
-    sheet.text(left, 550, 'Open source. Checkout with 3-D Secure,', lede, c.text, c.canvas);
-    sheet.text(left, 580, 'payment links, a dashboard and an API.', lede, c.text, c.canvas);
-    const window = { x: 648, y: 72, w: 584, h: windowBar + 420 + 1 };
-    sheet.window(window.x, window.y, window.w, window.h, 'dashboard.fidraq.com', recorded('home-en-light', desk), { left: 290, top: 330, width: (window.w - 2) * 2, of: desk }, 'light');
-    sheet.phone(540, 124, 214, recorded('reel-2-en-light', hand), bezels.silver);
+    const left = 72;
+    const kicker: Type = { size: 24, weight: 600, face: 'sans' };
+    const big: Type = { size: 32, weight: 600, face: 'sans' };
+    const lede: Type = { size: 24, weight: 400, face: 'sans' };
+    const repo: Type = { size: 24, weight: 500, face: 'mono' };
+    sheet.text(left, 92, 'Open source', kicker, c.tones.card.text, c.canvas);
+    sheet.wordmark(left, 118, 72, c.canvas);
+    sheet.wordmark(left, 214, 86, c.canvas, 'ar');
+    sheet.text(left, 392, 'Card payments through', big, c.title, c.canvas);
+    sheet.text(left, 432, 'your own bank’s gateway', big, c.title, c.canvas);
+    sheet.text(left, 480, 'Checkout with 3-D Secure,', lede, c.text, c.canvas, { within: 430 });
+    sheet.text(left, 512, 'payment links, a dashboard, an API.', lede, c.text, c.canvas, { within: 430 });
+    sheet.text(left, 590, 'github.com/fidraq/fidraq', repo, c.title, c.canvas, { within: 430 });
+    sheet.window(512, 24, 688, 592, 'dashboard.fidraq.com', recorded('home-compact-en-light', compact), { left: 490, top: 330, width: 1556, of: compact }, 'light');
+    sheet.phone(1096, 300, 160, recorded('reel-2-en-light', hand), bezels.silver);
   },
 };
 
