@@ -7,7 +7,7 @@ import { wordmarks } from './wordmark.ts';
 
 export type Theme = 'light' | 'dark';
 export type Lettering = 'text' | 'outline';
-export type Tone = 'ink' | 'card' | 'money';
+export type Tone = 'ink' | 'card' | 'money' | 'accent';
 type Side = 'above' | 'below' | 'left' | 'right' | 'on';
 type Face = 'sans' | 'mono';
 type Weight = 400 | 500 | 600;
@@ -122,6 +122,7 @@ function palette(theme: Theme): Palette {
       ink: { line: token(theme, 'text'), text: title },
       card: { line: brand, text: light ? token(theme, 'primary') : brand },
       money: { line: money, text: money },
+      accent: { line: brand, text: light ? token(theme, 'primary') : brand },
     },
   };
 }
@@ -147,7 +148,7 @@ const escape = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&l
 type Box = { left: number; top: number; right: number; bottom: number };
 type Anchor = 'start' | 'middle' | 'end';
 type NodeOptions = { x: number; y: number; w: number; h: number; title: string; subs?: string[]; surface?: 'node' | 'inner'; browser?: boolean };
-type ArrowOptions = { tone?: Tone; label?: string; side?: Side; run?: number; code?: boolean; dash?: boolean; on?: string };
+type ArrowOptions = { tone?: Tone; label?: string; side?: Side; run?: number; at?: number; code?: boolean; dash?: boolean; on?: string; lost?: boolean };
 
 export class Sheet {
   readonly colours: Palette;
@@ -313,7 +314,7 @@ export class Sheet {
     for (const i of [0, 1, 2]) this.parts.push(`<circle cx="${n(x + 11 + i * 7)}" cy="${n(y + bar / 2 + 0.5)}" r="1.75" fill="${dot}"/>`);
   }
 
-  arrow(points: Point[], { tone = 'ink', label, side = 'above', run, code = false, dash = false, on }: ArrowOptions = {}) {
+  arrow(points: Point[], { tone = 'ink', label, side = 'above', run, at: centre, code = false, dash = false, on, lost = false }: ArrowOptions = {}) {
     const own = this.arrows++;
     const c = this.colours;
     const t = c.tones[tone];
@@ -341,7 +342,7 @@ export class Sheet {
     const head = 6;
     const half = 3;
     const base: Point = [last[0] - ux * head, last[1] - uy * head];
-    const path = [...route.slice(0, -1), [last[0] - ux * (head - 1), last[1] - uy * (head - 1)] as Point];
+    const path = lost ? route : [...route.slice(0, -1), [last[0] - ux * (head - 1), last[1] - uy * (head - 1)] as Point];
     const radius = 6;
     let d = '';
     path.forEach((point, i) => {
@@ -363,15 +364,22 @@ export class Sheet {
       d += `L${n(a[0])} ${n(a[1])}Q${n(point[0])} ${n(point[1])} ${n(b[0])} ${n(b[1])}`;
     });
     this.parts.push(`<path d="${d}" fill="none" stroke="${t.line}"${dash ? ' stroke-dasharray="3 3"' : ''}/>`);
-    this.parts.push(`<path d="M${n(last[0])} ${n(last[1])}L${n(base[0] - uy * half)} ${n(base[1] + ux * half)}L${n(base[0] + uy * half)} ${n(base[1] - ux * half)}Z" fill="${t.line}"/>`);
+    if (lost) {
+      const arm = 4;
+      this.strokes.push({ left: last[0] - arm - 0.5, right: last[0] + arm + 0.5, top: last[1] - arm - 0.5, bottom: last[1] + arm + 0.5, arrow: own });
+      this.parts.push(`<path d="M${n(last[0] - arm)} ${n(last[1] - arm)}L${n(last[0] + arm)} ${n(last[1] + arm)}M${n(last[0] - arm)} ${n(last[1] + arm)}L${n(last[0] + arm)} ${n(last[1] - arm)}" fill="none" stroke="${t.line}" stroke-width="1.5" stroke-linecap="round"/>`);
+    } else this.parts.push(`<path d="M${n(last[0])} ${n(last[1])}L${n(base[0] - uy * half)} ${n(base[1] + ux * half)}L${n(base[0] + uy * half)} ${n(base[1] - ux * half)}Z" fill="${t.line}"/>`);
     if (label === undefined) return;
     const runs = route.slice(0, -1).map((point, i) => {
       const next = route[i + 1] ?? point;
-      return { length: Math.hypot(next[0] - point[0], next[1] - point[1]), middle: [(point[0] + next[0]) / 2, (point[1] + next[1]) / 2] as Point };
+      return { length: Math.hypot(next[0] - point[0], next[1] - point[1]), middle: [(point[0] + next[0]) / 2, (point[1] + next[1]) / 2] as Point, from: point, to: next };
     });
     const chosen = run === undefined ? runs.reduce((best, each) => (each.length > best.length ? each : best)) : runs[run];
     if (!chosen) throw new Error(`${this.slug}: the arrow labelled "${label}" has no part number ${run} to carry its label`);
-    const at = chosen.middle;
+    const flat = chosen.from[1] === chosen.to[1];
+    const axis = flat ? 0 : 1;
+    if (centre !== undefined && (centre < Math.min(chosen.from[axis], chosen.to[axis]) || centre > Math.max(chosen.from[axis], chosen.to[axis]))) throw new Error(`${this.slug}: the label "${label}" is placed at ${centre}, off the part of the arrow that carries it`);
+    const at: Point = centre === undefined ? chosen.middle : flat ? [centre, chosen.middle[1]] : [chosen.middle[0], centre];
     const kind = code ? type.code : type.label;
     const fill = tone === 'ink' ? c.title : t.text;
     if (side === 'on') {
@@ -381,7 +389,7 @@ export class Sheet {
       this.text(at[0], at[1] + 3.8, label, kind, fill, under, { anchor: 'middle', arrow: own });
       return;
     }
-    if (side === 'above') this.text(at[0], at[1] - 6, label, kind, fill, under, { anchor: 'middle', arrow: own });
+    if (side === 'above') this.text(at[0], at[1] - 8, label, kind, fill, under, { anchor: 'middle', arrow: own });
     if (side === 'below') this.text(at[0], at[1] + 14, label, kind, fill, under, { anchor: 'middle', arrow: own });
     if (side === 'left') this.text(at[0] - 7, at[1] + 3.8, label, kind, fill, under, { anchor: 'end', arrow: own });
     if (side === 'right') this.text(at[0] + 7, at[1] + 3.8, label, kind, fill, under, { arrow: own });
@@ -391,6 +399,12 @@ export class Sheet {
     const touch = (a: Box, b: Box) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
     const holds = (outer: Box, inner: Box) => outer.left <= inner.left && inner.right <= outer.right && outer.top <= inner.top && inner.bottom <= outer.bottom;
     const edge: Box = { left: margin, top: margin, right: this.width - margin, bottom: this.height - margin };
+    const drawn = [...this.surfaces, ...this.strokes];
+    for (const part of drawn) if (!holds(edge, part)) throw new Error(`${this.slug}: a box or a line runs into the ${margin}px margin around the picture: move it in or make the picture bigger`);
+    const all = [...drawn, ...this.words];
+    const beside = Math.min(Math.min(...all.map((part) => part.left)), this.width - Math.max(...all.map((part) => part.right)));
+    const under = this.height - Math.max(...all.map((part) => part.bottom));
+    if (under < Math.floor(beside)) throw new Error(`${this.slug}: the drawing leaves ${Math.round(under)}px under it but ${Math.round(beside)}px beside it: make the picture ${Math.ceil(beside - under)}px taller so the margins match`);
     this.words.forEach((word, i) => {
       const room: Box = { left: word.left - clear, top: word.top - clear, right: word.right + clear, bottom: word.bottom + clear };
       if (!holds(edge, word)) throw new Error(`${this.slug}: "${word.value}" runs past the edge of the picture, counting the room a wider fallback font needs: shorten it or move it`);

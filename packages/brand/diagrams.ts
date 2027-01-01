@@ -23,9 +23,19 @@ function heading(sheet: Sheet, y: number, tone: Tone, lead: string, rest: string
   sheet.phrase(16, y, [{ value: lead, type: type.lead, fill: c.tones[tone].text }, { value: ` ${rest}`, type: type.note, fill: c.muted }], c.canvas);
 }
 
+const fitsLayout = (() => {
+  const cols = [24, 205, 386] as const;
+  const wide = 170;
+  const adapter = { x: cols[2] + wide + 12, w: 154 };
+  const box = { x: 12, y: 150, w: 0, h: 429 };
+  box.w = adapter.x + adapter.w + 12 - box.x;
+  const far = { x: box.x + box.w + 104, w: 156 };
+  return { cols, wide, adapter, box, far, width: far.x + far.w + 12 };
+})();
+
 const fits: Diagram = {
   slug: 'how-fidraq-fits',
-  width,
+  width: fitsLayout.width,
   height: 595,
   title: 'How Fidraq fits between your site and your bank, and what is inside it',
   desc:
@@ -34,15 +44,12 @@ const fits: Diagram = {
     'Inside Fidraq there are three layers. What you touch: the checkout (hosted, embedded or Elements, in Arabic and English), the API (REST, test and live keys, an Idempotency-Key for retries) and the dashboard. ' +
     'What Fidraq guarantees: a checkout session leads to a payment intent, which is paid by one active attempt at a time; idempotency keys make retries safe; only one capture can exist per payment; a sweep every minute settles captures that got no answer; the gateway’s own payment updates are checked the same way; every event commits in the same transaction as its change; and jobs sign and send webhooks, 8 tries over 3 days. ' +
     'Where the data lives, as the Helm chart sets it up: Postgres run by CloudNativePG with 2 instances and switchover, the River job queue inside Postgres, Barman Cloud backups to S3 kept 30 days, secrets encrypted with AES-256-GCM, test and live kept apart by the database, and a log of every call to the gateway, with passwords hidden. ' +
-    'On the right: Fidraq asks the gateway for 3-D Secure and the payment and gets payment updates back; the gateway asks the customer’s bank to approve; the money goes to your bank, which pays into your account.',
+    'Every call to Mastercard Gateway goes through one part of Fidraq, the gateway adapter. On the right: the adapter asks the gateway for 3-D Secure and the payment and gets payment updates back; the gateway asks the customer’s bank to approve; the money goes to your bank, which pays into your account.',
   draw(sheet) {
     const c = sheet.colours;
-    const cols = [24, 205, 386] as const;
-    const wide = 170;
+    const { cols, wide, adapter, box, far } = fitsLayout;
     const room = wide - 24;
     const centre = (i: 0 | 1 | 2) => cols[i] + wide / 2;
-    const box = { x: 12, y: 150, w: 556, h: 429 };
-    const far = { x: 670, w: 156 };
     const gate = far.x + far.w / 2;
 
     sheet.zone(box.x, box.y, box.w, box.h);
@@ -106,10 +113,13 @@ const fits: Diagram = {
 
     const mpgs = { x: far.x, y: core.y, w: far.w, h: 60 };
     sheet.node({ ...mpgs, title: 'Mastercard Gateway', subs: ['MPGS, from your bank'] });
+    sheet.node({ x: adapter.x, y: mpgs.y, w: adapter.w, h: mpgs.h, title: 'Gateway adapter', subs: ['the only part that', 'calls the gateway'], surface: 'inner' });
     sheet.arrow([[cols[0] + 32, actor.y], [cols[0] + 32, 24], [gate, 24], [gate, mpgs.y]], { tone: 'card', label: 'the card number, straight to the gateway’s own fields', side: 'on' });
     const edge = box.x + box.w;
-    sheet.arrow([[edge, mpgs.y + 18], [far.x, mpgs.y + 18]], { label: '3-D Secure, pay' });
-    sheet.arrow([[far.x, mpgs.y + 42], [edge, mpgs.y + 42]], { label: 'payment updates', side: 'below' });
+    const out = adapter.x + adapter.w;
+    const gap = (edge + far.x) / 2;
+    sheet.arrow([[out, mpgs.y + 18], [far.x, mpgs.y + 18]], { label: '3-D Secure, pay', at: gap });
+    sheet.arrow([[far.x, mpgs.y + 42], [out, mpgs.y + 42]], { label: 'payment updates', side: 'below', at: gap });
     const bank = { x: far.x, y: box.y + box.h - 60, w: far.w, h: 60 };
     const issuer = { x: far.x, y: (mpgs.y + bank.y) / 2, w: far.w, h: 60 };
     sheet.node({ ...issuer, title: 'Customer’s bank', subs: ['via the card network'] });
@@ -155,12 +165,12 @@ const cardAndMoney: Diagram = {
     }
 
     const lane = frame.y + 38;
-    const mpgs = { x: 383, y: lane - 34, w: wide, h: 68 };
+    const mpgs = { x: 378, y: lane - 34, w: 168, h: 68 };
     sheet.node({ ...mpgs, title: 'Mastercard Gateway', subs: ['holds the card in a session'] });
     const issuer = { x: cols[3], y: lane - 34, w: wide, h: 68 };
     sheet.node({ ...issuer, title: 'Customer’s bank', subs: ['through the card network,', 'checks and approves'] });
     sheet.arrow([[frame.x + frame.w, lane], [browser.x + browser.w, lane], [mpgs.x, lane]], { tone: 'card', label: 'card details' });
-    sheet.arrow([[mpgs.x + mpgs.w, lane], [issuer.x, lane]], { tone: 'card', label: 'for approval' });
+    sheet.arrow([[mpgs.x + mpgs.w, lane], [issuer.x, lane]], { tone: 'card', label: 'asks to approve' });
 
     const band = { y: 236, h: 126 };
     sheet.zone(16, band.y, 806, band.h);
@@ -198,20 +208,20 @@ function box(sheet: Sheet, x: number, y: number, w: number, h: number, title: st
   lines(sheet, x + 12, y + 42, w - 24, list, fill);
 }
 
-function mixed(sheet: Sheet, x: number, y: number, pieces: Piece[], on: string, anchor: 'start' | 'middle' = 'start'): number {
+function mixed(sheet: Sheet, x: number, y: number, pieces: Piece[], on: string, anchor: 'start' | 'middle' = 'start', words?: string): number {
   const c = sheet.colours;
   const wide = pieces.reduce((sum, piece) => sum + (typeof piece === 'string' ? sheet.measure(piece, 'note') : sheet.measure(piece.code, 'code')), 0);
-  const runs = pieces.map((piece) => (typeof piece === 'string' ? { value: piece, type: type.note, fill: c.text } : { value: piece.code, type: type.code, fill: c.title }));
+  const runs = pieces.map((piece) => (typeof piece === 'string' ? { value: piece, type: type.note, fill: words ?? c.text } : { value: piece.code, type: type.code, fill: c.title }));
   sheet.phrase(anchor === 'middle' ? x - wide / 2 : x, y, runs, on);
   return wide;
 }
 
-function remark(sheet: Sheet, centre: number, y: number, pieces: Piece[]): [number, number] {
+function remark(sheet: Sheet, centre: number, y: number, pieces: Piece[], tone?: Tone): [number, number] {
   const c = sheet.colours;
   const wide = pieces.reduce((sum, piece) => sum + (typeof piece === 'string' ? sheet.measure(piece, 'note') : sheet.measure(piece.code, 'code')), 0);
   const w = Math.ceil(wide / 0.95) + 24;
-  sheet.rect(Math.round(centre - w / 2), y - 12, w, 24, 6, c.zone, c.border);
-  mixed(sheet, Math.round(centre - w / 2) + 12, y + 4, pieces, c.zone);
+  sheet.rect(Math.round(centre - w / 2), y - 12, w, 24, 6, c.zone, tone ? c.tones[tone].line : c.border);
+  mixed(sheet, Math.round(centre - w / 2) + 12, y + 4, pieces, c.zone, 'start', tone ? c.tones[tone].text : undefined);
   return [y - 12, y + 12];
 }
 
@@ -233,18 +243,18 @@ function lifelines(sheet: Sheet, lanes: Lane[], top: number, bottom: number, gap
 const payment: Diagram = {
   slug: 'a-card-payment',
   width,
-  height: 899,
+  height: 902,
   title: 'A card payment from start to finish, and the states its payment intent moves through',
   desc:
     'A sequence across five lanes: your server, the customer’s browser, Fidraq, Mastercard Gateway (MPGS) and the customer’s bank. ' +
     '1. Your server calls POST /v1/checkoutSessions and gets the session with its url; the session is OPEN and its payment intent is REQUIRES_PAYMENT_METHOD. ' +
-    '2. The browser opens the checkout page, which makes no gateway call; when it asks for the card form, Fidraq calls Create Session at the gateway. ' +
+    '2. The browser opens the checkout page, which makes no gateway call; when it loads the card form, Fidraq calls Create Session at the gateway. ' +
     '3. The customer types the card number, expiry and security code into the gateway’s own fields, so they go to the gateway and never to Fidraq. ' +
-    '4. The browser presses Pay with an idempotency key; Fidraq checks the card with Retrieve Session and inserts the attempt: attempt CREATED, intent PROCESSING. ' +
+    '4. The customer presses Pay, which sends an idempotency key; Fidraq checks the card with Retrieve Session, and Pay makes an attempt: attempt CREATED, intent PROCESSING. ' +
     '5. 3-D Secure: Fidraq calls INITIATE_AUTHENTICATION and AUTHENTICATE_PAYER, the gateway asks the bank, and the browser shows the bank’s challenge in a frame: attempt and intent REQUIRES_ACTION. The customer answers the bank, the browser comes back, and Fidraq reads the result from the gateway. ' +
     '6. Fidraq commits the attempt as CAPTURING before it sends PAY, so a lost answer can always be found again. The gateway asks the bank to approve and answers approved. ' +
     '7. In one transaction the attempt and the intent become SUCCEEDED, the session COMPLETE, and the events are written. The browser shows paid and your server gets the signed webhook payment_intent.succeeded. ' +
-    'Below, the payment intent’s state machine. Three states are not final: REQUIRES_PAYMENT_METHOD, PROCESSING and REQUIRES_ACTION. Pay starts an attempt and moves the intent to PROCESSING; an attempt that failed, expired or was canceled moves it back to REQUIRES_PAYMENT_METHOD so the customer can try again; the bank asking for a step moves it to REQUIRES_ACTION and the answer moves it back. ' +
+    'Below, the payment intent’s state machine. Three states are not final: REQUIRES_PAYMENT_METHOD, PROCESSING and REQUIRES_ACTION. Pay makes an attempt and moves the intent to PROCESSING; an attempt that failed, expired or was canceled moves it back to REQUIRES_PAYMENT_METHOD so the customer can try again; the bank asking for a step moves it to REQUIRES_ACTION and the answer moves it back. ' +
     'When the bank approves, PROCESSING becomes SUCCEEDED, which is final. From any state that is not final the intent becomes CANCELED, which is final, with the reason MERCHANT_CANCELED or EXPIRED; canceling is refused while a capture is running. ' +
     'The intent follows its attempts in the same transaction: an attempt that is CREATED, PROCESSING or CAPTURING makes it PROCESSING, REQUIRES_ACTION makes it REQUIRES_ACTION, SUCCEEDED makes it SUCCEEDED, and FAILED, EXPIRED or CANCELED makes it REQUIRES_PAYMENT_METHOD. An intent has one active attempt at a time and at most 10 in all.',
   draw(sheet) {
@@ -265,7 +275,7 @@ const payment: Diagram = {
     const step = (i: number, value: string, lift = 5) => sheet.badge(24, row(i) - lift, value);
 
     say(1, ['session ', { code: 'OPEN' }, '   intent ', { code: 'REQUIRES_PAYMENT_METHOD' }]);
-    say(7, ['attempt ', { code: 'CREATED' }, '   intent ', { code: 'PROCESSING' }]);
+    say(7, ['Pay makes an attempt: ', { code: 'CREATED' }, '   intent ', { code: 'PROCESSING' }]);
     say(11, ['attempt and intent ', { code: 'REQUIRES_ACTION' }]);
     say(14, ['commits attempt ', { code: 'CAPTURING' }, ' before the call']);
     say(17, ['attempt, intent ', { code: 'SUCCEEDED' }, '   session ', { code: 'COMPLETE' }]);
@@ -275,10 +285,10 @@ const payment: Diagram = {
     step(0, '1');
     sheet.arrow([[server, row(0)], [browser, row(0)], [fidraq, row(0)]], { label: 'POST /v1/checkoutSessions', code: true, run: 1 });
     sheet.arrow([[fidraq, row(2)], [browser, row(2)], [server, row(2)]], { label: 'the session, with its url', run: 0, dash: true });
-    step(3, '2');
+    step(2, '2');
     sheet.arrow([[browser, row(3)], [fidraq, row(3)]], { label: 'opens the checkout page' });
     sheet.text((fidraq + mpgs) / 2, row(3) - 6, 'no gateway call yet', type.note, c.muted, c.canvas, { anchor: 'middle' });
-    sheet.arrow([[browser, row(4)], [fidraq, row(4)]], { label: 'asks for the card form' });
+    sheet.arrow([[browser, row(4)], [fidraq, row(4)]], { label: 'loads the card form' });
     sheet.arrow([[fidraq, row(4)], [mpgs, row(4)]], { label: 'Create Session', code: true });
     step(5, '3');
     sheet.arrow([[browser, row(5)], [fidraq, row(5)], [mpgs, row(5)]], { tone: 'card', label: 'card number, expiry, code', run: 0 });
@@ -318,7 +328,7 @@ const payment: Diagram = {
     const waitWide = Math.ceil(sheet.measure('REQUIRES_ACTION', 'code') / 0.95) + 16;
     const wait = { x: Math.round(middle - waitWide / 2) };
     sheet.pill(wait.x, two, 'REQUIRES_ACTION', c.panel);
-    sheet.arrow([[start.x + startWide, one + 6], [busy.x, one + 6]], { label: 'Pay starts an attempt', on: c.panel });
+    sheet.arrow([[start.x + startWide, one + 6], [busy.x, one + 6]], { label: 'Pay makes an attempt', on: c.panel });
     sheet.arrow([[busy.x, one + 16], [start.x + startWide, one + 16]], { label: 'it failed, expired or was canceled', side: 'below', on: c.panel });
     sheet.arrow([[middle - 12, one + 22], [middle - 12, two]], { label: 'the bank asks for 3-D Secure', side: 'left', on: c.panel });
     sheet.arrow([[middle + 12, two], [middle + 12, one + 22]], { label: 'answered', side: 'right', on: c.panel });
@@ -444,7 +454,7 @@ const webhooks: Diagram = {
     'There are 6 event types: payment_intent.succeeded, payment_intent.payment_failed, payment_intent.canceled, checkout_session.completed, checkout_session.expired and checkout_session.canceled.',
   draw(sheet) {
     const c = sheet.colours;
-    heading(sheet, 34, 'ink', 'A webhook', 'is written with the payment, signed, retried for 3 days, and kept 30 days to read again');
+    heading(sheet, 34, 'accent', 'A webhook', 'is written with the payment, signed, retried for 3 days, and kept 30 days to read again');
     const xs = [16, 294, 572] as const;
     const wide = 250;
     const top = 50;
@@ -452,8 +462,8 @@ const webhooks: Diagram = {
     box(sheet, xs[0], top, wide, tall, 'One Postgres transaction', ['the payment’s new state', 'the event, as the API’s JSON', 'a delivery for each endpoint that listens', 'a job to send each delivery']);
     box(sheet, xs[1], top, wide, tall, 'The delivery job', [['signs ', { code: 'id.timestamp.body' }, ' with'], 'HMAC-SHA256 and your secret', 'a POST of 15 seconds at most, to', 'public addresses only, no redirects']);
     box(sheet, xs[2], top, wide, tall, 'Your endpoint', [{ code: 'webhook-id: evt_7n42DGM5Tflk9n8m…' }, { code: 'webhook-timestamp: 1798761600' }, { code: 'webhook-signature: v1,K5oZfzN95Z…' }, 'any 2xx counts; skip a repeated id']);
-    sheet.arrow([[xs[0] + wide, top + tall / 2], [xs[1], top + tall / 2]]);
-    sheet.arrow([[xs[1] + wide, top + tall / 2], [xs[2], top + tall / 2]]);
+    sheet.arrow([[xs[0] + wide, top + tall / 2], [xs[1], top + tall / 2]], { tone: 'accent' });
+    sheet.arrow([[xs[1] + wide, top + tall / 2], [xs[2], top + tall / 2]], { tone: 'accent' });
 
     const retry = { x: 16, y: top + tall + 14, w: 806, h: 130 };
     sheet.panel(retry.x, retry.y, retry.w, retry.h, 'If your endpoint does not answer 2xx: 8 tries over about 73 hours');
@@ -478,8 +488,8 @@ const webhooks: Diagram = {
     });
     const [, saved, next, final] = placed as [unknown, { from: number; to: number }, { from: number; to: number }, { from: number; to: number }];
     const mark = (saved.from + saved.to) / 2;
-    sheet.arrow([[mark, chips + 44], [mark, chips + 22]], { on: c.panel });
-    sheet.text(mark, chips + 58, 'the last event your server handled', type.label, c.title, c.panel, { anchor: 'middle' });
+    sheet.arrow([[mark, chips + 44], [mark, chips + 22]], { tone: 'accent', on: c.panel });
+    sheet.text(mark, chips + 58, 'the last event your server handled', type.label, c.tones.accent.text, c.panel, { anchor: 'middle' });
     sheet.text((next.from + final.to) / 2, chips - 9, 'returned next, oldest first', type.label, c.tones.money.text, c.panel, { anchor: 'middle' });
     sheet.rule(catchUp.x + 12, chips + 72, catchUp.w - 24);
     const facts = chips + 94;
@@ -492,58 +502,66 @@ const webhooks: Diagram = {
 const retries: Diagram = {
   slug: 'safe-retries',
   width,
-  height: 466,
-  title: 'Why a retry never makes a second payment',
+  height: 660,
+  title: 'Why a retry never charges a card twice',
   desc:
-    'Four places where something can be sent twice, and what Fidraq does at each. ' +
-    'Your server retries a create, POST /v1/checkoutSessions with the header Idempotency-Key: order-1001. The first request makes the session and saves the key in the same transaction. The same request again, after a timeout or from two servers racing, returns the same session and makes nothing new. The same key with another amount is refused with 409 IDEMPOTENCY_KEY_REUSED, never a silent second session. 24 hours later the key is free again, so the same order can get a new session. Only a success is kept, so a refused request can be fixed and sent again with the same key. ' +
-    'The customer double-clicks Pay: each Pay carries a key, and the same key returns the same attempt. One active attempt per payment is a unique index in Postgres, so when two tabs press Pay together, one wins. ' +
-    'The bank does not answer: the attempt is saved as CAPTURING before PAY is sent, and only the caller that saved it sends PAY, once. Each minute a sweep asks the gateway what happened; it reads and never pays again. ' +
-    'A webhook arrives twice: every retry and every resend keeps the same webhook-id, so your server skips an id it already handled; and every event waits 30 days in GET /v1/events. ' +
-    'When PAY got no answer, the sweep reads the capture back. Approved: the attempt is SUCCEEDED. Declined: FAILED. No trace for 10 minutes: FAILED, and the gateway is read twice more, after an hour and after a day, in case the payment turns up. Still unknown after an hour: an alert is raised.',
+    'The card is charged once, whatever is retried. A sequence across the customer’s browser, Fidraq and Mastercard Gateway (MPGS). ' +
+    '1. The customer presses Pay, which sends an idempotency key. Fidraq makes one attempt: a payment has one active attempt at a time, and when two tabs press Pay together, Postgres lets one win. ' +
+    '2. The answer is lost on the way. The customer presses Pay again, or the page retries, with the same key, and Fidraq returns the same attempt instead of making a new one. ' +
+    '3. Fidraq commits the attempt as CAPTURING before the call, so only one caller sends PAY, once. ' +
+    '4. PAY gets no answer. Each minute a sweep reads the result from the gateway and never pays again. The gateway says approved, and the customer is shown paid: the card was charged once. ' +
+    'Below, three smaller notes. Your server retries a create: the same Idempotency-Key returns the same session for 24 hours, only a success is kept, and another request with the same key is refused with 409 IDEMPOTENCY_KEY_REUSED. A webhook arrives twice: it keeps the same webhook-id, so your server skips it, and a missed one is in GET /v1/events, which keeps every event 30 days. What the sweep reads back: approved is SUCCEEDED and declined is FAILED; no trace 10 minutes after the capture is FAILED, read again an hour and a day later; still unknown after an hour, an alert is raised.',
   draw(sheet) {
-    const c = sheet.colours;
-    heading(sheet, 34, 'ink', 'A retry never makes a second payment', 'at each place where something can be sent twice');
-    const keys = { x: 16, y: 50, w: 806, h: 166 };
-    sheet.rect(keys.x, keys.y, keys.w, keys.h, 8, c.panel, c.border);
-    mixed(sheet, keys.x + 12, keys.y + 21, ['Your server retries a create:  ', { code: 'POST /v1/checkoutSessions' }, '  with the header  ', { code: 'Idempotency-Key: order-1001' }], c.panel);
-    const cards = [28, 226, 424, 622] as const;
-    const each = 188;
-    const top = keys.y + 34;
-    const tall = 92;
-    box(sheet, cards[0], top, each, tall, 'The first request', ['makes the session and saves', 'the key, in one transaction', { code: '200  cs_7n42DGM5Tflk9n…' }], 'inner');
-    box(sheet, cards[1], top, each, tall, 'The same request again', ['a timeout, or two servers', 'racing: nothing new is made', { code: '200  cs_7n42DGM5Tflk9n…' }], 'inner');
-    box(sheet, cards[2], top, each, tall, 'Same key, new amount', ['refused with 409, never a', 'silent second session', { code: 'IDEMPOTENCY_KEY_REUSED' }], 'inner');
-    box(sheet, cards[3], top, each, tall, '24 hours later', ['the key is free again: the', 'order can get a new session', { code: '200  cs_Qf3x9Lm2Hs8kVa…' }], 'inner');
-    sheet.text(keys.x + 12, keys.y + keys.h - 13, 'Only a success is kept, so a refused request can be fixed and sent again with the same key.', type.note, c.muted, c.panel);
+    heading(sheet, 34, 'accent', 'The card is charged once', 'whatever is retried, pressed twice or left without an answer');
+    const lanes: Lane[] = [
+      { x: 112, w: 152, title: 'Customer’s browser' },
+      { x: 410, w: 112, title: 'fidraq' },
+      { x: 706, w: 156, title: 'Mastercard Gateway' },
+    ];
+    const [browser, fidraq, mpgs] = lanes.map((lane) => lane.x) as [number, number, number];
+    const top = 52;
+    const said = [1, 5, 10];
+    const row = (i: number) => top + 36 + 30 + i * 28 + said.filter((at) => at < i).length * 6;
+    const notes: [number, number][] = [];
+    const say = (i: number, pieces: Piece[], tone?: Tone) => notes.push(remark(sheet, fidraq, row(i), pieces, tone));
+    const step = (i: number, value: string) => sheet.badge(24, row(i) - 5, value);
 
+    say(1, ['one active attempt per payment: of two tabs, one wins']);
+    say(5, ['commits ', { code: 'CAPTURING' }, ' before the call, so only one caller sends ', { code: 'PAY' }]);
+    say(10, ['the card is charged once'], 'accent');
+    const end = row(11) + 16;
+    lifelines(sheet, lanes, top, end, { 1: notes });
+
+    step(0, '1');
+    sheet.arrow([[browser, row(0)], [fidraq, row(0)]], { label: 'Pay, with an idempotency key' });
+    sheet.arrow([[fidraq, row(2)], [browser + 48, row(2)]], { label: 'the answer, lost on the way', dash: true, lost: true });
+    step(2, '2');
+    sheet.arrow([[browser, row(3)], [fidraq, row(3)]], { label: 'Pay again, the same key' });
+    sheet.arrow([[fidraq, row(4)], [browser, row(4)]], { tone: 'accent', label: 'the same attempt' });
+    step(6, '3');
+    sheet.arrow([[fidraq, row(6)], [mpgs, row(6)]], { label: 'PAY, sent once' });
+    sheet.arrow([[mpgs, row(7)], [fidraq + 48, row(7)]], { label: 'no answer', dash: true, lost: true });
+    step(8, '4');
+    sheet.arrow([[fidraq, row(8)], [mpgs, row(8)]], { label: 'the sweep reads the result, never pays' });
+    sheet.arrow([[mpgs, row(9)], [fidraq, row(9)]], { tone: 'money', label: 'approved', dash: true });
+    sheet.arrow([[fidraq, row(11)], [browser, row(11)]], { tone: 'accent', label: 'paid' });
+
+    const second = end + 44;
+    heading(sheet, second, 'ink', 'Also safe', 'when your server or Fidraq sends something twice');
     const xs = [16, 289, 562] as const;
     const wide = 260;
-    const mid = keys.y + keys.h + 12;
-    const high = 122;
-    box(sheet, xs[0], mid, wide, high, 'The customer double-clicks Pay', ['Each Pay carries a key, and the same key', 'returns the same attempt.', 'One active attempt per payment is a', 'unique index in Postgres: when two tabs', 'press Pay together, one wins.']);
-    box(sheet, xs[1], mid, wide, high, 'The bank does not answer', [['The attempt is saved as ', { code: 'CAPTURING' }], 'before PAY is sent, and only the caller', 'that saved it sends PAY, once.', 'Each minute a sweep asks the gateway', 'what happened. It reads; it never pays.']);
-    box(sheet, xs[2], mid, wide, high, 'A webhook arrives twice', ['Every retry and every resend keeps the', ['same ', { code: 'webhook-id' }, ', so your server skips'], 'an id it already handled.', 'Missed one? Every event waits 30 days', ['in ', { code: 'GET /v1/events' }, '.']]);
-
-    const sweep = { x: 16, y: mid + high + 12, w: 806, h: 88 };
-    sheet.panel(sweep.x, sweep.y, sweep.w, sweep.h, 'When PAY got no answer, the sweep reads the capture back from the gateway');
-    const quarters = [28, 226, 424, 622] as const;
-    const found = sweep.y + 46;
-    const outcome = (i: 0 | 1 | 2 | 3, title: string, sub: Piece[]) => {
-      sheet.text(quarters[i], found, title, type.title, c.title, c.panel, { within: 180 });
-      mixed(sheet, quarters[i], found + 17, sub, c.panel);
-    };
-    outcome(0, 'Approved', ['the attempt is ', { code: 'SUCCEEDED' }]);
-    outcome(1, 'Declined', ['the attempt is ', { code: 'FAILED' }]);
-    outcome(2, 'No trace for 10 minutes', [{ code: 'FAILED' }, ', then two more looks']);
-    outcome(3, 'Unknown after an hour', ['an alert is raised']);
+    const low = second + 16;
+    const tall = 124;
+    box(sheet, xs[0], low, wide, tall, 'Your server retries a create', [['the same ', { code: 'Idempotency-Key' }, ' returns'], 'the same session for 24 hours;', 'only a success is kept. Another', 'request with the same key:', { code: '409 IDEMPOTENCY_KEY_REUSED' }]);
+    box(sheet, xs[1], low, wide, tall, 'A webhook, twice', [['the same ', { code: 'webhook-id' }, ': skip it'], ['missed one? ', { code: 'GET /v1/events' }], 'keeps every event 30 days']);
+    box(sheet, xs[2], low, wide, tall, 'What the sweep reads back', [['approved ', { code: 'SUCCEEDED' }, ', declined ', { code: 'FAILED' }], ['no trace in 10 minutes: ', { code: 'FAILED' }], 'read again an hour and a day later', 'unknown after an hour: an alert']);
   },
 };
 
 const selfHost: Diagram = {
   slug: 'self-host',
   width,
-  height: 602,
+  height: 606,
   title: 'What the Helm chart runs on your server',
   desc:
     'One Helm chart installs all of it. Three names point at your server: dashboard.example.com for you, api.example.com for your server, and checkout.example.com for your customers. ' +
@@ -561,7 +579,7 @@ const selfHost: Diagram = {
     sheet.node({ ...actor, x: cols[2], title: 'Your customers', subs: ['checkout.example.com'] });
     const zone = { x: 12, y: 104, w: 606, h: 486 };
     sheet.zone(zone.x, zone.y, zone.w, zone.h);
-    for (const i of [0, 1, 2] as const) sheet.arrow([[cols[i] + actor.w / 2, actor.y + actor.h], [cols[i] + actor.w / 2, zone.y]], { label: 'HTTPS', side: 'right' });
+    for (const i of [0, 1, 2] as const) sheet.arrow([[cols[i] + actor.w / 2, actor.y + actor.h], [cols[i] + actor.w / 2, zone.y]], { tone: 'accent', label: 'HTTPS', side: 'right' });
     sheet.text(cols[0], zone.y + 23, 'One Linux server with k3s, or any Kubernetes cluster', type.label, c.muted, c.zone);
     const inside = zone.w - 24;
     const ingress = { x: cols[0], y: zone.y + 34, h: 54 };
@@ -571,8 +589,8 @@ const selfHost: Diagram = {
     const khazina = { x: cols[1], w: zone.x + zone.w - 12 - cols[1] };
     box(sheet, diwan.x, apps.y, diwan.w, apps.h, 'diwan, 2 pods', ['the dashboard: static', ['files, and ', { code: '/api' }, ' passed'], 'on to khazina, so the', 'sign-in cookie stays', 'on one address'], 'inner');
     box(sheet, khazina.x, apps.y, khazina.w, apps.h, 'khazina, 2 pods', ['the API, the checkout pages and fidraq.js', 'background jobs on River; sweeps on one elected pod', 'creates the database tables when it starts', 'encrypts gateway passwords with your key', 'waits up to 20 seconds when the database writer moves', ['port ', { code: '8080' }, ', and metrics on ', { code: '9464' }]], 'inner');
-    sheet.arrow([[diwan.x + diwan.w / 2, ingress.y + ingress.h], [diwan.x + diwan.w / 2, apps.y]], { label: 'dashboard.', side: 'right', on: c.zone });
-    sheet.arrow([[khazina.x + khazina.w / 2, ingress.y + ingress.h], [khazina.x + khazina.w / 2, apps.y]], { label: 'api. and checkout.', side: 'right', on: c.zone });
+    sheet.arrow([[diwan.x + diwan.w / 2, ingress.y + ingress.h], [diwan.x + diwan.w / 2, apps.y]], { tone: 'accent', label: 'dashboard.', side: 'right', on: c.zone });
+    sheet.arrow([[khazina.x + khazina.w / 2, ingress.y + ingress.h], [khazina.x + khazina.w / 2, apps.y]], { tone: 'accent', label: 'api. and checkout.', side: 'right', on: c.zone });
     sheet.arrow([[diwan.x + diwan.w, apps.y + apps.h / 2], [khazina.x, apps.y + apps.h / 2]]);
     const db = { x: cols[0], y: apps.y + apps.h + 28, w: inside, h: 96 };
     sheet.panel(db.x, db.y, db.w, db.h, 'Postgres, run by CloudNativePG');
