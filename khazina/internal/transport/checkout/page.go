@@ -140,6 +140,7 @@ type pageData struct {
 	ClientSecret string            `json:"clientSecret,omitempty"`
 	Key          string            `json:"key,omitempty"`
 	Embedded     bool              `json:"embedded"`
+	Element      string            `json:"element,omitempty"`
 	ReturnURL    string            `json:"returnUrl,omitempty"`
 	Lang         string            `json:"lang"`
 	Screen       pages.Screen      `json:"screen"`
@@ -268,7 +269,11 @@ func (p *Pages) page(w http.ResponseWriter, r *http.Request, ctx context.Context
 		Screen:    screen,
 		Text:      c.Texts(pages.HostedTexts),
 	}
-	if !embedded {
+	element := ""
+	if embedded {
+		data.Element = elementSource(screen, data.SessionID, c.Lang.String(), false)
+	} else {
+		element = elementSource(screen, data.SessionID, c.Lang.String(), true)
 		data.ClientSecret = view.ClientSecret
 		if data.Key, err = encodeKey(view.Key); err != nil {
 			p.failed(w, ctx, c, err)
@@ -291,7 +296,7 @@ func (p *Pages) page(w http.ResponseWriter, r *http.Request, ctx context.Context
 		Screen:   screen,
 		Customer: customerFields(view.Customer, view.Entered, view.Form, view.Currency),
 		Embedded: embedded,
-		Element:  elementSource(screen, data.SessionID, c.Lang.String(), !embedded),
+		Element:  element,
 		Data:     data,
 	}))
 }

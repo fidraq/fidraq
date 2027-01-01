@@ -356,14 +356,18 @@
     if (language) {
       language.href = answer.otherLanguage
     }
+    loadElement(answer.element)
+    return { secret: answer.clientSecret, key: answer.key }
+  }
+
+  function loadElement(source) {
     const frame = document.createElement("iframe")
     frame.dataset.fidraqElement = ""
-    frame.src = answer.element
+    frame.src = source
     frame.title = ""
     frame.allow = "payment"
     frame.setAttribute("allowtransparency", "true")
     slot().append(frame)
-    return { secret: answer.clientSecret, key: answer.key }
   }
 
   const reportSize = watchSize()
@@ -376,6 +380,9 @@
     }
   }
   if (data.embedded) {
+    if (data.element) {
+      loadElement(data.element)
+    }
     secretFromParent().then(begin)
   } else if (data.link) {
     loading(true)
