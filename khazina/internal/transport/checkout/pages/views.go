@@ -139,6 +139,7 @@ type Checkout struct {
 	Summary  Summary
 	Screen   Screen
 	Brands   []Brand
+	Customer Customer
 	Embedded bool
 	Element  string
 	Data     any

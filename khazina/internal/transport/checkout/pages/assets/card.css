@@ -1,28 +1,3 @@
-.cells {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  border-radius: var(--radius);
-}
-
-.cells .cell {
-  border-radius: 0;
-}
-
-.cells .number {
-  border-start-start-radius: var(--radius);
-  border-start-end-radius: var(--radius);
-}
-
-.cells .expiry {
-  grid-column: 1;
-  border-end-start-radius: var(--radius);
-}
-
-.cells .cvc {
-  grid-column: 2;
-  border-end-end-radius: var(--radius);
-}
-
 .slot {
   display: block;
   flex: 1 1 0;

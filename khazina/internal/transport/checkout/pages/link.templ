@@ -3,7 +3,7 @@ package pages
 templ LinkPage(v Link) {
 	@payLayout(v.Copy, v.Assets, v.Summary, linkBody(v.PreviewOrigin, v.CurrencyNames)) {
 		if v.PreviewOrigin != "" {
-			@payForm(v.Copy, v.Summary, "")
+			@payForm(v.Copy, v.Summary, "", nil)
 			<script src={ v.Assets.Preview } defer></script>
 		} else {
 			@message(v.Copy.T("link_unavailable_title"), v.Copy.F("link_unavailable_body", map[string]string{"merchant": v.Summary.Merchant}))

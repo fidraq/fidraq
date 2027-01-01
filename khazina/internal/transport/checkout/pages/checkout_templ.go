@@ -67,7 +67,7 @@ func CheckoutPage(v Checkout) templ.Component {
 					}()
 				}
 				ctx = templ.InitializeContext(ctx)
-				templ_7745c5c3_Err = payForm(v.Copy, v.Summary, v.Element).Render(ctx, templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = payForm(v.Copy, v.Summary, v.Element, &v.Customer).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

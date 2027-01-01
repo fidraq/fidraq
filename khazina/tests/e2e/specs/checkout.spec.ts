@@ -18,6 +18,7 @@ import {
   fillDetails,
   frictionlessCard,
   gatewayUpdates,
+  layoutShift,
   linkSessions,
   passChallenge,
   paymentElement,
@@ -25,6 +26,7 @@ import {
   sandboxMerchant,
   turnOffLink,
   watchForPolicyViolations,
+  watchLayoutShift,
 } from '../fixtures/fidraq';
 
 test('a customer pays a checkout with a 3-D Secure card through the MPGS sandbox', async ({ page }, info) => {
@@ -107,6 +109,31 @@ test('a customer opens a payment link in Arabic and gets its card form on that s
   await cardFormReady(page);
   expect(await linkSessions(merchant, link.id), 'a reload stays on the same checkout').toEqual([sessionId]);
   expect(violations).toEqual([]);
+});
+
+test('the first screen of a link and of a checkout never moves while the card form loads', async ({ page }) => {
+  test.setTimeout(240000);
+  const merchant = await sandboxMerchant();
+  const link = await paymentLink(merchant, '6.000', 'Order 1013');
+  const session = await checkoutSession(merchant, '6.000', 'Order 1014');
+  await watchLayoutShift(page);
+  const measured: string[] = [];
+  for (const [name, url] of [['link', link.url], ['checkout', session.url]]) {
+    for (const [device, width, height] of [['phone', 390, 844], ['desktop', 1440, 900]] as const) {
+      for (const [lang, scheme] of [['en', 'light'], ['ar', 'dark']] as const) {
+        await page.setViewportSize({ width, height });
+        await page.emulateMedia({ colorScheme: scheme });
+        await page.goto(`${url}?lang=${lang}`);
+        await cardFormReady(page);
+        await expect(page.locator('[data-pay]')).toBeEnabled();
+        await expect(page.locator('.element-placeholder'), 'the card form took the placeholder\'s place').toHaveCount(0);
+        const shift = await layoutShift(page);
+        measured.push(`${name} ${device} ${lang} ${scheme}: ${shift.toFixed(4)}`);
+        expect(shift, `${name} on a ${device} in ${lang}: the page is drawn at its final size before the card form arrives`).toBeLessThan(0.01);
+      }
+    }
+  }
+  console.log(`layout shift while the card form loads\n${measured.join('\n')}`);
 });
 
 test.describe('on a phone', () => {
@@ -263,6 +290,7 @@ test('a second tab sees the payment in progress and takes over after the first c
   await expect(first.locator('[data-screen="pay"]')).toBeVisible({ timeout: 30000 });
   await expect(first.locator('[data-banner]')).toBeVisible();
   await expect(second.locator('[data-screen="pay"]')).toBeVisible({ timeout: 30000 });
+  await expect(second.locator('[data-payment-element]'), 'the card form comes back with the pay screen').toBeVisible();
   await cardFormReady(second);
   expect([...firstViolations, ...secondViolations]).toEqual([]);
 });

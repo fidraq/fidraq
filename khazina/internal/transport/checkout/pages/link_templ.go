@@ -39,7 +39,7 @@ func LinkPage(v Link) templ.Component {
 			}
 			ctx = templ.InitializeContext(ctx)
 			if v.PreviewOrigin != "" {
-				templ_7745c5c3_Err = payForm(v.Copy, v.Summary, "").Render(ctx, templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = payForm(v.Copy, v.Summary, "", nil).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

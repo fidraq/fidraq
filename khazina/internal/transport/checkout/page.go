@@ -289,6 +289,7 @@ func (p *Pages) page(w http.ResponseWriter, r *http.Request, ctx context.Context
 			ShareImage:    share,
 		},
 		Screen:   screen,
+		Customer: customerFields(view.Customer, view.Entered, view.Form, view.Currency),
 		Embedded: embedded,
 		Element:  elementSource(screen, data.SessionID, c.Lang.String(), !embedded),
 		Data:     data,
@@ -497,10 +498,11 @@ func (p *Pages) link(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p.render(w, ctx, http.StatusOK, nil, "'none'", pages.CheckoutPage(pages.Checkout{
-		Copy:    c,
-		Assets:  p.assets.Paths,
-		Summary: summary,
-		Screen:  pages.ScreenPay,
+		Copy:     c,
+		Assets:   p.assets.Paths,
+		Summary:  summary,
+		Screen:   pages.ScreenPay,
+		Customer: customerFields(payments.CustomerDetails{}, payments.CustomerDetails{}, page.Form, page.Currency),
 		Data: pageData{
 			Link:   keepLanguage(r, "/l/"+publicid.Encode(publicid.Link, linkID), c),
 			Lang:   c.Lang.String(),
