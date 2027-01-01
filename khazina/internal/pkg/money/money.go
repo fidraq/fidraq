@@ -97,3 +97,12 @@ func (a MinorAmount) Format(currency Currency) (string, error) {
 	}
 	return amount.StringFixed(exponent), nil
 }
+
+func (a MinorAmount) Digits(currency Currency) (whole, fraction string, err error) {
+	formatted, err := a.Format(currency)
+	if err != nil {
+		return "", "", err
+	}
+	whole, fraction, _ = strings.Cut(formatted, ".")
+	return whole, fraction, nil
+}

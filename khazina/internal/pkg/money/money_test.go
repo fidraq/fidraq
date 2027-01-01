@@ -121,3 +121,17 @@ func TestMinorAmountFormat(t *testing.T) {
 	_, err = MinorAmount(15000).Format(Currency("XAU"))
 	assert.ErrorIs(t, err, ErrUnknownCurrency)
 }
+
+func TestAnAmountSplitsIntoWholeAndFractionDigitsAsItIsShown(t *testing.T) {
+	for _, c := range []struct {
+		amount          MinorAmount
+		currency        Currency
+		whole, fraction string
+	}{{12500, "BHD", "12", "500"}, {5, "BHD", "0", "005"}, {1250, "SAR", "12", "50"}, {12500, "JPY", "12500", ""}} {
+		whole, fraction, err := c.amount.Digits(c.currency)
+		require.NoError(t, err)
+		assert.Equal(t, [2]string{c.whole, c.fraction}, [2]string{whole, fraction}, "%d %s", c.amount, c.currency)
+	}
+	_, _, err := MinorAmount(1).Digits("XXX")
+	require.ErrorIs(t, err, ErrUnknownCurrency)
+}
