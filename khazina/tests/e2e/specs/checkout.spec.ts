@@ -487,10 +487,10 @@ test('the details boxes speak up only on leave or pay, and the card moves on by 
   const emailError = element.locator('[data-error-for="email"]');
   const name = element.locator('input[name="name"]');
 
-  await email.pressSequentially('faisal@example', { delay: 40 });
+  await email.pressSequentially('abualbaqa.alrundi@example', { delay: 40 });
   await expect(emailError, 'nothing while the customer is still typing').toBeHidden();
   await name.focus();
-  await expect(emailError).toHaveText('Check the email, like faisal@example.com.');
+  await expect(emailError).toHaveText('Check the email, like abualbaqa.alrundi@example.com.');
   await email.press('End');
   await email.pressSequentially('.com', { delay: 40 });
   await expect(emailError, 'gone the moment it is right').toBeHidden();
@@ -569,13 +569,13 @@ test("one tap on the card number fills the saved card into the gateway's fields 
     await cdp.send('Autofill.trigger', {
       fieldId: node.backendNodeId,
       frameId: frameTree.frame.id,
-      card: { number: frictionlessCard.number, name: 'Faisal Alqahtani', expiryMonth: frictionlessCard.month, expiryYear: `20${frictionlessCard.year}`, cvc: frictionlessCard.cvc },
+      card: { number: frictionlessCard.number, name: 'Saleh Al-Rundi', expiryMonth: frictionlessCard.month, expiryYear: `20${frictionlessCard.year}`, cvc: frictionlessCard.cvc },
     });
 
-    await expect(paymentElement(page).locator('input[name="name"]'), 'the name on card is in our element, a different origin from the card number, and still fills').toHaveValue('Faisal Alqahtani');
+    await expect(paymentElement(page).locator('input[name="name"]'), 'the name on card is in our element, a different origin from the card number, and still fills').toHaveValue('Saleh Al-Rundi');
     await expect(number).toHaveValue(/^[\d ]+$/);
     await expect(cardField(paymentElement(page), 'security-code'), 'the security code sits in its own gateway frame and fills a moment after the number').toHaveValue(frictionlessCard.cvc);
-    await paymentElement(page).locator('input[name="email"]').fill('faisal@example.com');
+    await paymentElement(page).locator('input[name="email"]').fill('abualbaqa.alrundi@example.com');
     await page.locator('[data-pay]').click();
     await expectPaid(page);
   } finally {

@@ -51,7 +51,7 @@ message CustomerDetails {
   string name = 1 [
     (google.api.field_behavior) = OPTIONAL,
     (gnostic.openapi.v3.property) = {
-      example: {yaml: "Abdullah Al-Qahtani"}
+      example: {yaml: "Saleh Al-Rundi"}
     }
   ];
   // The customer's phone number, kept in E.164 form like +966501234567. A number
@@ -67,7 +67,7 @@ message CustomerDetails {
   string email = 3 [
     (google.api.field_behavior) = OPTIONAL,
     (gnostic.openapi.v3.property) = {
-      example: {yaml: "abdullah@example.com"}
+      example: {yaml: "abualbaqa.alrundi@example.com"}
     }
   ];
 }

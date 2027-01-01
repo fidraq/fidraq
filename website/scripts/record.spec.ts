@@ -36,8 +36,8 @@ const orders: Record<Lang, { amount: string; currencyCode: string; description: 
   en: { amount, currencyCode, description: 'Order 1001' },
   ar: { amount, currencyCode, description: 'طلب 1001' },
 };
-const shop: Record<Lang, string> = { en: 'Dar Al-Bunn Coffee', ar: 'دار البن' };
-const payer = { email: 'abdullah@example.com', name: 'Abdullah Al-Qahtani' };
+const shop: Record<Lang, string> = { en: 'Gharnata Coffee', ar: 'قهوة غرناطة' };
+const payer = { email: 'abualbaqa.alrundi@example.com', name: 'Saleh Al-Rundi' };
 
 function env(name: string): string {
   const value = process.env[name];
@@ -416,7 +416,7 @@ test('record one real test payment in each language for the website', async ({ b
     const { id: hooks } = await dashboardApi(WebhookEndpointService, merchant.token).createWebhookEndpoint({
       accountId: merchant.accountId,
       environment: Environment.TEST,
-      webhookEndpoint: { url: 'https://webhooks.invalid/dar-al-bunn', eventTypes: ['payment_intent.succeeded'] },
+      webhookEndpoint: { url: 'https://webhooks.invalid/gharnata-coffee', eventTypes: ['payment_intent.succeeded'] },
     });
     const safari = simulator && door ? (url: string, name: string, lang: Lang) => shootInSafari(simulator, door, url, name, lang) : undefined;
     runs = { en: await record(browser, merchant, hooks, 'en', safari), ar: await record(browser, merchant, hooks, 'ar', safari) };

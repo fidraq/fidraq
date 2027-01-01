@@ -199,7 +199,7 @@ export function cardField(element: FrameLocator, id: string) {
   return element.frameLocator(`iframe[id="#${id}"]`).locator('input:not([aria-hidden="true"])');
 }
 
-export async function fillDetails(page: Page | FrameLocator, email = 'faisal@example.com', name = 'Faisal Alqahtani') {
+export async function fillDetails(page: Page | FrameLocator, email = 'abualbaqa.alrundi@example.com', name = 'Saleh Al-Rundi') {
   for (const [field, value] of [['email', email], ['name', name]]) {
     const input = paymentElement(page).locator(`input[name="${field}"]:not([data-locked])`);
     if (await input.count()) await input.fill(value);

@@ -242,7 +242,7 @@ func TestTheMerchantsDetailsAreLockedAndEverythingIsEscaped(t *testing.T) {
 	cs, err := a.sessions.CreateCheckoutSession(a.asMerchant(), &paymentspbv1.CreateCheckoutSessionRequest{
 		AccountId: a.accountID(), Environment: paymentspbv1.Environment_TEST, Amount: "3.000", CurrencyCode: "BHD",
 		Description:     "Tea & <b>cakes</b>",
-		CustomerDetails: &paymentspbv1.CustomerDetails{Name: "Faisal <script>alert(1)</script>"},
+		CustomerDetails: &paymentspbv1.CustomerDetails{Name: "Saleh <script>alert(1)</script>"},
 		Ttl:             durationpb.New(time.Hour),
 	})
 	require.NoError(t, err)
@@ -253,7 +253,7 @@ func TestTheMerchantsDetailsAreLockedAndEverythingIsEscaped(t *testing.T) {
 	require.Contains(t, got.body, "Tea &amp; &lt;b&gt;cakes&lt;/b&gt;")
 	require.NotContains(t, got.body, "<input", "the hosted page asks nothing itself; its payment element does, as on any merchant's page")
 	require.NotContains(t, element.body, "<script>alert(1)")
-	require.Regexp(t, `name="name" value="Faisal &lt;script&gt;alert\(1\)&lt;/script&gt;" readonly data-locked`, element.body, "what the merchant fixed is read-only")
+	require.Regexp(t, `name="name" value="Saleh &lt;script&gt;alert\(1\)&lt;/script&gt;" readonly data-locked`, element.body, "what the merchant fixed is read-only")
 	require.Regexp(t, `name="email" value="" autocomplete="email"`, element.body, "what the merchant left empty is the customer's to fill")
 	require.Contains(t, element.body, `"fields":["email"]`, "the element tells fidraq.js which details the customer types; a locked one is the merchant's own")
 }
@@ -680,7 +680,7 @@ func TestASharedCheckoutLinkPreviewsTheBusinessAndAmountButNoCustomer(t *testing
 	cs, err := a.sessions.CreateCheckoutSession(a.asMerchant(), &paymentspbv1.CreateCheckoutSessionRequest{
 		AccountId: a.accountID(), Environment: paymentspbv1.Environment_TEST, UiMode: paymentspbv1.CheckoutSession_HOSTED_PAGE,
 		Amount: "12.500", CurrencyCode: "BHD", Description: "Order 1001",
-		CustomerDetails: &paymentspbv1.CustomerDetails{Name: "Faisal Alqahtani", Email: "faisal@example.com", Phone: "+966501234567"},
+		CustomerDetails: &paymentspbv1.CustomerDetails{Name: "Saleh Al-Rundi", Email: "abualbaqa.alrundi@example.com", Phone: "+966501234567"},
 	})
 	require.NoError(t, err)
 
@@ -695,7 +695,7 @@ func TestASharedCheckoutLinkPreviewsTheBusinessAndAmountButNoCustomer(t *testing
 	require.Contains(t, arabic.body, `<meta property="og:locale" content="ar_SA">`)
 	for _, page := range []string{english.body, arabic.body} {
 		head := page[:strings.Index(page, "</head>")]
-		for _, private := range []string{"Faisal", "faisal@example.com", "501234567"} {
+		for _, private := range []string{"Saleh", "abualbaqa.alrundi@example.com", "501234567"} {
 			require.NotContains(t, head, private, "a link preview shows no customer details")
 		}
 	}
@@ -768,20 +768,20 @@ func TestTheMerchantChoosesWhichDetailsTheCheckoutAsksFor(t *testing.T) {
 		_, err := a.checkout.CreateAttempt(a.asCustomer(a.secretOf(cs)), r)
 		return err
 	}
-	noEmail := explain(t, pay(lean, &checkoutpbv1.CustomerDetails{Name: "Faisal Alqahtani", Phone: "+966501234567"}))
+	noEmail := explain(t, pay(lean, &checkoutpbv1.CustomerDetails{Name: "Saleh Al-Rundi", Phone: "+966501234567"}))
 	require.Equal(t, "CUSTOMER_EMAIL_REQUIRED", noEmail.reason, "by default the email is asked for and a phone does not stand in for it")
 	require.Len(t, noEmail.violations, 1)
 	require.Equal(t, "customer_details.email", noEmail.violations[0].GetField())
-	twoLines := explain(t, pay(lean, &checkoutpbv1.CustomerDetails{Name: "Faisal\nAlqahtani", Email: "faisal@example.com"}))
+	twoLines := explain(t, pay(lean, &checkoutpbv1.CustomerDetails{Name: "Saleh\nAl-Rundi", Email: "abualbaqa.alrundi@example.com"}))
 	require.Equal(t, "TEXT_NOT_ONE_LINE", twoLines.reason)
 	require.Len(t, twoLines.violations, 1)
 	require.Equal(t, "customer_details.name", twoLines.violations[0].GetField(), "a name on two lines is refused on the name box, like any other name problem")
-	require.Equal(t, "CUSTOMER_NAME_REQUIRED", explain(t, pay(lean, &checkoutpbv1.CustomerDetails{Email: "faisal@example.com"})).reason)
-	require.Equal(t, "CUSTOMER_PHONE_REQUIRED", explain(t, pay(delivery, &checkoutpbv1.CustomerDetails{Name: "Faisal Alqahtani", Email: "faisal@example.com"})).reason)
-	require.NoError(t, pay(delivery, &checkoutpbv1.CustomerDetails{Name: "Faisal Alqahtani", Phone: "+966501234567"}))
+	require.Equal(t, "CUSTOMER_NAME_REQUIRED", explain(t, pay(lean, &checkoutpbv1.CustomerDetails{Email: "abualbaqa.alrundi@example.com"})).reason)
+	require.Equal(t, "CUSTOMER_PHONE_REQUIRED", explain(t, pay(delivery, &checkoutpbv1.CustomerDetails{Name: "Saleh Al-Rundi", Email: "abualbaqa.alrundi@example.com"})).reason)
+	require.NoError(t, pay(delivery, &checkoutpbv1.CustomerDetails{Name: "Saleh Al-Rundi", Phone: "+966501234567"}))
 
 	short := attemptRequest(lean.PaymentIntent.Id, "tok-fields-short")
-	short.CustomerDetails = &checkoutpbv1.CustomerDetails{Name: "Faisal Alqahtani", Email: "faisal@example.com", Phone: "05012"}
+	short.CustomerDetails = &checkoutpbv1.CustomerDetails{Name: "Saleh Al-Rundi", Email: "abualbaqa.alrundi@example.com", Phone: "05012"}
 	_, err := a.checkout.CreateAttempt(a.asArabicCustomer(a.secretOf(lean)), short)
 	refused := explain(t, err)
 	require.Equal(t, "PHONE_INVALID", refused.reason)
@@ -793,7 +793,7 @@ func TestTheMerchantChoosesWhichDetailsTheCheckoutAsksFor(t *testing.T) {
 	require.Contains(t, refused.violations[0].GetDescription(), "country code")
 
 	local := attemptRequest(lean.PaymentIntent.Id, "tok-fields-local")
-	local.CustomerDetails = &checkoutpbv1.CustomerDetails{Name: "Faisal Alqahtani", Email: "faisal@example.com", Phone: "3600 1234"}
+	local.CustomerDetails = &checkoutpbv1.CustomerDetails{Name: "Saleh Al-Rundi", Email: "abualbaqa.alrundi@example.com", Phone: "3600 1234"}
 	a.fake.WillForToken("tok-fields-local", gatewaytest.Approve)
 	_, err = a.checkout.CreateAttempt(a.asCustomer(a.secretOf(lean)), local)
 	require.NoError(t, err)

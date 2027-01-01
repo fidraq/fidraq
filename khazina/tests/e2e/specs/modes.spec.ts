@@ -113,8 +113,8 @@ test('a merchant builds their own page with fidraq.js elements, the element asks
   const paid = await checkoutStatus(merchant, session.id);
   expect(paid.state).toBe(CheckoutSession_State.COMPLETE);
   const intent = await api(PaymentIntentService, merchant).getPaymentIntent({ paymentIntentId: paid.paymentIntent!.id });
-  expect(intent.customerDetails?.email).toBe('faisal@example.com');
-  expect(intent.customerDetails?.name).toBe('Faisal Alqahtani');
+  expect(intent.customerDetails?.email).toBe('abualbaqa.alrundi@example.com');
+  expect(intent.customerDetails?.name).toBe('Saleh Al-Rundi');
   expect(violations).toEqual([]);
 });
 
@@ -130,7 +130,7 @@ test('a merchant who asks the details on their own page turns the fields off and
     ttl: { seconds: 3600n },
     customerFields: { name: CustomerFields_Requirement.OFF, email: CustomerFields_Requirement.OFF },
   });
-  await serveShop(page, shop, elementsPage(baseURL!, await publishableKey(merchant), session.clientSecret, `{ name: 'Turki Alotaibi', email: 'turki@example.com', phone: '+966 50 123 4567' }`));
+  await serveShop(page, shop, elementsPage(baseURL!, await publishableKey(merchant), session.clientSecret, `{ name: 'Saleh Al-Rundi', email: 'abualbaqa.alrundi@example.com', phone: '+966 50 123 4567' }`));
 
   await page.goto(`${shop}/basket`);
   await cardFormReady(page);
@@ -143,8 +143,8 @@ test('a merchant who asks the details on their own page turns the fields off and
   await expect(page).toHaveURL(`${shop}/thanks?session=${session.id}`, { timeout: 60000 });
   const paid = await checkoutStatus(merchant, session.id);
   const intent = await api(PaymentIntentService, merchant).getPaymentIntent({ paymentIntentId: paid.paymentIntent!.id });
-  expect(intent.customerDetails?.name).toBe('Turki Alotaibi');
-  expect(intent.customerDetails?.email).toBe('turki@example.com');
+  expect(intent.customerDetails?.name).toBe('Saleh Al-Rundi');
+  expect(intent.customerDetails?.email).toBe('abualbaqa.alrundi@example.com');
   expect(intent.customerDetails?.phone, 'a phone the element does not show still goes through confirm').toBe('+966501234567');
 });
 
@@ -152,7 +152,7 @@ test('confirm with a detail the element already asks for is a usage error, not a
   const merchant = await sandboxMerchant();
   await paymentMethodDomain(merchant, 'shop.example');
   const session = await checkoutSession(merchant, '1.750', 'Order 4004', CheckoutSession_UiMode.ELEMENTS, `${shop}/thanks`);
-  await serveShop(page, shop, elementsPage(baseURL!, await publishableKey(merchant), session.clientSecret, `{ email: 'faisal@example.com' }`));
+  await serveShop(page, shop, elementsPage(baseURL!, await publishableKey(merchant), session.clientSecret, `{ email: 'abualbaqa.alrundi@example.com' }`));
 
   await page.goto(`${shop}/basket`);
   await cardFormReady(page);

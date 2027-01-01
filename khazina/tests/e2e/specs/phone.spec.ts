@@ -150,7 +150,7 @@ test('the country the customer saw is the country the server stores', async ({ p
 
   await number(page).fill('+1 416 555 0123');
   await expect(country(page)).toHaveValue('CA');
-  await paymentElement(page).locator('input[name="name"]').fill('Faisal Alqahtani');
+  await paymentElement(page).locator('input[name="name"]').fill('Saleh Al-Rundi');
   await fillCard(paymentElement(page), frictionlessCard);
   await page.locator('[data-pay]').click();
   await expectPaid(page);
@@ -175,7 +175,7 @@ test('a local number is sent with the chosen country code, and the server reads 
   await country(page).focus();
   await country(page).selectOption('SA');
   await number(page).fill('050 123 4567');
-  await paymentElement(page).locator('input[name="name"]').fill('Faisal Alqahtani');
+  await paymentElement(page).locator('input[name="name"]').fill('Saleh Al-Rundi');
   await fillCard(paymentElement(page), frictionlessCard);
   await page.locator('[data-pay]').click();
   await expectPaid(page);
@@ -206,7 +206,7 @@ test("the server's answer on a wrong phone lands under the phone box in the cust
   await pickerReady(page);
 
   await number(page).fill('123456');
-  await paymentElement(page).locator('input[name="name"]').fill('Faisal Alqahtani');
+  await paymentElement(page).locator('input[name="name"]').fill('Saleh Al-Rundi');
   await fillCard(paymentElement(page), frictionlessCard);
   await page.locator('[data-pay]').click();
   await expect(paymentElement(page).locator('[data-error-for="phone"]'), 'six digits pass the quick check, but no Bahraini number is that short').toContainText('رقم الهاتف غير صحيح');

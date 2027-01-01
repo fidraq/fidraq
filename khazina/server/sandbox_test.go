@@ -58,7 +58,7 @@ func TestSandboxAPaymentThroughTheAPI(t *testing.T) {
 		IdempotencyKey:  uuid.NewString(),
 		Browser:         &checkoutpbv1.BrowserDetails{AcceptHeader: "text/html", LanguageCode: "en-US", ScreenWidth: 1920, ScreenHeight: 1080, ColorDepth: 24, TimeZoneOffset: -180},
 		Method:          &checkoutpbv1.CreateAttemptRequest_Card{Card: &checkoutpbv1.CardInput{Source: &checkoutpbv1.CardInput_Token{Token: token}}},
-		CustomerDetails: &checkoutpbv1.CustomerDetails{Name: "Faisal Alqahtani", Email: "faisal@example.com"},
+		CustomerDetails: &checkoutpbv1.CustomerDetails{Name: "Saleh Al-Rundi", Email: "abualbaqa.alrundi@example.com"},
 	})
 	require.NoError(t, err)
 	if check := paid.GetNextAction().GetDeviceCheck(); check != nil {

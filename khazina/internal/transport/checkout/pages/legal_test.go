@@ -29,10 +29,10 @@ func TestTheFooterLinksTheOperatorsTermsOnlyWhenTheyAreSet(t *testing.T) {
 		c := catalog(t).For(tag)
 		for name, page := range map[string]func(Legal) templ.Component{
 			"checkout": func(l Legal) templ.Component {
-				return CheckoutPage(Checkout{Copy: c, Summary: Summary{Merchant: "Gym", Amount: "5.000 BHD", Legal: l}, Screen: ScreenPay, Data: map[string]any{}})
+				return CheckoutPage(Checkout{Copy: c, Summary: Summary{Merchant: "Gharnata Coffee", Amount: "5.000 BHD", Legal: l}, Screen: ScreenPay, Data: map[string]any{}})
 			},
 			"link": func(l Legal) templ.Component {
-				return LinkPage(Link{Copy: c, Summary: Summary{Merchant: "Gym", Amount: "5.000 BHD", Legal: l}})
+				return LinkPage(Link{Copy: c, Summary: Summary{Merchant: "Gharnata Coffee", Amount: "5.000 BHD", Legal: l}})
 			},
 			"message": func(l Legal) templ.Component {
 				return MessagePage(Message{Copy: c, Title: "title", Body: "body", NotFound: true, Legal: l})

@@ -32,7 +32,7 @@ name_on_card = "الاسم على البطاقة"
 need_name = "أدخل الاسم المكتوب على البطاقة."
 need_email = "أدخل بريدك الإلكتروني."
 need_phone = "أدخل رقم جوالك."
-bad_email = "تحقق من البريد الإلكتروني، مثل faisal@example.com."
+bad_email = "تحقق من البريد الإلكتروني، مثل abualbaqa.alrundi@example.com."
 bad_phone = "تحقق من الرقم ورمز الدولة، مثل ‎+966\u00a050\u00a0123\u00a04567."
 optional = "اختياري"
 

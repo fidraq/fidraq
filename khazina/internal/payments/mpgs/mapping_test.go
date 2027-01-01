@@ -304,7 +304,7 @@ func TestRedactionHidesTheSessionKey(t *testing.T) {
 }
 
 func TestTheCustomerIsSentOnlyWhenThereIsSomethingToSend(t *testing.T) {
-	require.Nil(t, customerOf(gateway.Payer{Name: "Faisal"}))
+	require.Nil(t, customerOf(gateway.Payer{Name: "Saleh"}))
 	require.Equal(t, &mpgs.Customer{MobilePhone: "+966501234567"}, customerOf(gateway.Payer{Phone: "+966501234567"}))
 	require.Nil(t, nameOf(gateway.Payer{}))
 }

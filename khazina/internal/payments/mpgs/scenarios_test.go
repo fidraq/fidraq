@@ -255,7 +255,7 @@ func newAttempt(id uuid.UUID, payerIP string) gateway.Attempt {
 		AmountMinor:    money.MinorAmount(1000),
 		Currency:       money.Currency("BHD"),
 		Reference:      "order-1001",
-		Payer:          gateway.Payer{Name: "Faisal Alqahtani", Email: "faisal@example.com", Phone: "+966501234567"},
+		Payer:          gateway.Payer{Name: "Saleh Al-Rundi", Email: "abualbaqa.alrundi@example.com", Phone: "+966501234567"},
 		PayerUserAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
 	}
 	at.PayerIP = netip.MustParseAddr(mpgstest.PublicIP)

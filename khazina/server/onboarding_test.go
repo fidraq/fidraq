@@ -45,25 +45,25 @@ func (b *browser) setName(name string, paths ...string) (*workspacepbv1.User, er
 func TestOnboardingNamesThePersonAndCreatesTheirFirstAccount(t *testing.T) {
 	a := build(t, 100)
 	b := a.browser()
-	b.signIn("layla@example.com")
+	b.signIn("abualbaqa.alrundi@example.com")
 
-	user, err := b.setName("  Layla Al-Harbi  ")
+	user, err := b.setName("  Saleh Al-Rundi  ")
 	require.NoError(t, err)
-	require.Equal(t, "Layla Al-Harbi", user.GetDisplayName())
-	require.Equal(t, "layla@example.com", user.GetEmail())
+	require.Equal(t, "Saleh Al-Rundi", user.GetDisplayName())
+	require.Equal(t, "abualbaqa.alrundi@example.com", user.GetEmail())
 
-	organization, err := b.create("Layla's organization", "Qahwa Roasters", uuid.NewString())
+	organization, err := b.create("Saleh's organization", "Gharnata Coffee", uuid.NewString())
 	require.NoError(t, err)
 	require.True(t, strings.HasPrefix(organization.Id, "org_"))
-	require.Equal(t, "Layla's organization", organization.DisplayName)
-	require.Equal(t, "Qahwa Roasters", organization.Accounts[0].DisplayName)
+	require.Equal(t, "Saleh's organization", organization.DisplayName)
+	require.Equal(t, "Gharnata Coffee", organization.Accounts[0].DisplayName)
 	require.Equal(t, workspacepbv1.Organization_OWNER, organization.Role)
 	require.Len(t, organization.Accounts, 1)
 	require.True(t, strings.HasPrefix(organization.Accounts[0].Id, "acct_"))
 
 	ws, err := b.workspace()
 	require.NoError(t, err)
-	require.Equal(t, "Layla Al-Harbi", ws.GetUser().GetDisplayName())
+	require.Equal(t, "Saleh Al-Rundi", ws.GetUser().GetDisplayName())
 	require.Len(t, ws.Organizations, 1)
 	require.Equal(t, organization.Accounts[0].Id, ws.Organizations[0].Accounts[0].Id)
 }
@@ -71,14 +71,14 @@ func TestOnboardingNamesThePersonAndCreatesTheirFirstAccount(t *testing.T) {
 func TestSendingTheSameRequestIDAgainCreatesNothingNew(t *testing.T) {
 	a := build(t, 100)
 	b := a.browser()
-	b.signIn("layla@example.com")
+	b.signIn("abualbaqa.alrundi@example.com")
 	requestID := uuid.NewString()
 
 	var wg sync.WaitGroup
 	ids := make([]string, 4)
 	for i := range ids {
 		wg.Go(func() {
-			organization, err := b.createOrganization("Qahwa Roasters", requestID)
+			organization, err := b.createOrganization("Gharnata Coffee", requestID)
 			require.NoError(t, err)
 			ids[i] = organization.Id
 		})
@@ -92,11 +92,11 @@ func TestSendingTheSameRequestIDAgainCreatesNothingNew(t *testing.T) {
 	require.Len(t, ws.Organizations, 1)
 
 	require.Equal(t, "IDEMPOTENCY_KEY_REUSED", explain(t, second(b.createOrganization("Another Shop", requestID))).reason)
-	require.Equal(t, "IDEMPOTENCY_KEY_REUSED", explain(t, second(b.create("Qahwa Roasters org", "Another Shop", requestID))).reason, "the account name counts too")
+	require.Equal(t, "IDEMPOTENCY_KEY_REUSED", explain(t, second(b.create("Gharnata Coffee org", "Another Shop", requestID))).reason, "the account name counts too")
 
 	_, err = b.rename(ids[0], "Renamed")
 	require.NoError(t, err)
-	again, err := b.createOrganization("Qahwa Roasters", requestID)
+	again, err := b.createOrganization("Gharnata Coffee", requestID)
 	require.NoError(t, err, "a retry still matches after a rename")
 	require.Equal(t, ids[0], again.Id)
 }
@@ -104,7 +104,7 @@ func TestSendingTheSameRequestIDAgainCreatesNothingNew(t *testing.T) {
 func TestOnePersonOwnsAtMostTenOrganizations(t *testing.T) {
 	a := build(t, 100)
 	b := a.browser()
-	b.signIn("layla@example.com")
+	b.signIn("abualbaqa.alrundi@example.com")
 	for range 10 {
 		_, err := b.createOrganization("Shop", uuid.NewString())
 		require.NoError(t, err)
@@ -121,7 +121,7 @@ func TestOnePersonOwnsAtMostTenOrganizations(t *testing.T) {
 func TestNamesMustBeOneLineOfAtMostAHundredCharacters(t *testing.T) {
 	a := build(t, 100)
 	b := a.browser()
-	b.signIn("layla@example.com")
+	b.signIn("abualbaqa.alrundi@example.com")
 
 	for name, want := range map[string]string{
 		"   ":                    "FIELD_REQUIRED",
@@ -145,7 +145,7 @@ func TestNamesMustBeOneLineOfAtMostAHundredCharacters(t *testing.T) {
 	require.Contains(t, long.message, "100")
 
 	require.Equal(t, "FIELD_REQUIRED", explain(t, second(b.setName("", "display_name"))).reason, "a name can't be cleared")
-	require.Equal(t, "UPDATE_MASK_INVALID", explain(t, second(b.setName("Layla", "email"))).reason, "the email can't change here")
+	require.Equal(t, "UPDATE_MASK_INVALID", explain(t, second(b.setName("Saleh", "email"))).reason, "the email can't change here")
 }
 
 func TestOnboardingNeedsASession(t *testing.T) {
@@ -153,7 +153,7 @@ func TestOnboardingNeedsASession(t *testing.T) {
 	b := a.browser()
 
 	require.Equal(t, "SIGN_IN_AGAIN", explain(t, second(b.createOrganization("Shop", uuid.NewString()))).reason)
-	require.Equal(t, "SIGN_IN_AGAIN", explain(t, second(b.setName("Layla"))).reason)
+	require.Equal(t, "SIGN_IN_AGAIN", explain(t, second(b.setName("Saleh"))).reason)
 }
 
 func second[T any](_ T, err error) error {
@@ -163,7 +163,7 @@ func second[T any](_ T, err error) error {
 func TestOwnersAndAdminsRenameTheirOrganizationAndNoOneElseCan(t *testing.T) {
 	a := build(t, 100)
 	owner := a.browser()
-	owner.signIn("layla@example.com")
+	owner.signIn("abualbaqa.alrundi@example.com")
 	organization, err := owner.createOrganization("Qahwa", uuid.NewString())
 	require.NoError(t, err)
 
@@ -219,18 +219,18 @@ func (b *browser) renameAccount(id, name string) (*workspacepbv1.Account, error)
 func TestOwnersAndAdminsRenameTheirBusinessAndNoOneElseCan(t *testing.T) {
 	a := build(t, 100)
 	owner := a.browser()
-	owner.signIn("layla@example.com")
+	owner.signIn("abualbaqa.alrundi@example.com")
 	organization, err := owner.createOrganization("Qahwa", uuid.NewString())
 	require.NoError(t, err)
 	account := organization.Accounts[0]
 
-	renamed, err := owner.renameAccount(account.Id, "  Qahwa Roasters  ")
+	renamed, err := owner.renameAccount(account.Id, "  Gharnata Coffee  ")
 	require.NoError(t, err)
 	require.Equal(t, account.Id, renamed.Id)
-	require.Equal(t, "Qahwa Roasters", renamed.DisplayName)
+	require.Equal(t, "Gharnata Coffee", renamed.DisplayName)
 	ws, err := owner.workspace()
 	require.NoError(t, err)
-	require.Equal(t, "Qahwa Roasters", ws.Organizations[0].Accounts[0].DisplayName)
+	require.Equal(t, "Gharnata Coffee", ws.Organizations[0].Accounts[0].DisplayName)
 	require.Equal(t, "Qahwa org", ws.Organizations[0].DisplayName, "renaming the business leaves the organization alone")
 
 	stranger := a.browser()

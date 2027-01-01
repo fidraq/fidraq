@@ -168,7 +168,7 @@ async function session(secret: string, mode: Mode, description: string, amount: 
     currencyCode: 'BHD',
     description,
     ...(mode === 'HOSTED_PAGE' ? {} : { returnUrl: `${shop}/thanks?session={CHECKOUT_SESSION_ID}` }),
-    ...(mode === 'ELEMENTS' ? { customerDetails: { name: 'Faisal Alqahtani', email: 'faisal@example.com' } } : {}),
+    ...(mode === 'ELEMENTS' ? { customerDetails: { name: 'Saleh Al-Rundi', email: 'abualbaqa.alrundi@example.com' } } : {}),
   };
   const attempt = { 'Idempotency-Key': crypto.randomUUID() };
   const create = () => rest<{ id: string; url?: string; clientSecret?: string }>(secret, 'POST', '/v1/checkoutSessions', order, attempt);
