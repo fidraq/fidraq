@@ -1,0 +1,32 @@
+---
+title: How Fidraq works
+description: One card payment step by step, from your server to the customer's bank, and the states it moves through.
+---
+
+import Diagram from '../../components/Diagram.astro';
+
+This page follows one card payment from your server to the customer's bank and back. You don't need it to take payments, but it helps when you read a webhook or a payment in the dashboard.
+
+<Diagram name="a-card-payment" />
+
+1. **Your server creates a checkout session.** It calls `POST /v1/checkoutSessions` with your secret key and gets the session back, with its `url`. The session is `OPEN` and its payment intent is `REQUIRES_PAYMENT_METHOD`.
+2. **The customer opens the page.** Opening it makes no call to the gateway yet. When the page loads the card form, Fidraq calls `Create Session` at Mastercard Gateway.
+3. **The customer types the card.** The number, expiry and security code go into the gateway's own fields. They go to the gateway and never reach Fidraq.
+4. **The customer presses Pay.** Pay sends an idempotency key, so a double click still makes one attempt. Fidraq checks the card with `Retrieve Session`, and Pay makes an attempt: the attempt is `CREATED` and the intent `PROCESSING`.
+5. **3-D Secure, when the bank asks.** Fidraq calls `INITIATE_AUTHENTICATION` and `AUTHENTICATE_PAYER`, and the page shows the bank's challenge in a frame. The attempt and the intent are `REQUIRES_ACTION` until the customer answers. Then Fidraq reads the result from the gateway, never from the browser. The 3-D Secure diagram in [Checkout modes](/checkout-modes/#embedded-page-and-elements) shows how each answer is read.
+6. **Fidraq takes the payment.** It saves the attempt as `CAPTURING` before it sends `PAY`, so an answer lost on the way can always be found again. The gateway asks the bank to approve.
+7. **The payment succeeds.** In one transaction the attempt and the intent become `SUCCEEDED`, the session `COMPLETE`, and the events are written. The page tells the customer it's paid, and your server gets the signed webhook `payment_intent.succeeded`.
+
+Mark the order paid from that [webhook](/webhooks/) or from the API, never from the customer coming back to your site.
+
+## The payment intent's states
+
+The intent follows its attempts, in the same transaction. It has one active attempt at a time and 10 at most. The API writes each state with a `STATE_` prefix, like `STATE_SUCCEEDED`; the diagram leaves it out.
+
+| State | What it means |
+| --- | --- |
+| `REQUIRES_PAYMENT_METHOD` | Waiting for the customer to pay. An attempt that failed, expired or was canceled brings the intent back here, so the customer can try again. |
+| `PROCESSING` | An attempt is running. |
+| `REQUIRES_ACTION` | The bank asked for 3-D Secure. The customer's answer moves the intent back to `PROCESSING`. |
+| `SUCCEEDED` | The bank approved. This is final. |
+| `CANCELED` | You canceled it, or it expired. This is final, and `cancellationReason` says which. Canceling is refused while a capture is running. |

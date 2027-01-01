@@ -1,0 +1,92 @@
+---
+interface Props {
+  name: string;
+}
+const files = import.meta.glob<string>('../../../../packages/brand/diagrams/*.svg', { query: '?raw', import: 'default', eager: true });
+const drawn = (theme: string) => {
+  const svg = files[`../../../../packages/brand/diagrams/${Astro.props.name}-${theme}.svg`];
+  if (svg === undefined) throw new Error(`There is no ${theme} diagram named ${Astro.props.name} in packages/brand/diagrams`);
+  return svg;
+};
+const light = drawn('light');
+const dark = drawn('dark');
+const widthOf = (svg: string) => Number(svg.match(/<svg [^>]*width="(\d+)"/)?.[1]);
+const natural = widthOf(light);
+if (!natural || widthOf(dark) !== natural) throw new Error(`The light and dark ${Astro.props.name} diagrams must both say how wide they are, and be as wide as each other`);
+const titled = light.match(/<title[^>]*>([^<]+)<\/title>/)?.[1];
+if (!titled) throw new Error(`The ${Astro.props.name} diagram has no title to name it by`);
+const label = titled.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+---
+
+<figure class="fd-diagram not-content" style={`--fd-natural: ${natural}px`} tabindex="0" aria-label={label}>
+  <div class="fd-diagram-light" set:html={light} />
+  <div class="fd-diagram-dark" set:html={dark} />
+</figure>
+
+<style>
+  @property --fd-fade {
+    syntax: '<length>';
+    inherits: false;
+    initial-value: 0px;
+  }
+  @keyframes fd-diagram-edge {
+    from {
+      --fd-fade: 2.5rem;
+    }
+    to {
+      --fd-fade: 0px;
+    }
+  }
+  .fd-diagram {
+    margin: 2rem 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    border-radius: 10px;
+  }
+  .fd-diagram:focus-visible {
+    outline: 2px solid var(--sl-color-gray-3);
+    outline-offset: 2px;
+  }
+  @supports (animation-timeline: scroll()) {
+    .fd-diagram {
+      mask-image: linear-gradient(to left, transparent, #000 var(--fd-fade));
+      animation: fd-diagram-edge linear both;
+      animation-timeline: scroll(self inline);
+    }
+  }
+  .fd-diagram :global(svg) {
+    display: block;
+    width: 100%;
+    min-width: min(var(--fd-natural), 40rem);
+    height: auto;
+  }
+  :global(:root[data-theme='light']) .fd-diagram-dark,
+  :global(:root[data-theme='dark']) .fd-diagram-light {
+    display: none;
+  }
+
+  :global(.content-panel:has(.sl-markdown-content > .fd-diagram)) {
+    container-type: inline-size;
+  }
+  :global(.sl-markdown-content) > .fd-diagram {
+    --fd-gutter: 1rem;
+    --fd-column: min(var(--sl-content-width), 100cqw);
+    --fd-start: 0px;
+    --fd-wide: min(var(--fd-natural), 100cqw + 2 * (var(--sl-content-pad-x) - var(--fd-gutter)));
+    width: var(--fd-wide);
+    max-width: none;
+    margin-inline-start: clamp(
+      var(--fd-gutter) - var(--sl-content-pad-x) - var(--fd-start),
+      (var(--fd-column) - var(--fd-wide)) / 2,
+      100cqw + var(--sl-content-pad-x) - var(--fd-gutter) - var(--fd-start) - var(--fd-wide)
+    );
+  }
+  @media (min-width: 72rem) {
+    :global(.sl-markdown-content) > .fd-diagram {
+      --fd-start: calc((100cqw - var(--fd-column)) / 2);
+    }
+    :global([data-has-sidebar][data-has-toc]) :global(.sl-markdown-content) > .fd-diagram {
+      --fd-start: calc(100cqw - var(--fd-column));
+    }
+  }
+</style>

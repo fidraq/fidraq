@@ -4,6 +4,7 @@ import { getEntry } from 'astro:content';
 import { t } from '../lib/i18n';
 import { operationById } from '../lib/openapi';
 import AgentPrompt from './AgentPrompt.astro';
+import Diagram from './Diagram.astro';
 import PromptDialog from './PromptDialog.astro';
 
 const title = async (slug: string) => {
@@ -25,7 +26,7 @@ const steps = [
   { title: t('home.step3.title'), text: t('home.step3.text'), href: '/webhooks/' },
 ];
 const map = [
-  { title: t('home.group.start'), links: await Promise.all(['quickstart', 'api-keys', 'ai-agents'].map(guide)) },
+  { title: t('home.group.start'), links: await Promise.all(['quickstart', 'ai-agents', 'api-keys', 'how-fidraq-works'].map(guide)) },
   { title: t('home.group.accept'), links: await Promise.all(['checkout-modes', 'idempotency'].map(guide)) },
   { title: t('home.group.after'), links: await Promise.all(['webhooks', 'errors', 'going-live'].map(guide)) },
   {
@@ -54,6 +55,11 @@ const map = [
       <Code code={create.minimal.curl} lang="sh" title={t('home.request')} />
       <Code code={answer} lang="json" title={t('home.response')} wrap />
     </div>
+  </section>
+
+  <section class="fd-fits">
+    <Diagram name="how-fidraq-fits" />
+    <a href="/how-fidraq-works/">{t('home.underTheHood')}</a>
   </section>
 
   <section class="fd-flow">
@@ -177,6 +183,24 @@ const map = [
 
   .fd-hero-code > :global(* + *) {
     margin-top: 0.75rem !important;
+  }
+
+  .fd-fits {
+    padding-block: 3rem;
+    border-top: 1px solid var(--sl-color-hairline);
+  }
+
+  .fd-fits > :global(.fd-diagram) {
+    margin: 0;
+  }
+
+  .fd-fits a {
+    display: inline-block;
+    margin-top: 1.25rem;
+    color: var(--sl-color-accent);
+    font-weight: 500;
+    text-decoration: none;
+    font-size: 0.9375rem;
   }
 
   .fd-flow {
