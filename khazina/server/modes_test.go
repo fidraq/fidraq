@@ -99,9 +99,12 @@ func TestEachModeHasItsOwnPage(t *testing.T) {
 	require.Equal(t, http.StatusNotFound, a.visit(http.MethodGet, "/c/"+elements.Id, nil, nil).status)
 	require.Equal(t, http.StatusNotFound, a.visit(http.MethodGet, "/e/"+elements.Id, nil, nil).status)
 
-	page := a.visit(http.MethodGet, "/e/"+embedded.Id, nil, nil).data(t)
+	framed := a.visit(http.MethodGet, "/e/"+embedded.Id, nil, nil)
+	page := framed.data(t)
 	require.Nil(t, page["clientSecret"], "the embedded page gets its secret from fidraq.js on the merchant's page, never from its URL")
 	require.Equal(t, true, page["embedded"])
+	require.NotContains(t, framed.body, "<iframe", "a frame inside the merchant's frame starts before the stylesheet and Chromium lays the page out unstyled, so the script adds the card form")
+	require.Equal(t, "/c/"+embedded.Id+"/element?lang=en", page["element"])
 	element := a.visit(http.MethodGet, "/c/"+elements.Id+"/element", nil, nil)
 	require.NotContains(t, element.body, elements.ClientSecret[len(elements.Id):], "the element frame waits for its secret from the parent")
 }

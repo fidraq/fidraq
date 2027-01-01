@@ -10,7 +10,7 @@ import { PaymentLinkService } from '@fidraq/proto/fidraq/payments/v1/payment_lin
 import { PaymentMethodDomainService } from '@fidraq/proto/fidraq/payments/v1/payment_method_domains_pb';
 import { Attempt_State, Environment, CheckoutSession_UiMode, type CheckoutSession, type PaymentLink } from '@fidraq/proto/fidraq/payments/v1/types_pb';
 import fs from 'fs';
-import { expect, FrameLocator, Page } from '@playwright/test';
+import { expect, Frame, FrameLocator, Page } from '@playwright/test';
 import { tunnelHeaders } from './edge';
 import { inbox, newCode } from './mail';
 
@@ -124,7 +124,7 @@ export async function watchLayoutShift(page: Page) {
   });
 }
 
-export async function layoutShift(page: Page): Promise<number> {
+export async function layoutShift(page: Page | Frame): Promise<number> {
   await page.evaluate(() => document.fonts.ready);
   return page.evaluate(() => (window as unknown as { fidraqShifts: Pick<Shifts, 'total'> }).fidraqShifts.total);
 }
