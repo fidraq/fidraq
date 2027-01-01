@@ -108,6 +108,36 @@ export async function paymentLink(m: Merchant, amount: string, description: stri
   return dashboard(PaymentLinkService, m.token).createPaymentLink({ accountId: m.accountId, environment: Environment.TEST, amount, currencyCode: 'BHD', description });
 }
 
+type Shifts = { total: number; observer: PerformanceObserver };
+
+export async function watchLayoutShift(page: Page) {
+  await page.addInitScript(() => {
+    const shifts = { total: 0, observer: null as unknown as PerformanceObserver };
+    const count = (entries: PerformanceEntryList) => {
+      for (const entry of entries as (PerformanceEntry & { value: number; hadRecentInput: boolean })[]) {
+        if (!entry.hadRecentInput) shifts.total += entry.value;
+      }
+    };
+    shifts.observer = new PerformanceObserver((list) => count(list.getEntries()));
+    shifts.observer.observe({ type: 'layout-shift', buffered: true });
+    Object.defineProperty(window, 'fidraqShifts', { value: { get total() { count(shifts.observer.takeRecords()); return shifts.total; } } });
+  });
+}
+
+export async function layoutShift(page: Page): Promise<number> {
+  await page.evaluate(() => document.fonts.ready);
+  return page.evaluate(() => (window as unknown as { fidraqShifts: Pick<Shifts, 'total'> }).fidraqShifts.total);
+}
+
+export async function turnOffLink(m: Merchant, paymentLinkId: string) {
+  await dashboard(PaymentLinkService, m.token).updatePaymentLink({ paymentLinkId, paymentLink: { active: false }, updateMask: { paths: ['active'] } });
+}
+
+export async function linkSessions(m: Merchant, paymentLinkId: string): Promise<string[]> {
+  const { checkoutSessions } = await api(CheckoutSessionService, m).listCheckoutSessions({ paymentLinkId, pageSize: 100 });
+  return checkoutSessions.map((s) => s.id);
+}
+
 export async function checkoutStatus(m: Merchant, checkoutSessionId: string): Promise<CheckoutSession> {
   return api(CheckoutSessionService, m).getCheckoutSession({ checkoutSessionId });
 }

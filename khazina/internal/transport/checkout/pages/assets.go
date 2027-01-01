@@ -90,8 +90,8 @@ func LoadAssets() (*AssetServer, error) {
 		slot  *string
 		parts []string
 	}{
-		"checkout.css": {&s.Paths.Style, []string{"base.css", "page.css"}},
-		"element.css":  {&s.Paths.CardStyle, []string{"base.css", "card.css", "fields.css"}},
+		"checkout.css": {&s.Paths.Style, []string{"base.css", "cells.css", "page.css"}},
+		"element.css":  {&s.Paths.CardStyle, []string{"base.css", "cells.css", "card.css", "fields.css"}},
 	} {
 		var body []byte
 		for _, part := range bundle.parts {

@@ -17,7 +17,10 @@
     field("merchant").textContent = merchant
     const payTo = field("pay-to")
     payTo.textContent = payTo.dataset.template.replace("{merchant}", () => isolate(merchant))
-    field("amount").textContent = amountText(String(values.amount ?? ""), String(values.currency ?? ""))
+    const amount = amountText(String(values.amount ?? ""), String(values.currency ?? ""))
+    field("amount").textContent = amount
+    const pay = document.querySelector("[data-pay-label]")
+    pay.textContent = pay.dataset.template.replace("{amount}", () => (amount ? isolate(amount) : "")).trim()
     const descriptionField = field("description")
     descriptionField.textContent = description
     descriptionField.hidden = description === ""

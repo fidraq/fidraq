@@ -73,7 +73,6 @@ unavailable_body = "{merchant} can't accept card payments at the moment. Try aga
 exhausted_title = "No tries left for this payment"
 exhausted_body = "To pay, ask {merchant} for a new payment link."
 
-link_continue = "Continue to payment"
 link_unavailable_title = "This payment link isn't available"
 link_unavailable_body = "It may have expired or been turned off. Ask {merchant} for a new one."
 too_many_requests = "Too many tries from your network. Wait a minute, then try again."

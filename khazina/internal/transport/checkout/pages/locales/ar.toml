@@ -73,7 +73,6 @@ unavailable_body = "لا يستقبل {merchant} الدفع بالبطاقة ح�
 exhausted_title = "لا توجد محاولات متبقية لهذه الدفعة"
 exhausted_body = "لإتمام الدفع، اطلب رابط دفع جديدًا من {merchant}."
 
-link_continue = "المتابعة إلى الدفع"
 link_unavailable_title = "رابط الدفع هذا غير متاح"
 link_unavailable_body = "ربما انتهت صلاحيته أو أُوقف. اطلب رابطًا جديدًا من {merchant}."
 too_many_requests = "محاولات كثيرة من شبكتك. انتظر دقيقة ثم حاول مرة أخرى."

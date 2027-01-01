@@ -5,22 +5,7 @@ templ CheckoutPage(v Checkout) {
 		<noscript><p class="banner">{ v.Copy.T("noscript") }</p></noscript>
 		<p class="banner" data-banner role="alert" hidden></p>
 		@screen(ScreenPay, v.shows(ScreenPay)) {
-			<form class="pay" data-pay-form novalidate>
-				<div class="payment-element" data-payment-element>
-					if v.Element != "" {
-						<iframe data-fidraq-element src={ v.Element } title="" allow="payment" allowtransparency="true"></iframe>
-					}
-				</div>
-				<button class="button primary" type="submit" data-pay disabled>
-					<span class="button-label" data-pay-label>{ v.Copy.F("pay", map[string]string{"amount": v.Summary.Amount}) }</span>
-					<span class="button-spinner" aria-hidden="true"></span>
-					@checkMark()
-				</button>
-				<p class="note">
-					@lockMark()
-					<span>{ v.Copy.T("secure_note") }</span>
-				</p>
-			</form>
+			@payForm(v.Copy, v.Summary, v.Element, &v.Customer)
 		}
 		@screen("verifying", false) {
 			@status(v.Copy, "verifying_title", "verifying_body", true)

@@ -2,7 +2,6 @@ package server
 
 import (
 	"net/http"
-	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -39,11 +38,9 @@ func TestMetadataTravelsWithThePayment(t *testing.T) {
 	link, err := srv.links.CreatePaymentLink(as, &paymentspbv1.CreatePaymentLinkRequest{Amount: "5.000", CurrencyCode: "BHD", Description: "Gym month", Metadata: map[string]string{"plan": "monthly"}})
 	require.NoError(t, err)
 	require.Equal(t, map[string]string{"plan": "monthly"}, link.Metadata)
-	opened := a.visit(http.MethodPost, "/l/"+link.Id, nil, nil)
-	require.Equal(t, http.StatusSeeOther, opened.status)
-	location, err := url.Parse(opened.header.Get("Location"))
-	require.NoError(t, err)
-	session, err := srv.sessions.GetCheckoutSession(as, &paymentspbv1.GetCheckoutSessionRequest{CheckoutSessionId: strings.TrimPrefix(location.Path, "/c/")})
+	got, opened := a.openLink("/l/"+link.Id, nil)
+	require.Equal(t, http.StatusOK, got.status)
+	session, err := srv.sessions.GetCheckoutSession(as, &paymentspbv1.GetCheckoutSessionRequest{CheckoutSessionId: opened["sessionId"]})
 	require.NoError(t, err)
 	require.Equal(t, map[string]string{"plan": "monthly"}, session.PaymentIntent.Metadata, "a link copies its metadata onto every payment it makes")
 }
