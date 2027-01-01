@@ -18,6 +18,21 @@ templ status(c Copy, titleKey, bodyKey string, spinner bool) {
 	</div>
 }
 
+templ ending(c Copy, s Summary, name Screen) {
+	<div class="status">
+		@mark(name.Look())
+		<h1 class="status-title">{ c.T(name.Look().Title) }</h1>
+		<p class="status-body">{ c.F(name.Look().Body, map[string]string{"amount": s.Amount, "merchant": s.Merchant}) }</p>
+		{ children... }
+	</div>
+}
+
+templ mark(look Look) {
+	<div class="mark" data-tone={ string(look.Tone) } aria-hidden="true">
+		<svg viewBox={ iconBox } width="28" height="28"><path d={ look.Icon.Path() }></path></svg>
+	</div>
+}
+
 templ message(title, body string) {
 	<div class="status">
 		{ children... }

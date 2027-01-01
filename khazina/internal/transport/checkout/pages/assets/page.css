@@ -1,4 +1,14 @@
+:root {
+  --success: var(--brand-success-mark);
+  --success-ink: var(--brand-success-mark-foreground);
+}
+
 @media (prefers-color-scheme: dark) {
+  :root:has(body[data-theme="device"]) {
+    --success: var(--brand-success-mark-dark);
+    --success-ink: var(--brand-success-mark-foreground-dark);
+  }
+
   :root:has(body[data-theme="device"]) .badge {
     background: color-mix(in srgb, #f5b83d 18%, var(--fidraq-color-background));
     color: #f5c869;
@@ -349,15 +359,15 @@
   text-align: center;
 }
 
-.screen:not([hidden]) > .status > .tick {
-  animation: tick-in 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.25) both;
+.screen:not([hidden]) > .status > .mark {
+  animation: mark-in 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.25) both;
 }
 
-.screen:not([hidden]) > .status > .tick ~ * {
+.screen:not([hidden]) > .status > .mark ~ * {
   animation: status-in 0.28s ease-out 0.08s both;
 }
 
-@keyframes tick-in {
+@keyframes mark-in {
   from {
     opacity: 0;
     transform: scale(0.6);
@@ -479,26 +489,30 @@ body.embedded .app {
   animation: spin 0.9s linear infinite;
 }
 
-.tick {
-  position: relative;
+.mark {
+  display: grid;
+  place-items: center;
   inline-size: 56px;
   block-size: 56px;
   margin-inline: auto;
   border-radius: 50%;
-  background: var(--success);
-  box-shadow: 0 0 0 10px color-mix(in srgb, var(--success) 15%, transparent);
+  background: var(--mark-fill);
+  color: var(--mark-ink);
+  box-shadow: 0 0 0 10px color-mix(in srgb, var(--mark-fill) 15%, transparent);
 }
 
-.tick::after {
-  content: "";
-  position: absolute;
-  inset-inline-start: 21px;
-  inset-block-start: 14px;
-  inline-size: 12px;
-  block-size: 22px;
-  border: solid var(--tick-mark, #fff);
-  border-width: 0 4px 4px 0;
-  transform: rotate(45deg);
+.mark[data-tone="paid"] {
+  --mark-fill: var(--success);
+  --mark-ink: var(--success-ink);
+}
+
+.mark[data-tone="closed"] {
+  --mark-fill: color-mix(in srgb, var(--fidraq-color-text) 9%, var(--fidraq-color-background));
+  --mark-ink: var(--muted);
+}
+
+.mark svg {
+  fill: currentColor;
 }
 
 .lone {
@@ -527,8 +541,8 @@ body.embedded .app {
     animation-duration: 3s;
   }
 
-  .screen:not([hidden]) > .status > .tick,
-  .screen:not([hidden]) > .status > .tick ~ * {
+  .screen:not([hidden]) > .status > .mark,
+  .screen:not([hidden]) > .status > .mark ~ * {
     animation: none;
   }
 

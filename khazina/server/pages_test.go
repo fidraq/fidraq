@@ -299,12 +299,15 @@ func TestTheCheckoutShowsHowTheSessionEnded(t *testing.T) {
 func TestTheCheckoutSaysSoWhenItCannotTakeCards(t *testing.T) {
 	a := newAPI(t, 30)
 	cs := a.hostedSession()
+	open := sharedImage(t, a.visit(http.MethodGet, "/c/"+cs.Id, nil, nil))
 	_, err := a.gateways.DeactivateGateway(a.asMerchant(), &gatewaypbv1.DeactivateGatewayRequest{GatewayId: publicid.Encode(publicid.Gateway, a.gateway.ID)})
 	require.NoError(t, err)
 
 	got := a.visit(http.MethodGet, "/c/"+cs.Id, nil, nil)
 
 	require.Equal(t, "unavailable", got.data(t)["screen"])
+	require.Contains(t, got.body, `<meta property="og:title" content="Test mode: `+"\u2068"+`Card payments to `+"\u2068"+`Test Account`+"\u2069"+` aren&#39;t available right now`+"\u2069"+`">`, "the preview says cards cannot be taken, like the page")
+	require.NotEqual(t, open, sharedImage(t, got), "the picture of a checkout that cannot take cards is not the picture of one that can")
 	require.NotContains(t, got.body, "data-fidraq-element", "no card form to start when cards cannot be taken")
 	element := a.visit(http.MethodGet, "/c/"+cs.Id+"/element", nil, nil)
 	require.NotContains(t, element.header.Get("Content-Security-Policy"), "gateway.fidraq.test", "no gateway, no gateway scripts")
@@ -803,6 +806,37 @@ func TestASharedCheckoutLinkPreviewsTheBusinessAndAmountButNoCustomer(t *testing
 	missing := a.visit(http.MethodGet, "/c/cs_nothing/image.png", nil, nil)
 	require.Equal(t, http.StatusNotFound, missing.status)
 	require.Equal(t, "text/plain; charset=utf-8", missing.header.Get("Content-Type"), "a picture address never answers with a web page")
+}
+
+var ogImage = regexp.MustCompile(`<meta property="og:image" content="([^"]+)">`)
+
+func sharedImage(t *testing.T, p page) string {
+	t.Helper()
+	found := ogImage.FindStringSubmatch(p.body)
+	require.Len(t, found, 2, "the page names its picture for chat apps")
+	return html.UnescapeString(found[1])
+}
+
+func TestAPaidCheckoutsPreviewSaysItWasPaid(t *testing.T) {
+	a := newAPI(t, 30)
+	cs := a.hostedSession()
+	before := sharedImage(t, a.visit(http.MethodGet, "/c/"+cs.Id+"?lang=en", nil, nil))
+
+	a.pay(cs, "tok-shared", gatewaytest.Approve)
+
+	english := a.visit(http.MethodGet, "/c/"+cs.Id+"?lang=en", nil, nil)
+	arabic := a.visit(http.MethodGet, "/c/"+cs.Id+"?lang=ar", nil, nil)
+	after := sharedImage(t, english)
+	require.NotEqual(t, before, after, "paying changes the picture's address, so anyone sharing the page afterwards gets the paid picture")
+	require.Contains(t, english.body, `<meta property="og:title" content="Test mode: `+"\u2068\u2068"+`12.500 BHD`+"\u2069"+` paid to `+"\u2068"+`Test Account`+"\u2069\u2069"+`">`)
+	require.Contains(t, arabic.body, `<meta property="og:title" content="وضع الاختبار: `+"\u2068"+`تم دفع `+"\u2068"+`12.500 د.ب.`)
+	require.Contains(t, english.body, `<meta property="og:description" content="Order 1001">`, "the paid preview still says what was bought")
+	address, err := url.Parse(after)
+	require.NoError(t, err)
+	got := a.visit(http.MethodGet, address.RequestURI(), nil, nil)
+	require.Equal(t, http.StatusOK, got.status)
+	_, err = png.Decode(strings.NewReader(got.body))
+	require.NoError(t, err)
 }
 
 func TestTheMerchantChoosesWhichDetailsTheCheckoutAsksFor(t *testing.T) {
