@@ -135,7 +135,7 @@ h2 {
   transition: box-shadow 0.08s ease-in;
 }
 
-.cell:focus-within,
+.cell:not([data-cell]):focus-within,
 .cell[data-focus] {
   z-index: 2;
   box-shadow: var(--field-focus);
@@ -146,7 +146,7 @@ h2 {
   box-shadow: var(--field-invalid);
 }
 
-.cell[data-invalid]:focus-within,
+.cell[data-invalid]:not([data-cell]):focus-within,
 .cell[data-invalid][data-focus] {
   z-index: 2;
   box-shadow: var(--field-invalid-focus);

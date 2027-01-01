@@ -1,7 +1,7 @@
 import { randomUUID } from 'crypto';
 import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures/test';
-import { cardFormReady, expectPaid, fillCard, fillDetails, frictionlessCard, paidAttempt, paymentElement, publishableKey, sandboxMerchant, watchForPolicyViolations } from '../fixtures/fidraq';
+import { cardFormReady, expectPaid, fillCard, fillDetails, frictionlessCard, looksFocused, paidAttempt, paymentElement, publishableKey, sandboxMerchant, watchForPolicyViolations } from '../fixtures/fidraq';
 import { copy, dashboard, expectHome, signInThroughDashboard } from '../fixtures/dashboard';
 
 const sandboxMerchantEmail = 'sandbox-merchant@example.com';
@@ -41,9 +41,9 @@ test('a merchant sells through a payment link and sees the payment in the dashbo
   await cardFormReady(shopper);
   await fillDetails(shopper);
   await fillCard(paymentElement(shopper), frictionlessCard);
-  await expect(paymentElement(shopper).locator('.cell[data-focus]'), 'only the box with the cursor looks focused').toHaveCount(1);
+  await expect(paymentElement(shopper).locator(looksFocused), 'only the box with the cursor looks focused').toHaveCount(1);
   await shopper.locator('[data-pay]').focus();
-  await expect(paymentElement(shopper).locator('.cell[data-focus]'), 'with the cursor on Pay, no card box looks focused').toHaveCount(0);
+  await expect(paymentElement(shopper).locator(looksFocused), 'with the cursor on Pay, no card box looks focused').toHaveCount(0);
   await shopper.locator('[data-pay]').click();
   await expectPaid(shopper);
   const checkoutSessionId = new URL(shopper.url()).pathname.split('/')[2];

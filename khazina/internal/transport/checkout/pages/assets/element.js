@@ -305,21 +305,13 @@
         if (typeof gateway.setLocale === "function") {
           gateway.setLocale(data.lang)
         }
-        gateway.onFocus(fields, (selector) => ui.focus(roleOf(selector), true))
+        const cursor = () => ROLES.find((role) => document.activeElement === document.getElementById(selectors[role]))
+        gateway.onFocus(fields, ui.moved)
+        gateway.onBlur(fields, ui.moved)
         const verdictOf = (result) => ({
           valid: result.isValid,
           empty: result.errorReason === "EMPTY",
           pending: result.errorReason === "AWAITING_SERVER_RESPONSE",
-        })
-        gateway.onBlur(fields, (selector) => {
-          const role = roleOf(selector)
-          ui.focus(role, false)
-          gateway.validate("card", (results) => {
-            const result = results?.card?.[role]
-            if (result) {
-              ui.settled(role, verdictOf(result))
-            }
-          })
         })
         gateway.onValidityChange(fields, (field, result) => {
           const role = roleOf(field)
@@ -327,7 +319,7 @@
             return
           }
           ui.validity(role, verdictOf(result))
-          if (!result.isValid || !ui.focused(role)) {
+          if (!result.isValid || cursor() !== role) {
             return
           }
           if (next[role] && !(role === "number" && longNumbers.has(state.brand))) {
@@ -352,6 +344,15 @@
           focus(role) {
             moveTo(role ?? "number")
           },
+          cursor,
+          left(role) {
+            gateway.validate("card", (results) => {
+              const result = results?.card?.[role]
+              if (result) {
+                ui.settled(role, verdictOf(result))
+              }
+            })
+          },
         }
       },
     },
@@ -367,54 +368,50 @@
   }
 
   let focusWatch = 0
+  let lit = ""
+  let inside = false
 
-  function leaveCells() {
-    clearInterval(focusWatch)
-    focusWatch = 0
-    for (const cell of $$("[data-cell][data-focus]")) {
-      delete cell.dataset.focus
+  function showFocus() {
+    const here = document.hasFocus()
+    if (here && !focusWatch) {
+      focusWatch = setInterval(showFocus, FOCUS_CHECK_MS)
+    } else if (!here) {
+      clearInterval(focusWatch)
+      focusWatch = 0
+    }
+    const role = (here && state.card?.cursor()) || ""
+    if (role !== lit) {
+      const left = lit
+      lit = role
+      for (const cell of $$("[data-cell]")) {
+        if (role && cell === cellOf(role)) {
+          cell.dataset.focus = role
+        } else {
+          delete cell.dataset.focus
+        }
+      }
+      if (left) {
+        state.card.left(left)
+      }
+    }
+    if (here !== inside) {
+      inside = here
+      post({ type: here ? "focus" : "blur" })
     }
   }
 
-  function watchFocusLeaving() {
-    if (focusWatch) {
-      return
-    }
-    focusWatch = setInterval(() => {
-      if (!document.hasFocus()) {
-        leaveCells()
-        post({ type: "blur" })
-      }
-    }, FOCUS_CHECK_MS)
+  function watchFocus() {
+    document.addEventListener("focusin", showFocus)
+    window.addEventListener("focus", showFocus)
+    window.addEventListener("blur", showFocus)
   }
 
   const ui = {
-    focused: (role) => cellOf(role)?.dataset.focus === role,
-    focus(role, on) {
-      const cell = cellOf(role)
-      if (!cell) {
-        return
-      }
-      if (on && !document.hasFocus()) {
-        return
-      }
-      if (on) {
-        for (const other of $$("[data-cell][data-focus]")) {
-          if (other !== cell) {
-            delete other.dataset.focus
-          }
-        }
-        cell.dataset.focus = role
-        watchFocusLeaving()
-      } else if (cell.dataset.focus === role) {
-        delete cell.dataset.focus
-      }
-      post({ type: on ? "focus" : "blur" })
-    },
+    moved: showFocus,
     settled(role, verdict) {
       if (verdict.pending) {
         state.awaiting.add(role)
-      } else if (!verdict.valid && !verdict.empty && !ui.focused(role)) {
+      } else if (!verdict.valid && !verdict.empty && lit !== role) {
         showError(role, true)
       }
     },
@@ -563,7 +560,6 @@
   function watchContact() {
     for (const input of contactInputs()) {
       input.addEventListener("blur", () => {
-        post({ type: "blur" })
         if (input.value.trim() !== "" && input.dataset.refused !== input.value) {
           const key = problemOf(input)
           say(input, key ? t(key) : "")
@@ -575,7 +571,6 @@
         }
         postComplete()
       })
-      input.addEventListener("focus", () => post({ type: "focus" }))
     }
     const name = $('input[name="name"]:not([data-locked])')
     name?.addEventListener("keydown", (event) => {
@@ -1346,6 +1341,7 @@
     loadScript(src).catch(() => {})
   }
   watchContact()
+  watchFocus()
   watchPhonePicker()
   const hello = () => window.parent.postMessage({ fidraq: CHANNEL, type: "hello" }, "*")
   let hellos = 0

@@ -44,7 +44,7 @@ function elementsPage(baseURL: string, key: string, clientSecret: string, custom
 <h1>Your basket</h1>
 <div id="payment" style="max-width: 420px"></div>
 <button id="pay" disabled>Pay now</button>
-<p id="status"></p><p id="error"></p><p id="complete"></p>
+<p id="status"></p><p id="error"></p><p id="complete"></p><p id="focus"></p>
 <script src="${sdk(baseURL)}"></script>
 <script>
 (async () => {
@@ -54,6 +54,8 @@ function elementsPage(baseURL: string, key: string, clientSecret: string, custom
   const element = checkout.createPaymentElement()
   element.on('loaderror', (e) => { document.getElementById('error').textContent = e.error.code })
   element.on('change', (e) => { document.getElementById('complete').textContent = String(e.complete) })
+  element.on('focus', () => { document.getElementById('focus').textContent += 'focus ' })
+  element.on('blur', () => { document.getElementById('focus').textContent += 'blur ' })
   element.mount('#payment')
   document.getElementById('pay').addEventListener('click', async () => {
     try {
@@ -100,11 +102,14 @@ test('a merchant builds their own page with fidraq.js elements, the element asks
   await page.screenshot({ path: info.outputPath('elements.png'), fullPage: true });
 
   await fillCard(element, challengeCard);
+  await element.locator('input[name="name"]').click();
+  await expect(page.locator('#focus'), 'the element says focus once as the cursor comes in, and nothing while it moves between its own boxes').toHaveText('focus');
   await expect(page.locator('#complete'), 'a whole card is not enough while the details the element shows are empty').toHaveText('false');
   await page.locator('#pay').click();
   await expect(page.locator('#error'), 'the element checks its own details first').toHaveText('customer_invalid:email');
   await expect(element.locator('[data-error-for="email"]')).toHaveText('Enter your email.');
   await expect(element.locator('input[name="email"]')).toBeFocused();
+  await expect(page.locator('#focus'), 'blur once the cursor leaves for Pay, and focus again when the element puts it in the email').toHaveText('focus blur focus');
   await fillDetails(page);
   await expect(page.locator('#complete')).toHaveText('true');
   await page.locator('#pay').click();
