@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 
@@ -15,7 +16,19 @@ export type Card = {
 export const cardWidth = 2400;
 export const cardHeight = 1260;
 
-const khazina = join(dirname(createRequire(import.meta.url).resolve('@fidraq/brand/package.json')), '../../khazina');
+const brand = dirname(createRequire(import.meta.url).resolve('@fidraq/brand/package.json'));
+const khazina = join(brand, '../../khazina');
+
+export type Drawn = 'share-fidraq-com-en' | 'share-fidraq-com-ar' | 'share-docs';
+
+export function drawn(name: Drawn): Uint8Array {
+  const file = join(brand, 'diagrams', 'github', `${name}.png`);
+  if (!existsSync(file)) throw new Error(`packages/brand/diagrams/github/${name}.png is missing: draw it with mise run gen:diagrams`);
+  const image = readFileSync(file);
+  const size = image.length >= 24 && image.toString('latin1', 1, 4) === 'PNG' ? [image.readUInt32BE(16), image.readUInt32BE(20)] : [];
+  if (size[0] !== cardWidth || size[1] !== cardHeight) throw new Error(`packages/brand/diagrams/github/${name}.png is ${size.join(' by ') || 'not a PNG'}, but the pages announce ${cardWidth} by ${cardHeight}: make the share cards in packages/brand/share-cards.ts match cardWidth and cardHeight`);
+  return new Uint8Array(image);
+}
 
 export async function card(c: Card): Promise<Uint8Array> {
   const child = spawn('go', ['run', './cmd/sharecard'], { cwd: khazina, stdio: ['pipe', 'pipe', 'pipe'] });
