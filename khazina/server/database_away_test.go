@@ -18,7 +18,7 @@ import (
 func TestTheAPIAndTheCheckoutPageAnswerTryAgainWhenANewConnectionHangsRightAfterTheWriterAnswered(t *testing.T) {
 	db, writer := testutil.SetupIsolatedDBBehindMovingWriter(t, time.Minute)
 	a := newAPIOn(t, db, 1000)
-	key := a.key(developerpbv1.Environment_ENVIRONMENT_TEST)
+	key := a.key(developerpbv1.Environment_TEST)
 	cs := a.session()
 	t.Cleanup(func() { writer.Become(testutil.WriterServing) })
 	hang := func(name string) {
