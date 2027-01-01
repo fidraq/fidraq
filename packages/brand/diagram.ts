@@ -3,6 +3,7 @@ import type { Font } from 'fontkit';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
+import { bezel, ground, screen } from './phone.ts';
 import { wordmarks } from './wordmark.ts';
 
 export type Theme = 'light' | 'dark';
@@ -83,13 +84,13 @@ const split = css.indexOf('.dark,');
 if (split < 0) throw new Error('packages/brand/tokens.css no longer has a ".dark," block after :root, which the diagrams read their dark colours from');
 const blocks: Record<Theme, string> = { light: css.slice(0, split), dark: css.slice(split) };
 
-function token(theme: Theme, name: string): string {
+export function token(theme: Theme, name: string): string {
   const found = blocks[theme].match(new RegExp(`--fd-${name}: (#[0-9a-f]{6});`));
   if (!found?.[1]) throw new Error(`packages/brand/tokens.css has no plain ${theme} colour named --fd-${name}, which the diagrams use`);
   return found[1];
 }
 
-type Palette = {
+export type Palette = {
   canvas: string;
   zone: string;
   node: string;
@@ -141,10 +142,12 @@ const fit = 0.95;
 const margin = 12;
 const bar = 13;
 const clear = 2;
+export const windowBar = 30;
 
 const n = (value: number) => String(Math.round(value * 100) / 100);
 const escape = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
+export type Crop = { left: number; top: number; width: number; of: { width: number; height: number } };
 type Box = { left: number; top: number; right: number; bottom: number };
 type Anchor = 'start' | 'middle' | 'end';
 type NodeOptions = { x: number; y: number; w: number; h: number; title: string; subs?: string[]; surface?: 'node' | 'inner'; browser?: boolean };
@@ -168,8 +171,10 @@ export class Sheet {
     readonly title: string,
     readonly desc: string,
     readonly bleed = false,
+    ground?: (colours: Palette) => string,
   ) {
-    this.colours = palette(theme);
+    const colours = palette(theme);
+    this.colours = { ...colours, canvas: ground ? ground(colours) : colours.canvas };
   }
 
   private id(name: string) {
@@ -194,7 +199,7 @@ export class Sheet {
       .glyphs.filter((glyph) => glyph.d !== '')
       .map((glyph) => {
         const key = this.id(`${kind.face}${kind.weight}-${glyph.id}`);
-        this.defs.set(key, glyph.d);
+        this.defs.set(key, `<path id="${key}" d="${glyph.d}"/>`);
         return `<use href="#${key}" x="${n(glyph.x)}"/>`;
       });
     return `<g transform="translate(${n(x)} ${n(y)}) scale(${scale} -${scale})" fill="${fill}">${uses.join('')}</g>`;
@@ -208,6 +213,57 @@ export class Sheet {
     this.surfaces.push({ left: x, top: y, right: x + w, bottom: y + h, fill, stroked: stroke !== undefined, order: this.parts.length });
     if (stroke) this.parts.push(`<rect x="${n(x + 0.5)}" y="${n(y + 0.5)}" width="${n(w - 1)}" height="${n(h - 1)}" rx="${n(radius)}" fill="${fill}" stroke="${stroke}"${dash ? ` stroke-dasharray="${dash}"` : ''}/>`);
     else this.parts.push(`<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" rx="${n(radius)}" fill="${fill}"/>`);
+  }
+
+  lift(x: number, y: number, w: number, h: number, radius: number, depth: number) {
+    const id = this.id(`lift-${this.parts.length}`);
+    const shade = this.theme === 'light' ? token('light', 'foreground') : '#000000';
+    const strength = this.theme === 'light' ? 0.2 : 0.55;
+    this.defs.set(id, `<filter id="${id}" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="${n(depth / 2)}" stdDeviation="${n(depth)}" flood-color="${shade}" flood-opacity="${strength}"/></filter>`);
+    this.parts.push(`<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" rx="${n(radius)}" fill="${this.colours.canvas}" filter="url(#${id})"/>`);
+  }
+
+  image(x: number, y: number, w: number, h: number, png: Uint8Array, lowerRadius = 0, crop?: Crop) {
+    const id = this.id(`image-${this.parts.length}`);
+    this.surfaces.push({ left: x, top: y, right: x + w, bottom: y + h, fill: id, stroked: false, order: this.parts.length });
+    const r = lowerRadius;
+    if (r > 0) this.defs.set(id, `<clipPath id="${id}"><path d="M${n(x)} ${n(y)}h${n(w)}v${n(h - r)}a${n(r)} ${n(r)} 0 0 1 -${n(r)} ${n(r)}h-${n(w - 2 * r)}a${n(r)} ${n(r)} 0 0 1 -${n(r)} -${n(r)}Z"/></clipPath>`);
+    const href = `data:image/png;base64,${Buffer.from(png).toString('base64')}`;
+    const clip = r > 0 ? ` clip-path="url(#${id})"` : '';
+    if (!crop) {
+      this.parts.push(`<image x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}"${clip} href="${href}"/>`);
+      return;
+    }
+    const tall = (crop.width * h) / w;
+    if (crop.left < 0 || crop.top < 0 || crop.left + crop.width > crop.of.width || crop.top + tall > crop.of.height) throw new Error(`${this.slug}: the part of the picture to show runs past its ${crop.of.width} by ${crop.of.height} pixels: move the crop in or make it smaller`);
+    this.parts.push(`<g${clip}><svg x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" viewBox="${n(crop.left)} ${n(crop.top)} ${n(crop.width)} ${n(tall)}" preserveAspectRatio="none"><image width="${crop.of.width}" height="${crop.of.height}" href="${href}"/></svg></g>`);
+  }
+
+  phone(x: number, y: number, w: number, shot: Uint8Array, frame: Uint8Array) {
+    const scale = w / bezel.width;
+    const h = bezel.height * scale;
+    this.lift(x + w * ground.left, y + h * ground.top, w * (1 - ground.left - ground.right), h * (1 - ground.top - ground.bottom), w * ground.radius, 16);
+    const id = this.id(`phone-${this.parts.length}`);
+    this.surfaces.push({ left: x, top: y, right: x + w, bottom: y + h, fill: id, stroked: false, order: this.parts.length });
+    this.defs.set(id, `<clipPath id="${id}"><rect x="${screen.left}" y="${screen.top}" width="${screen.width}" height="${screen.height}" rx="${screen.radius}"/></clipPath>`);
+    const png = (data: Uint8Array) => `data:image/png;base64,${Buffer.from(data).toString('base64')}`;
+    this.parts.push(`<g transform="translate(${n(x)} ${n(y)}) scale(${scale.toFixed(6)})"><image x="${screen.left}" y="${screen.top}" width="${screen.width}" height="${screen.height}" clip-path="url(#${id})" href="${png(shot)}"/><image width="${bezel.width}" height="${bezel.height}" href="${png(frame)}"/></g>`);
+    return h;
+  }
+
+  window(x: number, y: number, w: number, h: number, address: string, content: Uint8Array, crop?: Crop, chrome: Theme = this.theme) {
+    const c = chrome === this.theme ? this.colours : palette(chrome);
+    const radius = 10;
+    this.lift(x, y, w, h, radius, 14);
+    this.rect(x, y, w, h, radius, c.node, c.border);
+    const dot = mix(c.muted, c.node, 0.4);
+    for (const i of [0, 1, 2]) this.parts.push(`<circle cx="${n(x + 18 + i * 14)}" cy="${n(y + windowBar / 2)}" r="4" fill="${dot}"/>`);
+    const kind: Type = { size: 10, weight: 400, face: 'sans' };
+    const wide = Math.ceil(widthOf(address, kind) / fit) + 40;
+    this.rect(x + (w - wide) / 2, y + 6, wide, windowBar - 12, (windowBar - 12) / 2, c.zone);
+    this.text(x + w / 2, y + windowBar / 2 + 3.5, address, kind, c.muted, c.zone, { anchor: 'middle' });
+    this.rule(x + 1, y + windowBar - 1, w - 2);
+    this.image(x + 1, y + windowBar, w - 2, h - windowBar - 1, content, radius - 1, crop);
   }
 
   rule(x: number, y: number, length: number) {
@@ -404,7 +460,7 @@ export class Sheet {
     const all = [...drawn, ...this.words];
     const beside = Math.min(Math.min(...all.map((part) => part.left)), this.width - Math.max(...all.map((part) => part.right)));
     const under = this.height - Math.max(...all.map((part) => part.bottom));
-    if (under < Math.floor(beside)) throw new Error(`${this.slug}: the drawing leaves ${Math.round(under)}px under it but ${Math.round(beside)}px beside it: make the picture ${Math.ceil(beside - under)}px taller so the margins match`);
+    if (!this.bleed && under < Math.floor(beside)) throw new Error(`${this.slug}: the drawing leaves ${Math.round(under)}px under it but ${Math.round(beside)}px beside it: make the picture ${Math.ceil(beside - under)}px taller so the margins match`);
     this.words.forEach((word, i) => {
       const room: Box = { left: word.left - clear, top: word.top - clear, right: word.right + clear, bottom: word.bottom + clear };
       if (!holds(edge, word)) throw new Error(`${this.slug}: "${word.value}" runs past the edge of the picture, counting the room a wider fallback font needs: shorten it or move it`);
@@ -432,7 +488,7 @@ export class Sheet {
     const c = this.colours;
     const title = this.id('title');
     const desc = this.id('desc');
-    const defs = this.defs.size ? `<defs>${[...this.defs].map(([id, d]) => `<path id="${id}" d="${d}"/>`).join('')}</defs>` : '';
+    const defs = this.defs.size ? `<defs>${[...this.defs.values()].join('')}</defs>` : '';
     return (
       `<svg xmlns="http://www.w3.org/2000/svg" width="${this.width}" height="${this.height}" viewBox="0 0 ${this.width} ${this.height}" role="img" aria-labelledby="${title}" aria-describedby="${desc}"${this.lettering === 'text' ? ` font-family="${escape(families.sans.stack)}"` : ''}>` +
       `<title id="${title}">${escape(this.title)}</title><desc id="${desc}">${escape(this.desc)}</desc>${defs}` +

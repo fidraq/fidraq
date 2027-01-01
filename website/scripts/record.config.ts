@@ -9,7 +9,7 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   retries: 0,
-  timeout: 600000,
+  timeout: 900000,
   reporter: 'line',
   use: {
     baseURL: process.env.KHAZINA_TEST_BASE_URL || 'http://localhost:8080',

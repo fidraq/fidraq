@@ -1,8 +1,13 @@
-import { Sheet, type } from './diagram.ts';
-import { wordmarks } from './wordmark.ts';
-import type { Lettering, Theme, Tone, Type } from './diagram.ts';
+import { Sheet, token, type, windowBar } from './diagram.ts';
+import { readFileSync } from 'node:fs';
+import { bezel, finishes, screen, type Finish } from './phone.ts';
+import { bezelFile, recorded } from './shots.ts';
+import type { Lettering, Palette, Theme, Tone, Type } from './diagram.ts';
 
-type Diagram = { slug: string; width: number; height: number; title: string; desc: string; draw: (sheet: Sheet) => void; raster?: number };
+export const themes: Theme[] = ['light', 'dark'];
+
+type Raster = { scale: number; themes: Theme[]; bleed: boolean; ground: (colours: Palette) => string };
+export type Diagram = { slug: string; width: number; height: number; title: string; desc: string; draw: (sheet: Sheet) => void; raster?: Raster };
 
 type Piece = string | { code: string };
 type Line = Piece | Piece[];
@@ -631,89 +636,88 @@ const selfHost: Diagram = {
 };
 
 
-const promise = 'Card payments through your own bank’s gateway';
+const bezels: Record<Finish, Buffer> = { silver: readFileSync(bezelFile('silver')), black: readFileSync(bezelFile('black')) };
+const desk = { width: 2880, height: 1800 };
+const hand = { width: screen.width, height: screen.height };
 
-function arabic(sheet: Sheet, right: number, y: number, height: number, on: string) {
-  const [, , wide = 1, tall = 1] = wordmarks.ar.viewBox.split(' ').map(Number);
-  sheet.wordmark(right - (wide * height) / tall, y, height, on, 'ar');
-}
+const heroLayout = (() => {
+  const window = { x: 24, y: 24, w: 650 };
+  const content = Math.round(((window.w - 2) * desk.height) / desk.width);
+  const phone = { w: 210, h: (210 * bezel.height) / bezel.width };
+  const english = { x: 548, y: 40 };
+  const arabic = { x: english.x + phone.w + 14, y: 70 };
+  return { window: { ...window, h: windowBar + content + 1 }, phone, english, arabic, width: arabic.x + phone.w + 20, height: Math.ceil(arabic.y + phone.h + 24) };
+})();
 
 const hero: Diagram = {
   slug: 'hero',
-  width,
-  height: 352,
-  title: 'Fidraq: card payments through your own bank’s gateway',
+  width: heroLayout.width,
+  height: heroLayout.height,
+  raster: { scale: 2, themes, bleed: false, ground: (c) => c.zone },
+  title: 'Fidraq: the payment page on a phone in English and Arabic, and the merchant dashboard',
   desc:
-    'The Fidraq wordmark in English and Arabic. Card payments through your own bank’s gateway: open source, a hosted checkout with 3-D Secure, payment links, a dashboard and an API, on the Mastercard Gateway account your bank gives you. ' +
-    'The customer’s browser pays on your checkout; the card number goes to your bank through its Mastercard Gateway; the money goes from your bank to your bank account, never Fidraq’s. ' +
-    'Never charged twice, across timeouts, retries and double clicks. Signed webhooks, 8 tries over 3 days, and catch-up. Yours to run: one Helm chart, with backups on. Arabic and English, in the checkout and the dashboard.',
+    'Recorded from a real test payment. A browser window shows the Fidraq dashboard with one payment of 15.000 BHD that succeeded, its timeline and the bank’s order id. ' +
+    'In front of it, two iPhones: the payment page in English with the card filled in and a Pay 15.000 BHD button, and the same page in Arabic after paying, saying the payment went through.',
   draw(sheet) {
-    const c = sheet.colours;
-    const big: Type = { size: 24, weight: 600, face: 'sans' };
-    const lede: Type = { size: 14, weight: 400, face: 'sans' };
-    sheet.wordmark(28, 30, 30, c.canvas);
-    arabic(sheet, 810, 22, 40, c.canvas);
-    sheet.text(28, 112, promise, big, c.title, c.canvas);
-    sheet.text(28, 138, 'Open source. A hosted checkout with 3-D Secure, payment links, a dashboard and an API,', lede, c.text, c.canvas);
-    sheet.text(28, 158, 'on the Mastercard Gateway account your bank gives you.', lede, c.text, c.canvas);
-    const flow = { y: 186, h: 56 };
-    const stops = [
-      { x: 28, w: 200, title: 'Customer’s browser', sub: 'pays on your checkout' },
-      { x: 344, w: 200, title: 'Your bank', sub: 'via its Mastercard Gateway' },
-      { x: 650, w: 160, title: 'Your bank account', sub: 'never Fidraq’s' },
-    ] as const;
-    for (const stop of stops) sheet.node({ x: stop.x, y: flow.y, w: stop.w, h: flow.h, title: stop.title, subs: [stop.sub], browser: stop === stops[0] });
-    const middle = flow.y + flow.h / 2;
-    sheet.arrow([[stops[0].x + stops[0].w, middle], [stops[1].x, middle]], { tone: 'card', label: 'the card number' });
-    sheet.arrow([[stops[1].x + stops[1].w, middle], [stops[2].x, middle]], { tone: 'money', label: 'the money' });
-    const band = { x: 16, y: 262, w: 806, h: 74 };
-    sheet.zone(band.x, band.y, band.w, band.h);
-    const quarters = [28, 226, 424, 622] as const;
-    const facts = [
-      ['Never charged twice', 'timeouts, retries, double clicks'],
-      ['Signed webhooks', '8 tries over 3 days, catch-up'],
-      ['Yours to run', 'one Helm chart, backups on'],
-      ['Arabic and English', 'checkout and dashboard'],
-    ] as const;
-    facts.forEach(([title, sub], i) => sheet.item(quarters[i as 0 | 1 | 2 | 3], band.y + 32, 184, title, sub, c.zone));
+    const { window, phone, english, arabic } = heroLayout;
+    const theme = sheet.theme;
+    const frame = bezels[finishes[theme]];
+    sheet.window(window.x, window.y, window.w, window.h, 'dashboard.fidraq.com', recorded(`dashboard-en-${theme}`, desk));
+    sheet.phone(english.x, english.y, phone.w, recorded(`reel-2-en-${theme}`, hand), frame);
+    sheet.phone(arabic.x, arabic.y, phone.w, recorded(`reel-4-ar-${theme}`, hand), frame);
   },
 };
 
 const social: Diagram = {
   slug: 'social-preview',
-  width: 640,
-  height: 320,
-  raster: 2,
+  width: 1280,
+  height: 640,
+  raster: { scale: 2, themes: ['dark'], bleed: true, ground: () => token('light', 'foreground') },
   title: 'Fidraq: card payments through your own bank’s gateway',
-  desc: 'The Fidraq wordmark in English and Arabic. Card payments through your own bank’s gateway: an open-source checkout with 3-D Secure, payment links, a dashboard and an API. The customer pays on your checkout, the card goes to your bank through Mastercard Gateway, and your bank account gets the money.',
+  desc: 'The Fidraq wordmark in English and Arabic on navy, with the line: card payments through your own bank’s gateway. Open source: a checkout with 3-D Secure, payment links, a dashboard and an API. Beside it, an iPhone shows the Fidraq payment page for a test order of 15.000 BHD.',
   draw(sheet) {
     const c = sheet.colours;
-    const big: Type = { size: 32, weight: 600, face: 'sans' };
-    const lede: Type = { size: 14, weight: 400, face: 'sans' };
-    sheet.wordmark(40, 40, 30, c.canvas);
-    arabic(sheet, 600, 32, 40, c.canvas);
-    sheet.text(40, 118, 'Card payments through', big, c.title, c.canvas);
-    sheet.text(40, 154, 'your own bank’s gateway', big, c.title, c.canvas);
-    sheet.text(40, 182, 'Open-source checkout with 3-D Secure, payment links, a dashboard and an API.', lede, c.text, c.canvas);
-    const flow = { y: 214, h: 60, w: 162 };
-    const stops = [
-      { x: 40, title: 'Customer’s browser', sub: 'pays on your checkout' },
-      { x: 239, title: 'Your bank', sub: 'via Mastercard Gateway' },
-      { x: 438, title: 'Your bank account', sub: 'gets the money' },
-    ] as const;
-    for (const stop of stops) sheet.node({ x: stop.x, y: flow.y, w: flow.w, h: flow.h, title: stop.title, subs: [stop.sub], browser: stop === stops[0] });
-    const middle = flow.y + flow.h / 2;
-    sheet.arrow([[stops[0].x + flow.w, middle], [stops[1].x, middle]], { tone: 'card' });
-    sheet.arrow([[stops[1].x + flow.w, middle], [stops[2].x, middle]], { tone: 'money' });
+    const left = 96;
+    sheet.wordmark(left, 118, 92, c.canvas);
+    sheet.wordmark(left, 246, 112, c.canvas, 'ar');
+    const big: Type = { size: 44, weight: 600, face: 'sans' };
+    const lede: Type = { size: 22, weight: 400, face: 'sans' };
+    sheet.text(left, 462, 'Card payments through', big, c.title, c.canvas);
+    sheet.text(left, 514, 'your own bank’s gateway', big, c.title, c.canvas);
+    sheet.text(left, 562, 'Open source. Checkout with 3-D Secure, links, dashboard, API.', lede, c.text, c.canvas);
+    sheet.phone(894, 24, 290, recorded('reel-2-en-light', hand), bezels.silver);
   },
 };
 
-export const diagrams: Diagram[] = [fits, cardAndMoney, payment, secure, webhooks, retries, selfHost, hero, social];
+const socialDesktop: Diagram = {
+  slug: 'social-preview-desktop',
+  width: 1280,
+  height: 640,
+  raster: { scale: 2, themes: ['dark'], bleed: true, ground: () => token('light', 'foreground') },
+  title: 'Fidraq: card payments through your own bank’s gateway',
+  desc: 'The Fidraq wordmark in English and Arabic on navy, with the line: card payments through your own bank’s gateway. Open source: a checkout with 3-D Secure, payment links, a dashboard and an API. Beside it, the Fidraq dashboard home shows a gross volume of BHD 30.000 today from test payments, and in front of it an iPhone shows the payment page for a test order of 15.000 BHD.',
+  draw(sheet) {
+    const c = sheet.colours;
+    const left = 96;
+    sheet.wordmark(left, 118, 92, c.canvas);
+    sheet.wordmark(left, 246, 112, c.canvas, 'ar');
+    const big: Type = { size: 36, weight: 600, face: 'sans' };
+    const lede: Type = { size: 22, weight: 400, face: 'sans' };
+    sheet.text(left, 460, 'Card payments through', big, c.title, c.canvas);
+    sheet.text(left, 504, 'your own bank’s gateway', big, c.title, c.canvas);
+    sheet.text(left, 550, 'Open source. Checkout with 3-D Secure,', lede, c.text, c.canvas);
+    sheet.text(left, 580, 'payment links, a dashboard and an API.', lede, c.text, c.canvas);
+    const window = { x: 648, y: 72, w: 584, h: windowBar + 420 + 1 };
+    sheet.window(window.x, window.y, window.w, window.h, 'dashboard.fidraq.com', recorded('home-en-light', desk), { left: 290, top: 330, width: (window.w - 2) * 2, of: desk }, 'light');
+    sheet.phone(540, 124, 214, recorded('reel-2-en-light', hand), bezels.silver);
+  },
+};
 
-export const themes: Theme[] = ['light', 'dark'];
+export const diagrams: Diagram[] = [fits, cardAndMoney, payment, secure, webhooks, retries, selfHost, hero, social, socialDesktop];
+
 
 export function draw(diagram: Diagram, theme: Theme, lettering: Lettering): string {
-  const sheet = new Sheet(diagram.slug, theme, lettering, diagram.width, diagram.height, diagram.title, diagram.desc, diagram.raster !== undefined);
+  const sheet = new Sheet(diagram.slug, theme, lettering, diagram.width, diagram.height, diagram.title, diagram.desc, diagram.raster?.bleed ?? false, diagram.raster?.ground);
   diagram.draw(sheet);
   return sheet.svg();
 }

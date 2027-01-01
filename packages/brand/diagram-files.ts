@@ -12,9 +12,13 @@ const drawn = diagrams.filter((diagram) => diagram.raster === undefined);
 const files: { path: string; data: string | Uint8Array }[] = drawn.flatMap((diagram) => themes.flatMap((theme) => letterings.map((lettering) => ({ path: join(folders[lettering], `${diagram.slug}-${theme}.svg`), data: draw(diagram, theme, lettering) }))));
 await initWasm(readFileSync(createRequire(import.meta.url).resolve('@resvg/resvg-wasm/index_bg.wasm')));
 for (const diagram of diagrams) {
-  if (diagram.raster === undefined) continue;
-  const picture = new Resvg(draw(diagram, 'light', 'outline'), { fitTo: { mode: 'width', value: diagram.width * diagram.raster } });
-  files.push({ path: join(folders.outline, `${diagram.slug}.png`), data: picture.render().asPng() });
+  const { raster } = diagram;
+  if (raster === undefined) continue;
+  for (const theme of raster.themes) {
+    const picture = new Resvg(draw(diagram, theme, 'outline'), { fitTo: { mode: 'width', value: diagram.width * raster.scale } });
+    const name = raster.themes.length === 1 ? diagram.slug : `${diagram.slug}-${theme}`;
+    files.push({ path: join(folders.outline, `${name}.png`), data: picture.render().asPng() });
+  }
 }
 for (const folder of Object.values(folders)) {
   mkdirSync(folder, { recursive: true });
