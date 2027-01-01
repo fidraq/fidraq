@@ -178,6 +178,8 @@ export async function watchForPolicyViolations(page: Page): Promise<string[]> {
   return violations;
 }
 
+export const looksFocused = '.cell:is(:not([data-cell]):focus-within, [data-focus])';
+
 export function paymentElement(page: Page | FrameLocator): FrameLocator {
   return page.frameLocator('[data-payment-element] iframe, #payment iframe');
 }
