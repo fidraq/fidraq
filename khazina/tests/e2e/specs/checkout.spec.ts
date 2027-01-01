@@ -1,4 +1,4 @@
-import { chromium } from '@playwright/test';
+import { chromium, devices } from '@playwright/test';
 import { CheckoutSession_State, PaymentIntent_State, CheckoutSession_UiMode } from '@fidraq/proto/fidraq/payments/v1/types_pb';
 import { Notifications_State } from '@fidraq/proto/fidraq/dashboard/gateway/v1/gateway_pb';
 import { test, expect } from '../fixtures/test';
@@ -107,6 +107,27 @@ test('a customer opens a payment link in Arabic and gets its card form on that s
   await cardFormReady(page);
   expect(await linkSessions(merchant, link.id), 'a reload stays on the same checkout').toEqual([sessionId]);
   expect(violations).toEqual([]);
+});
+
+test.describe('on a phone', () => {
+  const { defaultBrowserType: _, ...phone } = devices['iPhone 15 Pro'];
+  test.use(phone);
+
+  test('only the card box with the cursor looks focused, and none once the cursor leaves the card', async ({ page }) => {
+    const merchant = await sandboxMerchant();
+    const session = await checkoutSession(merchant, '2.000', 'Order 1015');
+    const focused = paymentElement(page).locator('.cell[data-focus]');
+
+    await page.goto(session.url);
+    await cardFormReady(page);
+    await fillDetails(page);
+    await fillCard(paymentElement(page), frictionlessCard);
+    await expect(focused, 'the security code has the cursor, and only it looks focused').toHaveCount(1);
+    await expect(focused).toHaveClass(/\bcvc\b/);
+    await page.locator('[data-pay]').focus();
+
+    await expect(focused, 'with the cursor on Pay, no card box looks focused').toHaveCount(0);
+  });
 });
 
 test('a link turned off while its page was loading says so on the page and opens nothing', async ({ page }) => {

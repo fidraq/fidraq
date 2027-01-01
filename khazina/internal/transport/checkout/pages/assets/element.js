@@ -9,6 +9,7 @@
   const CONTINUE_MS = 5000
   const NETWORK_RETRIES = 2
   const HELLO_MS = 250
+  const FOCUS_CHECK_MS = 100
   const HELLO_LIMIT = 120
   const CARD_FORM_IDLE_MS = 20000
   const CARD_FORM_LIMIT_MS = 90000
@@ -365,6 +366,28 @@
     return $(`[data-cell~="${role}"]`)
   }
 
+  let focusWatch = 0
+
+  function leaveCells() {
+    clearInterval(focusWatch)
+    focusWatch = 0
+    for (const cell of $$("[data-cell][data-focus]")) {
+      delete cell.dataset.focus
+    }
+  }
+
+  function watchFocusLeaving() {
+    if (focusWatch) {
+      return
+    }
+    focusWatch = setInterval(() => {
+      if (!document.hasFocus()) {
+        leaveCells()
+        post({ type: "blur" })
+      }
+    }, FOCUS_CHECK_MS)
+  }
+
   const ui = {
     focused: (role) => cellOf(role)?.dataset.focus === role,
     focus(role, on) {
@@ -372,8 +395,17 @@
       if (!cell) {
         return
       }
+      if (on && !document.hasFocus()) {
+        return
+      }
       if (on) {
+        for (const other of $$("[data-cell][data-focus]")) {
+          if (other !== cell) {
+            delete other.dataset.focus
+          }
+        }
         cell.dataset.focus = role
+        watchFocusLeaving()
       } else if (cell.dataset.focus === role) {
         delete cell.dataset.focus
       }
