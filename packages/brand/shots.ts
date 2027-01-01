@@ -29,3 +29,17 @@ export function recorded(name: string, size: { width: number; height: number }):
   return png;
 }
 
+export function recordedRequest(lang: 'en' | 'ar'): string {
+  const file = join(repo, 'website', 'src', 'recording', 'recording.json');
+  const runs = JSON.parse(readFileSync(file, 'utf8')) as Record<string, { request?: { sent?: unknown } }>;
+  const sent = runs[lang]?.request?.sent;
+  if (typeof sent !== 'string') throw new Error(`website/src/recording/recording.json has no ${lang} request: record it again with mise run record:website`);
+  return sent;
+}
+
+export function websiteText(lang: 'en' | 'ar', key: string): string {
+  const file = join(repo, 'website', 'src', 'i18n', `${lang}.json`);
+  const value = (JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>)[key];
+  if (typeof value !== 'string') throw new Error(`website/src/i18n/${lang}.json has no ${key}, which the fidraq.com share card prints`);
+  return value;
+}

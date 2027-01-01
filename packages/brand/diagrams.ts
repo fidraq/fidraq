@@ -1,5 +1,6 @@
 import { Sheet, token, type, windowBar } from './diagram.ts';
 import { bezel, finishes } from './phone.ts';
+import { shareCards } from './share-cards.ts';
 import { bezels, compact, desk, hand, recorded } from './shots.ts';
 import type { Lettering, Palette, Theme, Tone, Type } from './diagram.ts';
 
@@ -712,7 +713,7 @@ const socialDesktop: Diagram = {
   },
 };
 
-export const diagrams: Diagram[] = [fits, cardAndMoney, payment, secure, webhooks, retries, selfHost, hero, social, socialDesktop];
+export const diagrams: Diagram[] = [fits, cardAndMoney, payment, secure, webhooks, retries, selfHost, hero, social, socialDesktop, ...shareCards];
 
 
 export function draw(diagram: Diagram, theme: Theme, lettering: Lettering): string {
