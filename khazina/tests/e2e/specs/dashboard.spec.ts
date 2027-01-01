@@ -13,6 +13,13 @@ function reasonText(lang: Lang, reason: string): string {
   return line[1].split('{')[0].trim();
 }
 
+function checkoutText(lang: Lang, key: string): string {
+  const file = path.resolve(__dirname, '../../../internal/transport/checkout/pages/locales', `${lang}.toml`);
+  const line = fs.readFileSync(file, 'utf-8').match(new RegExp(`^${key} = "(.*)"$`, 'm'));
+  if (!line) throw new Error(`${key} is missing from the checkout's ${lang}.toml`);
+  return line[1];
+}
+
 for (const lang of ['en', 'ar'] as const) {
   test.describe(`in ${lang}`, () => {
     test.use({ locale: lang });
@@ -64,6 +71,35 @@ test('setting up a business survives a lost answer without making a second one',
   });
   expect(workspace.status, 'the dashboard answers who the user is').toBe(200);
   expect(workspace.body.organizations ?? [], 'the retry reuses the first request and makes no second business').toHaveLength(1);
+});
+
+test('the payment link preview shows every box the customer will fill in, as the merchant changes what to ask', async ({ page }) => {
+  const violations = await watchForPolicyViolations(page);
+  const t = copy('en');
+  const [email, phone, card, name] = ['email', 'phone', 'card_information', 'name_on_card'].map((key) => checkoutText('en', key));
+  await signInThroughDashboard(page, 'en', newEmail('abualbaqa.alrundi'));
+  await onboard(page, 'en', 'Saleh Al-Rundi', 'Gharnata Coffee');
+  await expectHome(page, 'en');
+  const account = new URL(page.url()).pathname.split('/')[1];
+
+  await page.goto(`${dashboard()}/${account}/test/links/new`);
+  const preview = page.frameLocator(`iframe[title="${t('preview_title')}"]`);
+  const boxes = preview.locator('[data-payment-element] .label');
+  await expect(boxes, 'a new link asks for the email and the name on the card, around the card block').toHaveText([email, card, name]);
+  await expect(preview.locator('[data-payment-element] .cells .cell'), 'the card block is the card number, expiry and security code').toHaveCount(3);
+  await page.getByLabel(t('link_what')).fill('Najdi dates, 1 kg');
+  await expect(preview.getByText('Najdi dates, 1 kg')).toBeVisible();
+
+  for (const [contact, want] of [[t('link_ask_phone'), [phone, card, name]], [t('link_ask_both'), [email, phone, card, name]], [t('link_ask_email'), [email, card, name]]] as const) {
+    await page.getByLabel(t('link_ask_contact')).click();
+    await page.getByRole('option', { name: contact, exact: true }).click();
+    await expect(boxes, `asking for ${contact} shows just that`).toHaveText([...want]);
+    await expect(preview.getByText('Najdi dates, 1 kg'), 'what the merchant already typed stays in the preview').toBeVisible();
+  }
+  await page.getByRole('switch', { name: t('link_ask_name') }).click();
+  await expect(boxes, 'without the name, the card block is the last box').toHaveText([email, card]);
+  await expect(page.locator('iframe'), 'the preview keeps one frame once it has settled').toHaveCount(1);
+  expect(violations, 'the preview breaks neither page\'s policy').toEqual([]);
 });
 
 test('signing out in one tab signs out the other', async ({ page, context }) => {

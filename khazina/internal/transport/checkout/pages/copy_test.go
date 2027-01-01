@@ -88,7 +88,7 @@ func everyPage(c Copy) []templ.Component {
 	}
 	out = append(out, ChallengePage(Challenge{Copy: c}))
 	out = append(out, LinkPage(Link{Copy: c, Summary: summary}))
-	out = append(out, LinkPage(Link{Copy: c, Summary: Summary{Preview: true}, PreviewOrigin: "https://dashboard.fidraq.test"}))
+	out = append(out, CheckoutPage(Checkout{Copy: c, Screen: ScreenPay, Customer: asked, Preview: &Preview{Origin: "https://dashboard.fidraq.test"}}))
 	plain := summary
 	plain.Description = ""
 	out = append(out, CheckoutPage(Checkout{Copy: c, Summary: plain, Screen: ScreenPay, Data: map[string]any{}}))

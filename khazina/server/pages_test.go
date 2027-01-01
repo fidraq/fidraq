@@ -172,6 +172,80 @@ func TestTheLinkPreviewShowsOnlyInsideTheDashboard(t *testing.T) {
 	require.NotEqual(t, http.StatusOK, posted.status, "nothing can be opened through the preview")
 }
 
+var (
+	firstScreen = regexp.MustCompile(`(?s)(<div class="payment-element".*?)</div><button`)
+	boxLabel    = regexp.MustCompile(`<span class="label">([^<]*)</span>`)
+)
+
+func firstScreenOf(t *testing.T, body string) (string, []string) {
+	t.Helper()
+	found := firstScreen.FindStringSubmatch(body)
+	require.Len(t, found, 2, "the page draws its payment element's first screen")
+	var labels []string
+	for _, m := range boxLabel.FindAllStringSubmatch(found[1], -1) {
+		labels = append(labels, m[1])
+	}
+	return found[1], labels
+}
+
+func TestTheLinkPreviewDrawsTheBoxesTheLinkPageDraws(t *testing.T) {
+	a := newAPI(t, 30)
+	const (
+		off      = paymentspbv1.CustomerFields_OFF
+		optional = paymentspbv1.CustomerFields_OPTIONAL
+		required = paymentspbv1.CustomerFields_REQUIRED
+	)
+	asked := map[paymentspbv1.CustomerFields_Requirement]string{off: "off", optional: "optional", required: "required"}
+	for _, c := range []struct {
+		name   string
+		lang   string
+		fields *paymentspbv1.CustomerFields
+		want   []string
+	}{
+		{"what a link asks when the merchant picks nothing", "en", &paymentspbv1.CustomerFields{}, []string{"Email", "Card information", "Name on card"}},
+		{"email, no name", "en", &paymentspbv1.CustomerFields{Email: required, Phone: off, Name: off}, []string{"Email", "Card information"}},
+		{"phone and name", "en", &paymentspbv1.CustomerFields{Email: off, Phone: required}, []string{"Phone number", "Card information", "Name on card"}},
+		{"email and phone", "en", &paymentspbv1.CustomerFields{Email: required, Phone: required}, []string{"Email", "Phone number", "Card information", "Name on card"}},
+		{"both optional, name optional", "en", &paymentspbv1.CustomerFields{Email: optional, Phone: optional, Name: optional}, []string{"Email", "Phone number", "Card information", "Name on card"}},
+		{"no contact and no name", "en", &paymentspbv1.CustomerFields{Email: off, Phone: off, Name: off}, []string{"Card information"}},
+		{"phone and name in Arabic", "ar", &paymentspbv1.CustomerFields{Email: off, Phone: required}, []string{"رقم الهاتف", "بيانات البطاقة", "الاسم على البطاقة"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			link, err := a.links.CreatePaymentLink(a.asMerchant(), &paymentspbv1.CreatePaymentLinkRequest{
+				AccountId: a.accountID(), Environment: paymentspbv1.Environment_TEST, Amount: "5.000", CurrencyCode: "BHD", Description: "Gym month", CustomerFields: c.fields,
+			})
+			require.NoError(t, err)
+			query := url.Values{"lang": {c.lang}}
+			for name, r := range map[string]paymentspbv1.CustomerFields_Requirement{"name": c.fields.Name, "email": c.fields.Email, "phone": c.fields.Phone} {
+				if r != paymentspbv1.CustomerFields_REQUIREMENT_UNSPECIFIED {
+					query.Set(name, asked[r])
+				}
+			}
+
+			real := a.visit(http.MethodGet, "/l/"+link.Id+"?lang="+c.lang, nil, nil)
+			preview := a.visit(http.MethodGet, "/l/preview?"+query.Encode(), nil, nil)
+
+			require.Equal(t, http.StatusOK, preview.status)
+			realScreen, realLabels := firstScreenOf(t, real.body)
+			previewScreen, previewLabels := firstScreenOf(t, preview.body)
+			require.Equal(t, c.want, realLabels, "the link page draws every box the link asks for")
+			require.Equal(t, c.want, previewLabels, "the preview shows the merchant every box the customer will see")
+			require.Equal(t, realScreen, previewScreen, "the preview's first screen is the link page's own, box for box")
+			require.Contains(t, previewScreen, `<div class="cells"><span class="cell number">`, "the card number, expiry and security code are drawn as the card frame's own cells")
+			require.Regexp(t, `<body[^>]*data-theme="device"`, preview.body, "the preview follows the device's light or dark look, as the link page does")
+			for _, never := range []string{"/assets/v1/hosted.js", "/assets/v1/fidraq.js", "checkout-data", "data-fidraq-element"} {
+				require.NotContains(t, preview.body, never, "the preview never loads the checkout or the card form, so it opens nothing and calls no gateway")
+			}
+		})
+	}
+
+	for _, bad := range []string{"name=maybe", "email=REQUIRED", "phone=1"} {
+		got := a.visit(http.MethodGet, "/l/preview?"+bad, nil, nil)
+		require.Equal(t, http.StatusUnprocessableEntity, got.status, "%s: a preview only takes what a link can ask", bad)
+		require.Contains(t, got.header.Get("Content-Security-Policy"), "frame-ancestors https://dashboard.fidraq.test;", "%s: the refusal still shows inside the dashboard instead of a blocked frame", bad)
+	}
+}
+
 func TestTheCheckoutSpeaksTheCustomersLanguage(t *testing.T) {
 	a := newAPI(t, 30)
 	cs := a.hostedSession()

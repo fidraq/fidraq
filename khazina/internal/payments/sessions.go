@@ -172,7 +172,7 @@ func (r CreateCheckoutSessionRequest) clean() (sessionInput, error) {
 	if in.Customer, err = r.Customer.clean(in.Currency); err != nil {
 		return in, err
 	}
-	if in.Fields, err = r.Fields.clean(); err != nil {
+	if in.Fields, err = r.Fields.Clean(); err != nil {
 		return in, err
 	}
 	if in.UIMode, in.ReturnURL, err = validUIMode(r.UIMode, r.ReturnURL); err != nil {

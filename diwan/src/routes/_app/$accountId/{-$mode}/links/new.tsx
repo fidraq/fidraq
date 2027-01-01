@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { createFileRoute, useBlocker, useNavigate } from "@tanstack/react-router"
 import { useQueryClient } from "@tanstack/react-query"
 import { createConnectQueryKey, useMutation } from "@connectrpc/connect-query"
@@ -12,6 +12,7 @@ import { CustomerFields_Requirement as Ask } from "@fidraq/proto/fidraq/payments
 import { fieldProblems, problemOf } from "@/core/errors"
 import { paymentsEnvironment } from "@/core/mode"
 import { checkoutHost, checkoutUrl } from "@/core/config"
+import { cn } from "cn"
 import { useAppForm } from "@/components/form/form"
 import { EditorLayout, PreviewPanel } from "@/components/app/Editor"
 import { UnsavedChangesDialog } from "@/components/app/UnsavedChangesDialog"
@@ -301,7 +302,7 @@ function NewLink() {
             <button type="submit" hidden />
           </form>
         }
-        preview={<PreviewPanel host={checkoutHost}>{() => <LinkPreview values={preview} />}</PreviewPanel>}
+        preview={<PreviewPanel host={checkoutHost}>{() => <LinkPreview src={previewSource(customerFields(values.contact, values.askName))} values={preview} />}</PreviewPanel>}
       />
       <UnsavedChangesDialog open={blocker.status === "blocked"} onStay={() => blocker.reset?.()} onLeave={() => blocker.proceed?.()} />
     </div>
@@ -310,39 +311,69 @@ function NewLink() {
 
 type PreviewValues = { merchant: string; description: string; amount: string; currency: string; testMode: boolean }
 
-function LinkPreview({ values }: { values: PreviewValues }) {
-  const frame = useRef<HTMLIFrameElement>(null)
+const asked: Partial<Record<Ask, string>> = { [Ask.OFF]: "off", [Ask.OPTIONAL]: "optional", [Ask.REQUIRED]: "required" }
+
+function previewSource(fields: ReturnType<typeof customerFields>) {
+  const query = new URLSearchParams({ lang: getLocale() })
+  for (const [name, ask] of Object.entries(fields)) {
+    const value = asked[ask]
+    if (value) query.set(name, value)
+  }
+  return `${checkoutUrl}/l/preview?${query.toString()}`
+}
+
+function framesIn(element: HTMLElement | null) {
+  return Array.from(element?.querySelectorAll("iframe") ?? [])
+}
+
+function LinkPreview({ src, values }: { src: string; values: PreviewValues }) {
+  const container = useRef<HTMLDivElement>(null)
   const latest = useRef(values)
-  const [ready, setReady] = useState(false)
-  const src = `${checkoutUrl}/l/preview?lang=${getLocale()}`
+  const wanted = useRef(src)
+  const [shown, setShown] = useState<{ src: string; swapped: boolean } | null>(null)
+
+  useLayoutEffect(() => {
+    wanted.current = src
+  }, [src])
 
   useEffect(() => {
     latest.current = values
-    if (ready) frame.current?.contentWindow?.postMessage({ fidraq: "fidraq.v1", type: "link_preview", values }, "*")
-  }, [values, ready])
+    for (const frame of framesIn(container.current)) frame.contentWindow?.postMessage({ fidraq: "fidraq.v1", type: "link_preview", values }, "*")
+  }, [values])
 
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
-      if (event.source !== frame.current?.contentWindow || event.source === null) return
       const data: unknown = event.data
-      if (typeof data === "object" && data !== null && "type" in data && data.type === "link_preview_ready") {
-        frame.current?.contentWindow?.postMessage({ fidraq: "fidraq.v1", type: "link_preview", values: latest.current }, "*")
-        setReady(true)
-      }
+      if (event.source === null || typeof data !== "object" || data === null || !("type" in data)) return
+      const frame = framesIn(container.current).find((f) => f.contentWindow === event.source)
+      if (!frame) return
+      if (data.type === "link_preview_ready") frame.contentWindow?.postMessage({ fidraq: "fidraq.v1", type: "link_preview", values: latest.current }, "*")
+      const source = frame.dataset.source
+      if (data.type === "link_preview_shown" && source === wanted.current) setShown((before) => (before?.src === source ? before : { src: source, swapped: before !== null }))
     }
     window.addEventListener("message", onMessage)
     return () => window.removeEventListener("message", onMessage)
   }, [])
 
+  const mounted = [...new Set([shown?.src, src])].filter((source) => source !== undefined)
+  const fadeIn = shown !== null && !shown.swapped
   return (
-    <iframe
-      ref={frame}
-      key={src}
-      src={src}
-      title={m.preview_title()}
-      tabIndex={-1}
-      className={ready ? "size-full border-0 opacity-100 transition-opacity duration-200" : "size-full border-0 opacity-0"}
-      sandbox="allow-scripts"
-    />
+    <div ref={container} className="relative size-full">
+      {mounted.map((source) => {
+        const visible = source === shown?.src
+        return (
+          <iframe
+            key={source}
+            data-source={source}
+            src={source}
+            title={visible ? m.preview_title() : undefined}
+            inert={!visible}
+            tabIndex={-1}
+            className={cn("absolute inset-0 size-full border-0", visible ? "opacity-100" : "pointer-events-none opacity-0", visible && fadeIn && "transition-opacity duration-200")}
+            sandbox="allow-scripts"
+          />
+        )
+      })}
+    </div>
   )
 }

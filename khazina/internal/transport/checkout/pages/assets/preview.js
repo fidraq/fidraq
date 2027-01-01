@@ -32,6 +32,7 @@
     const data = event.data
     if (!data || data.fidraq !== CHANNEL || data.type !== "link_preview" || typeof data.values !== "object" || data.values === null) return
     show(data.values)
+    window.parent.postMessage({ fidraq: CHANNEL, type: "link_preview_shown" }, origin)
   })
 
   if (window.parent !== window) {
