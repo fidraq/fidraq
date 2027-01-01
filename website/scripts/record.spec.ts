@@ -284,7 +284,7 @@ const earlier = [
 async function payEarlier(browser: Browser, merchant: Merchant) {
   const context = await open(browser, 'en', false);
   for (const [i, order] of earlier.entries()) {
-    const created = await call(merchant, 'POST', '/v1/checkoutSessions', { amount: order.amount, currencyCode, description: `Order ${990 + i}` });
+    const created = await call(merchant, 'POST', '/v1/checkoutSessions', { amount: order.amount, currencyCode, description: `Order ${1001 - earlier.length + i}` });
     const page = await context.newPage();
     await page.goto(`${created.json.url}?lang=en`);
     await cardFormReady(page);
