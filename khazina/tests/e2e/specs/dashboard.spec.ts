@@ -75,7 +75,7 @@ test('signing out in one tab signs out the other', async ({ page, context }) => 
   await expectHome(other, 'en');
 
   const t = copy('en');
-  await page.getByRole('button', { name: /Saleh/ }).last().click();
+  await page.getByRole('button', { name: /Gharnata Coffee/ }).last().click();
   await page.getByRole('menuitem', { name: t('sign_out') }).click();
   await page.waitForURL('**/sign-in');
   await expect(page.getByRole('heading', { name: t('sign_in_title') })).toBeVisible();
