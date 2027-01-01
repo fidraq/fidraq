@@ -17,6 +17,7 @@ import {
   fillCard,
   fillDetails,
   frictionlessCard,
+  gatewayJudged,
   gatewayUpdates,
   layoutShift,
   looksFocused,
@@ -24,8 +25,10 @@ import {
   passChallenge,
   paymentElement,
   paymentLink,
+  recordCardVerdicts,
   sandboxMerchant,
   turnOffLink,
+  typedAs,
   watchForPolicyViolations,
   watchLayoutShift,
 } from '../fixtures/fidraq';
@@ -157,55 +160,82 @@ test.describe('on a phone', () => {
     await expect(focused, 'with the cursor on Pay, no card box looks focused').toHaveCount(0);
   });
 
-  test('only the box with the cursor looks focused as it moves between the card and the name on card', async ({ page }) => {
-    await cursorMovesBetweenCardAndName(page, 'Order 1016');
+  for (const delay of [0, 30]) {
+    test(`a card typed ${delay ? 'quickly' : 'at full speed'} lands box by box as the customer taps each one, and the cursor never moves by itself`, async ({ page }) => {
+      await typeTheCardBoxByBox(page, 'tap', delay, `Order 1016-${delay}`);
+    });
+
+    test(`a card typed ${delay ? 'quickly' : 'at full speed'} lands box by box as the keyboard's next key moves the cursor, and the cursor never moves by itself`, async ({ page }) => {
+      await typeTheCardBoxByBox(page, 'tab', delay, `Order 1019-${delay}`);
+    });
+  }
+});
+
+for (const delay of [0, 30]) {
+  test(`on a laptop, a card typed ${delay ? 'quickly' : 'at full speed'} lands box by box as Tab moves the cursor, and the cursor never moves by itself`, async ({ page }) => {
+    await typeTheCardBoxByBox(page, 'tab', delay, `Order 1017-${delay}`);
   });
-});
+}
 
-test('on a laptop, only the box with the cursor looks focused as it moves between the card and the name on card', async ({ page }) => {
-  await cursorMovesBetweenCardAndName(page, 'Order 1017');
-});
-
-async function cursorMovesBetweenCardAndName(page: Page, description: string) {
+async function typeTheCardBoxByBox(page: Page, move: 'tap' | 'tab', delay: number, description: string) {
+  await recordCardVerdicts(page);
   const merchant = await sandboxMerchant();
   const session = await checkoutSession(merchant, '2.000', description);
   const element = paymentElement(page);
   const name = element.locator('input[name="name"]');
+  const lit = element.locator('[data-cell][data-focus]');
+  const boxes = [
+    { id: 'card-number', role: 'number', typed: challengeCard.number },
+    { id: 'expiry-month', role: 'expiryMonth', typed: '12' },
+    { id: 'expiry-year', role: 'expiryYear', typed: '39' },
+    { id: 'security-code', role: 'securityCode', typed: '123' },
+  ];
+  const cursor = () => element.locator('body').evaluate(() => document.activeElement?.id ?? '');
   const onlyLooksFocused = async (box: string, why: string) => {
     await expect(element.locator(looksFocused), why).toHaveCount(1);
     await expect(element.locator(`${looksFocused}:has(${box})`), why).toHaveCount(1);
   };
-  const lit = element.locator('[data-cell][data-focus]');
 
   await page.goto(session.url);
   await cardFormReady(page);
-  await cardField(element, 'card-number').click();
-  await page.keyboard.type(frictionlessCard.number, { delay: 20 });
-  await expect(lit, 'a full card number moves on to the expiry').toHaveAttribute('data-focus', 'expiryMonth', { timeout: 20000 });
-  await expect(cardField(element, 'expiry-month'), 'the caret is inside the box before the next key').toBeFocused();
-  await page.keyboard.type(frictionlessCard.month, { delay: 20 });
-  await expect(lit).toHaveAttribute('data-focus', 'expiryYear');
-  await expect(cardField(element, 'expiry-year'), 'the caret is inside the box before the next key').toBeFocused();
-  await page.keyboard.type(frictionlessCard.year, { delay: 20 });
-  await expect(lit).toHaveAttribute('data-focus', 'securityCode');
-  await expect(cardField(element, 'security-code'), 'the caret is inside the box before the next key').toBeFocused();
-  await page.keyboard.type(frictionlessCard.cvc, { delay: 20 });
-  await expect(cardField(element, 'security-code')).toHaveValue(frictionlessCard.cvc);
-  await onlyLooksFocused('iframe[id="#security-code"]', 'the security code has the cursor, and only it looks focused');
+  for (const [i, box] of boxes.entries()) {
+    const field = cardField(element, box.id);
+    if (i === 0 || move === 'tap') {
+      await (move === 'tap' ? field.tap() : field.click());
+    } else {
+      await page.keyboard.press('Tab');
+    }
+    await expect(lit, `the customer moved the cursor into ${box.id}`).toHaveAttribute('data-focus', box.role);
+    if (box.role === 'number' && delay > 0) {
+      await page.keyboard.type(box.typed.slice(0, 15), { delay });
+      await gatewayJudged(element, box.id, 'valid');
+      expect(await cursor(), 'the cursor stays in the number when the gateway calls its first 15 digits valid').toBe(`#${box.id}`);
+      await page.keyboard.type(box.typed.slice(15), { delay });
+    } else {
+      await page.keyboard.type(box.typed, { delay });
+    }
+    await expect(field, `${box.id} holds exactly what was typed`).toHaveValue(typedAs(box.typed));
+    await gatewayJudged(element, box.id, 'valid');
+    expect(await cursor(), `the cursor is still in ${box.id} after the gateway calls it valid`).toBe(`#${box.id}`);
+    await expect(field, `the caret is still in ${box.id}`).toBeFocused();
+    await onlyLooksFocused(`iframe[id="#${box.id}"]`, `only ${box.id} looks focused`);
+    for (const other of boxes.slice(i + 1)) {
+      await expect(cardField(element, other.id), `nothing typed into ${box.id} leaked into ${other.id}`).toHaveValue('');
+    }
+  }
 
-  await page.keyboard.press('Tab');
-  await expect(name, 'Tab leaves the security code for the name on card').toBeFocused();
-  await expect(lit, 'no card box looks focused once Tab moves the cursor to the name').toHaveCount(0);
+  await (move === 'tap' ? name.tap() : page.keyboard.press('Tab'));
+  await expect(name, 'the customer moved the cursor to the name on card').toBeFocused();
+  await expect(lit, 'no card box looks focused once the cursor is in the name').toHaveCount(0);
   await onlyLooksFocused('input[name="name"]', 'only the name box looks focused');
-
-  await name.press('Backspace');
-  await expect(lit, 'Backspace in the empty name goes back into the security code').toHaveAttribute('data-focus', 'securityCode');
-  await onlyLooksFocused('iframe[id="#security-code"]', 'the name box no longer looks focused');
-
-  await name.click();
-  await expect(name, 'a click moves the cursor to the name on card').toBeFocused();
-  await expect(lit, 'no card box looks focused once a click moves the cursor to the name').toHaveCount(0);
-  await onlyLooksFocused('input[name="name"]', 'only the name box looks focused');
+  await page.keyboard.press('Backspace');
+  await expect(name, 'Backspace in the empty name keeps the cursor in the name').toBeFocused();
+  await expect(lit, 'and no card box takes it').toHaveCount(0);
+  await page.keyboard.type('Saleh Al-Rundi', { delay });
+  await expect(name).toHaveValue('Saleh Al-Rundi');
+  for (const box of boxes) {
+    await expect(cardField(element, box.id), `${box.id} still holds what was typed`).toHaveValue(typedAs(box.typed));
+  }
 
   await cardField(element, 'card-number').click();
   await expect(lit, 'a click back into the card number lights only the number').toHaveAttribute('data-focus', 'number');
@@ -368,7 +398,8 @@ test('the card form fits a phone screen in both languages, load after load', asy
   }
 });
 
-test('the card fields light up, move on by themselves and say what is wrong', async ({ page }) => {
+test('the card fields light up and say what is wrong once the customer leaves them', async ({ page }) => {
+  await recordCardVerdicts(page);
   const merchant = await sandboxMerchant();
   const session = await checkoutSession(merchant, '1.000', 'Order 3001');
   await page.goto(session.url);
@@ -380,6 +411,8 @@ test('the card fields light up, move on by themselves and say what is wrong', as
   await number.click();
   await expect(numberCell).toHaveAttribute('data-focus', 'number');
   await number.pressSequentially('4111 1111 1111 1112', { delay: 20 });
+  await gatewayJudged(element, 'card-number', 'invalid');
+  await expect(numberCell, 'nothing turns red while the customer is still in the box').not.toHaveAttribute('data-invalid');
 
   const month = cardField(element, 'expiry-month');
   await month.click();
@@ -391,71 +424,11 @@ test('the card fields light up, move on by themselves and say what is wrong', as
   const digits = await element.locator('#card-number').evaluate((input) => (input as HTMLElement).style.color);
   expect(digits, 'the digits themselves turn red').not.toBe('');
 
-  await month.pressSequentially('1', { delay: 20 });
+  await month.pressSequentially('12', { delay: 20 });
+  await gatewayJudged(element, 'expiry-month', 'valid');
   await expect(element.locator('[data-cell~="expiryMonth"]')).toHaveAttribute('data-focus', 'expiryMonth');
-  await month.pressSequentially('2', { delay: 20 });
-  await expect(element.locator('[data-cell~="expiryYear"]')).toHaveAttribute('data-focus', 'expiryYear', { timeout: 5000 });
-  await expect(cardField(element, 'expiry-year'), 'the caret is inside the box before the next key').toBeFocused();
-  await page.keyboard.type('39', { delay: 20 });
-  const code = element.locator('[data-cell~="securityCode"]');
-  await expect(code, 'a full date moves on to the security code').toHaveAttribute('data-focus', 'securityCode', { timeout: 5000 });
-  await expect(cardField(element, 'security-code'), 'the caret is inside the box before the next key').toBeFocused();
-  await page.keyboard.type('123', { delay: 20 });
-  await expect(code, 'the cursor stays in the security code: the gateway cannot say when it is complete').toHaveAttribute('data-focus', 'securityCode');
-  await expect(element.locator('input[name="name"]')).toHaveValue('');
-});
-
-test("the cursor stays in the security code when the gateway's own focus check runs just as the date is completed", async ({ page }) => {
-  await page.addInitScript(() => {
-    if (!location.pathname.endsWith('/element')) return;
-    const checks: Array<() => void> = [];
-    const every = window.setInterval.bind(window);
-    const held = window as unknown as { holdFocusChecks: boolean; runFocusChecks: () => void };
-    held.holdFocusChecks = false;
-    held.runFocusChecks = () => checks.forEach((check) => check());
-    window.setInterval = ((run: () => void, ms?: number) => {
-      if (!String(run).includes('send("focus")')) return every(run, ms);
-      checks.push(run);
-      return every(() => {
-        if (!held.holdFocusChecks) run();
-      }, ms);
-    }) as typeof window.setInterval;
-  });
-  const merchant = await sandboxMerchant();
-  const session = await checkoutSession(merchant, '1.000', 'Order 3011');
-  await page.goto(session.url);
-  await cardFormReady(page);
-  const element = paymentElement(page);
-  const watched = await element.locator('body').evaluate(() => {
-    const held = window as unknown as { holdFocusChecks: boolean; runFocusChecks: () => void; PaymentSession: { setFocus: (field: string) => void } };
-    const gateway = held.PaymentSession;
-    const setFocus = gateway.setFocus;
-    gateway.setFocus = (field) => {
-      setFocus.call(gateway, field);
-      if (held.holdFocusChecks && field === 'card.securityCode') held.runFocusChecks();
-    };
-    return gateway.setFocus !== setFocus;
-  });
-  expect(watched, "the test runs the gateway's focus check right after the page asks for the security code").toBe(true);
-
-  const month = cardField(element, 'expiry-month');
-  await month.click();
-  await month.pressSequentially('1', { delay: 20 });
-  await expect(element.locator('[data-cell~="expiryMonth"]')).toHaveAttribute('data-focus', 'expiryMonth');
-  await element.locator('body').evaluate(() => {
-    (window as unknown as { holdFocusChecks: boolean }).holdFocusChecks = true;
-  });
-  await month.pressSequentially('2', { delay: 20 });
-  await expect(element.locator('[data-cell~="expiryYear"]')).toHaveAttribute('data-focus', 'expiryYear', { timeout: 5000 });
-  await expect(cardField(element, 'expiry-year'), 'the caret is inside the box before the next key').toBeFocused();
-  await page.keyboard.type('39', { delay: 20 });
-  const code = element.locator('[data-cell~="securityCode"]');
-  await expect(code).toHaveAttribute('data-focus', 'securityCode', { timeout: 5000 });
-  await expect(cardField(element, 'security-code'), 'the caret is inside the box before the next key').toBeFocused();
-  await page.keyboard.type('123', { delay: 20 });
-  await expect(cardField(element, 'security-code'), 'the code lands in its own box, not over the year').toHaveValue('123');
-  await expect(cardField(element, 'expiry-year')).toHaveValue('39');
-  await expect(code).toHaveAttribute('data-focus', 'securityCode');
+  await expect(month, 'the cursor stays in the month until the customer moves it').toBeFocused();
+  await expect(number, 'and the number keeps its digits').toHaveValue(typedAs('4111111111111112'));
 });
 
 test('Escape closes the bank window and cancels the attempt, so the customer can pay again', async ({ page }) => {
@@ -536,7 +509,7 @@ test('after paying on the hosted page the customer lands back on the shop with t
   await expect(page.getByRole('link', { name: /^Back to .?Sandbox Merchant.?$/ })).toHaveAttribute('href', landing);
 });
 
-test('the details boxes speak up only on leave or pay, and the card moves on by itself', async ({ page }) => {
+test('the details boxes speak up only on leave or pay', async ({ page }) => {
   const merchant = await sandboxMerchant();
   const session = await checkoutSession(merchant, '1.500', 'Order 1010');
   await page.goto(session.url);
@@ -560,12 +533,6 @@ test('the details boxes speak up only on leave or pay, and the card moves on by 
   await expect(element.locator('[data-error-for="name"]')).toHaveText('Enter the name on the card.');
   await expect(email).toBeFocused();
 
-  await cardField(element, 'card-number').pressSequentially(frictionlessCard.number, { delay: 80 });
-  await expect(element.locator('[data-cell~="expiryMonth"][data-focus="expiryMonth"]'), 'a full card number moves on to the expiry').toBeAttached();
-
-  await name.focus();
-  await name.press('Backspace');
-  await expect(element.locator('[data-cell~="securityCode"][data-focus="securityCode"]'), 'Backspace in the empty name goes back into the card').toBeAttached();
   expect((await checkoutStatus(merchant, session.id)).state).toBe(CheckoutSession_State.OPEN);
 });
 
