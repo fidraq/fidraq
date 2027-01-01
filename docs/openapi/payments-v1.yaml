@@ -563,7 +563,7 @@ components:
         name:
           type: string
           examples:
-            - Abdullah Al-Qahtani
+            - Saleh Al-Rundi
           title: name
           description: (OPTIONAL) The customer's full name.
         phone:
@@ -578,7 +578,7 @@ components:
         email:
           type: string
           examples:
-            - abdullah@example.com
+            - abualbaqa.alrundi@example.com
           title: email
           description: (OPTIONAL) The customer's email address.
       title: CustomerDetails

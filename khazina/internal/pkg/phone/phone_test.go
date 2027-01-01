@@ -35,7 +35,7 @@ func TestANumberWithoutItsCountryCodeIsReadAsTheCurrencysCountry(t *testing.T) {
 }
 
 func TestNumbersNoCountryUsesAreRefused(t *testing.T) {
-	for _, typed := range []string{"05012", "0501234567890", "+966 12", "+1 555 0100", "faisal", "+9665012345678", "123456", "+966 50 123 4567 ext 5", "0501234567x12", "0501234567;"} {
+	for _, typed := range []string{"05012", "0501234567890", "+966 12", "+1 555 0100", "saleh", "+9665012345678", "123456", "+966 50 123 4567 ext 5", "0501234567x12", "0501234567;"} {
 		_, ok := E164(typed, "SA")
 		require.False(t, ok, typed)
 	}

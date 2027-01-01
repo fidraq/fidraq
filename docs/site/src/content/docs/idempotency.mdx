@@ -4,8 +4,11 @@ description: Send an idempotency key with a create, so a retry after a timeout n
 ---
 
 import Example from '../../components/Example.astro';
+import Diagram from '../../components/Diagram.astro';
 
 A network can drop the answer to a request that worked. If you retry a create without a key, you may make a second session. With an idempotency key, the retry returns what the first request made.
+
+<Diagram name="safe-retries" />
 
 Send it as a header, like Stripe:
 

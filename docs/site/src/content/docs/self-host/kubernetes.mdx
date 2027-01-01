@@ -7,6 +7,8 @@ import { Steps } from '@astrojs/starlight/components';
 
 Fidraq ships as one Helm chart: the API and checkout pages, the dashboard, and a Postgres database run by CloudNativePG, backed up to your bucket. One Linux server with [k3s](https://k3s.io) is enough; the same chart runs on a bigger cluster.
 
+See [what the chart runs](/self-host/what-the-chart-runs/) before you install.
+
 ## What you need
 
 - A Linux server with at least 4 GB of memory and ports 80 and 443 open, or a Kubernetes cluster at version 1.32 or newer with an ingress controller. k3s comes with Traefik.
@@ -148,13 +150,6 @@ Fidraq ships as one Helm chart: the API and checkout pages, the dashboard, and a
 </Steps>
 
 Next: [check your backups](/self-host/backups/), [turn on monitoring and alerts](/self-host/monitoring/), and read [upgrades and scaling](/self-host/operations/) before your first upgrade.
-
-## What the chart does for you
-
-- **Two of everything.** Two API pods, two dashboard pods and two Postgres pods, spread across servers when there are several. A payment counts as saved only once both Postgres pods have it, so the replica can take over without losing one; when the replica is down, the writer carries on alone. Updates roll one pod at a time, and a stopping pod keeps serving for 10 seconds (`drainSeconds`) while it is taken out of rotation, so no request is dropped.
-- **HTTPS only.** Every address is served over HTTPS from your ingress, `http://` visitors are sent there, and Fidraq tells browsers to stay on HTTPS. The redirect uses a Traefik Middleware; with another ingress controller, set `ingress.redirectToHTTPS=false` and turn on its own.
-- **Locked-down network.** Network policies let only your ingress controller reach the dashboard, only it and the dashboard reach the API, and only the API and CloudNativePG reach Postgres. k3s enforces them; check that your cluster's network plugin does.
-- **Backups from the first minute**, to your bucket, kept 30 days. See [backups and restores](/self-host/backups/).
 
 ## Settings
 

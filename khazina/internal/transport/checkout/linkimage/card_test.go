@@ -16,9 +16,9 @@ import (
 	"github.com/fidraq/fidraq/khazina/internal/pkg/sharecard"
 )
 
-var english = Card{Merchant: "Qahwa House", Number: "12.500", Currency: "BHD", Description: "Saudi coffee, 250 g, Khawlani beans roasted this week", Pay: "Pay securely by card.", Footer: "Powered by Fidraq", Language: "en"}
+var english = Card{Merchant: "Gharnata Coffee", Number: "12.500", Currency: "BHD", Description: "Saudi coffee, 250 g, Khawlani beans roasted this week", Pay: "Pay securely by card.", Footer: "Powered by Fidraq", Language: "en"}
 
-var arabic = Card{Merchant: "بيت القهوة", Number: "12.500", Currency: "د.ب.", Description: "قهوة سعودية، 250 غرام، بن خولاني محمص هذا الأسبوع", Pay: "ادفع ببطاقتك بأمان.", Footer: "بدعم من Fidraq", RTL: true, Language: "ar"}
+var arabic = Card{Merchant: "قهوة غرناطة", Number: "12.500", Currency: "د.ب.", Description: "قهوة سعودية، 250 غرام، بن خولاني محمص هذا الأسبوع", Pay: "ادفع ببطاقتك بأمان.", Footer: "بدعم من Fidraq", RTL: true, Language: "ar"}
 
 func TestALinkImageIsASharpPNGSmallEnoughForEveryChatApp(t *testing.T) {
 	r, err := NewRenderer()
@@ -71,8 +71,8 @@ func TestADescriptionOnSeveralLinesKeepsItsBreaksAndStaysWithinTwoLines(t *testi
 func TestLettersOurFontsCannotDrawAreLeftOutNotDrawnAsBoxes(t *testing.T) {
 	r, err := NewRenderer()
 	require.NoError(t, err)
-	require.Equal(t, "Qahwa  ", r.fonts.Regular.Drawable("Qahwa 中文 😀"))
-	require.Equal(t, "بيت القهوة 12.500", r.fonts.Regular.Drawable("بيت القهوة 12.500"))
+	require.Equal(t, "Gharnata  ", r.fonts.Regular.Drawable("Gharnata 中文 😀"))
+	require.Equal(t, "قهوة غرناطة 12.500", r.fonts.Regular.Drawable("قهوة غرناطة 12.500"))
 }
 
 func TestTheSmallerPaletteKeepsEveryColourTheCardPaintsWith(t *testing.T) {

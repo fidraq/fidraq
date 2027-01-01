@@ -32,7 +32,7 @@ name_on_card = "Name on card"
 need_name = "Enter the name on the card."
 need_email = "Enter your email."
 need_phone = "Enter your phone number."
-bad_email = "Check the email, like faisal@example.com."
+bad_email = "Check the email, like abualbaqa.alrundi@example.com."
 bad_phone = "Check the number and its country code, like +966\u00a050\u00a0123\u00a04567."
 optional = "Optional"
 

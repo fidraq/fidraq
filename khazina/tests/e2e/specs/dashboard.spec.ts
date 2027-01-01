@@ -18,14 +18,14 @@ for (const lang of ['en', 'ar'] as const) {
     test.use({ locale: lang });
 
     test('a new merchant signs in with the emailed code and sets up their business', async ({ page }) => {
-      await signInThroughDashboard(page, lang, newEmail('faisal'));
-      await onboard(page, lang, lang === 'ar' ? 'فيصل القحطاني' : 'Faisal Al-Qahtani', lang === 'ar' ? 'متجر الرياض' : 'Riyadh Coffee');
+      await signInThroughDashboard(page, lang, newEmail('abualbaqa.alrundi'));
+      await onboard(page, lang, lang === 'ar' ? 'صالح الرندي' : 'Saleh Al-Rundi', lang === 'ar' ? 'قهوة غرناطة' : 'Gharnata Coffee');
       await expectHome(page, lang);
-      await expect(page.getByText(lang === 'ar' ? 'متجر الرياض' : 'Riyadh Coffee').first()).toBeVisible();
+      await expect(page.getByText(lang === 'ar' ? 'قهوة غرناطة' : 'Gharnata Coffee').first()).toBeVisible();
     });
 
     test('a wrong code is refused and the right one still works', async ({ page }) => {
-      const email = newEmail('turki');
+      const email = newEmail('abualbaqa.alrundi');
       const box = await askForCode(page, lang, email);
       const code = await emailCode(box);
       const wrong = code === '000000' ? '111111' : '000000';
@@ -39,7 +39,7 @@ for (const lang of ['en', 'ar'] as const) {
 }
 
 test('setting up a business survives a lost answer without making a second one', async ({ page }) => {
-  await signInThroughDashboard(page, 'en', newEmail('abdullah'));
+  await signInThroughDashboard(page, 'en', newEmail('abualbaqa.alrundi'));
   const keys: string[] = [];
   await page.route('**/fidraq.dashboard.workspace.v1.WorkspaceService/CreateOrganization', async (route) => {
     keys.push((route.request().postDataJSON() as { idempotencyKey: string }).idempotencyKey);
@@ -51,7 +51,7 @@ test('setting up a business survives a lost answer without making a second one',
     if (keys.length === 1) return route.abort('connectionreset');
     return route.fallback();
   });
-  await onboard(page, 'en', 'Abdullah Al-Qahtani', 'Najd Dates');
+  await onboard(page, 'en', 'Saleh Al-Rundi', 'Gharnata Coffee');
   await expect(page.getByRole('alert')).toBeVisible();
   await page.getByRole('button', { name: copy('en')('welcome_create') }).click();
   await expectHome(page, 'en');
@@ -67,15 +67,15 @@ test('setting up a business survives a lost answer without making a second one',
 });
 
 test('signing out in one tab signs out the other', async ({ page, context }) => {
-  await signInThroughDashboard(page, 'en', newEmail('khalid'));
-  await onboard(page, 'en', 'Khalid Al-Otaibi', 'Khalid Perfumes');
+  await signInThroughDashboard(page, 'en', newEmail('abualbaqa.alrundi'));
+  await onboard(page, 'en', 'Saleh Al-Rundi', 'Gharnata Coffee');
   await expectHome(page, 'en');
   const other = await context.newPage();
   await other.goto(page.url());
   await expectHome(other, 'en');
 
   const t = copy('en');
-  await page.getByRole('button', { name: /Khalid/ }).last().click();
+  await page.getByRole('button', { name: /Gharnata Coffee/ }).last().click();
   await page.getByRole('menuitem', { name: t('sign_out') }).click();
   await page.waitForURL('**/sign-in');
   await expect(page.getByRole('heading', { name: t('sign_in_title') })).toBeVisible();
@@ -101,8 +101,8 @@ test('the dashboard runs only its own scripts, calls only its own API and frames
   expect(headers['strict-transport-security']).toBe('max-age=31536000');
   await expect(page.locator('html'), 'the theme script still runs before the first paint').toHaveClass(/dark/);
 
-  await signInThroughDashboard(page, 'en', newEmail('saud'));
-  await onboard(page, 'en', 'Saud Al-Harbi', 'Saud Books');
+  await signInThroughDashboard(page, 'en', newEmail('abualbaqa.alrundi'));
+  await onboard(page, 'en', 'Saleh Al-Rundi', 'Gharnata Coffee');
   await expectHome(page, 'en');
   const account = new URL(page.url()).pathname.split('/')[1];
 

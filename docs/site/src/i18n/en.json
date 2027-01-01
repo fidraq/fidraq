@@ -24,6 +24,7 @@
   "home.request": "Request",
   "home.response": "Response",
   "home.flow": "How it works",
+  "home.underTheHood": "See how Fidraq works under the hood",
   "home.step1.title": "Create a checkout session",
   "home.step1.text": "Your server sends the amount and currency, and gets back the payment page’s address.",
   "home.step2.title": "The customer pays",

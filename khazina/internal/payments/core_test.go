@@ -1340,7 +1340,7 @@ func TestExpiredAttemptIsNeverSentToTheGateway(t *testing.T) {
 func TestTheBankHearsTheDetailsTheShopGaveAndTheOnesTheCustomerTyped(t *testing.T) {
 	w := newWorld(t)
 	intent, cs := w.checkout()
-	w.exec("UPDATE checkout_sessions SET customer_name = 'Faisal Alqahtani', customer_email = 'faisal@example.com' WHERE id = $1", cs.ID)
+	w.exec("UPDATE checkout_sessions SET customer_name = 'Saleh Al-Rundi', customer_email = 'abualbaqa.alrundi@example.com' WHERE id = $1", cs.ID)
 	a, err := w.insert(intent.ID)
 	require.NoError(t, err)
 	w.exec("UPDATE payment_attempts SET customer_phone = '+966501234567' WHERE id = $1", a.ID)
@@ -1351,5 +1351,5 @@ func TestTheBankHearsTheDetailsTheShopGaveAndTheOnesTheCustomerTyped(t *testing.
 
 	sent := w.fake.Sent(a.ID)
 	require.NotEmpty(t, sent)
-	require.Equal(t, gateway.Payer{Name: "Faisal Alqahtani", Email: "faisal@example.com", Phone: "+966501234567"}, sent[0].Payer)
+	require.Equal(t, gateway.Payer{Name: "Saleh Al-Rundi", Email: "abualbaqa.alrundi@example.com", Phone: "+966501234567"}, sent[0].Payer)
 }

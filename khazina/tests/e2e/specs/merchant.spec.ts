@@ -71,14 +71,14 @@ test('a merchant sells through a payment link and sees the payment in the dashbo
   await expect(page.locator('code').filter({ hasText: /^pk_/ }), 'the page shows the key fidraq.js takes for this account in test mode').toHaveText(await publishableKey(merchant));
   await expect(page.getByRole('button', { name: t('api_keys_publishable_copy') })).toBeVisible();
   await page.getByRole('button', { name: t('api_key_create') }).first().click();
-  await page.getByLabel(t('api_key_name')).fill('Riyadh shop server');
+  await page.getByLabel(t('api_key_name')).fill('Gharnata Coffee server');
   await page.getByRole('dialog').getByRole('button', { name: t('api_key_create') }).click();
   await expect(page.getByRole('dialog').getByText(/sk_test_/)).toBeVisible();
   await page.getByRole('button', { name: t('api_key_done') }).click();
-  await page.getByRole('button', { name: t('api_key_revoke_label', { name: 'Riyadh shop server' }) }).click();
+  await page.getByRole('button', { name: t('api_key_revoke_label', { name: 'Gharnata Coffee server' }) }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: t('api_key_revoke') }).click();
-  await expect(page.getByText(t('api_key_revoked', { name: 'Riyadh shop server' }))).toBeVisible();
-  await expect(page.getByRole('cell', { name: 'Riyadh shop server' })).toHaveCount(0);
+  await expect(page.getByText(t('api_key_revoked', { name: 'Gharnata Coffee server' }))).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'Gharnata Coffee server' })).toHaveCount(0);
 
   await page.goto(testMode);
   await page.getByRole('button', { name: /Sandbox Merchant/ }).first().click();

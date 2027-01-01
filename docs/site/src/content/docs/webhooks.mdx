@@ -3,7 +3,11 @@ title: Webhooks
 description: Hear about payments as they happen, check each delivery's signature, and catch up after downtime.
 ---
 
+import Diagram from '../../components/Diagram.astro';
+
 A webhook is an HTTPS POST from Fidraq to your server when something happens. Use it to mark orders paid: it arrives even if the customer closes the tab before reaching your `returnUrl`.
+
+<Diagram name="webhooks" />
 
 ## Add an endpoint
 

@@ -130,7 +130,7 @@
           "version": "3DS2"
         },
         "customer": {
-          "email": "faisal@example.com",
+          "email": "abualbaqa.alrundi@example.com",
           "mobilePhone": "+966501234567"
         },
         "device": {
@@ -172,7 +172,7 @@
                 "year": "39"
               },
               "fundingMethod": "DEBIT",
-              "nameOnCard": "Faisal Alqahtani",
+              "nameOnCard": "Saleh Al-Rundi",
               "number": "512345xxxxxx2346",
               "scheme": "MASTERCARD"
             }
@@ -232,7 +232,7 @@
           "transactionIdentifier": "123456789"
         },
         "customer": {
-          "email": "faisal@example.com",
+          "email": "abualbaqa.alrundi@example.com",
           "mobilePhone": "+966501234567"
         },
         "device": {

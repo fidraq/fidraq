@@ -4,6 +4,7 @@ import fs from 'fs';
 import http from 'http';
 import https from 'https';
 import path from 'path';
+import { bezel, bezelName, finishes, screen as glass } from '@fidraq/brand/phone';
 import { sessionCookie } from '@fidraq/devkit';
 import { WorkspaceService } from '@fidraq/proto/fidraq/dashboard/workspace/v1/workspace_pb';
 import { Environment } from '@fidraq/proto/fidraq/dashboard/developer/v1/api_keys_pb';
@@ -12,7 +13,7 @@ import { GatewayRequestService } from '@fidraq/proto/fidraq/dashboard/gateway/v1
 import { devices, test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { dashboard as dashboardUrl } from '../../khazina/tests/e2e/fixtures/dashboard';
 import { tunnelHeaders } from '../../khazina/tests/e2e/fixtures/edge';
-import { cardFormReady, challengeCard, challengeWindow, dashboard as dashboardApi, expectPaid, fillCard, fillDetails, passChallenge, paymentElement, sandboxMerchant, type Merchant } from '../../khazina/tests/e2e/fixtures/fidraq';
+import { cardFormReady, challengeCard, challengeWindow, dashboard as dashboardApi, declinedCard, expectPaid, fillCard, fillDetails, frictionlessCard, passChallenge, paymentElement, sandboxMerchant, type Merchant } from '../../khazina/tests/e2e/fixtures/fidraq';
 
 type Lang = 'en' | 'ar';
 type Theme = 'light' | 'dark';
@@ -22,10 +23,12 @@ type Run = { recordTime: string; amount: string; currencyCode: string; toldMs: n
 const recordingDir = path.resolve(__dirname, '../src/recording');
 const shotsDir = path.join(recordingDir, 'shots');
 const safariDir = path.resolve(__dirname, '../.record/safari');
+const bezelDir = path.resolve(__dirname, '../src/assets/apple-bezels');
 const themes: Theme[] = ['light', 'dark'];
 const desktop = { width: 1440, height: 900 };
+const compact = { width: 1024, height: 1100 };
 const iPhone = devices['iPhone 15 Pro'];
-const screen = { width: 402, height: 874 };
+const screen = { width: glass.width / iPhone.deviceScaleFactor, height: glass.height / iPhone.deviceScaleFactor };
 const island = 62;
 const phone = { width: screen.width, height: screen.height - island };
 const amount = '15.000';
@@ -34,8 +37,9 @@ const orders: Record<Lang, { amount: string; currencyCode: string; description: 
   en: { amount, currencyCode, description: 'Order 1001' },
   ar: { amount, currencyCode, description: 'طلب 1001' },
 };
-const shop: Record<Lang, string> = { en: 'Dar Al-Bunn Coffee', ar: 'دار البن' };
-const payer = { email: 'abdullah@example.com', name: 'Abdullah Al-Qahtani' };
+const shop: Record<Lang, string> = { en: 'Gharnata Coffee', ar: 'قهوة غرناطة' };
+const langs: Lang[] = ['en', 'ar'];
+const payer = { email: 'abualbaqa.alrundi@example.com', name: 'Saleh Al-Rundi' };
 
 function env(name: string): string {
   const value = process.env[name];
@@ -81,23 +85,27 @@ async function call(m: Merchant, method: 'GET' | 'POST', route: string, body?: u
   return { text, json: JSON.parse(text) };
 }
 
-async function open(browser: Browser, lang: Lang, onPhone: boolean): Promise<BrowserContext> {
+async function open(browser: Browser, lang: Lang, onPhone: boolean, theme: Theme = 'light'): Promise<BrowserContext> {
   const shape = onPhone ? { ...iPhone, viewport: phone } : { viewport: desktop, deviceScaleFactor: 2 };
-  const context = await browser.newContext({ ...shape, locale: lang, timezoneId: 'Asia/Riyadh', colorScheme: 'light' });
+  const context = await browser.newContext({ ...shape, locale: lang, timezoneId: 'Asia/Riyadh', colorScheme: theme });
   const ours = [new URL(env('KHAZINA_TEST_BASE_URL')).origin, new URL(dashboardUrl()).origin];
   await context.route((url) => ours.includes(url.origin), (route) => route.continue({ headers: { ...route.request().headers(), ...tunnelHeaders() } }));
   return context;
 }
 
-async function capture(page: Page, file: string) {
-  const taken = await page.screenshot();
-  if (page.viewportSize()?.width !== phone.width) return fs.writeFileSync(file, taken);
+async function fullScreen(taken: Buffer): Promise<Buffer> {
   const top = island * iPhone.deviceScaleFactor;
   const { data } = await sharp(taken).extract({ left: 0, top: 0, width: 1, height: 1 }).removeAlpha().raw().toBuffer({ resolveWithObject: true });
   const full = await sharp(taken).extend({ top, background: { r: data[0], g: data[1], b: data[2] } }).png().toBuffer();
   const { width, height } = await sharp(full).metadata();
   expect([width, height], 'a phone picture fills the iPhone 18 Pro screen exactly').toEqual([screen.width * iPhone.deviceScaleFactor, screen.height * iPhone.deviceScaleFactor]);
-  fs.writeFileSync(file, full);
+  return full;
+}
+
+async function capture(page: Page, file: string) {
+  const taken = await page.screenshot();
+  if (page.viewportSize()?.width !== phone.width) return fs.writeFileSync(file, taken);
+  fs.writeFileSync(file, await fullScreen(taken));
 }
 
 async function shoot(page: Page, name: string, lang: Lang) {
@@ -175,6 +183,122 @@ async function shootInSafari(simulator: string, door: Door, sessionUrl: string, 
   }
 }
 
+const reel = { width: 600, stepMs: 80 };
+const githubCanvas: Record<Theme, string> = { light: '#ffffff', dark: '#0d1117' };
+
+type Frame = { at: number; data: Buffer };
+type Cut = { from: number; to: number; speed: number };
+
+function pick(frames: Frame[], cuts: Cut[]): { frame: Frame; hold: number }[] {
+  const picked: { frame: Frame; hold: number }[] = [];
+  for (const cut of cuts) {
+    for (let at = cut.from; at < cut.to; at += reel.stepMs * cut.speed) {
+      const frame = frames.findLast((each) => each.at <= at) ?? frames[0];
+      if (!frame) throw new Error('the film of the test payment caught no frames');
+      const last = picked.at(-1);
+      if (last?.frame === frame) last.hold += reel.stepMs;
+      else picked.push({ frame, hold: reel.stepMs });
+    }
+  }
+  return picked;
+}
+
+async function inPhone(shot: Buffer, theme: Theme): Promise<Buffer> {
+  const corners = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${glass.width}" height="${glass.height}"><rect width="${glass.width}" height="${glass.height}" rx="${glass.radius}" fill="#fff"/></svg>`);
+  const rounded = await sharp(shot).ensureAlpha().composite([{ input: corners, blend: 'dest-in' }]).png().toBuffer();
+  const whole = await sharp({ create: { width: bezel.width, height: bezel.height, channels: 4, background: githubCanvas[theme] } })
+    .composite([{ input: rounded, left: glass.left, top: glass.top }, { input: path.join(bezelDir, bezelName(finishes[theme])) }])
+    .png()
+    .toBuffer();
+  return sharp(whole).resize({ width: reel.width, kernel: 'lanczos3' }).png().toBuffer();
+}
+
+async function film(browser: Browser, merchant: Merchant, theme: Theme) {
+  const context = await open(browser, 'en', true, theme);
+  const created = await call(merchant, 'POST', '/v1/checkoutSessions', orders.en);
+  const page = await context.newPage();
+  await page.goto(`${created.json.url}?lang=en`);
+  await expect(page.locator('[data-screen="pay"]')).toBeVisible();
+  await cardFormReady(page);
+  const frames: Frame[] = [];
+  const rolling = { on: true };
+  const camera = (async () => {
+    while (rolling.on) {
+      const at = Date.now();
+      frames.push({ at, data: await page.screenshot({ animations: 'allow', caret: 'initial' }) });
+    }
+  })();
+  await page.waitForTimeout(800);
+  const start = Date.now();
+  const element = paymentElement(page);
+  await element.locator('input[name="email"]').pressSequentially(payer.email, { delay: 25 });
+  await fillCard(element, challengeCard);
+  await element.locator('input[name="name"]').pressSequentially(payer.name, { delay: 25 });
+  await page.waitForTimeout(300);
+  const pressed = Date.now();
+  await page.locator('[data-pay]').click();
+  await expect(challengeWindow(page).locator('#acssubmit')).toBeVisible({ timeout: 60000 });
+  await page.waitForTimeout(600);
+  const bank = Date.now();
+  await page.waitForTimeout(900);
+  const submitted = Date.now();
+  await passChallenge(page);
+  await expectPaid(page);
+  const paid = Date.now();
+  await page.waitForTimeout(2200);
+  rolling.on = false;
+  await camera;
+  await context.close();
+  const cuts: Cut[] = [
+    { from: start - 400, to: pressed, speed: 1.6 },
+    { from: pressed, to: pressed + 640, speed: 1 },
+    { from: bank + 300, to: submitted + 240, speed: 1 },
+    { from: paid - 80, to: paid + 2000, speed: 1 },
+  ];
+  const picked = pick(frames, cuts);
+  for (const { frame } of picked) {
+    const { width, height } = await sharp(frame.data).metadata();
+    expect([width, height], 'each frame of the film is a full phone screenshot').toEqual([phone.width * iPhone.deviceScaleFactor, phone.height * iPhone.deviceScaleFactor]);
+  }
+  const drawn = await Promise.all(picked.map(async ({ frame }) => inPhone(await fullScreen(frame.data), theme)));
+  const gif = await sharp(drawn, { join: { animated: true } }).gif({ delay: picked.map(({ hold }) => hold), loop: 0, effort: 10, dither: 0 }).toBuffer();
+  fs.writeFileSync(path.join(recordingDir, `test-payment-${theme}.gif`), gif);
+}
+
+const earlier = [
+  { amount: '4.500', declined: false },
+  { amount: '12.750', declined: false },
+  { amount: '7.250', declined: true },
+  { amount: '22.000', declined: false },
+  { amount: '3.900', declined: false },
+  { amount: '18.500', declined: false },
+  { amount: '9.000', declined: true },
+  { amount: '6.250', declined: false },
+  { amount: '27.300', declined: false },
+  { amount: '11.400', declined: false },
+  { amount: '5.750', declined: true },
+  { amount: '14.200', declined: false },
+  { amount: '8.600', declined: false },
+  { amount: '2.750', declined: false },
+];
+
+async function payEarlier(browser: Browser, merchant: Merchant) {
+  const context = await open(browser, 'en', false);
+  for (const [i, order] of earlier.entries()) {
+    const created = await call(merchant, 'POST', '/v1/checkoutSessions', { amount: order.amount, currencyCode, description: `Order ${1001 - earlier.length + i}` });
+    const page = await context.newPage();
+    await page.goto(`${created.json.url}?lang=en`);
+    await cardFormReady(page);
+    await fillDetails(page, payer.email, payer.name);
+    await fillCard(paymentElement(page), order.declined ? declinedCard : frictionlessCard);
+    await page.locator('[data-pay]').click();
+    if (order.declined) await expect(page.locator('[data-screen="failed"]'), `the bank declines the test card for order ${990 + i}`).toBeVisible({ timeout: 60000 });
+    else await expectPaid(page);
+    await page.close();
+  }
+  await context.close();
+}
+
 type Paid = { created: { text: string; json: any } };
 
 async function pay(context: BrowserContext, merchant: Merchant, lang: Lang, names: { open: string[]; filled?: string; bank: string[]; paid?: string }, safari?: (sessionUrl: string, name: string) => Promise<void>): Promise<Paid> {
@@ -232,7 +356,7 @@ function masked(text: string, gatewayAnswer: string): string {
   return hosted;
 }
 
-async function record(browser: Browser, merchant: Merchant, hooks: string, lang: Lang, safari?: (sessionUrl: string, name: string, lang: Lang) => Promise<void>): Promise<Run> {
+async function record(browser: Browser, merchant: Merchant, hooks: string, lang: Lang, safari?: (sessionUrl: string, name: string, lang: Lang) => Promise<void>): Promise<{ run: Run; paymentIntentId: string }> {
   await dashboardApi(WorkspaceService, merchant.token).updateAccount({ accountId: merchant.accountId, account: { displayName: shop[lang] }, updateMask: { paths: ['display_name'] } });
   const link = (await call(merchant, 'POST', '/v1/paymentLinks', orders[lang])).json;
   const preview = await reach(`${env('KHAZINA_TEST_BASE_URL')}/l/${link.id}/image.png?lang=${lang}`, { headers: { ...tunnelHeaders(), 'Accept-Language': lang } });
@@ -279,18 +403,6 @@ async function record(browser: Browser, merchant: Merchant, hooks: string, lang:
   const toldMs = Math.round(firstTry! - ms(sentToBank.finishTime));
   expect(toldMs, "Fidraq tried to send the webhook after the bank's answer to PAY, both on Fidraq's own clock").toBeGreaterThan(0);
 
-  const home = new URL(dashboardUrl()).origin;
-  const board = await signIn(wide, merchant, lang);
-  await board.goto(`${home}/${merchant.accountId}/test/payments/${paymentIntentId}`, { waitUntil: 'networkidle' });
-  await expect(board.getByText(paymentIntentId).first(), 'the dashboard shows the recorded payment').toBeVisible();
-  await shootDashboard(board, 'dashboard', lang);
-  await board.goto(`${home}/${merchant.accountId}/test/payments`, { waitUntil: 'networkidle' });
-  await shootDashboard(board, 'payments', lang);
-  const pocket = await signIn(hand, merchant, lang);
-  await pocket.goto(`${home}/${merchant.accountId}/test/payments/${paymentIntentId}`, { waitUntil: 'networkidle' });
-  await expect(pocket.getByText(paymentIntentId).first(), 'the dashboard on the phone shows the recorded payment').toBeVisible();
-  await shootDashboard(pocket, 'dashboard-phone', lang);
-
   await wide.close();
   await hand.close();
   const run: Run = {
@@ -302,7 +414,33 @@ async function record(browser: Browser, merchant: Merchant, hooks: string, lang:
     gateway: { sent: pretty(sentToBank.requestBody), received: pretty(sentToBank.responseBody) },
     webhook: { sent: JSON.stringify(event, null, 2) },
   };
-  return JSON.parse(masked(JSON.stringify(run), sentToBank.responseBody));
+  return { run: JSON.parse(masked(JSON.stringify(run), sentToBank.responseBody)), paymentIntentId };
+}
+
+async function shootBoards(browser: Browser, merchant: Merchant, lang: Lang, paymentIntentId: string) {
+  await dashboardApi(WorkspaceService, merchant.token).updateAccount({ accountId: merchant.accountId, account: { displayName: shop[lang] }, updateMask: { paths: ['display_name'] } });
+  const wide = await open(browser, lang, false);
+  const hand = await open(browser, lang, true);
+  const home = new URL(dashboardUrl()).origin;
+  const board = await signIn(wide, merchant, lang);
+  await board.goto(`${home}/${merchant.accountId}/test/payments/${paymentIntentId}`, { waitUntil: 'networkidle' });
+  await expect(board.getByText(paymentIntentId).first(), 'the dashboard shows the recorded payment').toBeVisible();
+  await shootDashboard(board, 'dashboard', lang);
+  await board.goto(`${home}/${merchant.accountId}/test/payments`, { waitUntil: 'networkidle' });
+  await shootDashboard(board, 'payments', lang);
+  await board.goto(`${home}/${merchant.accountId}/test`, { waitUntil: 'networkidle' });
+  await expect(board.getByText(orders[lang].description).first(), 'the home page lists the recorded payment among the recent ones').toBeVisible();
+  await shootDashboard(board, 'home', lang);
+  await board.setViewportSize(compact);
+  await shootDashboard(board, 'home-compact', lang);
+  await board.setViewportSize(desktop);
+  const pocket = await signIn(hand, merchant, lang);
+  await pocket.goto(`${home}/${merchant.accountId}/test/payments/${paymentIntentId}`, { waitUntil: 'networkidle' });
+  await expect(pocket.getByText(paymentIntentId).first(), 'the dashboard on the phone shows the recorded payment').toBeVisible();
+  await shootDashboard(pocket, 'dashboard-phone', lang);
+
+  await wide.close();
+  await hand.close();
 }
 
 test('record one real test payment in each language for the website', async ({ browser }) => {
@@ -325,10 +463,15 @@ test('record one real test payment in each language for the website', async ({ b
     const { id: hooks } = await dashboardApi(WebhookEndpointService, merchant.token).createWebhookEndpoint({
       accountId: merchant.accountId,
       environment: Environment.TEST,
-      webhookEndpoint: { url: 'https://webhooks.invalid/dar-al-bunn', eventTypes: ['payment_intent.succeeded'] },
+      webhookEndpoint: { url: 'https://webhooks.invalid/gharnata-coffee', eventTypes: ['payment_intent.succeeded'] },
     });
     const safari = simulator && door ? (url: string, name: string, lang: Lang) => shootInSafari(simulator, door, url, name, lang) : undefined;
-    runs = { en: await record(browser, merchant, hooks, 'en', safari), ar: await record(browser, merchant, hooks, 'ar', safari) };
+    await payEarlier(browser, merchant);
+    const recorded = { en: await record(browser, merchant, hooks, 'en', safari), ar: await record(browser, merchant, hooks, 'ar', safari) };
+    await dashboardApi(WorkspaceService, merchant.token).updateAccount({ accountId: merchant.accountId, account: { displayName: shop.en }, updateMask: { paths: ['display_name'] } });
+    for (const theme of themes) await film(browser, merchant, theme);
+    for (const lang of langs) await shootBoards(browser, merchant, lang, recorded[lang].paymentIntentId);
+    runs = { en: recorded.en.run, ar: recorded.ar.run };
   } finally {
     await door?.close();
     if (simulator) {

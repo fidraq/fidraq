@@ -40,7 +40,7 @@ func TestPhonesAreReadAsTheCustomerMeantThem(t *testing.T) {
 		require.ErrorAs(t, err, &problem, bad)
 		require.Equal(t, []string{"customer_details.phone"}, problem.Fields, bad)
 	}
-	for email, ok := range map[string]bool{"faisal@example.com": true, "f.a+1@mail.example.sa": true, "a..b@x.com": false, "a[b@x.com": false, "محمد@example.com": true, "a@مثال.السعودية": true} {
+	for email, ok := range map[string]bool{"abualbaqa.alrundi@example.com": true, "f.a+1@mail.example.sa": true, "a..b@x.com": false, "a[b@x.com": false, "صالح@example.com": true, "a@مثال.السعودية": true} {
 		_, err := CustomerDetails{Email: email}.clean("SAR")
 		require.Equal(t, ok, err == nil, email)
 	}

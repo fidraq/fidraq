@@ -24,7 +24,7 @@ The phone screenshots are taken with an iPhone profile at 3x and come out at 402
 
 The phone frames in `src/assets/apple-bezels` are Apple's official iPhone 18 Pro bezels (Silver on the light theme, Black on the dark theme), used as they are under Apple's terms: not recoloured, cropped or redrawn. The site only resizes them and places the screenshot inside the screen opening.
 
-The shop name, "Dar Al-Bunn Coffee" and «دار البن», is set only inside the recording. The recording stops and writes nothing if it sees anything shaped like a secret, and it replaces the test merchant's ids with x characters before saving.
+The shop name, "Gharnata Coffee" and «قهوة غرناطة», is set only inside the recording. The recording stops and writes nothing if it sees anything shaped like a secret, and it replaces the test merchant's ids with x characters before saving.
 
 ### Real iOS Safari stills
 

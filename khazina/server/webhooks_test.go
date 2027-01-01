@@ -55,7 +55,7 @@ func TestAPaymentIsSentToEveryEndpointThatListensAndListedForCatchUp(t *testing.
 	paid, completed := all.Events[0], all.Events[1]
 	require.Equal(t, "payment_intent.succeeded", paid.Type)
 	require.Equal(t, paymentspbv1.PaymentIntent_SUCCEEDED, paid.GetPaymentIntent().State)
-	require.Equal(t, "faisal@example.com", paid.GetPaymentIntent().CustomerDetails.Email)
+	require.Equal(t, "abualbaqa.alrundi@example.com", paid.GetPaymentIntent().CustomerDetails.Email)
 	require.Equal(t, "checkout_session.completed", completed.Type)
 	require.Equal(t, paymentspbv1.CheckoutSession_COMPLETE, completed.GetCheckoutSession().State)
 	require.Empty(t, completed.GetCheckoutSession().ClientSecret, "events never carry the secret that drives the checkout")

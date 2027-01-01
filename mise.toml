@@ -221,7 +221,7 @@ dir = "website"
 run = "bun run dev"
 
 [tasks."record:website"]
-description = "Pay one real test payment in English and one in Arabic through the MPGS sandbox and save its screens and exchanges into website/src/recording. It starts the same containers and tunnel as test:e2e, so run only one of the two at a time"
+description = "Pay one real test payment in English and one in Arabic through the MPGS sandbox and save its screens and exchanges into website/src/recording, with a short film of a test payment with 3-D Secure on a phone, in light and dark, for the README. It starts the same containers and tunnel as test:e2e, so run only one of the two at a time"
 depends = ["install"]
 dir = "website"
 run = [
@@ -280,6 +280,12 @@ depends = ["install"]
 dir = "packages/brand"
 run = "bun stray-files.ts ../../khazina/internal/transport/checkout/pages/stray"
 
+[tasks."gen:diagrams"]
+description = "Draw the diagrams of how Fidraq works and the README picture, in light and dark, from the shared brand package: real text for pages that load the brand fonts, and outlined letters in diagrams/github for GitHub, where a picture cannot use the page fonts. The README picture and the one GitHub shows when the repository is shared are PNGs, drawn around the screens that mise run record:website saved"
+depends = ["install"]
+dir = "packages/brand"
+run = "bun diagram-files.ts diagrams"
+
 [tasks."gen:proto"]
 description = "Generate Go into khazina, TypeScript into packages/proto, and the public API's OpenAPI file in docs/openapi (buf, with the plugins pinned here and in packages/proto)"
 depends = ["install"]
@@ -307,7 +313,7 @@ run = "go run ./internal/pkg/phone/regions | bun ../packages/brand/flags.ts inte
 
 [tasks.gen]
 description = "Run all code generation"
-depends = ["gen:sql", "gen:templ", "gen:proto", "gen:i18n", "gen:currencies", "gen:brand", "gen:stray", "gen:flags"]
+depends = ["gen:sql", "gen:templ", "gen:proto", "gen:i18n", "gen:currencies", "gen:brand", "gen:stray", "gen:flags", "gen:diagrams"]
 
 # ---------------------------------------------------------------------------
 # lint

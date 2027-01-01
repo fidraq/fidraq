@@ -191,8 +191,8 @@ func TestTheBankHearsWhoIsPaying(t *testing.T) {
 		if r.body["apiOperation"] != "AUTHENTICATE_PAYER" {
 			continue
 		}
-		require.Equal(t, map[string]any{"email": "faisal@example.com", "mobilePhone": "+966501234567"}, r.body["customer"])
-		require.Equal(t, map[string]any{"provided": map[string]any{"card": map[string]any{"nameOnCard": "Faisal Alqahtani"}}}, r.body["sourceOfFunds"])
+		require.Equal(t, map[string]any{"email": "abualbaqa.alrundi@example.com", "mobilePhone": "+966501234567"}, r.body["customer"])
+		require.Equal(t, map[string]any{"provided": map[string]any{"card": map[string]any{"nameOnCard": "Saleh Al-Rundi"}}}, r.body["sourceOfFunds"])
 		return
 	}
 	t.Fatal("no Authenticate Payer was sent")

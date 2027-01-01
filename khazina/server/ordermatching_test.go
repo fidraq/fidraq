@@ -24,9 +24,9 @@ func TestMetadataTravelsWithThePayment(t *testing.T) {
 	srv := a.server()
 	as := withKey(a.ctx, a.key(developerpbv1.Environment_TEST))
 
-	cs, err := srv.sessions.CreateCheckoutSession(as, shopSession("", map[string]string{"order_id": "1042", "customer": "فيصل"}))
+	cs, err := srv.sessions.CreateCheckoutSession(as, shopSession("", map[string]string{"order_id": "1042", "customer": "صالح"}))
 	require.NoError(t, err)
-	require.Equal(t, map[string]string{"order_id": "1042", "customer": "فيصل"}, cs.PaymentIntent.Metadata)
+	require.Equal(t, map[string]string{"order_id": "1042", "customer": "صالح"}, cs.PaymentIntent.Metadata)
 	intent, err := srv.intents.GetPaymentIntent(as, &paymentspbv1.GetPaymentIntentRequest{PaymentIntentId: cs.PaymentIntent.Id})
 	require.NoError(t, err)
 	require.Equal(t, "1042", intent.Metadata["order_id"], "the session's metadata lives on its payment intent")

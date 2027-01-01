@@ -144,7 +144,7 @@ func TestUnknownAndKnownAddressesGetTheSameAnswer(t *testing.T) {
 func TestACodeWorksOnlyInTheBrowserThatAskedForIt(t *testing.T) {
 	a := build(t, 100)
 	asked := a.browser()
-	require.NoError(t, asked.start("faisal@example.com"))
+	require.NoError(t, asked.start("abualbaqa.alrundi@example.com"))
 	code := a.lastCode()
 
 	err := a.browser().verify(code)
@@ -161,7 +161,7 @@ func TestACodeWorksOnlyInTheBrowserThatAskedForIt(t *testing.T) {
 func TestFiveWrongCodesEndTheSignIn(t *testing.T) {
 	a := build(t, 100)
 	b := a.browser()
-	require.NoError(t, b.start("faisal@example.com"))
+	require.NoError(t, b.start("abualbaqa.alrundi@example.com"))
 	code := a.lastCode()
 
 	for left := 4; left >= 1; left-- {
@@ -177,10 +177,10 @@ func TestFiveWrongCodesEndTheSignIn(t *testing.T) {
 func TestANewCodeCancelsTheOldOne(t *testing.T) {
 	a := build(t, 100)
 	b := a.browser()
-	require.NoError(t, b.start("faisal@example.com"))
+	require.NoError(t, b.start("abualbaqa.alrundi@example.com"))
 	first := a.lastCode()
 
-	require.NoError(t, b.start("faisal@example.com"))
+	require.NoError(t, b.start("abualbaqa.alrundi@example.com"))
 	second := a.lastCode()
 	if first != second {
 		require.Equal(t, "SIGN_IN_CODE_WRONG", explain(t, b.verify(first)).reason)
@@ -191,12 +191,12 @@ func TestANewCodeCancelsTheOldOne(t *testing.T) {
 func TestAnAddressGetsAtMostTenEmailsAnHour(t *testing.T) {
 	a := build(t, 100)
 	for range 10 {
-		require.NoError(t, a.browser().start("faisal@example.com"))
+		require.NoError(t, a.browser().start("abualbaqa.alrundi@example.com"))
 	}
-	_, err := a.db.Exec(a.ctx, "UPDATE sign_in_emails SET created_at = NOW() - INTERVAL '30 minutes' WHERE email = $1", "faisal@example.com")
+	_, err := a.db.Exec(a.ctx, "UPDATE sign_in_emails SET created_at = NOW() - INTERVAL '30 minutes' WHERE email = $1", "abualbaqa.alrundi@example.com")
 	require.NoError(t, err)
 
-	got := explain(t, a.browser().start("faisal@example.com"))
+	got := explain(t, a.browser().start("abualbaqa.alrundi@example.com"))
 	require.Equal(t, connect.CodeResourceExhausted, got.code)
 	require.Equal(t, "SIGN_IN_EMAILS_EXHAUSTED", got.reason)
 
@@ -216,7 +216,7 @@ func TestAnIPv6NetworkSharesOneWrongCodeBudget(t *testing.T) {
 	}
 	b := a.browser()
 	b.header["X-Forwarded-For"] = "2a01:4f8:1:2:ffff::1"
-	require.NoError(t, b.start("faisal@example.com"))
+	require.NoError(t, b.start("abualbaqa.alrundi@example.com"))
 	require.Equal(t, "SIGN_IN_CODES_PAUSED", explain(t, b.verify(a.lastCode())).reason, "a new address in the same /64 is the same network")
 }
 
@@ -234,21 +234,21 @@ func TestThirtyWrongCodesAnHourPauseCodesFromThatIP(t *testing.T) {
 
 	attacker := a.browser()
 	attacker.header["X-Forwarded-For"] = "212.26.0.9"
-	require.NoError(t, attacker.start("faisal@example.com"))
+	require.NoError(t, attacker.start("abualbaqa.alrundi@example.com"))
 	got := explain(t, attacker.verify(a.lastCode()))
 	require.Equal(t, connect.CodeResourceExhausted, got.code)
 	require.Equal(t, "SIGN_IN_CODES_PAUSED", got.reason, "even the right code waits, so guessing from one network gets nowhere")
 
 	owner := a.browser()
 	owner.header["X-Forwarded-For"] = "212.26.0.10"
-	require.NoError(t, owner.start("faisal@example.com"))
+	require.NoError(t, owner.start("abualbaqa.alrundi@example.com"))
 	require.NoError(t, owner.verify(a.lastCode()), "and nobody else's guessing locks the owner out")
 }
 
 func TestSigningOutEndsTheSessionAtOnce(t *testing.T) {
 	a := build(t, 100)
 	b := a.browser()
-	b.cookie[dashboard.SessionCookie] = a.signIn("faisal@example.com")
+	b.cookie[dashboard.SessionCookie] = a.signIn("abualbaqa.alrundi@example.com")
 	stolen := b.cookie[dashboard.SessionCookie]
 	_, err := b.workspace()
 	require.NoError(t, err)
@@ -285,7 +285,7 @@ func TestSessionsEndAfterAWeekUnusedOrAMonthInAll(t *testing.T) {
 
 func TestUsingASessionKeepsItAlive(t *testing.T) {
 	a := build(t, 100)
-	session := a.signIn("faisal@example.com")
+	session := a.signIn("abualbaqa.alrundi@example.com")
 	_, err := a.db.Exec(a.ctx, "UPDATE sessions SET last_used_at = NOW() - INTERVAL '2 days', idle_expires_at = NOW() + INTERVAL '5 days'")
 	require.NoError(t, err)
 
@@ -293,7 +293,7 @@ func TestUsingASessionKeepsItAlive(t *testing.T) {
 	require.NoError(t, err)
 
 	var staysForDays float64
-	require.NoError(t, a.db.QueryRow(a.ctx, "SELECT EXTRACT(EPOCH FROM idle_expires_at - NOW()) / 86400 FROM sessions s JOIN users u ON u.id = s.user_id WHERE u.email = 'faisal@example.com'").Scan(&staysForDays))
+	require.NoError(t, a.db.QueryRow(a.ctx, "SELECT EXTRACT(EPOCH FROM idle_expires_at - NOW()) / 86400 FROM sessions s JOIN users u ON u.id = s.user_id WHERE u.email = 'abualbaqa.alrundi@example.com'").Scan(&staysForDays))
 	require.InDelta(t, 7, staysForDays, 0.01)
 }
 
@@ -305,7 +305,7 @@ func TestNoOtherWebsiteMayCallTheDashboardAPI(t *testing.T) {
 	require.Equal(t, connect.CodePermissionDenied, got.code)
 	require.Equal(t, "DASHBOARD_ONLY", got.reason)
 
-	_, err = a.auth.StartEmailSignIn(with(a.ctx, map[string]string{"Origin": "https://evil.example"}), &authpbv1.StartEmailSignInRequest{Email: "faisal@example.com"})
+	_, err = a.auth.StartEmailSignIn(with(a.ctx, map[string]string{"Origin": "https://evil.example"}), &authpbv1.StartEmailSignInRequest{Email: "abualbaqa.alrundi@example.com"})
 	require.Equal(t, "DASHBOARD_ONLY", explain(t, err).reason, "nor send sign-in emails from it")
 
 	_, err = a.work.GetWorkspace(with(a.ctx, map[string]string{"Cookie": dashboard.SessionCookie + "=" + a.login, "Origin": dashboardOrigin}), &workspacepbv1.GetWorkspaceRequest{})
@@ -315,7 +315,7 @@ func TestNoOtherWebsiteMayCallTheDashboardAPI(t *testing.T) {
 func TestTheCodeMustBeSixDigits(t *testing.T) {
 	a := build(t, 100)
 	b := a.browser()
-	require.NoError(t, b.start("faisal@example.com"))
+	require.NoError(t, b.start("abualbaqa.alrundi@example.com"))
 	for _, bad := range []string{"", "12345", "1234567", "12345a", "١٢٣٤٥٦"} {
 		require.Equal(t, connect.CodeInvalidArgument, code(t, b.verify(bad)), bad)
 	}
@@ -355,7 +355,7 @@ func TestAnInviteOnlyFidraqSendsCodesOnlyToInvitedAddresses(t *testing.T) {
 	}
 	require.Equal(t, before+2, sent())
 
-	for _, stranger := range []string{"faisal@example.com", "salam@fidraq.co", "khalid@sub.credimax.com.bh"} {
+	for _, stranger := range []string{"abualbaqa.alrundi@example.com", "salam@fidraq.co", "khalid@sub.credimax.com.bh"} {
 		_, err := auth.StartEmailSignIn(a.ctx, &authpbv1.StartEmailSignInRequest{Email: stranger})
 		got := explain(t, err)
 		require.Equal(t, connect.CodePermissionDenied, got.code, stranger)
@@ -364,7 +364,7 @@ func TestAnInviteOnlyFidraqSendsCodesOnlyToInvitedAddresses(t *testing.T) {
 	}
 	require.Equal(t, before+2, sent(), "nothing is sent to an address that is not invited")
 
-	_, err := auth.StartEmailSignIn(with(a.ctx, map[string]string{"Accept-Language": "ar"}), &authpbv1.StartEmailSignInRequest{Email: "faisal@example.com"})
+	_, err := auth.StartEmailSignIn(with(a.ctx, map[string]string{"Accept-Language": "ar"}), &authpbv1.StartEmailSignInRequest{Email: "abualbaqa.alrundi@example.com"})
 	got := explain(t, err)
 	require.Equal(t, "ar", got.locale)
 	require.Contains(t, got.localized, "بدعوة فقط")
@@ -393,25 +393,25 @@ func TestEachIPMaySendOnlySoManySignInEmailsAMinute(t *testing.T) {
 func TestOneAddressHowEverItIsWritten(t *testing.T) {
 	a := build(t, 100)
 	first := a.browser()
-	require.NoError(t, first.start("Faisal@Example.com"))
+	require.NoError(t, first.start("Abualbaqa.alrundi@Example.com"))
 	require.NoError(t, first.verify(a.lastCode()))
 	firstUser, err := first.workspace()
 	require.NoError(t, err)
 
 	for range 9 {
-		require.NoError(t, a.browser().start("FAISAL@example.COM"))
+		require.NoError(t, a.browser().start("ABUALBAQA.ALRUNDI@example.COM"))
 	}
-	got := explain(t, a.browser().start("faisal@EXAMPLE.com"))
+	got := explain(t, a.browser().start("abualbaqa.alrundi@EXAMPLE.com"))
 	require.Equal(t, "SIGN_IN_EMAILS_EXHAUSTED", got.reason, "every spelling shares one limit")
 
 	second := a.browser()
-	second.cookie[dashboard.SessionCookie] = a.signInAfter("faisal@example.com")
+	second.cookie[dashboard.SessionCookie] = a.signInAfter("abualbaqa.alrundi@example.com")
 	secondUser, err := second.workspace()
 	require.NoError(t, err)
-	require.Equal(t, "faisal@example.com", secondUser.GetUser().GetEmail())
+	require.Equal(t, "abualbaqa.alrundi@example.com", secondUser.GetUser().GetEmail())
 	require.Equal(t, firstUser.GetUser().GetEmail(), secondUser.GetUser().GetEmail())
 	var users int
-	require.NoError(t, a.db.QueryRow(a.ctx, "SELECT COUNT(*) FROM users WHERE lower(email) = 'faisal@example.com'").Scan(&users))
+	require.NoError(t, a.db.QueryRow(a.ctx, "SELECT COUNT(*) FROM users WHERE lower(email) = 'abualbaqa.alrundi@example.com'").Scan(&users))
 	require.Equal(t, 1, users, "and one user")
 }
 
@@ -425,10 +425,10 @@ func (a *api) signInAfter(address string) string {
 func TestSigningInAgainEndsTheBrowsersEarlierSession(t *testing.T) {
 	a := build(t, 100)
 	b := a.browser()
-	b.cookie[dashboard.SessionCookie] = a.signIn("faisal@example.com")
+	b.cookie[dashboard.SessionCookie] = a.signIn("abualbaqa.alrundi@example.com")
 	earlier := b.cookie[dashboard.SessionCookie]
 
-	require.NoError(t, b.start("faisal@example.com"))
+	require.NoError(t, b.start("abualbaqa.alrundi@example.com"))
 	require.NoError(t, b.verify(a.lastCode()))
 	require.NotEqual(t, earlier, b.cookie[dashboard.SessionCookie])
 
@@ -511,10 +511,10 @@ func TestTheHourlyCleanupDeletesWhatHasEnded(t *testing.T) {
 func TestSigningOutAndStraightBackInNeedsNoWait(t *testing.T) {
 	a := build(t, 100)
 	b := a.browser()
-	require.NoError(t, b.start("faisal@example.com"))
+	require.NoError(t, b.start("abualbaqa.alrundi@example.com"))
 	require.NoError(t, b.verify(a.lastCode()))
 	require.NoError(t, b.signOut())
 
-	require.NoError(t, b.start("faisal@example.com"), "a used code leaves nothing to wait for")
+	require.NoError(t, b.start("abualbaqa.alrundi@example.com"), "a used code leaves nothing to wait for")
 	require.NoError(t, b.verify(a.lastCode()))
 }

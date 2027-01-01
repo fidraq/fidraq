@@ -2,10 +2,10 @@ import { t, type Key } from './i18n';
 import { resources } from './openapi';
 
 export const guides: { key: Key; slugs: string[] }[] = [
-  { key: 'sidebar.start', slugs: ['quickstart', 'ai-agents', 'api-keys'] },
+  { key: 'sidebar.start', slugs: ['quickstart', 'ai-agents', 'api-keys', 'how-fidraq-works'] },
   { key: 'sidebar.accept', slugs: ['checkout-modes', 'idempotency'] },
   { key: 'sidebar.after', slugs: ['webhooks', 'errors', 'going-live'] },
-  { key: 'sidebar.selfhost', slugs: ['self-host/kubernetes', 'self-host/backups', 'self-host/monitoring', 'self-host/operations'] },
+  { key: 'sidebar.selfhost', slugs: ['self-host/kubernetes', 'self-host/backups', 'self-host/monitoring', 'self-host/operations', 'self-host/what-the-chart-runs'] },
 ];
 
 export const referenceKey: Key = 'header.reference';
