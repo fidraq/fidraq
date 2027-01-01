@@ -87,9 +87,7 @@ func everyPage(c Copy) []templ.Component {
 		out = append(out, ElementPage(Element{Copy: c, Brands: Brands(brandOrder), Customer: shown, Data: map[string]any{}}))
 	}
 	out = append(out, ChallengePage(Challenge{Copy: c}))
-	for _, available := range []bool{true, false} {
-		out = append(out, LinkPage(Link{Copy: c, Summary: summary, Available: available, Error: "error", Action: "/l/plink_x"}))
-	}
+	out = append(out, LinkPage(Link{Copy: c, Summary: summary}))
 	out = append(out, LinkPage(Link{Copy: c, Summary: Summary{Preview: true}, PreviewOrigin: "https://dashboard.fidraq.test"}))
 	plain := summary
 	plain.Description = ""

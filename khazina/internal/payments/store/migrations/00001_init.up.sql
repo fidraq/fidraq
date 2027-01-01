@@ -14,7 +14,7 @@ CREATE TYPE payment_intent_status AS ENUM (
 CREATE TYPE checkout_session_status AS ENUM ('open', 'complete', 'expired', 'canceled');
 CREATE TYPE checkout_ui_mode AS ENUM ('hosted_page', 'embedded_page', 'elements');
 CREATE TYPE customer_field AS ENUM ('off', 'optional', 'required');
-CREATE TYPE payment_method_type AS ENUM ('card', 'apple_pay');
+CREATE TYPE payment_method_type AS ENUM ('card');
 CREATE TYPE payment_attempt_status AS ENUM (
     'created',
     'requires_action',

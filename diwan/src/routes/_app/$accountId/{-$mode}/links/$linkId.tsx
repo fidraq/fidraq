@@ -217,7 +217,7 @@ function Sessions({ sessions }: { sessions: CheckoutSession[] }) {
                 <TableCell>
                   <IntentState state={intent.state} />
                 </TableCell>
-                <TableCell className="max-w-56 truncate text-muted-foreground">{intent.payer?.email || session.customer?.email || session.customer?.name}</TableCell>
+                <TableCell className="max-w-56 truncate text-muted-foreground">{intent.customerDetails?.email || session.customerDetails?.email || session.customerDetails?.name}</TableCell>
                 <TableCell className="text-end text-muted-foreground tabular-nums">{formatShortDateTime(intent.createTime, now)}</TableCell>
               </TableRow>
             )

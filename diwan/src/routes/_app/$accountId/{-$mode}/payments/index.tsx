@@ -51,7 +51,7 @@ const intentsQuery = (accountId: string, mode: Mode, search: Search) =>
     accountId,
     environment: paymentsEnvironment(mode),
     states: statesOf[search.status ?? "all"],
-    payerEmail: search.email ?? "",
+    customerEmail: search.email ?? "",
     amount: search.amount ?? "",
     currencyCode: search.amount ? (search.currency ?? "") : "",
     needsAttention: search.attention === true,

@@ -83,7 +83,7 @@ func (s *service) CreateAttempt(ctx context.Context, r *checkoutpbv1.CreateAttem
 			ColorDepth:     int(r.Browser.GetColorDepth()),
 			TimeZoneOffset: int(r.Browser.GetTimeZoneOffset()),
 		},
-		Customer:       fromCustomer(r.Customer),
+		Customer:       fromCustomer(r.CustomerDetails),
 		PayerUserAgent: rpc.Header(ctx, "User-Agent"),
 	}
 	if r.TakeoverAttemptId != nil {

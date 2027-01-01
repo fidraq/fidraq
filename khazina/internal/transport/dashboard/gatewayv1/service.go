@@ -24,11 +24,11 @@ import (
 
 var (
 	environments = map[store.Environment]gatewaypbv1.Environment{
-		store.EnvironmentTest: gatewaypbv1.Environment_ENVIRONMENT_TEST,
-		store.EnvironmentLive: gatewaypbv1.Environment_ENVIRONMENT_LIVE,
+		store.EnvironmentTest: gatewaypbv1.Environment_TEST,
+		store.EnvironmentLive: gatewaypbv1.Environment_LIVE,
 	}
 	types = map[store.GatewayType]gatewaypbv1.Gateway_Type{
-		store.GatewayTypeMpgs: gatewaypbv1.Gateway_TYPE_MPGS,
+		store.GatewayTypeMpgs: gatewaypbv1.Gateway_MPGS,
 	}
 )
 
@@ -237,12 +237,12 @@ func toGateway(ctx context.Context, g *payments.Gateway) (*gatewaypbv1.Gateway, 
 }
 
 var notificationStates = map[payments.NotificationState]gatewaypbv1.Notifications_State{
-	payments.NotificationsNotSetUp:      gatewaypbv1.Notifications_STATE_NOT_SET_UP,
-	payments.NotificationsNeedPublicURL: gatewaypbv1.Notifications_STATE_NEEDS_PUBLIC_URL,
-	payments.NotificationsWaiting:       gatewaypbv1.Notifications_STATE_WAITING,
-	payments.NotificationsReceiving:     gatewaypbv1.Notifications_STATE_RECEIVING,
-	payments.NotificationsRefused:       gatewaypbv1.Notifications_STATE_REFUSED,
-	payments.NotificationsMissing:       gatewaypbv1.Notifications_STATE_MISSING,
+	payments.NotificationsNotSetUp:      gatewaypbv1.Notifications_NOT_SET_UP,
+	payments.NotificationsNeedPublicURL: gatewaypbv1.Notifications_NEEDS_PUBLIC_URL,
+	payments.NotificationsWaiting:       gatewaypbv1.Notifications_WAITING,
+	payments.NotificationsReceiving:     gatewaypbv1.Notifications_RECEIVING,
+	payments.NotificationsRefused:       gatewaypbv1.Notifications_REFUSED,
+	payments.NotificationsMissing:       gatewaypbv1.Notifications_MISSING,
 }
 
 func checkFailureMessage(ctx context.Context, g *payments.Gateway) string {

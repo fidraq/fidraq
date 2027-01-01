@@ -16,7 +16,33 @@ service PaymentSettingsService {
   // Gets an account's payment settings in one environment.
   rpc GetPaymentSettings(GetPaymentSettingsRequest) returns (PaymentSettings) {
     option (google.api.http) = {get: "/v1/paymentSettings"};
-    option (gnostic.openapi.v3.operation) = {summary: "Get payment settings"};
+    option (gnostic.openapi.v3.operation) = {
+      summary: "Get payment settings"
+      responses: {
+        response_or_reference: [
+          {
+            name: "default"
+            value: {
+              response: {
+                description: "The request was refused or failed. The HTTP status says how, and the body says why."
+                content: {
+                  additional_properties: [
+                    {
+                      name: "application/json"
+                      value: {
+                        schema: {
+                          reference: {_ref: "#/components/schemas/fidraq.payments.v1.ErrorResponse"}
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    };
   }
 
   // Changes the settings named by update_mask.
@@ -25,7 +51,33 @@ service PaymentSettingsService {
       patch: "/v1/paymentSettings"
       body: "payment_settings"
     };
-    option (gnostic.openapi.v3.operation) = {summary: "Update payment settings"};
+    option (gnostic.openapi.v3.operation) = {
+      summary: "Update payment settings"
+      responses: {
+        response_or_reference: [
+          {
+            name: "default"
+            value: {
+              response: {
+                description: "The request was refused or failed. The HTTP status says how, and the body says why."
+                content: {
+                  additional_properties: [
+                    {
+                      name: "application/json"
+                      value: {
+                        schema: {
+                          reference: {_ref: "#/components/schemas/fidraq.payments.v1.ErrorResponse"}
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    };
   }
 }
 
@@ -37,7 +89,7 @@ message PaymentSettings {
   Environment environment = 2 [
     (google.api.field_behavior) = OUTPUT_ONLY,
     (gnostic.openapi.v3.property) = {
-      example: {yaml: "ENVIRONMENT_TEST"}
+      example: {yaml: "TEST"}
     }
   ];
   // The ISO 4217 currency new payments and links start with, such as SAR.

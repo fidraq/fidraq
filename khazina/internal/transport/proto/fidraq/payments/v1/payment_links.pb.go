@@ -37,7 +37,9 @@ type CreatePaymentLinkRequest struct {
 	// The environment to create the link in.
 	// Leave it out when calling with an API key: the key decides.
 	Environment Environment `protobuf:"varint,2,opt,name=environment,proto3,enum=fidraq.payments.v1.Environment" json:"environment,omitempty"`
-	// The amount as a plain decimal, like 150.00.
+	// The amount as a plain decimal with every minor digit of the currency,
+	// like 250.00 for SAR or 15.000 for BHD. An amount without every digit is
+	// refused, so an amount meant in minor units is never taken as whole ones.
 	Amount string `protobuf:"bytes,3,opt,name=amount,proto3" json:"amount,omitempty"`
 	// The ISO 4217 currency, like SAR.
 	CurrencyCode string `protobuf:"bytes,4,opt,name=currency_code,json=currencyCode,proto3" json:"currency_code,omitempty"`
@@ -337,9 +339,7 @@ type UpdatePaymentLinkRequest struct {
 	// The new values, in the fields named by update_mask.
 	PaymentLink *PaymentLink `protobuf:"bytes,2,opt,name=payment_link,json=paymentLink,proto3" json:"payment_link,omitempty"`
 	// The fields to change: active, expire_time, or both. Naming expire_time
-	// while leaving it unset clears it. Unset means every field payment_link
-	// sets to a non-default value, so turning a link off (active false) needs
-	// active named here.
+	// while leaving it unset clears it. Unset means every field that is set.
 	UpdateMask    *fieldmaskpb.FieldMask `protobuf:"bytes,3,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -433,15 +433,43 @@ const file_fidraq_payments_v1_payment_links_proto_rawDesc = "" +
 	"\x0fpayment_link_id\x18\x01 \x01(\tB\"\xe2A\x01\x02\xbaH\x1br\x192\x17^plink_[0-9A-Za-z]{22}$R\rpaymentLinkId\x12H\n" +
 	"\fpayment_link\x18\x02 \x01(\v2\x1f.fidraq.payments.v1.PaymentLinkB\x04\xe2A\x01\x02R\vpaymentLink\x12A\n" +
 	"\vupdate_mask\x18\x03 \x01(\v2\x1a.google.protobuf.FieldMaskB\x04\xe2A\x01\x01R\n" +
-	"updateMask2\xed\a\n" +
-	"\x12PaymentLinkService\x12\xda\x03\n" +
-	"\x11CreatePaymentLink\x12,.fidraq.payments.v1.CreatePaymentLinkRequest\x1a\x1f.fidraq.payments.v1.PaymentLink\"\xf5\x02\xbaG\xd6\x02\x12\x15Create a payment link2\xbc\x02\n" +
+	"updateMask2\xe7\r\n" +
+	"\x12PaymentLinkService\x12\x97\x05\n" +
+	"\x11CreatePaymentLink\x12,.fidraq.payments.v1.CreatePaymentLinkRequest\x1a\x1f.fidraq.payments.v1.PaymentLink\"\xb2\x04\xbaG\x93\x04\x12\x15Create a payment link2\xbc\x02\n" +
 	"\xb9\x02\n" +
 	"\x0fIdempotency-Key\x12\x06header\x1a\x8a\x02A key to retry this create safely, instead of idempotency_key in the body: 1 to 255 printable ASCII characters, kept 24 hours. The same key with the same request returns what the first one made; with a different request it is refused. A UUID key matches in any case.R\x11\n" +
-	"\x0fx\xff\x01\x80\x01\x01\xca\x01\x06string\x82\xd3\xe4\x93\x02\x15:\x01*\"\x10/v1/paymentLinks\x12\x9f\x01\n" +
-	"\x0eGetPaymentLink\x12).fidraq.payments.v1.GetPaymentLinkRequest\x1a\x1f.fidraq.payments.v1.PaymentLink\"A\xbaG\x14\x12\x12Get a payment link\x82\xd3\xe4\x93\x02$\x12\"/v1/paymentLinks/{payment_link_id}\x12\x9e\x01\n" +
-	"\x10ListPaymentLinks\x12+.fidraq.payments.v1.ListPaymentLinksRequest\x1a,.fidraq.payments.v1.ListPaymentLinksResponse\"/\xbaG\x14\x12\x12List payment links\x82\xd3\xe4\x93\x02\x12\x12\x10/v1/paymentLinks\x12\xb6\x01\n" +
-	"\x11UpdatePaymentLink\x12,.fidraq.payments.v1.UpdatePaymentLinkRequest\x1a\x1f.fidraq.payments.v1.PaymentLink\"R\xbaG\x17\x12\x15Update a payment link\x82\xd3\xe4\x93\x022:\fpayment_link2\"/v1/paymentLinks/{payment_link_id}B\xee\x01\n" +
+	"\x0fx\xff\x01\x80\x01\x01\xca\x01\x06stringB\xba\x01\x12\xb7\x01\n" +
+	"\adefault\x12\xab\x01\n" +
+	"\xa8\x01\n" +
+	"SThe request was refused or failed. The HTTP status says how, and the body says why.\x1aQ\n" +
+	"O\n" +
+	"\x10application/json\x12;\n" +
+	"9\x127\n" +
+	"5#/components/schemas/fidraq.payments.v1.ErrorResponse\x82\xd3\xe4\x93\x02\x15:\x01*\"\x10/v1/paymentLinks\x12\xde\x02\n" +
+	"\x0eGetPaymentLink\x12).fidraq.payments.v1.GetPaymentLinkRequest\x1a\x1f.fidraq.payments.v1.PaymentLink\"\xff\x01\xbaG\xd1\x01\x12\x12Get a payment linkB\xba\x01\x12\xb7\x01\n" +
+	"\adefault\x12\xab\x01\n" +
+	"\xa8\x01\n" +
+	"SThe request was refused or failed. The HTTP status says how, and the body says why.\x1aQ\n" +
+	"O\n" +
+	"\x10application/json\x12;\n" +
+	"9\x127\n" +
+	"5#/components/schemas/fidraq.payments.v1.ErrorResponse\x82\xd3\xe4\x93\x02$\x12\"/v1/paymentLinks/{payment_link_id}\x12\xdd\x02\n" +
+	"\x10ListPaymentLinks\x12+.fidraq.payments.v1.ListPaymentLinksRequest\x1a,.fidraq.payments.v1.ListPaymentLinksResponse\"\xed\x01\xbaG\xd1\x01\x12\x12List payment linksB\xba\x01\x12\xb7\x01\n" +
+	"\adefault\x12\xab\x01\n" +
+	"\xa8\x01\n" +
+	"SThe request was refused or failed. The HTTP status says how, and the body says why.\x1aQ\n" +
+	"O\n" +
+	"\x10application/json\x12;\n" +
+	"9\x127\n" +
+	"5#/components/schemas/fidraq.payments.v1.ErrorResponse\x82\xd3\xe4\x93\x02\x12\x12\x10/v1/paymentLinks\x12\xf5\x02\n" +
+	"\x11UpdatePaymentLink\x12,.fidraq.payments.v1.UpdatePaymentLinkRequest\x1a\x1f.fidraq.payments.v1.PaymentLink\"\x90\x02\xbaG\xd4\x01\x12\x15Update a payment linkB\xba\x01\x12\xb7\x01\n" +
+	"\adefault\x12\xab\x01\n" +
+	"\xa8\x01\n" +
+	"SThe request was refused or failed. The HTTP status says how, and the body says why.\x1aQ\n" +
+	"O\n" +
+	"\x10application/json\x12;\n" +
+	"9\x127\n" +
+	"5#/components/schemas/fidraq.payments.v1.ErrorResponse\x82\xd3\xe4\x93\x022:\fpayment_link2\"/v1/paymentLinks/{payment_link_id}B\xee\x01\n" +
 	"\x16com.fidraq.payments.v1B\x11PaymentLinksProtoP\x01ZWgithub.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/payments/v1;paymentsv1\xa2\x02\x03FPX\xaa\x02\x12Fidraq.Payments.V1\xca\x02\x12Fidraq\\Payments\\V1\xe2\x02\x1eFidraq\\Payments\\V1\\GPBMetadata\xea\x02\x14Fidraq::Payments::V1b\x06proto3"
 
 var (

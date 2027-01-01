@@ -8,12 +8,15 @@ import { referenceKey } from '../../lib/sidebar';
 const auth = `curl ${apiBase}/v1/paymentIntents \\\n  -u "$FIDRAQ_SECRET_KEY:"`;
 const error = JSON.stringify(
   {
-    code: 3,
-    message: 'There is no field named "metdata".',
-    details: [
-      { '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'FIELD_UNKNOWN', domain: 'fidraq.com', metadata: { field: 'metdata' } },
-      { '@type': 'type.googleapis.com/google.rpc.LocalizedMessage', locale: 'en', message: 'There is no field named "metdata".' },
-    ],
+    error: {
+      code: 400,
+      status: 'INVALID_ARGUMENT',
+      message: 'There is no field named "metdata".',
+      details: [
+        { '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'FIELD_UNKNOWN', domain: 'fidraq.com', metadata: { field: 'metdata' } },
+        { '@type': 'type.googleapis.com/google.rpc.LocalizedMessage', locale: 'en', message: 'There is no field named "metdata".' },
+      ],
+    },
   },
   null,
   2,
@@ -39,7 +42,9 @@ const error = JSON.stringify(
         <h2>Retries</h2>
         <p>Send an <code>Idempotency-Key</code> header on creates, so a retry never makes a second object. See <a href="/idempotency/">Retrying safely</a>.</p>
         <h2>Errors</h2>
-        <p>A refused call answers with an HTTP status and a Google-style status body. Decide on <code>details[].reason</code>; show the localized message. See <a href="/errors/">Errors</a>.</p>
+        <p>A refused call answers with an HTTP status and a Google-style error body. Decide on <code>error.details[].reason</code>; show the localized message. See <a href="/errors/">Errors</a>.</p>
+        <h2>Changes</h2>
+        <p>Before 1.0, a release may change the API, and the <a href="https://github.com/fidraq/fidraq/blob/main/CHANGELOG.md">changelog</a> lists every change.</p>
         <h2>For agents</h2>
         <p>The whole API is described in <a href="/openapi/payments-v1.yaml">OpenAPI 3.1</a>, and every page here is also plain Markdown: add <code>.md</code> to its address.</p>
       </div>

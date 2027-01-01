@@ -79,16 +79,16 @@ func (c *core) inIntent(ctx context.Context, intentID uuid.UUID, fn func(l *lock
 	defer tx.Rollback(ctx)
 	q := c.queries.WithTx(tx)
 
-	now, err := q.Now(ctx)
-	if err != nil {
-		return fmt.Errorf("read database time: %w", err)
-	}
 	intent, err := q.LockPaymentIntent(ctx, intentID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNotFound
 	}
 	if err != nil {
 		return fmt.Errorf("lock intent: %w", err)
+	}
+	now, err := q.NowAfterLocking(ctx)
+	if err != nil {
+		return fmt.Errorf("read database time: %w", err)
 	}
 	trace.SpanFromContext(ctx).SetAttributes(
 		attribute.String("fidraq.intent_id", publicid.Encode(publicid.Intent, intent.ID)),
@@ -217,6 +217,7 @@ func (l *locked) write(ctx context.Context, c attemptChange) (store.PaymentAttem
 		return store.PaymentAttempt{}, err
 	}
 	p := c.next
+	p.UpdatedAt = l.now
 	if p.ID != from.ID || p.Version != from.Version || c.from.Version != from.Version {
 		return store.PaymentAttempt{}, fmt.Errorf("%w: attempt %s changed from version %d, the row is at %d", errStaleChange, from.ID, c.from.Version, from.Version)
 	}
@@ -300,6 +301,7 @@ func (l *locked) writeIntent(ctx context.Context, change func(*store.UpdatePayme
 	}
 	change(&p)
 	p.ID = l.intent.ID
+	p.UpdatedAt = l.now
 	intent, err := l.q.UpdatePaymentIntentStatus(ctx, p)
 	if err != nil {
 		return fmt.Errorf("update intent: %w", err)
@@ -322,6 +324,7 @@ func (l *locked) writeSession(ctx context.Context, status store.CheckoutSessionS
 		Status:      status,
 		CompletedAt: l.session.CompletedAt,
 		CanceledAt:  l.session.CanceledAt,
+		UpdatedAt:   l.now,
 	}
 	switch status {
 	case store.CheckoutSessionStatusComplete:

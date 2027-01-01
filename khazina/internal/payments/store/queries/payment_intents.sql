@@ -1,6 +1,6 @@
 -- name: CreatePaymentIntent :one
-INSERT INTO payment_intents (account_id, environment, amount_minor, currency, description, external_id, metadata)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO payment_intents (account_id, environment, amount_minor, currency, description, external_id, metadata, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)
 RETURNING *;
 
 -- name: GetPaymentIntent :one
@@ -56,6 +56,6 @@ SET status = sqlc.arg(status),
     cancellation_reason = sqlc.narg(cancellation_reason),
     succeeded_at = sqlc.narg(succeeded_at),
     canceled_at = sqlc.narg(canceled_at),
-    updated_at = NOW()
+    updated_at = sqlc.arg(updated_at)
 WHERE id = sqlc.arg(id)
 RETURNING *;

@@ -1,5 +1,5 @@
-import { chromium } from '@playwright/test';
-import { CheckoutSession_State, PaymentIntent_State, UiMode } from '@fidraq/proto/fidraq/payments/v1/types_pb';
+import { chromium, devices } from '@playwright/test';
+import { CheckoutSession_State, PaymentIntent_State, CheckoutSession_UiMode } from '@fidraq/proto/fidraq/payments/v1/types_pb';
 import { Notifications_State } from '@fidraq/proto/fidraq/dashboard/gateway/v1/gateway_pb';
 import { test, expect } from '../fixtures/test';
 import { tunnelHeaders } from '../fixtures/edge';
@@ -18,11 +18,15 @@ import {
   fillDetails,
   frictionlessCard,
   gatewayUpdates,
+  layoutShift,
+  linkSessions,
   passChallenge,
   paymentElement,
   paymentLink,
   sandboxMerchant,
+  turnOffLink,
   watchForPolicyViolations,
+  watchLayoutShift,
 } from '../fixtures/fidraq';
 
 test('a customer pays a checkout with a 3-D Secure card through the MPGS sandbox', async ({ page }, info) => {
@@ -74,27 +78,118 @@ test('a customer pays a checkout with a 3-D Secure card through the MPGS sandbox
   expect(violations).toEqual([]);
 });
 
-test('a customer opens a payment link in Arabic and lands on its checkout', async ({ page }, info) => {
+test('a customer opens a payment link in Arabic and gets its card form on that same page, which a reload keeps', async ({ page }, info) => {
   const merchant = await sandboxMerchant();
-  const link = await paymentLink(merchant, '5', 'اشتراك النادي الشهري');
+  const link = await paymentLink(merchant, '5.000', 'اشتراك النادي الشهري');
   const violations = await watchForPolicyViolations(page);
+  const loads: string[] = [];
+  page.on('request', (request) => {
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) loads.push(request.url());
+  });
 
   await page.goto(`${link.url}?lang=ar`);
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   await expect(page.getByText('اشتراك النادي الشهري')).toBeVisible();
-  await page.screenshot({ path: info.outputPath('link-ar.png'), fullPage: true });
+  await expect(page.locator('[data-pay-label]')).toHaveText('ادفع \u20685.000 د.ب.\u200f\u2069');
 
-  await expect(page.locator('input'), 'the link page asks nothing; the checkout does').toHaveCount(0);
-  await page.locator('form.pay button[type="submit"]').click();
-
-  await expect(page).toHaveURL(/\/c\/cs_[^?]+\?lang=ar$/);
-  await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
+  await expect(page, 'once the page opens its checkout, the address is that checkout, in the same language').toHaveURL(/\/c\/cs_[^?]+\?lang=ar$/);
+  const sessionId = new URL(page.url()).pathname.split('/')[2];
   await cardFormReady(page);
+  await expect(page.locator('[data-pay]'), 'Pay is ready with the card form').toBeEnabled();
+  expect(loads, 'the browser loaded one page; the checkout came to it').toEqual([`${link.url}?lang=ar`]);
+  expect(await linkSessions(merchant, link.id), 'one visit, one checkout').toEqual([sessionId]);
   await expect(paymentElement(page).getByLabel('البريد الإلكتروني'), "the link's details are asked inside the payment element").toBeVisible();
   await expect(paymentElement(page).getByLabel('الاسم على البطاقة')).toBeVisible();
   await expect(paymentElement(page).locator('html')).toHaveAttribute('dir', 'rtl');
-  await page.screenshot({ path: info.outputPath('checkout-ar.png'), fullPage: true });
+  await page.screenshot({ path: info.outputPath('link-ar.png'), fullPage: true });
+  await expect(page.locator('footer a.language'), 'switching the language stays on this checkout').toHaveAttribute('href', `/c/${sessionId}?lang=en`);
+
+  await page.reload();
+  await expect(page).toHaveURL(new RegExp(`/c/${sessionId}\\?lang=ar$`));
+  await cardFormReady(page);
+  expect(await linkSessions(merchant, link.id), 'a reload stays on the same checkout').toEqual([sessionId]);
   expect(violations).toEqual([]);
+});
+
+test('the first screen of a link and of a checkout never moves while the card form loads', async ({ page }) => {
+  test.setTimeout(240000);
+  const merchant = await sandboxMerchant();
+  const link = await paymentLink(merchant, '6.000', 'Order 1013');
+  const session = await checkoutSession(merchant, '6.000', 'Order 1014');
+  await watchLayoutShift(page);
+  const measured: string[] = [];
+  for (const [name, url] of [['link', link.url], ['checkout', session.url]]) {
+    for (const [device, width, height] of [['phone', 390, 844], ['desktop', 1440, 900]] as const) {
+      for (const [lang, scheme] of [['en', 'light'], ['ar', 'dark']] as const) {
+        await page.setViewportSize({ width, height });
+        await page.emulateMedia({ colorScheme: scheme });
+        await page.goto(`${url}?lang=${lang}`);
+        await cardFormReady(page);
+        await expect(page.locator('[data-pay]')).toBeEnabled();
+        await expect(page.locator('.element-placeholder'), 'the card form took the placeholder\'s place').toHaveCount(0);
+        const shift = await layoutShift(page);
+        measured.push(`${name} ${device} ${lang} ${scheme}: ${shift.toFixed(4)}`);
+        expect(shift, `${name} on a ${device} in ${lang}: the page is drawn at its final size before the card form arrives`).toBeLessThan(0.01);
+      }
+    }
+  }
+  console.log(`layout shift while the card form loads\n${measured.join('\n')}`);
+});
+
+test.describe('on a phone', () => {
+  const { defaultBrowserType: _, ...phone } = devices['iPhone 15 Pro'];
+  test.use(phone);
+
+  test('only the card box with the cursor looks focused, and none once the cursor leaves the card', async ({ page }) => {
+    const merchant = await sandboxMerchant();
+    const session = await checkoutSession(merchant, '2.000', 'Order 1015');
+    const focused = paymentElement(page).locator('.cell[data-focus]');
+
+    await page.goto(session.url);
+    await cardFormReady(page);
+    await fillDetails(page);
+    await fillCard(paymentElement(page), frictionlessCard);
+    await expect(focused, 'the security code has the cursor, and only it looks focused').toHaveCount(1);
+    await expect(focused).toHaveClass(/\bcvc\b/);
+    await page.locator('[data-pay]').focus();
+
+    await expect(focused, 'with the cursor on Pay, no card box looks focused').toHaveCount(0);
+  });
+});
+
+test('a link turned off while its page was loading says so on the page and opens nothing', async ({ page }) => {
+  const merchant = await sandboxMerchant();
+  const link = await paymentLink(merchant, '4.000', 'Order 1012');
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(`${link.url}`, async (route) => {
+    if (route.request().method() === 'POST') await held;
+    await route.fallback();
+  });
+
+  await page.goto(link.url);
+  await expect(page.getByText('Order 1012')).toBeVisible();
+  await turnOffLink(merchant, link.id);
+  release();
+
+  await expect(page.locator('[data-banner]'), "the server's own words for a link that was turned off").toHaveText('This payment link is not active.');
+  await expect(page.locator('[data-pay]'), 'nothing to pay with, so Pay stays off').toBeDisabled();
+  expect(new URL(page.url()).pathname).toBe(new URL(link.url).pathname);
+  await expect(paymentElement(page).locator('body')).toHaveCount(0);
+  expect(await linkSessions(merchant, link.id)).toEqual([]);
+});
+
+test('a chat app fetching a payment link for its preview opens no checkout', async () => {
+  const merchant = await sandboxMerchant();
+  const link = await paymentLink(merchant, '3.000', 'Najdi dates, 1 kg');
+
+  const preview = await fetch(link.url, { headers: { ...tunnelHeaders(), 'User-Agent': 'WhatsApp/2.24.1 A' } });
+
+  expect(preview.status).toBe(200);
+  const body = await preview.text();
+  expect(body, 'the preview still gets the title and picture').toContain('<meta property="og:title"');
+  expect(body).toContain('<meta property="og:image"');
+  expect(await linkSessions(merchant, link.id), 'fetching the page runs no script, so nothing opens').toEqual([]);
 });
 
 test("the checkout footer links the operator's own terms and privacy pages, in the page's language", async ({ page, request }) => {
@@ -109,7 +204,7 @@ test("the checkout footer links the operator's own terms and privacy pages, in t
     await expect(footer.locator('a[href*="fidraq.com"]'), "a self-hosted checkout never shows Fidraq's own terms").toHaveCount(0);
   }
 
-  const link = await paymentLink(merchant, '2', 'Order 1011');
+  const link = await paymentLink(merchant, '2.000', 'Order 1011');
   for (const url of [link.url, new URL('/c/cs_0000000000000000000000', session.url).href]) {
     await page.goto(url);
     await expect(page.locator('footer a.legal'), url).toHaveCount(2);
@@ -195,6 +290,7 @@ test('a second tab sees the payment in progress and takes over after the first c
   await expect(first.locator('[data-screen="pay"]')).toBeVisible({ timeout: 30000 });
   await expect(first.locator('[data-banner]')).toBeVisible();
   await expect(second.locator('[data-screen="pay"]')).toBeVisible({ timeout: 30000 });
+  await expect(second.locator('[data-payment-element]'), 'the card form comes back with the pay screen').toBeVisible();
   await cardFormReady(second);
   expect([...firstViolations, ...secondViolations]).toEqual([]);
 });
@@ -252,6 +348,57 @@ test('the card fields light up, move on by themselves and say what is wrong', as
   await expect(element.locator('input[name="name"]')).toHaveValue('');
 });
 
+test("the cursor stays in the security code when the gateway's own focus check runs just as the date is completed", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (!location.pathname.endsWith('/element')) return;
+    const checks: Array<() => void> = [];
+    const every = window.setInterval.bind(window);
+    const held = window as unknown as { holdFocusChecks: boolean; runFocusChecks: () => void };
+    held.holdFocusChecks = false;
+    held.runFocusChecks = () => checks.forEach((check) => check());
+    window.setInterval = ((run: () => void, ms?: number) => {
+      if (!String(run).includes('activeElement')) return every(run, ms);
+      checks.push(run);
+      return every(() => {
+        if (!held.holdFocusChecks) run();
+      }, ms);
+    }) as typeof window.setInterval;
+  });
+  const merchant = await sandboxMerchant();
+  const session = await checkoutSession(merchant, '1.000', 'Order 3011');
+  await page.goto(session.url);
+  await cardFormReady(page);
+  const element = paymentElement(page);
+  const watched = await element.locator('body').evaluate(() => {
+    const held = window as unknown as { holdFocusChecks: boolean; runFocusChecks: () => void; PaymentSession: { setFocus: (field: string) => void } };
+    const gateway = held.PaymentSession;
+    const setFocus = gateway.setFocus;
+    gateway.setFocus = (field) => {
+      setFocus.call(gateway, field);
+      if (held.holdFocusChecks && field === 'card.securityCode') held.runFocusChecks();
+    };
+    return gateway.setFocus !== setFocus;
+  });
+  expect(watched, "the test runs the gateway's focus check right after the page asks for the security code").toBe(true);
+
+  const month = cardField(element, 'expiry-month');
+  await month.click();
+  await month.pressSequentially('1', { delay: 20 });
+  await expect(element.locator('[data-cell~="expiryMonth"]')).toHaveAttribute('data-focus', 'expiryMonth');
+  await element.locator('body').evaluate(() => {
+    (window as unknown as { holdFocusChecks: boolean }).holdFocusChecks = true;
+  });
+  await month.pressSequentially('2', { delay: 20 });
+  await expect(element.locator('[data-cell~="expiryYear"]')).toHaveAttribute('data-focus', 'expiryYear', { timeout: 5000 });
+  await page.keyboard.type('39', { delay: 20 });
+  const code = element.locator('[data-cell~="securityCode"]');
+  await expect(code).toHaveAttribute('data-focus', 'securityCode', { timeout: 5000 });
+  await page.keyboard.type('123', { delay: 20 });
+  await expect(cardField(element, 'security-code'), 'the code lands in its own box, not over the year').toHaveValue('123');
+  await expect(cardField(element, 'expiry-year')).toHaveValue('39');
+  await expect(code).toHaveAttribute('data-focus', 'securityCode');
+});
+
 test('Escape closes the bank window and cancels the attempt, so the customer can pay again', async ({ page }) => {
   const merchant = await sandboxMerchant();
   const session = await checkoutSession(merchant, '1.500', 'Order 3002');
@@ -303,7 +450,7 @@ test('a correct card typed fast never flashes red while the bank checks the numb
 
 test('after paying on the hosted page the customer lands back on the shop with the session id', async ({ page }) => {
   const merchant = await sandboxMerchant();
-  const session = await checkoutSession(merchant, '1.250', 'Order 4004', UiMode.HOSTED_PAGE, 'https://shop.example/orders/{CHECKOUT_SESSION_ID}');
+  const session = await checkoutSession(merchant, '1.250', 'Order 4004', CheckoutSession_UiMode.HOSTED_PAGE, 'https://shop.example/orders/{CHECKOUT_SESSION_ID}');
   const landing = `https://shop.example/orders/${session.id}`;
   await page.route('https://shop.example/**', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Order 4004</title><p>Thank you</p>' }));
 

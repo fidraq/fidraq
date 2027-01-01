@@ -31,22 +31,22 @@ const (
 	// Never valid in a request.
 	Environment_ENVIRONMENT_UNSPECIFIED Environment = 0
 	// Test payments.
-	Environment_ENVIRONMENT_TEST Environment = 1
+	Environment_TEST Environment = 1
 	// Real payments.
-	Environment_ENVIRONMENT_LIVE Environment = 2
+	Environment_LIVE Environment = 2
 )
 
 // Enum value maps for Environment.
 var (
 	Environment_name = map[int32]string{
 		0: "ENVIRONMENT_UNSPECIFIED",
-		1: "ENVIRONMENT_TEST",
-		2: "ENVIRONMENT_LIVE",
+		1: "TEST",
+		2: "LIVE",
 	}
 	Environment_value = map[string]int32{
 		"ENVIRONMENT_UNSPECIFIED": 0,
-		"ENVIRONMENT_TEST":        1,
-		"ENVIRONMENT_LIVE":        2,
+		"TEST":                    1,
+		"LIVE":                    2,
 	}
 )
 
@@ -358,11 +358,11 @@ const file_fidraq_dashboard_activity_v1_activity_proto_rawDesc = "" +
 	"todayCount\x12-\n" +
 	"\x0fyesterday_count\x18\x05 \x01(\x05B\x04\xe2A\x01\x03R\x0eyesterdayCount\x126\n" +
 	"\x14today_hourly_amounts\x18\x06 \x03(\tB\x04\xe2A\x01\x03R\x12todayHourlyAmounts\x12>\n" +
-	"\x18yesterday_hourly_amounts\x18\a \x03(\tB\x04\xe2A\x01\x03R\x16yesterdayHourlyAmounts*V\n" +
+	"\x18yesterday_hourly_amounts\x18\a \x03(\tB\x04\xe2A\x01\x03R\x16yesterdayHourlyAmounts*>\n" +
 	"\vEnvironment\x12\x1b\n" +
-	"\x17ENVIRONMENT_UNSPECIFIED\x10\x00\x12\x14\n" +
-	"\x10ENVIRONMENT_TEST\x10\x01\x12\x14\n" +
-	"\x10ENVIRONMENT_LIVE\x10\x022\xb7\x01\n" +
+	"\x17ENVIRONMENT_UNSPECIFIED\x10\x00\x12\b\n" +
+	"\x04TEST\x10\x01\x12\b\n" +
+	"\x04LIVE\x10\x022\xb7\x01\n" +
 	"\x0fActivityService\x12\xa3\x01\n" +
 	"\x12GetActivitySummary\x127.fidraq.dashboard.activity.v1.GetActivitySummaryRequest\x1a-.fidraq.dashboard.activity.v1.ActivitySummary\"%\x82\xd3\xe4\x93\x02\x1f\x12\x1d/dashboard/v1/activitySummaryB\xa7\x02\n" +
 	" com.fidraq.dashboard.activity.v1B\rActivityProtoP\x01Zagithub.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/dashboard/activity/v1;activityv1\xa2\x02\x03FDA\xaa\x02\x1cFidraq.Dashboard.Activity.V1\xca\x02\x1cFidraq\\Dashboard\\Activity\\V1\xe2\x02(Fidraq\\Dashboard\\Activity\\V1\\GPBMetadata\xea\x02\x1fFidraq::Dashboard::Activity::V1b\x06proto3"

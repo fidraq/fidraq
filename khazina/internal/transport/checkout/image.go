@@ -257,7 +257,7 @@ func (p *Pages) sessionImage(w http.ResponseWriter, r *http.Request) {
 		imageError(w, http.StatusNotFound)
 		return
 	}
-	view, err := p.sessions.View(payments.WithCaller(ctx, payments.Customer{SessionID: sessionID}), payments.ViewCheckoutSessionRequest{ID: sessionID})
+	view, err := p.sessions.View(payments.WithCaller(ctx, payments.Customer{SessionID: sessionID, Key: payments.OwnPage{}}), payments.ViewCheckoutSessionRequest{ID: sessionID})
 	if err != nil {
 		p.imageFailed(w, ctx, err)
 		return

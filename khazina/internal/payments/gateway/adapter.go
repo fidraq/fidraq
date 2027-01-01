@@ -35,10 +35,7 @@ type Capabilities struct {
 
 type MethodType string
 
-const (
-	MethodCard     MethodType = "card"
-	MethodApplePay MethodType = "apple_pay"
-)
+const MethodCard MethodType = "card"
 
 type Intent struct {
 	ID          uuid.UUID

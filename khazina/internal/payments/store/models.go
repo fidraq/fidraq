@@ -702,8 +702,7 @@ func AllPaymentIntentStatusValues() []PaymentIntentStatus {
 type PaymentMethodType string
 
 const (
-	PaymentMethodTypeCard     PaymentMethodType = "card"
-	PaymentMethodTypeApplePay PaymentMethodType = "apple_pay"
+	PaymentMethodTypeCard PaymentMethodType = "card"
 )
 
 func (e *PaymentMethodType) Scan(src interface{}) error {
@@ -743,8 +742,7 @@ func (ns NullPaymentMethodType) Value() (driver.Value, error) {
 
 func (e PaymentMethodType) Valid() bool {
 	switch e {
-	case PaymentMethodTypeCard,
-		PaymentMethodTypeApplePay:
+	case PaymentMethodTypeCard:
 		return true
 	}
 	return false
@@ -753,7 +751,6 @@ func (e PaymentMethodType) Valid() bool {
 func AllPaymentMethodTypeValues() []PaymentMethodType {
 	return []PaymentMethodType{
 		PaymentMethodTypeCard,
-		PaymentMethodTypeApplePay,
 	}
 }
 

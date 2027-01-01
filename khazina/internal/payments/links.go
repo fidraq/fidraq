@@ -136,7 +136,7 @@ type linkInput struct {
 func (r CreatePaymentLinkRequest) clean() (linkInput, error) {
 	in := linkInput{ExpiresAt: r.ExpiresAt}
 	var err error
-	if in.Amount, in.Currency, err = r.Money.parse(); err != nil {
+	if in.Amount, in.Currency, err = r.Money.exact(); err != nil {
 		return in, err
 	}
 	if in.Description, err = validLines("description", r.Description, maxDescription); err != nil {
@@ -264,7 +264,11 @@ func (l *Links) Update(ctx context.Context, r UpdatePaymentLinkRequest) (*Paymen
 		if err != nil {
 			return notFound(err, "lock link")
 		}
-		p := store.UpdatePaymentLinkParams{ID: current.ID, IsActive: current.IsActive, ExpiresAt: current.ExpiresAt}
+		now, err := q.NowAfterLocking(ctx)
+		if err != nil {
+			return fmt.Errorf("read the clock: %w", err)
+		}
+		p := store.UpdatePaymentLinkParams{ID: current.ID, IsActive: current.IsActive, ExpiresAt: current.ExpiresAt, UpdatedAt: now}
 		if r.IsActive != nil {
 			p.IsActive = *r.IsActive
 		}
@@ -304,7 +308,7 @@ func (l *Links) Open(ctx context.Context, r OpenPaymentLinkRequest) (*CheckoutSe
 		if err != nil {
 			return notFound(err, "lock link")
 		}
-		now, err := q.Now(ctx)
+		now, err := q.NowAfterLocking(ctx)
 		if err != nil {
 			return fmt.Errorf("read the clock: %w", err)
 		}
@@ -322,6 +326,7 @@ func (l *Links) Open(ctx context.Context, r OpenPaymentLinkRequest) (*CheckoutSe
 			LinkID:      &link.ID,
 			Fields:      fieldsOf(link.NameField, link.EmailField, link.PhoneField),
 			ExpiresAt:   expiresAt,
+			Now:         now,
 			UIMode:      store.CheckoutUiModeHostedPage,
 		})
 		return err

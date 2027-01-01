@@ -234,3 +234,23 @@ func TestFailuresAreStoredAsCodesNeverRawErrors(t *testing.T) {
 	d := b.run(b.delivery(), 1)
 	require.Equal(t, "not_public", *d.Error, "no address or Go error text reaches the merchant")
 }
+
+func TestADeliveryIsStampedWhenItHeldItsLocks(t *testing.T) {
+	b := newBench(t)
+	id := b.delivery()
+	b.worker.db = testutil.HoldingPool(t, b.db)
+
+	ctx, held := testutil.HoldAfterBegin(t, b.ctx, b.db)
+	done := make(chan error, 1)
+	go func() {
+		done <- b.worker.Work(ctx, &river.Job[DeliverArgs]{JobRow: &rivertype.JobRow{Attempt: 1, MaxAttempts: jobRetries}, Args: DeliverArgs{DeliveryID: id, Attempt: 1}})
+	}()
+	waited := held.Begun()
+	held.Release()
+	require.NoError(t, <-done)
+
+	row, err := b.q.GetDeliveryForSend(b.ctx, id)
+	require.NoError(t, err)
+	require.Equal(t, store.WebhookDeliveryStatusSucceeded, row.WebhookDelivery.Status)
+	require.True(t, row.WebhookDelivery.LastAttemptAt.After(waited), "the attempt is stamped after the wait, not when its transaction began")
+}

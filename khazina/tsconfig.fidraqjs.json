@@ -1,0 +1,24 @@
+{
+  "compilerOptions": {
+    "target": "es2023",
+    "lib": [
+      "ES2023",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "types": [],
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "strict": false
+  },
+  "files": [
+    "internal/transport/checkout/pages/types/gateway.d.ts",
+    "internal/transport/checkout/pages/assets/fidraq.d.ts",
+    "internal/transport/checkout/pages/assets/fidraq.js",
+    "internal/transport/checkout/pages/assets/element.js",
+    "internal/transport/checkout/pages/assets/hosted.js"
+  ]
+}

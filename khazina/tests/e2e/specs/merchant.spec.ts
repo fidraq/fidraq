@@ -1,6 +1,7 @@
+import { randomUUID } from 'crypto';
 import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures/test';
-import { cardFormReady, expectPaid, fillCard, fillDetails, frictionlessCard, paidAttempt, paymentElement, sandboxMerchant, watchForPolicyViolations } from '../fixtures/fidraq';
+import { cardFormReady, expectPaid, fillCard, fillDetails, frictionlessCard, paidAttempt, paymentElement, publishableKey, sandboxMerchant, watchForPolicyViolations } from '../fixtures/fidraq';
 import { copy, dashboard, expectHome, signInThroughDashboard } from '../fixtures/dashboard';
 
 const sandboxMerchantEmail = 'sandbox-merchant@example.com';
@@ -18,13 +19,14 @@ test('a merchant sells through a payment link and sees the payment in the dashbo
   await signInThroughDashboard(page, 'en', sandboxMerchantEmail);
   await expectHome(page, 'en');
   const testMode = `${dashboard()}/${merchant.accountId}/test`;
+  const item = `Saudi coffee, 250 g, batch ${randomUUID().slice(0, 8)}`;
 
   await page.goto(`${testMode}/settings/gateways`);
   await expect(page.getByText('Credimax sandbox')).toBeVisible();
   await expect(page.getByText(t('gateway_active')).first()).toBeVisible();
 
   await page.goto(`${testMode}/links/new`);
-  await page.getByLabel(t('link_what')).fill('Saudi coffee, 250 g');
+  await page.getByLabel(t('link_what')).fill(item);
   await page.getByLabel(t('link_price')).fill('1.250');
   await page.getByRole('button', { name: t('link_create_submit') }).click();
   await page.waitForURL((url) => /\/links\/[^/]+$/.test(url.pathname) && !url.pathname.endsWith('/links/new'));
@@ -34,12 +36,14 @@ test('a merchant sells through a payment link and sees the payment in the dashbo
 
   const shopper = await context.newPage();
   await shopper.goto(linkUrl);
-  await expect(shopper.getByText('Saudi coffee, 250 g')).toBeVisible();
-  await shopper.locator('form.pay button[type="submit"]').click();
+  await expect(shopper.getByText(item)).toBeVisible();
   await expect(shopper).toHaveURL(/\/c\/cs_/);
   await cardFormReady(shopper);
   await fillDetails(shopper);
   await fillCard(paymentElement(shopper), frictionlessCard);
+  await expect(paymentElement(shopper).locator('.cell[data-focus]'), 'only the box with the cursor looks focused').toHaveCount(1);
+  await shopper.locator('[data-pay]').focus();
+  await expect(paymentElement(shopper).locator('.cell[data-focus]'), 'with the cursor on Pay, no card box looks focused').toHaveCount(0);
   await shopper.locator('[data-pay]').click();
   await expectPaid(shopper);
   const checkoutSessionId = new URL(shopper.url()).pathname.split('/')[2];
@@ -48,15 +52,24 @@ test('a merchant sells through a payment link and sees the payment in the dashbo
   expect(paid.gatewayReference, 'MPGS knows the payment by a reference Fidraq chose').not.toBe('');
 
   await page.goto(`${testMode}/payments`);
-  const row = page.getByRole('row').filter({ hasText: 'Saudi coffee, 250 g' });
+  const row = page.getByRole('row').filter({ hasText: item });
   await expect(row).toHaveCount(1);
   await row.click();
   await expect(page).toHaveURL(new RegExp(`/payments/${paid.paymentIntentId}$`));
   await expect(page.getByText(t('payment_bank_reference'))).toBeVisible();
   await expect(page.getByText(t('payment_refund_in_bank'))).toBeVisible();
   await expect(page.locator('dd .font-mono').filter({ hasText: new RegExp(`^${paid.gatewayReference}$`) })).toBeVisible();
+  await expect(page.getByRole('heading', { name: t('payment_requests') })).toBeVisible();
+  const sent = page.getByRole('button', { expanded: false }).filter({ hasText: /PUT \/api\/rest\// });
+  await expect(sent.first(), 'the calls to the bank for this payment are listed').toBeVisible();
+  for (let left = await sent.count(); left > 0; left--) await sent.first().click();
+  await expect(page.locator('pre').filter({ hasText: /"apiOperation"\s*:\s*"PAY"/ }).first(), 'opening a request shows what was sent to the bank').toBeVisible();
 
   await page.goto(`${testMode}/developers/api-keys`);
+  await expect(page.getByRole('heading', { name: t('api_keys_publishable_title') })).toBeVisible();
+  await expect(page.getByText(t('api_keys_publishable_note'))).toBeVisible();
+  await expect(page.locator('code').filter({ hasText: /^pk_/ }), 'the page shows the key fidraq.js takes for this account in test mode').toHaveText(await publishableKey(merchant));
+  await expect(page.getByRole('button', { name: t('api_keys_publishable_copy') })).toBeVisible();
   await page.getByRole('button', { name: t('api_key_create') }).first().click();
   await page.getByLabel(t('api_key_name')).fill('Riyadh shop server');
   await page.getByRole('dialog').getByRole('button', { name: t('api_key_create') }).click();

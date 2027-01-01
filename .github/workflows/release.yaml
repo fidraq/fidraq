@@ -20,6 +20,7 @@ jobs:
     secrets: inherit
     with:
       image_name: khazina
+      description: Fidraq's API and checkout pages.
       context_path: ./khazina
       build_args: VERSION=${{ github.ref_name }}
 
@@ -29,6 +30,7 @@ jobs:
     secrets: inherit
     with:
       image_name: diwan
+      description: Fidraq's merchant dashboard.
       context_path: .
       dockerfile_name: diwan/Dockerfile
       target: prod
@@ -53,3 +55,38 @@ jobs:
           echo "$TOKEN" | helm registry login ghcr.io --username "${{ github.repository_owner }}" --password-stdin
           helm package deploy/helm/fidraq --version "$version" --app-version "$version" --destination dist
           helm push "dist/fidraq-$version.tgz" "oci://ghcr.io/${{ github.repository_owner }}/charts"
+
+  public:
+    needs: chart
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Pull both images and the chart without signing in
+        env:
+          OWNER: ${{ github.repository_owner }}
+          REPOSITORY: ${{ github.repository }}
+          VERSION: ${{ github.ref_name }}
+        run: |
+          version="${VERSION#v}"
+          private=""
+          unreachable=""
+          answer() {
+            curl --silent --max-time 30 --retry 3 --retry-all-errors --output "$RUNNER_TEMP/answer" --write-out '%{http_code}' "$@" || true
+          }
+          for package in "$REPOSITORY/khazina" "$REPOSITORY/diwan" "$OWNER/charts/fidraq"; do
+            status=$(answer "https://ghcr.io/token?service=ghcr.io&scope=repository:$package:pull")
+            if [ "$status" = 200 ]; then
+              token=$(jq --exit-status --raw-output .token "$RUNNER_TEMP/answer")
+              status=$(answer --header "Authorization: Bearer $token" \
+                --header "Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json" \
+                "https://ghcr.io/v2/$package/manifests/$version")
+            fi
+            case "$status" in
+              200) echo "ghcr.io/$package:$version can be pulled without signing in" ;;
+              401|403|404) private="$private ghcr.io/$package:$version" ;;
+              *) unreachable="$unreachable ghcr.io/$package:$version (HTTP $status)" ;;
+            esac
+          done
+          [ -z "$unreachable" ] || { echo "ghcr.io did not give a clear answer for:$unreachable. Nothing is known about these yet; run this job again." >&2; exit 1; }
+          [ -z "$private" ] || { echo "These cannot be pulled without signing in, so nobody outside $OWNER can install this release:$private. A package starts private: open each one in the Packages tab of $OWNER on GitHub, then Package settings, Change visibility, Public, and run this job again." >&2; exit 1; }

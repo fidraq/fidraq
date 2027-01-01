@@ -17,23 +17,27 @@ jobs:
     uses: ./.github/workflows/reusable-check.yaml
 
   khazina-image:
+    if: github.event_name == 'pull_request'
     uses: ./.github/workflows/reusable-build.yaml
     permissions:
       contents: read
       packages: write
     with:
       image_name: khazina
+      description: Fidraq's API and checkout pages.
       context_path: ./khazina
       build_args: VERSION=pr
       push: false
 
   diwan-image:
+    if: github.event_name == 'pull_request'
     uses: ./.github/workflows/reusable-build.yaml
     permissions:
       contents: read
       packages: write
     with:
       image_name: diwan
+      description: Fidraq's merchant dashboard.
       context_path: .
       dockerfile_name: diwan/Dockerfile
       target: prod

@@ -18,8 +18,8 @@ import (
 )
 
 var environments = map[store.Environment]activitypbv1.Environment{
-	store.EnvironmentTest: activitypbv1.Environment_ENVIRONMENT_TEST,
-	store.EnvironmentLive: activitypbv1.Environment_ENVIRONMENT_LIVE,
+	store.EnvironmentTest: activitypbv1.Environment_TEST,
+	store.EnvironmentLive: activitypbv1.Environment_LIVE,
 }
 
 type service struct {

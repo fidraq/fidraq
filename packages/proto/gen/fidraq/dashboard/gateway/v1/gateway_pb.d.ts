@@ -157,12 +157,12 @@ export enum Gateway_Type {
    *
    * @generated from enum value: TYPE_UNSPECIFIED = 0;
    */
-  UNSPECIFIED = 0,
+  TYPE_UNSPECIFIED = 0,
 
   /**
    * Mastercard Payment Gateway Services.
    *
-   * @generated from enum value: TYPE_MPGS = 1;
+   * @generated from enum value: MPGS = 1;
    */
   MPGS = 1,
 }
@@ -211,12 +211,12 @@ export enum Notifications_State {
    *
    * @generated from enum value: STATE_UNSPECIFIED = 0;
    */
-  UNSPECIFIED = 0,
+  STATE_UNSPECIFIED = 0,
 
   /**
    * No notification secret is saved.
    *
-   * @generated from enum value: STATE_NOT_SET_UP = 1;
+   * @generated from enum value: NOT_SET_UP = 1;
    */
   NOT_SET_UP = 1,
 
@@ -224,7 +224,7 @@ export enum Notifications_State {
    * This Fidraq has no public https address the gateway can reach, so
    * notifications cannot work whether or not a secret is saved.
    *
-   * @generated from enum value: STATE_NEEDS_PUBLIC_URL = 2;
+   * @generated from enum value: NEEDS_PUBLIC_URL = 2;
    */
   NEEDS_PUBLIC_URL = 2,
 
@@ -232,14 +232,14 @@ export enum Notifications_State {
    * A secret is saved and nothing has arrived since. The next payment
    * confirms the setup.
    *
-   * @generated from enum value: STATE_WAITING = 3;
+   * @generated from enum value: WAITING = 3;
    */
   WAITING = 3,
 
   /**
    * Notifications arrive with the right secret.
    *
-   * @generated from enum value: STATE_RECEIVING = 4;
+   * @generated from enum value: RECEIVING = 4;
    */
   RECEIVING = 4,
 
@@ -247,7 +247,7 @@ export enum Notifications_State {
    * A notification naming one of this gateway's payments arrived with a
    * secret that does not match the saved one.
    *
-   * @generated from enum value: STATE_REFUSED = 5;
+   * @generated from enum value: REFUSED = 5;
    */
   REFUSED = 5,
 
@@ -255,7 +255,7 @@ export enum Notifications_State {
    * A payment succeeded after the secret was saved, or after the last
    * notification, and no notification followed it.
    *
-   * @generated from enum value: STATE_MISSING = 6;
+   * @generated from enum value: MISSING = 6;
    */
   MISSING = 6,
 }
@@ -685,19 +685,19 @@ export enum Environment {
    *
    * @generated from enum value: ENVIRONMENT_UNSPECIFIED = 0;
    */
-  UNSPECIFIED = 0,
+  ENVIRONMENT_UNSPECIFIED = 0,
 
   /**
    * The gateway's test system.
    *
-   * @generated from enum value: ENVIRONMENT_TEST = 1;
+   * @generated from enum value: TEST = 1;
    */
   TEST = 1,
 
   /**
    * Real payments.
    *
-   * @generated from enum value: ENVIRONMENT_LIVE = 2;
+   * @generated from enum value: LIVE = 2;
    */
   LIVE = 2,
 }

@@ -6,7 +6,9 @@ import { ListCheckoutSessionsResponseSchema, type ListCheckoutSessionsResponse }
 import { ListPaymentMethodDomainsResponseSchema, type ListPaymentMethodDomainsResponse } from "@fidraq/proto/fidraq/payments/v1/payment_method_domains_pb"
 import { Organization_Role, WorkspaceSchema, type Workspace } from "@fidraq/proto/fidraq/dashboard/workspace/v1/workspace_pb"
 import { Gateway_Type, ListGatewaysResponseSchema, type ListGatewaysResponse } from "@fidraq/proto/fidraq/dashboard/gateway/v1/gateway_pb"
-import { ListApiKeysResponseSchema, type ListApiKeysResponse } from "@fidraq/proto/fidraq/dashboard/developer/v1/api_keys_pb"
+import { ListGatewayRequestsResponseSchema, type ListGatewayRequestsResponse } from "@fidraq/proto/fidraq/dashboard/gateway/v1/gateway_requests_pb"
+import { ListApiKeysResponseSchema, PublishableKeySchema, type ListApiKeysResponse, type PublishableKey } from "@fidraq/proto/fidraq/dashboard/developer/v1/api_keys_pb"
+import type { Mode } from "@/core/mode"
 import {
   ListWebhookDeliveriesResponseSchema,
   ListWebhookEndpointsResponseSchema,
@@ -17,10 +19,8 @@ import {
 } from "@fidraq/proto/fidraq/dashboard/developer/v1/webhooks_pb"
 import {
   ListAttemptsResponseSchema,
-  ListGatewayRequestsResponseSchema,
   ListPaymentIntentsResponseSchema,
   type ListAttemptsResponse,
-  type ListGatewayRequestsResponse,
   type ListPaymentIntentsResponse,
 } from "@fidraq/proto/fidraq/payments/v1/payment_intents_pb"
 import { ActivitySummarySchema, type ActivitySummary } from "@fidraq/proto/fidraq/dashboard/activity/v1/activity_pb"
@@ -36,7 +36,7 @@ export function placeholderIntents(count: number): PaymentIntent[] {
       currencyCode: "BHD",
       state: PaymentIntent_State.SUCCEEDED,
       description: descriptions[i % descriptions.length],
-      payer: { email: emails[i % emails.length] },
+      customerDetails: { email: emails[i % emails.length] },
       createTime: timestampNow(),
     }),
   )
@@ -113,6 +113,10 @@ export function placeholderApiKeys(): ListApiKeysResponse {
   return create(ListApiKeysResponseSchema, {
     apiKeys: ["Shop server", "Order sync"].map((displayName, i) => ({ id: `placeholder_${i}`, displayName, secretHint: "aB3d", creator: { displayName: "Owner", email: "owner@example.com" }, createTime: timestampNow() })),
   })
+}
+
+export function placeholderPublishableKey(mode: Mode): PublishableKey {
+  return create(PublishableKeySchema, { key: `pk_${mode}_${"0".repeat(28)}` })
 }
 
 export function placeholderGateways(): ListGatewaysResponse {

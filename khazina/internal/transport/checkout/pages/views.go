@@ -139,6 +139,7 @@ type Checkout struct {
 	Summary  Summary
 	Screen   Screen
 	Brands   []Brand
+	Customer Customer
 	Embedded bool
 	Element  string
 	Data     any
@@ -164,13 +165,9 @@ func (c Checkout) shows(s Screen) bool {
 }
 
 type Link struct {
-	Copy      Copy
-	Assets    Assets
-	Summary   Summary
-	Available bool
-	Error     string
-	Action    string
-
+	Copy          Copy
+	Assets        Assets
+	Summary       Summary
 	PreviewOrigin string
 	CurrencyNames string
 }
@@ -207,6 +204,13 @@ func linkBody(previewOrigin, currencyNames string) templ.Attributes {
 		return templ.Attributes{"data-theme": deviceTheme}
 	}
 	return templ.Attributes{"data-preview-origin": previewOrigin, "data-currency-names": currencyNames}
+}
+
+func payTemplate(c Copy, s Summary) templ.Attributes {
+	if !s.Preview {
+		return nil
+	}
+	return templ.Attributes{"data-template": c.T("pay")}
 }
 
 func bodyClass(embedded bool) templ.Attributes {

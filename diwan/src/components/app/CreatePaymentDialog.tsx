@@ -20,7 +20,7 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegen
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useCurrencies } from "@/hooks/use-currencies"
 import { formatDateTime, formatMoney } from "@/lib/format"
-import { amountProblem } from "@/lib/money"
+import { amountProblem, exactAmount } from "@/lib/money"
 import { m } from "@/paraglide/messages"
 import { useTimeZone } from "@/core/timezone"
 import { liveValidation, visibleError } from "@/components/form/validation"
@@ -88,18 +88,18 @@ function PaymentForm({ onCreated }: { onCreated: (session: CheckoutSession) => v
         const session = await create.mutateAsync({
           accountId,
           environment: paymentsEnvironment(mode),
-          amount: value.amount.trim(),
+          amount: exactAmount(value.amount, value.currency || defaultCurrency),
           currencyCode: value.currency || defaultCurrency,
           description: value.description.trim(),
           externalId: value.reference.trim(),
-          customer: { name: value.name.trim(), email: value.email.trim(), phone: value.phone.trim() },
+          customerDetails: { name: value.name.trim(), email: value.email.trim(), phone: value.phone.trim() },
           ttl: { seconds: seconds(value.ttl), nanos: 0 },
         })
         await Promise.all([PaymentIntentService, CheckoutSessionService].map((schema) => queryClient.invalidateQueries({ queryKey: createConnectQueryKey({ schema, cardinality: undefined }) })))
         onCreated(session)
       } catch (err) {
         const fields = fieldProblems(err)
-        const placed = ([["amount", fields.amount ?? fields.currency_code], ["description", fields.description], ["reference", fields.external_id], ["name", fields["customer.name"]], ["email", fields["customer.email"]], ["phone", fields["customer.phone"]]] as const).filter(([, message]) => message !== undefined)
+        const placed = ([["amount", fields.amount ?? fields.currency_code], ["description", fields.description], ["reference", fields.external_id], ["name", fields["customer_details.name"]], ["email", fields["customer_details.email"]], ["phone", fields["customer_details.phone"]]] as const).filter(([, message]) => message !== undefined)
         for (const [name, message] of placed) formApi.setFieldMeta(name, (meta) => ({ ...meta, errorMap: { ...meta.errorMap, onServer: message } }))
         if (placed.length === 0) setServerError(problemOf(err).message)
       }

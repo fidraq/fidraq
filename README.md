@@ -23,8 +23,8 @@ Open-source card payments through your own bank's gateway: a hosted checkout wit
 - **Checkout:** a hosted payment page, the same page embedded in your site, or the card fields alone on your own page through `fidraq.js`. Made for phones, in Arabic and English.
 - **Payment links** to send on WhatsApp or anywhere, with a picture in the link preview.
 - **Dashboard:** every payment with its timeline, what the bank said, and the gateway's reference to find it in your bank's portal.
-- **API:** REST and Connect, idempotency keys, test and live keys, and signed webhooks (Standard Webhooks).
-- **Never charged twice,** even across timeouts, retries, double clicks and crashes. Read [how](docs/design/payments-core-v1.md).
+- **API:** REST, with idempotency keys, test and live keys, and signed webhooks (Standard Webhooks).
+- **Safe by design:** a payment is never charged twice, even across timeouts, retries, double clicks and crashes. Read [how](docs/design/payments-core-v1.md).
 - **Nothing passes through Fidraq:** the money goes from your customer straight to your bank account, and card numbers go from the browser straight into the gateway's own fields.
 - **Backups by default:** Barman Cloud to any S3 bucket, with restores to any moment.
 

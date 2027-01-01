@@ -30,7 +30,7 @@ type Querier interface {
 	CreateWebhookEndpoint(ctx context.Context, arg CreateWebhookEndpointParams) (WebhookEndpoint, error)
 	DeleteEventsBefore(ctx context.Context, before time.Time) (int64, error)
 	DeleteExpiredIdempotencyKey(ctx context.Context, arg DeleteExpiredIdempotencyKeyParams) error
-	DeleteGateway(ctx context.Context, id uuid.UUID) error
+	DeleteGateway(ctx context.Context, arg DeleteGatewayParams) error
 	DeleteIdempotencyKeysExpiredBy(ctx context.Context, now time.Time) (int64, error)
 	DeleteWebhookEndpoint(ctx context.Context, id uuid.UUID) (int64, error)
 	DisableEndpoint(ctx context.Context, arg DisableEndpointParams) error
@@ -100,6 +100,7 @@ type Querier interface {
 	NoteGatewayNotificationReceived(ctx context.Context, arg NoteGatewayNotificationReceivedParams) error
 	NoteGatewayNotificationRefused(ctx context.Context, arg NoteGatewayNotificationRefusedParams) error
 	Now(ctx context.Context) (time.Time, error)
+	NowAfterLocking(ctx context.Context) (time.Time, error)
 	RecordDeliveryAttempt(ctx context.Context, arg RecordDeliveryAttemptParams) error
 	RenameGateway(ctx context.Context, arg RenameGatewayParams) (Gateway, error)
 	RestartDelivery(ctx context.Context, arg RestartDeliveryParams) error
@@ -117,7 +118,7 @@ type Querier interface {
 	SnapshotXmin(ctx context.Context) (pgtype.Uint64, error)
 	StartGatewayRequest(ctx context.Context, arg StartGatewayRequestParams) (uuid.UUID, error)
 	SumSucceededByQuarterHour(ctx context.Context, arg SumSucceededByQuarterHourParams) ([]SumSucceededByQuarterHourRow, error)
-	TouchGateways(ctx context.Context, ids []uuid.UUID) error
+	TouchGateways(ctx context.Context, arg TouchGatewaysParams) error
 	UnrouteCurrenciesOfGateway(ctx context.Context, arg UnrouteCurrenciesOfGatewayParams) ([]GatewayRoute, error)
 	UnrouteGateway(ctx context.Context, gatewayID uuid.UUID) ([]GatewayRoute, error)
 	UpdateCheckoutSessionStatus(ctx context.Context, arg UpdateCheckoutSessionStatusParams) (CheckoutSession, error)

@@ -10,16 +10,16 @@ import "google/protobuf/timestamp.proto";
 // Which customer details the checkout page asks for. Details you set on the
 // session yourself are shown locked whatever these say.
 message CustomerFields {
-  // Whether the page asks for a detail.
+  // Whether the page asks for a detail. More values may be added.
   enum Requirement {
     // Fidraq's default for the field.
     REQUIREMENT_UNSPECIFIED = 0;
     // Not asked for.
-    REQUIREMENT_OFF = 1;
+    OFF = 1;
     // Asked for; the customer may leave it empty.
-    REQUIREMENT_OPTIONAL = 2;
+    OPTIONAL = 2;
     // Asked for; the customer cannot pay without it.
-    REQUIREMENT_REQUIRED = 3;
+    REQUIRED = 3;
   }
 
   // The cardholder's name, asked for as "Name on card". Unset means
@@ -75,30 +75,30 @@ message CustomerDetails {
 // One amount the merchant wants to collect, paid through any number of attempts
 // until one succeeds or the intent is canceled.
 message PaymentIntent {
-  // Where the intent is in its life.
+  // Where the intent is in its life. More values may be added.
   enum State {
     // Never returned.
     STATE_UNSPECIFIED = 0;
     // Waiting for the customer to pay.
-    STATE_REQUIRES_PAYMENT_METHOD = 1;
+    REQUIRES_PAYMENT_METHOD = 1;
     // Waiting for the customer to finish a step such as 3-D Secure.
-    STATE_REQUIRES_ACTION = 2;
+    REQUIRES_ACTION = 2;
     // A payment is in progress at the gateway.
-    STATE_PROCESSING = 3;
+    PROCESSING = 3;
     // Paid. Final.
-    STATE_SUCCEEDED = 4;
+    SUCCEEDED = 4;
     // Canceled before it was paid. Final.
-    STATE_CANCELED = 5;
+    CANCELED = 5;
   }
 
-  // Why an intent was canceled.
+  // Why an intent was canceled. More values may be added.
   enum CancellationReason {
     // The intent is not canceled.
     CANCELLATION_REASON_UNSPECIFIED = 0;
     // The merchant canceled it.
-    CANCELLATION_REASON_MERCHANT_CANCELED = 1;
+    MERCHANT_CANCELED = 1;
     // Its checkout session expired unpaid.
-    CANCELLATION_REASON_EXPIRED = 2;
+    EXPIRED = 2;
   }
 
   // The intent's id, starting with pi_.
@@ -119,7 +119,7 @@ message PaymentIntent {
   Environment environment = 3 [
     (google.api.field_behavior) = OUTPUT_ONLY,
     (gnostic.openapi.v3.property) = {
-      example: {yaml: "ENVIRONMENT_TEST"}
+      example: {yaml: "TEST"}
     }
   ];
   // The amount as a plain decimal with every minor digit, like 150.00.
@@ -140,7 +140,7 @@ message PaymentIntent {
   State state = 6 [
     (google.api.field_behavior) = OUTPUT_ONLY,
     (gnostic.openapi.v3.property) = {
-      example: {yaml: "STATE_REQUIRES_PAYMENT_METHOD"}
+      example: {yaml: "REQUIRES_PAYMENT_METHOD"}
     }
   ];
   // Why the intent was canceled, when it was.
@@ -161,7 +161,7 @@ message PaymentIntent {
   ];
   // Who is paying: the details fixed on the checkout session, with any gaps
   // filled from the latest attempt. Set before the intent is paid too.
-  CustomerDetails payer = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
+  CustomerDetails customer_details = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
   // When the intent was paid.
   google.protobuf.Timestamp succeed_time = 11 [(google.api.field_behavior) = OUTPUT_ONLY];
   // When the intent was canceled.
@@ -183,18 +183,32 @@ message PaymentIntent {
 // A checkout for one payment intent: a Fidraq page, a Fidraq page inside the
 // merchant's site, or the merchant's own page built with fidraq.js elements.
 message CheckoutSession {
-  // Where the session is in its life.
+  // Where the session is in its life. More values may be added.
   enum State {
     // Never returned.
     STATE_UNSPECIFIED = 0;
     // The customer can pay.
-    STATE_OPEN = 1;
+    OPEN = 1;
     // Paid. Final.
-    STATE_COMPLETE = 2;
+    COMPLETE = 2;
     // Closed unpaid when its time ran out. Final.
-    STATE_EXPIRED = 3;
+    EXPIRED = 3;
     // Closed unpaid by the merchant. Final.
-    STATE_CANCELED = 4;
+    CANCELED = 4;
+  }
+
+  // How the customer sees a checkout session. More values may be added.
+  enum UiMode {
+    // Never returned. In a request it means HOSTED_PAGE.
+    UI_MODE_UNSPECIFIED = 0;
+    // A Fidraq page; send the customer to the session's url.
+    HOSTED_PAGE = 1;
+    // A Fidraq page inside the merchant's site, mounted with fidraq.js. The
+    // site must be one of the account's payment method domains.
+    EMBEDDED_PAGE = 2;
+    // The merchant's own page built with fidraq.js elements. The site must be
+    // one of the account's payment method domains.
+    ELEMENTS = 3;
   }
 
   // The session's id, starting with cs_.
@@ -215,7 +229,7 @@ message CheckoutSession {
   Environment environment = 3 [
     (google.api.field_behavior) = OUTPUT_ONLY,
     (gnostic.openapi.v3.property) = {
-      example: {yaml: "ENVIRONMENT_TEST"}
+      example: {yaml: "TEST"}
     }
   ];
   // The intent the session collects.
@@ -226,31 +240,31 @@ message CheckoutSession {
   State state = 6 [
     (google.api.field_behavior) = OUTPUT_ONLY,
     (gnostic.openapi.v3.property) = {
-      example: {yaml: "STATE_OPEN"}
+      example: {yaml: "OPEN"}
     }
   ];
   // How the customer sees the checkout.
   UiMode ui_mode = 7 [
     (google.api.field_behavior) = OUTPUT_ONLY,
     (gnostic.openapi.v3.property) = {
-      example: {yaml: "UI_MODE_HOSTED_PAGE"}
+      example: {yaml: "HOSTED_PAGE"}
     }
   ];
   // Customer details fixed by the merchant; the customer cannot change them.
-  CustomerDetails customer = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // The Fidraq page to send the customer to. Set only for UI_MODE_HOSTED_PAGE.
+  CustomerDetails customer_details = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The Fidraq page to send the customer to. Set only for HOSTED_PAGE.
   string url = 9 [
     (google.api.field_behavior) = OUTPUT_ONLY,
     (gnostic.openapi.v3.property) = {
       example: {yaml: "https://checkout.fidraq.com/c/cs_4Vq8hT2mXkP9nR7wLcB3dZ"}
     }
   ];
-  // The key fidraq.js needs to show this session in the browser. Set only for
-  // UI_MODE_EMBEDDED_PAGE and UI_MODE_ELEMENTS. Hand it to your own page only,
+  // The secret fidraq.js needs to show this session in the browser. Set only for
+  // EMBEDDED_PAGE and ELEMENTS. Hand it to your own page only,
   // never log it or put it in a URL.
   string client_secret = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
   // Where the customer lands on the merchant's site after paying. Set only for
-  // UI_MODE_EMBEDDED_PAGE and UI_MODE_ELEMENTS.
+  // EMBEDDED_PAGE and ELEMENTS.
   string return_url = 11 [
     (google.api.field_behavior) = OUTPUT_ONLY,
     (gnostic.openapi.v3.property) = {
@@ -292,7 +306,7 @@ message PaymentMethodDomain {
   Environment environment = 3 [
     (google.api.field_behavior) = OUTPUT_ONLY,
     (gnostic.openapi.v3.property) = {
-      example: {yaml: "ENVIRONMENT_TEST"}
+      example: {yaml: "TEST"}
     }
   ];
   // The host name, like shop.example.com. Each subdomain is added on its own.
@@ -340,7 +354,7 @@ message PaymentLink {
   Environment environment = 3 [
     (google.api.field_behavior) = OUTPUT_ONLY,
     (gnostic.openapi.v3.property) = {
-      example: {yaml: "ENVIRONMENT_TEST"}
+      example: {yaml: "TEST"}
     }
   ];
   // The amount as a plain decimal with every minor digit, like 150.00.
@@ -365,7 +379,7 @@ message PaymentLink {
     }
   ];
   // Whether the link opens new checkout sessions.
-  bool active = 7 [
+  optional bool active = 7 [
     (google.api.field_behavior) = OPTIONAL,
     (gnostic.openapi.v3.property) = {
       example: {yaml: "false"}
@@ -394,46 +408,44 @@ message PaymentLink {
 
 // One try at paying an intent through a gateway.
 message Attempt {
-  // Where the attempt is in its life.
+  // Where the attempt is in its life. More values may be added.
   enum State {
     // Never returned.
     STATE_UNSPECIFIED = 0;
     // Created; nothing was sent to the gateway yet.
-    STATE_CREATED = 1;
+    CREATED = 1;
     // Waiting for the customer to finish a step such as 3-D Secure.
-    STATE_REQUIRES_ACTION = 2;
+    REQUIRES_ACTION = 2;
     // The gateway is still deciding.
-    STATE_PROCESSING = 3;
+    PROCESSING = 3;
     // The charge was sent; waiting for the gateway's answer.
-    STATE_CAPTURING = 4;
+    CAPTURING = 4;
     // Paid. Final.
-    STATE_SUCCEEDED = 5;
+    SUCCEEDED = 5;
     // Declined or failed. Final.
-    STATE_FAILED = 6;
+    FAILED = 6;
     // Ran out of time before it was paid. Final.
-    STATE_EXPIRED = 7;
+    EXPIRED = 7;
     // Canceled before it was paid. Final.
-    STATE_CANCELED = 8;
+    CANCELED = 8;
   }
 
-  // Why an attempt was canceled.
+  // Why an attempt was canceled. More values may be added.
   enum CancellationReason {
     // The attempt is not canceled.
     CANCELLATION_REASON_UNSPECIFIED = 0;
     // The merchant canceled the intent or its session.
-    CANCELLATION_REASON_MERCHANT_CANCELED = 1;
+    MERCHANT_CANCELED = 1;
     // The customer canceled it or started another attempt.
-    CANCELLATION_REASON_CUSTOMER_CANCELED = 2;
+    CUSTOMER_CANCELED = 2;
   }
 
-  // How the customer paid.
+  // How the customer paid. More values may be added.
   enum Method {
     // Never returned.
     METHOD_UNSPECIFIED = 0;
     // A card entered in the gateway's card form.
-    METHOD_CARD = 1;
-    // Apple Pay.
-    METHOD_APPLE_PAY = 2;
+    CARD = 1;
   }
 
   // The attempt's id, starting with att_.
@@ -450,20 +462,18 @@ message Attempt {
       example: {yaml: "pi_8Jd2KwQ5nVx7LmR3pT9sYb"}
     }
   ];
-  // The gateway the attempt went through.
-  string gateway_id = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
   // How the customer paid.
   Method method = 4 [
     (google.api.field_behavior) = OUTPUT_ONLY,
     (gnostic.openapi.v3.property) = {
-      example: {yaml: "METHOD_CARD"}
+      example: {yaml: "CARD"}
     }
   ];
   // Where the attempt is in its life.
   State state = 5 [
     (google.api.field_behavior) = OUTPUT_ONLY,
     (gnostic.openapi.v3.property) = {
-      example: {yaml: "STATE_FAILED"}
+      example: {yaml: "FAILED"}
     }
   ];
   // Why the attempt was canceled, when it was.
@@ -481,17 +491,17 @@ message Attempt {
   ];
   // The gateway's own failure code, for support.
   string gateway_failure_code = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // The customer details the attempt was made with.
-  CustomerDetails customer = 11 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The customer details as typed for this attempt.
+  CustomerDetails customer_details = 11 [(google.api.field_behavior) = OUTPUT_ONLY];
   // When the attempt runs out of time if it is still open.
   google.protobuf.Timestamp expire_time = 12 [(google.api.field_behavior) = OUTPUT_ONLY];
   // When the attempt was created.
   google.protobuf.Timestamp create_time = 13 [(google.api.field_behavior) = OUTPUT_ONLY];
   // When the attempt last changed.
   google.protobuf.Timestamp update_time = 14 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // The id the gateway knows this attempt by, like the order id in the
-  // Mastercard Gateway. Search for it in the gateway's portal to find the
-  // payment there, for example to refund it. Empty if the gateway has none.
+  // The id the gateway knows this attempt by. Search for it in the gateway's
+  // portal to find the payment there, for example to refund it. Empty if the
+  // gateway has none.
   string gateway_reference = 15 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
@@ -534,30 +544,30 @@ message CardDetails {
 
 // How the customer proved they hold the card.
 message Authentication {
-  // How the customer was asked.
+  // How the customer was asked. More values may be added.
   enum Method {
     // Never returned.
     METHOD_UNSPECIFIED = 0;
     // 3-D Secure.
-    METHOD_THREE_D_SECURE = 1;
+    THREE_D_SECURE = 1;
     // A device wallet such as Apple Pay.
-    METHOD_DEVICE = 2;
+    DEVICE = 2;
     // The customer was not asked.
-    METHOD_NONE = 3;
+    NONE = 3;
   }
 
-  // What came of it.
+  // What came of it. More values may be added.
   enum Result {
     // Not known yet.
     RESULT_UNSPECIFIED = 0;
     // The customer was authenticated.
-    RESULT_AUTHENTICATED = 1;
+    AUTHENTICATED = 1;
     // Authentication was attempted but the issuer did not take part.
-    RESULT_ATTEMPTED = 2;
+    ATTEMPTED = 2;
     // The customer failed authentication.
-    RESULT_FAILED = 3;
+    FAILED = 3;
     // Authentication could not be done.
-    RESULT_UNAVAILABLE = 4;
+    UNAVAILABLE = 4;
   }
 
   // How the customer was asked.
@@ -568,34 +578,6 @@ message Authentication {
   string eci = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
   // Whether fraud liability moved to the issuer, when the gateway says.
   optional bool liability_shift = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
-}
-
-// One call we made to a gateway, logged with secrets removed.
-message GatewayRequest {
-  // The request's id, starting with greq_.
-  string id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // The attempt the call was made for, if any.
-  string attempt_id = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // The HTTP method.
-  string http_method = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // The URL called, with secrets removed.
-  string url = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // The request headers, with secrets removed.
-  string request_headers = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // The request body, with secrets removed.
-  string request_body = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // The response headers.
-  string response_headers = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // The response body, with secrets removed.
-  string response_body = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // The HTTP status, or 0 when no answer came.
-  int32 http_status = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Why the call failed before an answer came, if it did.
-  string error = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // When the call started.
-  google.protobuf.Timestamp start_time = 11 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // When the call finished.
-  google.protobuf.Timestamp finish_time = 12 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 // Something that happened to a payment intent or a checkout session. Webhooks
@@ -628,7 +610,7 @@ message Event {
   Environment environment = 4 [
     (google.api.field_behavior) = OUTPUT_ONLY,
     (gnostic.openapi.v3.property) = {
-      example: {yaml: "ENVIRONMENT_TEST"}
+      example: {yaml: "TEST"}
     }
   ];
   // When it happened.
@@ -643,26 +625,13 @@ message Event {
 }
 
 // Where a resource lives. Test resources use test gateways only, and the two
-// environments never share gateways, intents or links.
+// environments never share gateways, intents or links. More values may be
+// added.
 enum Environment {
   // Never valid in a request.
   ENVIRONMENT_UNSPECIFIED = 0;
   // Test payments against the gateway's test system.
-  ENVIRONMENT_TEST = 1;
+  TEST = 1;
   // Real payments.
-  ENVIRONMENT_LIVE = 2;
-}
-
-// How the customer sees a checkout session.
-enum UiMode {
-  // Never returned. In a request it means UI_MODE_HOSTED_PAGE.
-  UI_MODE_UNSPECIFIED = 0;
-  // A Fidraq page; send the customer to the session's url.
-  UI_MODE_HOSTED_PAGE = 1;
-  // A Fidraq page inside the merchant's site, mounted with fidraq.js. The site
-  // must be one of the account's payment method domains.
-  UI_MODE_EMBEDDED_PAGE = 2;
-  // The merchant's own page built with fidraq.js elements. The site must be
-  // one of the account's payment method domains.
-  UI_MODE_ELEMENTS = 3;
+  LIVE = 2;
 }

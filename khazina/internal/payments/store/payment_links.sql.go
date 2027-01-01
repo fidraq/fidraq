@@ -240,19 +240,25 @@ func (q *Queries) ShareLockPaymentLink(ctx context.Context, id uuid.UUID) (Payme
 
 const updatePaymentLink = `-- name: UpdatePaymentLink :one
 UPDATE payment_links
-SET is_active = $2, expires_at = $3, updated_at = NOW()
-WHERE id = $1
+SET is_active = $1, expires_at = $2, updated_at = $3
+WHERE id = $4
 RETURNING id, account_id, environment, amount_minor, currency, description, metadata, is_active, expires_at, name_field, email_field, phone_field, created_at, updated_at
 `
 
 type UpdatePaymentLinkParams struct {
-	ID        uuid.UUID
 	IsActive  bool
 	ExpiresAt *time.Time
+	UpdatedAt time.Time
+	ID        uuid.UUID
 }
 
 func (q *Queries) UpdatePaymentLink(ctx context.Context, arg UpdatePaymentLinkParams) (PaymentLink, error) {
-	row := q.db.QueryRow(ctx, updatePaymentLink, arg.ID, arg.IsActive, arg.ExpiresAt)
+	row := q.db.QueryRow(ctx, updatePaymentLink,
+		arg.IsActive,
+		arg.ExpiresAt,
+		arg.UpdatedAt,
+		arg.ID,
+	)
 	var i PaymentLink
 	err := row.Scan(
 		&i.ID,

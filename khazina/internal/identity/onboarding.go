@@ -88,12 +88,12 @@ func (o *Organizations) Create(ctx context.Context, r CreateOrganizationRequest)
 	defer tx.Rollback(ctx)
 	q := o.queries.WithTx(tx)
 
-	now, err := q.Now(ctx)
-	if err != nil {
-		return uuid.Nil, fmt.Errorf("read database time: %w", err)
-	}
 	if _, err := q.LockUser(ctx, r.UserID); err != nil {
 		return uuid.Nil, fmt.Errorf("lock the user: %w", err)
+	}
+	now, err := q.NowAfterLocking(ctx)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("read database time: %w", err)
 	}
 	existing, err := q.FindOrganizationByIdempotencyKey(ctx, store.FindOrganizationByIdempotencyKeyParams{CreatedBy: r.UserID, IdempotencyKey: r.IdempotencyKey})
 	switch {
@@ -116,7 +116,7 @@ func (o *Organizations) Create(ctx context.Context, r CreateOrganizationRequest)
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("create the organization: %w", err)
 	}
-	err = q.AddOrganizationMember(ctx, store.AddOrganizationMemberParams{OrganizationID: organization.ID, UserID: r.UserID, Role: store.OrganizationRoleOwner})
+	err = q.AddOrganizationMember(ctx, store.AddOrganizationMemberParams{OrganizationID: organization.ID, UserID: r.UserID, Role: store.OrganizationRoleOwner, CreatedAt: now})
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("make the user its owner: %w", err)
 	}

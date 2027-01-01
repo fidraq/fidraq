@@ -1,0 +1,48 @@
+syntax = "proto3";
+
+package fidraq.payments.v1;
+
+import "gnostic/openapi/v3/annotations.proto";
+import "google/api/field_behavior.proto";
+import "google/protobuf/any.proto";
+import "google/rpc/code.proto";
+
+// The body of every answer that is not a success, in the HTTP shape of Google
+// AIP-193.
+message ErrorResponse {
+  // What went wrong.
+  Error error = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// What went wrong with a request.
+message Error {
+  // The HTTP status of the answer, like 404.
+  int32 code = 1 [
+    (google.api.field_behavior) = OUTPUT_ONLY,
+    (gnostic.openapi.v3.property) = {
+      example: {yaml: "404"}
+    }
+  ];
+  // What went wrong, for developers and logs. Always English, and may change
+  // between releases.
+  string message = 2 [
+    (google.api.field_behavior) = OUTPUT_ONLY,
+    (gnostic.openapi.v3.property) = {
+      example: {yaml: "Not found."}
+    }
+  ];
+  // The kind of error, like NOT_FOUND. One name can come with several HTTP
+  // statuses.
+  google.rpc.Code status = 3 [
+    (google.api.field_behavior) = OUTPUT_ONLY,
+    (gnostic.openapi.v3.property) = {
+      example: {yaml: "NOT_FOUND"}
+    }
+  ];
+  // More about the error, each with an @type that says what it is: an
+  // ErrorInfo with the reason to decide on, a LocalizedMessage to show to
+  // people, and a BadRequest that names every bad field when there are any.
+  // (-- api-linter: core::0146::any=disabled
+  //     aip.dev/not-precedent: AIP-193 itself sends error details as Any. --)
+  repeated google.protobuf.Any details = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+}

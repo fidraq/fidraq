@@ -28,6 +28,6 @@ LIMIT sqlc.arg(page_size);
 
 -- name: UpdatePaymentLink :one
 UPDATE payment_links
-SET is_active = $2, expires_at = $3, updated_at = NOW()
-WHERE id = $1
+SET is_active = sqlc.arg(is_active), expires_at = sqlc.arg(expires_at), updated_at = sqlc.arg(updated_at)
+WHERE id = sqlc.arg(id)
 RETURNING *;

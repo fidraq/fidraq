@@ -93,7 +93,7 @@ type ListPaymentIntentsRequest struct {
 	PageToken string `protobuf:"bytes,6,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
 	// Only intents whose customer gave this email, on the checkout or while
 	// paying. Case does not matter.
-	PayerEmail string `protobuf:"bytes,7,opt,name=payer_email,json=payerEmail,proto3" json:"payer_email,omitempty"`
+	CustomerEmail string `protobuf:"bytes,7,opt,name=customer_email,json=customerEmail,proto3" json:"customer_email,omitempty"`
 	// Only intents for exactly this amount, as a plain decimal like 150.00.
 	// Needs currency_code.
 	Amount string `protobuf:"bytes,8,opt,name=amount,proto3" json:"amount,omitempty"`
@@ -181,9 +181,9 @@ func (x *ListPaymentIntentsRequest) GetPageToken() string {
 	return ""
 }
 
-func (x *ListPaymentIntentsRequest) GetPayerEmail() string {
+func (x *ListPaymentIntentsRequest) GetCustomerEmail() string {
 	if x != nil {
-		return x.PayerEmail
+		return x.CustomerEmail
 	}
 	return ""
 }
@@ -429,132 +429,13 @@ func (x *ListAttemptsResponse) GetNextPageToken() string {
 	return ""
 }
 
-// The request for ListGatewayRequests.
-type ListGatewayRequestsRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// The intent's id, starting with pi_.
-	PaymentIntentId string `protobuf:"bytes,1,opt,name=payment_intent_id,json=paymentIntentId,proto3" json:"payment_intent_id,omitempty"`
-	// The most requests to return, 1 to 100. Unset returns 25.
-	PageSize int32 `protobuf:"varint,2,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
-	// The next_page_token of the previous page.
-	PageToken     string `protobuf:"bytes,3,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ListGatewayRequestsRequest) Reset() {
-	*x = ListGatewayRequestsRequest{}
-	mi := &file_fidraq_payments_v1_payment_intents_proto_msgTypes[6]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ListGatewayRequestsRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ListGatewayRequestsRequest) ProtoMessage() {}
-
-func (x *ListGatewayRequestsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_fidraq_payments_v1_payment_intents_proto_msgTypes[6]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ListGatewayRequestsRequest.ProtoReflect.Descriptor instead.
-func (*ListGatewayRequestsRequest) Descriptor() ([]byte, []int) {
-	return file_fidraq_payments_v1_payment_intents_proto_rawDescGZIP(), []int{6}
-}
-
-func (x *ListGatewayRequestsRequest) GetPaymentIntentId() string {
-	if x != nil {
-		return x.PaymentIntentId
-	}
-	return ""
-}
-
-func (x *ListGatewayRequestsRequest) GetPageSize() int32 {
-	if x != nil {
-		return x.PageSize
-	}
-	return 0
-}
-
-func (x *ListGatewayRequestsRequest) GetPageToken() string {
-	if x != nil {
-		return x.PageToken
-	}
-	return ""
-}
-
-// The response for ListGatewayRequests.
-type ListGatewayRequestsResponse struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// One page of gateway requests.
-	GatewayRequests []*GatewayRequest `protobuf:"bytes,1,rep,name=gateway_requests,json=gatewayRequests,proto3" json:"gateway_requests,omitempty"`
-	// Pass as page_token for the next page. Empty on the last page.
-	NextPageToken string `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ListGatewayRequestsResponse) Reset() {
-	*x = ListGatewayRequestsResponse{}
-	mi := &file_fidraq_payments_v1_payment_intents_proto_msgTypes[7]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ListGatewayRequestsResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ListGatewayRequestsResponse) ProtoMessage() {}
-
-func (x *ListGatewayRequestsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_fidraq_payments_v1_payment_intents_proto_msgTypes[7]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ListGatewayRequestsResponse.ProtoReflect.Descriptor instead.
-func (*ListGatewayRequestsResponse) Descriptor() ([]byte, []int) {
-	return file_fidraq_payments_v1_payment_intents_proto_rawDescGZIP(), []int{7}
-}
-
-func (x *ListGatewayRequestsResponse) GetGatewayRequests() []*GatewayRequest {
-	if x != nil {
-		return x.GatewayRequests
-	}
-	return nil
-}
-
-func (x *ListGatewayRequestsResponse) GetNextPageToken() string {
-	if x != nil {
-		return x.NextPageToken
-	}
-	return ""
-}
-
 var File_fidraq_payments_v1_payment_intents_proto protoreflect.FileDescriptor
 
 const file_fidraq_payments_v1_payment_intents_proto_rawDesc = "" +
 	"\n" +
 	"(fidraq/payments/v1/payment_intents.proto\x12\x12fidraq.payments.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1efidraq/payments/v1/types.proto\x1a$gnostic/openapi/v3/annotations.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/api/visibility.proto\"f\n" +
 	"\x17GetPaymentIntentRequest\x12K\n" +
-	"\x11payment_intent_id\x18\x01 \x01(\tB\x1f\xe2A\x01\x02\xbaH\x18r\x162\x14^pi_[0-9A-Za-z]{22}$R\x0fpaymentIntentId\"\xf6\x04\n" +
+	"\x11payment_intent_id\x18\x01 \x01(\tB\x1f\xe2A\x01\x02\xbaH\x18r\x162\x14^pi_[0-9A-Za-z]{22}$R\x0fpaymentIntentId\"\x8d\x05\n" +
 	"\x19ListPaymentIntentsRequest\x12T\n" +
 	"\n" +
 	"account_id\x18\x01 \x01(\tB5\xe2A\x01\x01\xbaH\x1d\xd8\x01\x01r\x182\x16^acct_[0-9A-Za-z]{22}$\xfa\xd2\xe4\x93\x02\v\x12\tDASHBOARDR\taccountId\x12`\n" +
@@ -564,13 +445,12 @@ const file_fidraq_payments_v1_payment_intents_proto_rawDesc = "" +
 	"externalId\x12!\n" +
 	"\tpage_size\x18\x05 \x01(\x05B\x04\xe2A\x01\x01R\bpageSize\x12#\n" +
 	"\n" +
-	"page_token\x18\x06 \x01(\tB\x04\xe2A\x01\x01R\tpageToken\x12%\n" +
-	"\vpayer_email\x18\a \x01(\tB\x04\xe2A\x01\x01R\n" +
-	"payerEmail\x12C\n" +
+	"page_token\x18\x06 \x01(\tB\x04\xe2A\x01\x01R\tpageToken\x12+\n" +
+	"\x0ecustomer_email\x18\a \x01(\tB\x04\xe2A\x01\x01R\rcustomerEmail\x12C\n" +
 	"\x06amount\x18\b \x01(\tB+\xe2A\x01\x01\xbaH$r\"2 ^([0-9]{1,20}(\\.[0-9]{1,20})?)?$R\x06amount\x12=\n" +
-	"\rcurrency_code\x18\t \x01(\tB\x18\xe2A\x01\x01\xbaH\x11r\x0f2\r^([A-Z]{3})?$R\fcurrencyCode\x12-\n" +
+	"\rcurrency_code\x18\t \x01(\tB\x18\xe2A\x01\x01\xbaH\x11r\x0f2\r^([A-Z]{3})?$R\fcurrencyCode\x12>\n" +
 	"\x0fneeds_attention\x18\n" +
-	" \x01(\bB\x04\xe2A\x01\x01R\x0eneedsAttention\"\x90\x01\n" +
+	" \x01(\bB\x15\xe2A\x01\x01\xfa\xd2\xe4\x93\x02\v\x12\tDASHBOARDR\x0eneedsAttention\"\x90\x01\n" +
 	"\x1aListPaymentIntentsResponse\x12J\n" +
 	"\x0fpayment_intents\x18\x01 \x03(\v2!.fidraq.payments.v1.PaymentIntentR\x0epaymentIntents\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"i\n" +
@@ -583,21 +463,40 @@ const file_fidraq_payments_v1_payment_intents_proto_rawDesc = "" +
 	"page_token\x18\x03 \x01(\tB\x04\xe2A\x01\x01R\tpageToken\"w\n" +
 	"\x14ListAttemptsResponse\x127\n" +
 	"\battempts\x18\x01 \x03(\v2\x1b.fidraq.payments.v1.AttemptR\battempts\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xb1\x01\n" +
-	"\x1aListGatewayRequestsRequest\x12K\n" +
-	"\x11payment_intent_id\x18\x01 \x01(\tB\x1f\xe2A\x01\x02\xbaH\x18r\x162\x14^pi_[0-9A-Za-z]{22}$R\x0fpaymentIntentId\x12!\n" +
-	"\tpage_size\x18\x02 \x01(\x05B\x04\xe2A\x01\x01R\bpageSize\x12#\n" +
-	"\n" +
-	"page_token\x18\x03 \x01(\tB\x04\xe2A\x01\x01R\tpageToken\"\x94\x01\n" +
-	"\x1bListGatewayRequestsResponse\x12M\n" +
-	"\x10gateway_requests\x18\x01 \x03(\v2\".fidraq.payments.v1.GatewayRequestR\x0fgatewayRequests\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken2\xd4\a\n" +
-	"\x14PaymentIntentService\x12\xab\x01\n" +
-	"\x10GetPaymentIntent\x12+.fidraq.payments.v1.GetPaymentIntentRequest\x1a!.fidraq.payments.v1.PaymentIntent\"G\xbaG\x16\x12\x14Get a payment intent\x82\xd3\xe4\x93\x02(\x12&/v1/paymentIntents/{payment_intent_id}\x12\xa8\x01\n" +
-	"\x12ListPaymentIntents\x12-.fidraq.payments.v1.ListPaymentIntentsRequest\x1a..fidraq.payments.v1.ListPaymentIntentsResponse\"3\xbaG\x16\x12\x14List payment intents\x82\xd3\xe4\x93\x02\x14\x12\x12/v1/paymentIntents\x12\xbe\x01\n" +
-	"\x13CancelPaymentIntent\x12..fidraq.payments.v1.CancelPaymentIntentRequest\x1a!.fidraq.payments.v1.PaymentIntent\"T\xbaG\x19\x12\x17Cancel a payment intent\x82\xd3\xe4\x93\x022:\x01*\"-/v1/paymentIntents/{payment_intent_id}:cancel\x12\xbd\x01\n" +
-	"\fListAttempts\x12'.fidraq.payments.v1.ListAttemptsRequest\x1a(.fidraq.payments.v1.ListAttemptsResponse\"Z\xbaG \x12\x1eList the attempts of a payment\x82\xd3\xe4\x93\x021\x12//v1/paymentIntents/{payment_intent_id}/attempts\x12\xe1\x01\n" +
-	"\x13ListGatewayRequests\x12..fidraq.payments.v1.ListGatewayRequestsRequest\x1a/.fidraq.payments.v1.ListGatewayRequestsResponse\"i\xbaG(\x12&List the gateway requests of a payment\x82\xd3\xe4\x93\x028\x126/v1/paymentIntents/{payment_intent_id}/gatewayRequestsB\xf0\x01\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken2\xec\v\n" +
+	"\x14PaymentIntentService\x12\xea\x02\n" +
+	"\x10GetPaymentIntent\x12+.fidraq.payments.v1.GetPaymentIntentRequest\x1a!.fidraq.payments.v1.PaymentIntent\"\x85\x02\xbaG\xd3\x01\x12\x14Get a payment intentB\xba\x01\x12\xb7\x01\n" +
+	"\adefault\x12\xab\x01\n" +
+	"\xa8\x01\n" +
+	"SThe request was refused or failed. The HTTP status says how, and the body says why.\x1aQ\n" +
+	"O\n" +
+	"\x10application/json\x12;\n" +
+	"9\x127\n" +
+	"5#/components/schemas/fidraq.payments.v1.ErrorResponse\x82\xd3\xe4\x93\x02(\x12&/v1/paymentIntents/{payment_intent_id}\x12\xe7\x02\n" +
+	"\x12ListPaymentIntents\x12-.fidraq.payments.v1.ListPaymentIntentsRequest\x1a..fidraq.payments.v1.ListPaymentIntentsResponse\"\xf1\x01\xbaG\xd3\x01\x12\x14List payment intentsB\xba\x01\x12\xb7\x01\n" +
+	"\adefault\x12\xab\x01\n" +
+	"\xa8\x01\n" +
+	"SThe request was refused or failed. The HTTP status says how, and the body says why.\x1aQ\n" +
+	"O\n" +
+	"\x10application/json\x12;\n" +
+	"9\x127\n" +
+	"5#/components/schemas/fidraq.payments.v1.ErrorResponse\x82\xd3\xe4\x93\x02\x14\x12\x12/v1/paymentIntents\x12\xfd\x02\n" +
+	"\x13CancelPaymentIntent\x12..fidraq.payments.v1.CancelPaymentIntentRequest\x1a!.fidraq.payments.v1.PaymentIntent\"\x92\x02\xbaG\xd6\x01\x12\x17Cancel a payment intentB\xba\x01\x12\xb7\x01\n" +
+	"\adefault\x12\xab\x01\n" +
+	"\xa8\x01\n" +
+	"SThe request was refused or failed. The HTTP status says how, and the body says why.\x1aQ\n" +
+	"O\n" +
+	"\x10application/json\x12;\n" +
+	"9\x127\n" +
+	"5#/components/schemas/fidraq.payments.v1.ErrorResponse\x82\xd3\xe4\x93\x022:\x01*\"-/v1/paymentIntents/{payment_intent_id}:cancel\x12\xfc\x02\n" +
+	"\fListAttempts\x12'.fidraq.payments.v1.ListAttemptsRequest\x1a(.fidraq.payments.v1.ListAttemptsResponse\"\x98\x02\xbaG\xdd\x01\x12\x1eList the attempts of a paymentB\xba\x01\x12\xb7\x01\n" +
+	"\adefault\x12\xab\x01\n" +
+	"\xa8\x01\n" +
+	"SThe request was refused or failed. The HTTP status says how, and the body says why.\x1aQ\n" +
+	"O\n" +
+	"\x10application/json\x12;\n" +
+	"9\x127\n" +
+	"5#/components/schemas/fidraq.payments.v1.ErrorResponse\x82\xd3\xe4\x93\x021\x12//v1/paymentIntents/{payment_intent_id}/attemptsB\xf0\x01\n" +
 	"\x16com.fidraq.payments.v1B\x13PaymentIntentsProtoP\x01ZWgithub.com/fidraq/fidraq/khazina/internal/transport/proto/fidraq/payments/v1;paymentsv1\xa2\x02\x03FPX\xaa\x02\x12Fidraq.Payments.V1\xca\x02\x12Fidraq\\Payments\\V1\xe2\x02\x1eFidraq\\Payments\\V1\\GPBMetadata\xea\x02\x14Fidraq::Payments::V1b\x06proto3"
 
 var (
@@ -612,43 +511,37 @@ func file_fidraq_payments_v1_payment_intents_proto_rawDescGZIP() []byte {
 	return file_fidraq_payments_v1_payment_intents_proto_rawDescData
 }
 
-var file_fidraq_payments_v1_payment_intents_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_fidraq_payments_v1_payment_intents_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_fidraq_payments_v1_payment_intents_proto_goTypes = []any{
-	(*GetPaymentIntentRequest)(nil),     // 0: fidraq.payments.v1.GetPaymentIntentRequest
-	(*ListPaymentIntentsRequest)(nil),   // 1: fidraq.payments.v1.ListPaymentIntentsRequest
-	(*ListPaymentIntentsResponse)(nil),  // 2: fidraq.payments.v1.ListPaymentIntentsResponse
-	(*CancelPaymentIntentRequest)(nil),  // 3: fidraq.payments.v1.CancelPaymentIntentRequest
-	(*ListAttemptsRequest)(nil),         // 4: fidraq.payments.v1.ListAttemptsRequest
-	(*ListAttemptsResponse)(nil),        // 5: fidraq.payments.v1.ListAttemptsResponse
-	(*ListGatewayRequestsRequest)(nil),  // 6: fidraq.payments.v1.ListGatewayRequestsRequest
-	(*ListGatewayRequestsResponse)(nil), // 7: fidraq.payments.v1.ListGatewayRequestsResponse
-	(Environment)(0),                    // 8: fidraq.payments.v1.Environment
-	(PaymentIntent_State)(0),            // 9: fidraq.payments.v1.PaymentIntent.State
-	(*PaymentIntent)(nil),               // 10: fidraq.payments.v1.PaymentIntent
-	(*Attempt)(nil),                     // 11: fidraq.payments.v1.Attempt
-	(*GatewayRequest)(nil),              // 12: fidraq.payments.v1.GatewayRequest
+	(*GetPaymentIntentRequest)(nil),    // 0: fidraq.payments.v1.GetPaymentIntentRequest
+	(*ListPaymentIntentsRequest)(nil),  // 1: fidraq.payments.v1.ListPaymentIntentsRequest
+	(*ListPaymentIntentsResponse)(nil), // 2: fidraq.payments.v1.ListPaymentIntentsResponse
+	(*CancelPaymentIntentRequest)(nil), // 3: fidraq.payments.v1.CancelPaymentIntentRequest
+	(*ListAttemptsRequest)(nil),        // 4: fidraq.payments.v1.ListAttemptsRequest
+	(*ListAttemptsResponse)(nil),       // 5: fidraq.payments.v1.ListAttemptsResponse
+	(Environment)(0),                   // 6: fidraq.payments.v1.Environment
+	(PaymentIntent_State)(0),           // 7: fidraq.payments.v1.PaymentIntent.State
+	(*PaymentIntent)(nil),              // 8: fidraq.payments.v1.PaymentIntent
+	(*Attempt)(nil),                    // 9: fidraq.payments.v1.Attempt
 }
 var file_fidraq_payments_v1_payment_intents_proto_depIdxs = []int32{
-	8,  // 0: fidraq.payments.v1.ListPaymentIntentsRequest.environment:type_name -> fidraq.payments.v1.Environment
-	9,  // 1: fidraq.payments.v1.ListPaymentIntentsRequest.states:type_name -> fidraq.payments.v1.PaymentIntent.State
-	10, // 2: fidraq.payments.v1.ListPaymentIntentsResponse.payment_intents:type_name -> fidraq.payments.v1.PaymentIntent
-	11, // 3: fidraq.payments.v1.ListAttemptsResponse.attempts:type_name -> fidraq.payments.v1.Attempt
-	12, // 4: fidraq.payments.v1.ListGatewayRequestsResponse.gateway_requests:type_name -> fidraq.payments.v1.GatewayRequest
-	0,  // 5: fidraq.payments.v1.PaymentIntentService.GetPaymentIntent:input_type -> fidraq.payments.v1.GetPaymentIntentRequest
-	1,  // 6: fidraq.payments.v1.PaymentIntentService.ListPaymentIntents:input_type -> fidraq.payments.v1.ListPaymentIntentsRequest
-	3,  // 7: fidraq.payments.v1.PaymentIntentService.CancelPaymentIntent:input_type -> fidraq.payments.v1.CancelPaymentIntentRequest
-	4,  // 8: fidraq.payments.v1.PaymentIntentService.ListAttempts:input_type -> fidraq.payments.v1.ListAttemptsRequest
-	6,  // 9: fidraq.payments.v1.PaymentIntentService.ListGatewayRequests:input_type -> fidraq.payments.v1.ListGatewayRequestsRequest
-	10, // 10: fidraq.payments.v1.PaymentIntentService.GetPaymentIntent:output_type -> fidraq.payments.v1.PaymentIntent
-	2,  // 11: fidraq.payments.v1.PaymentIntentService.ListPaymentIntents:output_type -> fidraq.payments.v1.ListPaymentIntentsResponse
-	10, // 12: fidraq.payments.v1.PaymentIntentService.CancelPaymentIntent:output_type -> fidraq.payments.v1.PaymentIntent
-	5,  // 13: fidraq.payments.v1.PaymentIntentService.ListAttempts:output_type -> fidraq.payments.v1.ListAttemptsResponse
-	7,  // 14: fidraq.payments.v1.PaymentIntentService.ListGatewayRequests:output_type -> fidraq.payments.v1.ListGatewayRequestsResponse
-	10, // [10:15] is the sub-list for method output_type
-	5,  // [5:10] is the sub-list for method input_type
-	5,  // [5:5] is the sub-list for extension type_name
-	5,  // [5:5] is the sub-list for extension extendee
-	0,  // [0:5] is the sub-list for field type_name
+	6, // 0: fidraq.payments.v1.ListPaymentIntentsRequest.environment:type_name -> fidraq.payments.v1.Environment
+	7, // 1: fidraq.payments.v1.ListPaymentIntentsRequest.states:type_name -> fidraq.payments.v1.PaymentIntent.State
+	8, // 2: fidraq.payments.v1.ListPaymentIntentsResponse.payment_intents:type_name -> fidraq.payments.v1.PaymentIntent
+	9, // 3: fidraq.payments.v1.ListAttemptsResponse.attempts:type_name -> fidraq.payments.v1.Attempt
+	0, // 4: fidraq.payments.v1.PaymentIntentService.GetPaymentIntent:input_type -> fidraq.payments.v1.GetPaymentIntentRequest
+	1, // 5: fidraq.payments.v1.PaymentIntentService.ListPaymentIntents:input_type -> fidraq.payments.v1.ListPaymentIntentsRequest
+	3, // 6: fidraq.payments.v1.PaymentIntentService.CancelPaymentIntent:input_type -> fidraq.payments.v1.CancelPaymentIntentRequest
+	4, // 7: fidraq.payments.v1.PaymentIntentService.ListAttempts:input_type -> fidraq.payments.v1.ListAttemptsRequest
+	8, // 8: fidraq.payments.v1.PaymentIntentService.GetPaymentIntent:output_type -> fidraq.payments.v1.PaymentIntent
+	2, // 9: fidraq.payments.v1.PaymentIntentService.ListPaymentIntents:output_type -> fidraq.payments.v1.ListPaymentIntentsResponse
+	8, // 10: fidraq.payments.v1.PaymentIntentService.CancelPaymentIntent:output_type -> fidraq.payments.v1.PaymentIntent
+	5, // 11: fidraq.payments.v1.PaymentIntentService.ListAttempts:output_type -> fidraq.payments.v1.ListAttemptsResponse
+	8, // [8:12] is the sub-list for method output_type
+	4, // [4:8] is the sub-list for method input_type
+	4, // [4:4] is the sub-list for extension type_name
+	4, // [4:4] is the sub-list for extension extendee
+	0, // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_fidraq_payments_v1_payment_intents_proto_init() }
@@ -663,7 +556,7 @@ func file_fidraq_payments_v1_payment_intents_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_fidraq_payments_v1_payment_intents_proto_rawDesc), len(file_fidraq_payments_v1_payment_intents_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   8,
+			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

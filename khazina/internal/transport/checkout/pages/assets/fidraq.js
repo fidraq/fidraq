@@ -2,8 +2,10 @@
   "use strict"
 
   const CHANNEL = "fidraq.v1"
-  const ORIGIN = new URL(document.currentScript.src).origin
+  const ORIGIN = new URL(/** @type {HTMLScriptElement} */ (document.currentScript).src).origin
   const SECRET = /^(cs_[0-9A-Za-z]{22})_secret_[0-9A-Za-z_-]{20,}$/
+  const PUBLISHABLE_KEY = /^pk_(test|live)_[\x21-\x7e]*$/
+  const KEY_REFUSALS = ["publishable_key_invalid", "publishable_key_wrong_mode"]
   const LOCALES = ["en", "ar"]
   const READY_LIMIT_MS = 30000
   const COMPACT = window.matchMedia("(max-width: 600px)")
@@ -55,6 +57,16 @@
       throw new FidraqUsageError("invalid_client_secret", "clientSecret must be the client_secret of a checkout session.")
     }
     return match[1]
+  }
+
+  function keyOf(publishableKey) {
+    if (typeof publishableKey === "string" && publishableKey.startsWith("sk_")) {
+      throw new FidraqUsageError("invalid_publishable_key", "Fidraq was given a secret key. A secret key must never be in a page: revoke it in the dashboard, then pass your publishable key, which starts with pk_test_ or pk_live_.")
+    }
+    if (typeof publishableKey !== "string" || !PUBLISHABLE_KEY.test(publishableKey)) {
+      throw new FidraqUsageError("invalid_publishable_key", 'Fidraq needs your publishable key as its first argument, like Fidraq("pk_test_..."). Copy it from the API keys page of the dashboard, with no spaces or other characters around it.')
+    }
+    return publishableKey
   }
 
   function localeOf(asked) {
@@ -156,7 +168,17 @@
     return { type: "error", error: { code, message } }
   }
 
+  function keyRefusal(message) {
+    return KEY_REFUSALS.includes(message.reason) && typeof message.message === "string" ? failure(message.reason, message.message) : null
+  }
+
+  function refusalHint(message) {
+    const refused = keyRefusal(message)
+    return refused ? `Fidraq (${refused.error.code}): ${refused.error.message}` : REFUSED_HINT[message.reason]
+  }
+
   function relayedChallenge({ attemptId, action, text, onClose }) {
+    /** @type {(attemptId: string) => void} */
     let onReturned = () => {}
     const onMessage = (event) => {
       const message = event.data
@@ -242,7 +264,7 @@
     box.append(bar, challenge)
     overlay.append(box)
     document.documentElement.style.overflow = "hidden"
-    for (const sibling of document.body.children) {
+    for (const sibling of /** @type {HTMLCollectionOf<HTMLElement>} */ (document.body.children)) {
       if (!sibling.inert) {
         sibling.inert = true
         inerted.push(sibling)
@@ -252,6 +274,7 @@
     close.focus()
 
     let closed = false
+    /** @type {(attemptId: string) => void} */
     let onReturned = () => {}
     const stop = listen(
       () => challenge.contentWindow,
@@ -296,10 +319,11 @@
     }
   }
 
-  function createCheckout({ clientSecret, appearance, locale }) {
+  function createCheckout({ publishableKey, clientSecret, appearance, locale }) {
     const sessionId = sessionOf(clientSecret)
     const events = emitter()
     const waiting = new Map()
+    /** @type {{ session: import("./fidraq").CheckoutSession | null, status: import("./fidraq").CheckoutStatus }} */
     const checkout = { session: null, status: "loading" }
     let element = null
     let iframe = null
@@ -331,6 +355,9 @@
       if (!iframe?.contentWindow) {
         return Promise.resolve(failure("element_not_mounted", TEXT[locale].element_not_mounted))
       }
+      if (gaveUp) {
+        return Promise.resolve(gaveUp)
+      }
       const id = `${Date.now()}-${++counter}`
       return new Promise((resolve) => {
         waiting.set(id, resolve)
@@ -344,6 +371,7 @@
 
     function becomeReady() {
       ready = true
+      gaveUp = null
       clearTimeout(readyLimit)
       for (const message of queued) {
         send(iframe.contentWindow, message)
@@ -351,16 +379,16 @@
       queued = []
     }
 
-    let gaveUp = false
-    function giveUp(refused) {
+    let gaveUp = null
+    function giveUp(refused = {}) {
       if (gaveUp) {
         return
       }
-      gaveUp = true
       clearTimeout(readyLimit)
       const text = TEXT[locale]
-      const result = failure("element_not_ready", refused === "too_many_requests" ? text.element_busy : refused === "not_found" ? text.element_missing : text.element_not_ready)
-      console.warn(REFUSED_HINT[refused] ?? "Fidraq: the payment element did not load. Check that this site is one of the account's payment method domains.")
+      const result = keyRefusal(refused) ?? failure("element_not_ready", refused.reason === "too_many_requests" ? text.element_busy : refused.reason === "not_found" ? text.element_missing : text.element_not_ready)
+      gaveUp = result
+      console.warn(refusalHint(refused) ?? "Fidraq: the payment element did not load. Check that this site is one of the account's payment method domains.")
       for (const message of queued) {
         waiting.get(message.id)?.(result)
         waiting.delete(message.id)
@@ -380,8 +408,7 @@
         return
       }
       closeChallenge()
-      const open = INSIDE_OUR_FRAME ? relayedChallenge : challengeOverlay
-      overlay = open({
+      const challenge = {
         sessionId,
         attemptId: message.attemptId,
         action: message.action,
@@ -390,7 +417,8 @@
           closeChallenge()
           request("cancel", {})
         },
-      })
+      }
+      overlay = INSIDE_OUR_FRAME ? relayedChallenge(challenge) : challengeOverlay(challenge)
       overlay.returned((attemptId) => {
         closeChallenge()
         send(iframe?.contentWindow, { type: "returned", attemptId })
@@ -400,7 +428,7 @@
     function handle(message) {
       switch (message.type) {
         case "hello":
-          send(iframe.contentWindow, { type: "init", secret: clientSecret, appearance: cleanAppearance(appearance), compact: COMPACT.matches })
+          send(iframe.contentWindow, { type: "init", secret: clientSecret, key: publishableKey, appearance: cleanAppearance(appearance), compact: COMPACT.matches })
           break
         case "resize":
           if (Number.isFinite(message.height)) {
@@ -408,7 +436,7 @@
           }
           break
         case "refused":
-          giveUp(message.reason)
+          giveUp(message)
           break
         case "ready":
           fieldsKnown(Array.isArray(message.fields) ? message.fields.filter((name) => typeof name === "string") : [])
@@ -422,7 +450,7 @@
           if (!PASSING.has(message.status)) {
             checkout.status = message.status
           }
-          events.emit("change", { status: message.status, error: message.error ?? null, cancelable: Boolean(message.cancelable), capturing: Boolean(message.capturing), session: checkout.session })
+          emitChange({ status: message.status, error: message.error ?? null, cancelable: Boolean(message.cancelable), capturing: Boolean(message.capturing), session: checkout.session })
           break
         case "complete":
           element?.emit("change", { complete: Boolean(message.complete) })
@@ -489,8 +517,8 @@
         iframe = adopted ? early : frame(source, "")
         iframe.style.blockSize = "0px"
         ready = false
-        gaveUp = false
-        readyLimit = setTimeout(giveUp, READY_LIMIT_MS)
+        gaveUp = null
+        readyLimit = setTimeout(() => giveUp(), READY_LIMIT_MS)
         const stopFrame = listen(() => iframe?.contentWindow, handle)
         const onCompact = () => send(iframe?.contentWindow, { type: "compact", compact: COMPACT.matches })
         COMPACT.addEventListener("change", onCompact)
@@ -519,11 +547,17 @@
       return Object.freeze({ on: own.on, mount, unmount, focus, destroy })
     }
 
+    /** @type {(change: import("./fidraq").CheckoutChange) => void} */
+    function emitChange(change) {
+      events.emit("change", change)
+    }
+
+    /** @type {import("./fidraq").Checkout["confirm"]} */
     async function confirm(options = {}) {
-      const customer = options.customer ?? {}
+      const customer = options.customerDetails ?? {}
       const clash = (await shownFields())?.find((name) => typeof customer[name] === "string" && customer[name].trim() !== "")
       if (clash) {
-        throw new FidraqUsageError("customer_field_in_element", `confirm() was given customer.${clash}, but the payment element already asks the customer for it. Leave it out of confirm(), or turn ${clash} off in the checkout session's customer_fields and pass it here.`)
+        throw new FidraqUsageError("customer_field_in_element", `confirm() was given customerDetails.${clash}, but the payment element already asks the customer for it. Leave it out of confirm(), or turn ${clash} off in the checkout session's customer_fields and pass it here.`)
       }
       const result = await request("confirm", { options: { customer, takeOver: Boolean(options.takeOver) } })
       const returnUrl = checkout.session?.returnUrl
@@ -547,7 +581,7 @@
     })
   }
 
-  function createEmbedded({ clientSecret, locale }) {
+  function createEmbedded({ publishableKey, clientSecret, locale }) {
     const sessionId = sessionOf(clientSecret)
     let iframe = null
     let stop = null
@@ -604,7 +638,7 @@
           () => iframe?.contentWindow,
           (message) => {
             if (message.type === "hello") {
-              send(iframe.contentWindow, { type: "init", secret: clientSecret })
+              send(iframe.contentWindow, { type: "init", secret: clientSecret, key: publishableKey })
             } else if (message.type === "resize" && Number.isFinite(message.height)) {
               iframe.style.blockSize = `${Math.max(0, Math.min(message.height, 4000))}px`
             } else if (message.type === "return" && typeof message.returnUrl === "string") {
@@ -614,7 +648,7 @@
             } else if (message.type === "challenge_close") {
               closeChallenge()
             } else if (message.type === "refused") {
-              console.warn(REFUSED_HINT[message.reason] ?? REFUSED_HINT.error)
+              console.warn(refusalHint(message) ?? REFUSED_HINT.error)
             }
           },
         )
@@ -625,11 +659,13 @@
     })
   }
 
-  function Fidraq(options = {}) {
-    const locale = localeOf(options.locale)
+  /** @type {Window["Fidraq"]} */
+  function Fidraq(publishableKey, options) {
+    const key = keyOf(publishableKey)
+    const locale = localeOf(options?.locale)
     return Object.freeze({
-      initCheckout: async ({ clientSecret, appearance } = {}) => createCheckout({ clientSecret, appearance, locale }),
-      initEmbeddedCheckout: async ({ clientSecret } = {}) => createEmbedded({ clientSecret, locale }),
+      initCheckout: async (given) => createCheckout({ publishableKey: key, clientSecret: given?.clientSecret, appearance: given?.appearance, locale }),
+      initEmbeddedCheckout: async (given) => createEmbedded({ publishableKey: key, clientSecret: given?.clientSecret, locale }),
     })
   }
 

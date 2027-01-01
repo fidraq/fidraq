@@ -18,6 +18,8 @@ import (
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	identitystore "github.com/fidraq/fidraq/khazina/internal/identity/store"
+	"github.com/fidraq/fidraq/khazina/internal/payments/store"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/publicid"
 	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
 	"github.com/fidraq/fidraq/khazina/internal/transport/apierr"
@@ -26,16 +28,8 @@ import (
 const MaxRequestBytes = 64 << 10
 
 func Mount(r chi.Router, server *connect.Server) {
-	mount(r, server, connecthttp.WithReadMaxBytes(MaxRequestBytes))
-}
-
-func MountStrict(r chi.Router, server *connect.Server) {
-	mount(r, server, connecthttp.WithReadMaxBytes(MaxRequestBytes), connecthttp.WithCodecs(strictCodecs()...))
-}
-
-func mount(r chi.Router, server *connect.Server, options ...connecthttp.Option) {
 	mux := http.NewServeMux()
-	connecthttp.Mount(mux, server, options...)
+	connecthttp.Mount(mux, server, connecthttp.WithReadMaxBytes(MaxRequestBytes))
 	services := map[string]bool{}
 	for spec := range server.Specs() {
 		if i := strings.LastIndexByte(spec.Procedure, '/'); i > 0 {
@@ -45,6 +39,24 @@ func mount(r chi.Router, server *connect.Server, options ...connecthttp.Option) 
 	for service := range services {
 		r.Mount(service, mux)
 	}
+}
+
+var environments = map[identitystore.Environment]store.Environment{
+	identitystore.EnvironmentTest: store.EnvironmentTest,
+	identitystore.EnvironmentLive: store.EnvironmentLive,
+}
+
+func PaymentsEnvironment(env identitystore.Environment) (store.Environment, error) {
+	return Mapped(environments, env)
+}
+
+func IdentityEnvironment(env store.Environment) (identitystore.Environment, error) {
+	for theirs, ours := range environments {
+		if ours == env {
+			return theirs, nil
+		}
+	}
+	return "", fmt.Errorf("no identity environment for %q", env)
 }
 
 func Bearer(ctx context.Context) (string, bool) {

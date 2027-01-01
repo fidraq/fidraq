@@ -1,6 +1,6 @@
 ---
 title: API keys
-description: Secret keys, test and live mode, and how to send them.
+description: Secret and publishable keys, test and live mode, and how to send them.
 ---
 
 A secret key belongs to one account and one mode. `sk_test_` keys work only in test mode and `sk_live_` keys only in live mode; the key decides the account and the mode, so you never send them.
@@ -19,3 +19,11 @@ The second form is HTTP basic auth with the key as the username and an empty pas
 - **Keep it on the server.** A secret key can create and cancel payments. Never put it in browser code, a mobile app, a repository or a log. Browsers get a session's `clientSecret`, which opens only that session.
 - **Limits.** By default each key may make 1,500 calls a minute (a self-hosted server can change this). An address that keeps sending unknown keys is slowed down, but a valid key keeps working from it.
 - **Revoking** takes effect on the next call.
+
+## Publishable key
+
+fidraq.js needs to know whose page it runs in, so it takes your publishable key: `Fidraq('pk_test_...')`. Each account has one for each mode, `pk_test_...` and `pk_live_...`, shown to owners and admins above the secret keys on the same dashboard page.
+
+- **It is safe in your page.** It only names your account and the mode. It opens a checkout only together with that session's `clientSecret`, and only for sessions your own account made in the same mode.
+- **It never changes.** Fidraq works it out from your account, so there is nothing to create, rotate or revoke.
+- **It does not work on the API.** `api.fidraq.com` refuses it with the reason `PUBLISHABLE_KEY_NOT_ALLOWED`. Calls from your server use a secret key.

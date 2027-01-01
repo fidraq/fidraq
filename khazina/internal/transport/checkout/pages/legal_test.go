@@ -32,7 +32,7 @@ func TestTheFooterLinksTheOperatorsTermsOnlyWhenTheyAreSet(t *testing.T) {
 				return CheckoutPage(Checkout{Copy: c, Summary: Summary{Merchant: "Gym", Amount: "5.000 BHD", Legal: l}, Screen: ScreenPay, Data: map[string]any{}})
 			},
 			"link": func(l Legal) templ.Component {
-				return LinkPage(Link{Copy: c, Summary: Summary{Merchant: "Gym", Amount: "5.000 BHD", Legal: l}, Available: true, Action: "/l/plink_x"})
+				return LinkPage(Link{Copy: c, Summary: Summary{Merchant: "Gym", Amount: "5.000 BHD", Legal: l}})
 			},
 			"message": func(l Legal) templ.Component {
 				return MessagePage(Message{Copy: c, Title: "title", Body: "body", NotFound: true, Legal: l})

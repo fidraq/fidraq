@@ -17,39 +17,39 @@ import (
 
 var (
 	uiModes = map[store.CheckoutUiMode]checkoutpbv1.UiMode{
-		store.CheckoutUiModeHostedPage:   checkoutpbv1.UiMode_UI_MODE_HOSTED_PAGE,
-		store.CheckoutUiModeEmbeddedPage: checkoutpbv1.UiMode_UI_MODE_EMBEDDED_PAGE,
-		store.CheckoutUiModeElements:     checkoutpbv1.UiMode_UI_MODE_ELEMENTS,
+		store.CheckoutUiModeHostedPage:   checkoutpbv1.UiMode_HOSTED_PAGE,
+		store.CheckoutUiModeEmbeddedPage: checkoutpbv1.UiMode_EMBEDDED_PAGE,
+		store.CheckoutUiModeElements:     checkoutpbv1.UiMode_ELEMENTS,
 	}
 	sessionStates = map[store.CheckoutSessionStatus]checkoutpbv1.Checkout_State{
-		store.CheckoutSessionStatusOpen:     checkoutpbv1.Checkout_STATE_OPEN,
-		store.CheckoutSessionStatusComplete: checkoutpbv1.Checkout_STATE_COMPLETE,
-		store.CheckoutSessionStatusExpired:  checkoutpbv1.Checkout_STATE_EXPIRED,
-		store.CheckoutSessionStatusCanceled: checkoutpbv1.Checkout_STATE_CANCELED,
+		store.CheckoutSessionStatusOpen:     checkoutpbv1.Checkout_OPEN,
+		store.CheckoutSessionStatusComplete: checkoutpbv1.Checkout_COMPLETE,
+		store.CheckoutSessionStatusExpired:  checkoutpbv1.Checkout_EXPIRED,
+		store.CheckoutSessionStatusCanceled: checkoutpbv1.Checkout_CANCELED,
 	}
 	intentStates = map[store.PaymentIntentStatus]checkoutpbv1.PaymentIntentState{
-		store.PaymentIntentStatusRequiresPaymentMethod: checkoutpbv1.PaymentIntentState_PAYMENT_INTENT_STATE_REQUIRES_PAYMENT_METHOD,
-		store.PaymentIntentStatusRequiresAction:        checkoutpbv1.PaymentIntentState_PAYMENT_INTENT_STATE_REQUIRES_ACTION,
-		store.PaymentIntentStatusProcessing:            checkoutpbv1.PaymentIntentState_PAYMENT_INTENT_STATE_PROCESSING,
-		store.PaymentIntentStatusSucceeded:             checkoutpbv1.PaymentIntentState_PAYMENT_INTENT_STATE_SUCCEEDED,
-		store.PaymentIntentStatusCanceled:              checkoutpbv1.PaymentIntentState_PAYMENT_INTENT_STATE_CANCELED,
+		store.PaymentIntentStatusRequiresPaymentMethod: checkoutpbv1.PaymentIntentState_REQUIRES_PAYMENT_METHOD,
+		store.PaymentIntentStatusRequiresAction:        checkoutpbv1.PaymentIntentState_REQUIRES_ACTION,
+		store.PaymentIntentStatusProcessing:            checkoutpbv1.PaymentIntentState_PROCESSING,
+		store.PaymentIntentStatusSucceeded:             checkoutpbv1.PaymentIntentState_SUCCEEDED,
+		store.PaymentIntentStatusCanceled:              checkoutpbv1.PaymentIntentState_CANCELED,
 	}
 	attemptStates = map[store.PaymentAttemptStatus]checkoutpbv1.Attempt_State{
-		store.PaymentAttemptStatusCreated:        checkoutpbv1.Attempt_STATE_CREATED,
-		store.PaymentAttemptStatusRequiresAction: checkoutpbv1.Attempt_STATE_REQUIRES_ACTION,
-		store.PaymentAttemptStatusProcessing:     checkoutpbv1.Attempt_STATE_PROCESSING,
-		store.PaymentAttemptStatusCapturing:      checkoutpbv1.Attempt_STATE_CAPTURING,
-		store.PaymentAttemptStatusSucceeded:      checkoutpbv1.Attempt_STATE_SUCCEEDED,
-		store.PaymentAttemptStatusFailed:         checkoutpbv1.Attempt_STATE_FAILED,
-		store.PaymentAttemptStatusExpired:        checkoutpbv1.Attempt_STATE_EXPIRED,
-		store.PaymentAttemptStatusCanceled:       checkoutpbv1.Attempt_STATE_CANCELED,
+		store.PaymentAttemptStatusCreated:        checkoutpbv1.Attempt_CREATED,
+		store.PaymentAttemptStatusRequiresAction: checkoutpbv1.Attempt_REQUIRES_ACTION,
+		store.PaymentAttemptStatusProcessing:     checkoutpbv1.Attempt_PROCESSING,
+		store.PaymentAttemptStatusCapturing:      checkoutpbv1.Attempt_CAPTURING,
+		store.PaymentAttemptStatusSucceeded:      checkoutpbv1.Attempt_SUCCEEDED,
+		store.PaymentAttemptStatusFailed:         checkoutpbv1.Attempt_FAILED,
+		store.PaymentAttemptStatusExpired:        checkoutpbv1.Attempt_EXPIRED,
+		store.PaymentAttemptStatusCanceled:       checkoutpbv1.Attempt_CANCELED,
 	}
 	attemptCancellations = map[store.PaymentAttemptCancellationReason]checkoutpbv1.Attempt_CancellationReason{
-		store.PaymentAttemptCancellationReasonMerchantCanceled: checkoutpbv1.Attempt_CANCELLATION_REASON_MERCHANT_CANCELED,
-		store.PaymentAttemptCancellationReasonCustomerCanceled: checkoutpbv1.Attempt_CANCELLATION_REASON_CUSTOMER_CANCELED,
+		store.PaymentAttemptCancellationReasonMerchantCanceled: checkoutpbv1.Attempt_MERCHANT_CANCELED,
+		store.PaymentAttemptCancellationReasonCustomerCanceled: checkoutpbv1.Attempt_CUSTOMER_CANCELED,
 	}
 	methods = map[gateway.MethodType]checkoutpbv1.PaymentMethod{
-		gateway.MethodCard: checkoutpbv1.PaymentMethod_PAYMENT_METHOD_CARD,
+		gateway.MethodCard: checkoutpbv1.PaymentMethod_CARD,
 	}
 )
 
@@ -76,7 +76,7 @@ func toCheckout(v *payments.CheckoutView) (*checkoutpbv1.Checkout, error) {
 		CurrencyCode:        string(v.Currency),
 		Description:         v.Description,
 		MerchantDisplayName: v.MerchantName,
-		Customer:            toCustomer(v.Customer),
+		CustomerDetails:     toCustomer(v.Customer),
 		Entered:             toCustomer(v.Entered),
 		ReturnUrl:           v.ReturnURL,
 		CardBrands:          make([]string, 0, len(v.CardBrands)),
@@ -127,7 +127,7 @@ func toAttempt(a *payments.CheckoutAttempt) (*checkoutpbv1.Attempt, error) {
 		NextAction:           toNextAction(a.NextAction),
 		PaymentMethodDetails: toMethodDetails(a.PaymentMethodDetails),
 		FailureCode:          a.FailureCode,
-		Customer:             toCustomer(a.Customer),
+		CustomerDetails:      toCustomer(a.Customer),
 		ExpireTime:           timestamppb.New(a.ExpiresAt),
 	}, nil
 }

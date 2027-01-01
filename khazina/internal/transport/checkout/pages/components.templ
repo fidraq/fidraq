@@ -28,6 +28,57 @@ templ message(title, body string) {
 	</div>
 }
 
+templ payForm(c Copy, s Summary, element string, waiting *Customer) {
+	<form class="pay" data-pay-form novalidate>
+		<div class="payment-element" data-payment-element data-placeholder?={ waiting != nil }>
+			if waiting != nil {
+				@elementPlaceholder(c, *waiting)
+			}
+			if element != "" {
+				<iframe data-fidraq-element src={ element } title="" allow="payment" allowtransparency="true"></iframe>
+			}
+		</div>
+		<button class="button primary" type="submit" data-pay disabled>
+			<span class="button-label" data-pay-label { payTemplate(c, s)... }>{ c.F("pay", map[string]string{"amount": s.Amount}) }</span>
+			<span class="button-spinner" aria-hidden="true"></span>
+			@checkMark()
+		</button>
+		<p class="note">
+			@lockMark()
+			<span>{ c.T("secure_note") }</span>
+		</p>
+	</form>
+}
+
+templ elementPlaceholder(c Copy, cust Customer) {
+	<div class="element-placeholder" aria-hidden="true">
+		if cust.Email.Shown() {
+			@placeholderField(c.T("email"))
+		}
+		if cust.Phone.Shown() {
+			@placeholderField(c.T("phone"))
+		}
+		<div class="field">
+			<span class="label">{ c.T("card_information") }</span>
+			<div class="cells">
+				<span class="cell number"><span class="shimmer"></span></span>
+				<span class="cell expiry"><span class="shimmer"></span></span>
+				<span class="cell cvc"><span class="shimmer"></span></span>
+			</div>
+		</div>
+		if cust.Name.Shown() {
+			@placeholderField(c.T("name_on_card"))
+		}
+	</div>
+}
+
+templ placeholderField(label string) {
+	<div class="field">
+		<span class="label">{ label }</span>
+		<span class="cell"><span class="shimmer"></span></span>
+	</div>
+}
+
 templ contactFields(c Copy, a Assets, cust Customer) {
 	if cust.Email.Shown() {
 		@field(c, "email", "email", "email", "email", cust.Email, cust.Email.Required(), templ.Attributes{"maxlength": "320", "spellcheck": "false", "autocorrect": "off"})

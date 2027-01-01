@@ -3,7 +3,7 @@ import { StatusBadge, type Tone } from "@/components/app/StatusBadge"
 import { m } from "@/paraglide/messages"
 
 const states: Record<Attempt_State, { label: () => string; tone: Tone }> = {
-  [Attempt_State.UNSPECIFIED]: { label: m.intent_state_unknown, tone: "neutral" },
+  [Attempt_State.STATE_UNSPECIFIED]: { label: m.intent_state_unknown, tone: "neutral" },
   [Attempt_State.CREATED]: { label: m.attempt_state_created, tone: "neutral" },
   [Attempt_State.REQUIRES_ACTION]: { label: m.intent_state_requires_action, tone: "warning" },
   [Attempt_State.PROCESSING]: { label: m.intent_state_processing, tone: "info" },

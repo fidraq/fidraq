@@ -69,6 +69,17 @@ spec:
           annotations:
             summary: No metrics from Fidraq's database
             description: "Nothing has collected Postgres's metrics in {{ .Release.Namespace }} for 15 minutes, so none of the database's alerts can page. Check that the Postgres pods run, that metrics.podMonitor.enabled is true, that networkPolicy.metricsFrom lets your collector in, and the collector itself."
+        {{- if gt (int .Values.postgres.instances) 1 }}
+        - alert: FidraqDatabaseInstanceDown
+          expr: |
+            sum by (namespace) (cnpg_collector_up{namespace="{{ .Release.Namespace }}", pod=~"{{ include "fidraq.database" . }}-[0-9]+"}) < {{ int .Values.postgres.instances }}
+          for: 15m
+          labels:
+            severity: critical
+          annotations:
+            summary: Fidraq's database is running on fewer copies than it should
+            description: "Fewer than {{ int .Values.postgres.instances }} Postgres instances of {{ include "fidraq.database" . }} in {{ .Release.Namespace }} have been up for 15 minutes. Payments work while one instance is up, but once only one is left nothing can take over from it. Run kubectl get pods,clusters.postgresql.cnpg.io -n {{ .Release.Namespace }} to see which one is missing and why."
+        {{- end }}
 {{- end }}
 {{- if and .Values.metrics.prometheusRule.enabled .Values.backups.enabled }}
 ---

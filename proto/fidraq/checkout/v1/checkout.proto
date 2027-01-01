@@ -11,9 +11,11 @@ import "google/protobuf/timestamp.proto";
 
 // The customer's side of a checkout session, used by fidraq.js. Every call is
 // authorized by the session's client secret sent as the bearer token, and only
-// reaches that session. Browsers may call it only from Fidraq's own checkout
-// pages; a merchant's page goes through the payment element frame fidraq.js
-// mounts. Servers may call it without an Origin header.
+// reaches that session. Every call also names the merchant with the account's
+// publishable key in the Fidraq-Publishable-Key header, which must be the key
+// of the session's own account and environment. Browsers may call it only from
+// Fidraq's own checkout pages; a merchant's page goes through the payment
+// element frame fidraq.js mounts. Servers may call it without an Origin header.
 service CheckoutService {
   // Gets what the checkout page shows.
   rpc GetCheckout(GetCheckoutRequest) returns (Checkout) {
@@ -120,7 +122,7 @@ message CreateAttemptRequest {
     CardInput card = 4;
   }
   // Customer details the merchant did not fix.
-  CustomerDetails customer = 5 [(google.api.field_behavior) = OPTIONAL];
+  CustomerDetails customer_details = 5 [(google.api.field_behavior) = OPTIONAL];
   // An open attempt of this session to cancel first, so a second tab can take
   // over. Without it, a second attempt is refused while one is open.
   optional string takeover_attempt_id = 6 [
@@ -163,13 +165,13 @@ message Checkout {
     // Never returned.
     STATE_UNSPECIFIED = 0;
     // The customer can pay.
-    STATE_OPEN = 1;
+    OPEN = 1;
     // Paid.
-    STATE_COMPLETE = 2;
+    COMPLETE = 2;
     // Closed unpaid when its time ran out.
-    STATE_EXPIRED = 3;
+    EXPIRED = 3;
     // Closed unpaid by the merchant.
-    STATE_CANCELED = 4;
+    CANCELED = 4;
   }
 
   // The session's id, starting with cs_.
@@ -195,7 +197,7 @@ message Checkout {
   // Whether this checkout is in test mode, paid through a test gateway.
   bool test_mode = 11 [(google.api.field_behavior) = OUTPUT_ONLY];
   // Customer details the merchant fixed; the page shows them read-only.
-  CustomerDetails customer = 12 [(google.api.field_behavior) = OUTPUT_ONLY];
+  CustomerDetails customer_details = 12 [(google.api.field_behavior) = OUTPUT_ONLY];
   // Customer details the customer entered on an earlier attempt.
   CustomerDetails entered = 13 [(google.api.field_behavior) = OUTPUT_ONLY];
   // The ways the customer can pay.
@@ -203,7 +205,7 @@ message Checkout {
   // The card brands the gateway accepts, like visa and mastercard.
   repeated string card_brands = 15 [(google.api.field_behavior) = OUTPUT_ONLY];
   // Where to send the customer once the payment ends. Set only for
-  // UI_MODE_EMBEDDED_PAGE and UI_MODE_ELEMENTS.
+  // EMBEDDED_PAGE and ELEMENTS.
   string return_url = 16 [(google.api.field_behavior) = OUTPUT_ONLY];
   // The open or capturing attempt, if any, so the page can resume it.
   Attempt active_attempt = 17 [(google.api.field_behavior) = OUTPUT_ONLY];
@@ -216,21 +218,21 @@ message Attempt {
     // Never returned.
     STATE_UNSPECIFIED = 0;
     // Created; nothing was sent to the gateway yet.
-    STATE_CREATED = 1;
+    CREATED = 1;
     // Waiting for the customer to finish a step; see next_action.
-    STATE_REQUIRES_ACTION = 2;
+    REQUIRES_ACTION = 2;
     // The gateway is still deciding; poll GetAttempt.
-    STATE_PROCESSING = 3;
+    PROCESSING = 3;
     // The charge was sent; waiting for the gateway's answer.
-    STATE_CAPTURING = 4;
+    CAPTURING = 4;
     // Paid.
-    STATE_SUCCEEDED = 5;
+    SUCCEEDED = 5;
     // Declined or failed; see failure_code.
-    STATE_FAILED = 6;
+    FAILED = 6;
     // Ran out of time before it was paid.
-    STATE_EXPIRED = 7;
+    EXPIRED = 7;
     // Canceled before it was paid.
-    STATE_CANCELED = 8;
+    CANCELED = 8;
   }
 
   // Why an attempt was canceled.
@@ -238,9 +240,9 @@ message Attempt {
     // The attempt is not canceled.
     CANCELLATION_REASON_UNSPECIFIED = 0;
     // The merchant canceled the checkout.
-    CANCELLATION_REASON_MERCHANT_CANCELED = 1;
+    MERCHANT_CANCELED = 1;
     // The customer canceled it or started another attempt.
-    CANCELLATION_REASON_CUSTOMER_CANCELED = 2;
+    CUSTOMER_CANCELED = 2;
   }
 
   // The attempt's id, starting with att_.
@@ -256,7 +258,7 @@ message Attempt {
   // Why the attempt failed, such as card_declined or insufficient_funds.
   string failure_code = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
   // The customer details the attempt was made with.
-  CustomerDetails customer = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  CustomerDetails customer_details = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
   // When the attempt runs out of time if it is still open.
   google.protobuf.Timestamp expire_time = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
@@ -396,7 +398,7 @@ enum PaymentMethod {
   // Never valid in a request.
   PAYMENT_METHOD_UNSPECIFIED = 0;
   // A card entered in the gateway's card form.
-  PAYMENT_METHOD_CARD = 1;
+  CARD = 1;
 }
 
 // Where a payment intent is in its life.
@@ -404,15 +406,15 @@ enum PaymentIntentState {
   // Never returned.
   PAYMENT_INTENT_STATE_UNSPECIFIED = 0;
   // Waiting for the customer to pay.
-  PAYMENT_INTENT_STATE_REQUIRES_PAYMENT_METHOD = 1;
+  REQUIRES_PAYMENT_METHOD = 1;
   // Waiting for the customer to finish a step such as 3-D Secure.
-  PAYMENT_INTENT_STATE_REQUIRES_ACTION = 2;
+  REQUIRES_ACTION = 2;
   // A payment is in progress at the gateway.
-  PAYMENT_INTENT_STATE_PROCESSING = 3;
+  PROCESSING = 3;
   // Paid.
-  PAYMENT_INTENT_STATE_SUCCEEDED = 4;
+  SUCCEEDED = 4;
   // Canceled before it was paid.
-  PAYMENT_INTENT_STATE_CANCELED = 5;
+  CANCELED = 5;
 }
 
 // How the merchant shows a checkout.
@@ -420,9 +422,9 @@ enum UiMode {
   // Never returned.
   UI_MODE_UNSPECIFIED = 0;
   // The Fidraq page.
-  UI_MODE_HOSTED_PAGE = 1;
+  HOSTED_PAGE = 1;
   // The Fidraq page inside the merchant's site.
-  UI_MODE_EMBEDDED_PAGE = 2;
+  EMBEDDED_PAGE = 2;
   // The merchant's own page built with fidraq.js elements.
-  UI_MODE_ELEMENTS = 3;
+  ELEMENTS = 3;
 }

@@ -1,18 +1,18 @@
 import type { Page } from '@playwright/test';
 import { CheckoutSessionService } from '@fidraq/proto/fidraq/payments/v1/checkout_sessions_pb';
 import { PaymentIntentService } from '@fidraq/proto/fidraq/payments/v1/payment_intents_pb';
-import { CheckoutSession_State, CustomerFields_Requirement, UiMode } from '@fidraq/proto/fidraq/payments/v1/types_pb';
+import { CheckoutSession_State, CustomerFields_Requirement, CheckoutSession_UiMode } from '@fidraq/proto/fidraq/payments/v1/types_pb';
 import { test, expect } from '../fixtures/test';
 import { api, cardFormReady, checkoutStatus, expectPaid, fillCard, frictionlessCard, paymentElement, sandboxMerchant, watchForPolicyViolations, type Merchant } from '../fixtures/fidraq';
 
 async function phoneSession(m: Merchant, description: string, phone = '') {
   return api(CheckoutSessionService, m).createCheckoutSession({
-    uiMode: UiMode.HOSTED_PAGE,
+    uiMode: CheckoutSession_UiMode.HOSTED_PAGE,
     amount: '2.500',
     currencyCode: 'BHD',
     description,
     ttl: { seconds: 3600n },
-    customer: phone ? { phone } : undefined,
+    customerDetails: phone ? { phone } : undefined,
     customerFields: { phone: CustomerFields_Requirement.REQUIRED, email: CustomerFields_Requirement.OFF },
   });
 }
@@ -157,9 +157,9 @@ test('the country the customer saw is the country the server stores', async ({ p
 
   const paid = await checkoutStatus(merchant, session.id);
   const intent = await api(PaymentIntentService, merchant).getPaymentIntent({ paymentIntentId: paid.paymentIntent!.id });
-  expect(intent.payer?.phone).toBe('+14165550123');
+  expect(intent.customerDetails?.phone).toBe('+14165550123');
 
-  const again = await phoneSession(merchant, 'Order 5008', intent.payer!.phone);
+  const again = await phoneSession(merchant, 'Order 5008', intent.customerDetails!.phone);
   await page.goto(again.url);
   await expect(country(page), 'the server, reading the stored number on its own, names the same country the customer saw').toHaveValue('CA');
   await expect(number(page), 'shown the way Canada writes it').toHaveValue('416-555-0123');
@@ -182,7 +182,7 @@ test('a local number is sent with the chosen country code, and the server reads 
 
   const paid = await checkoutStatus(merchant, session.id);
   const intent = await api(PaymentIntentService, merchant).getPaymentIntent({ paymentIntentId: paid.paymentIntent!.id });
-  expect(intent.payer?.phone, 'a Saudi number on a dinar checkout stays Saudi because the customer picked Saudi Arabia').toBe('+966501234567');
+  expect(intent.customerDetails?.phone, 'a Saudi number on a dinar checkout stays Saudi because the customer picked Saudi Arabia').toBe('+966501234567');
 });
 
 test('a phone the merchant already gave shows its own country, and neither can be changed', async ({ page }) => {

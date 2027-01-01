@@ -202,7 +202,7 @@ func TestCardTypesBecomeTheSameBrandsWhateverTheGatewayCallsThem(t *testing.T) {
 
 func TestPrepareOnlyOffersCards(t *testing.T) {
 	a, got := adapterAnswering(t, http.StatusCreated, `{"session":{"id":"SESSION1"}}`)
-	_, err := a.Prepare(context.Background(), gateway.Intent{}, gateway.MethodApplePay)
+	_, err := a.Prepare(context.Background(), gateway.Intent{}, gateway.MethodType("bank_transfer"))
 	require.Error(t, err)
 	require.Zero(t, got.calls)
 

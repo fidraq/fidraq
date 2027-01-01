@@ -124,13 +124,13 @@ func (l *locked) customerFill(given CustomerDetails) (CustomerDetails, error) {
 func customerFill(locked, given CustomerDetails) (CustomerDetails, error) {
 	var fill CustomerDetails
 	var err error
-	if fill.Name, err = fillField("customer.name", locked.Name, given.Name); err != nil {
+	if fill.Name, err = fillField("customer_details.name", locked.Name, given.Name); err != nil {
 		return fill, err
 	}
-	if fill.Phone, err = fillField("customer.phone", locked.Phone, given.Phone); err != nil {
+	if fill.Phone, err = fillField("customer_details.phone", locked.Phone, given.Phone); err != nil {
 		return fill, err
 	}
-	if fill.Email, err = fillField("customer.email", locked.Email, given.Email); err != nil {
+	if fill.Email, err = fillField("customer_details.email", locked.Email, given.Email); err != nil {
 		return fill, err
 	}
 	return fill, nil
@@ -195,6 +195,7 @@ func (l *locked) insert(ctx context.Context, in newAttempt) (store.PaymentAttemp
 		PayerUserAgent:       in.PayerUserAgent,
 		IdempotencyKey:       in.IdempotencyKey,
 		ExpiresAt:            expiresAt,
+		CreatedAt:            l.now,
 		CustomerName:         orNil(fill.Name),
 		CustomerPhone:        orNil(fill.Phone),
 		CustomerEmail:        orNil(fill.Email),
@@ -220,7 +221,7 @@ func (c *core) start(ctx context.Context, attemptID uuid.UUID, in gateway.StartI
 			claimed, err = l.write(ctx, expiry(current))
 			return err
 		}
-		claimed, err = l.q.MarkPaymentAttemptStarted(ctx, store.MarkPaymentAttemptStartedParams{ID: attemptID, StartedAt: &l.now})
+		claimed, err = l.q.MarkPaymentAttemptStarted(ctx, store.MarkPaymentAttemptStartedParams{ID: attemptID, StartedAt: &l.now, UpdatedAt: l.now})
 		won = err == nil
 		return err
 	})

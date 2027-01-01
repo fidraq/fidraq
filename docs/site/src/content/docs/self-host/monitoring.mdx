@@ -310,6 +310,8 @@ The Prometheus Operator evaluates PrometheusRules and scrapes PodMonitors by its
 
 `FidraqApiMetricsMissing` and `FidraqDatabaseMetricsMissing` page when nothing has collected the API's or Postgres's metrics for 15 minutes, because then no other rule can fire. They page 15 minutes after the rules are loaded if `metrics.podMonitor.enabled` is off or `networkPolicy.metricsFrom` doesn't let your collector in, and whenever the API or Postgres is stopped for longer than that.
 
+With more than one Postgres instance, `FidraqDatabaseInstanceDown` pages when fewer instances than `postgres.instances` have been up for 15 minutes. Payments work while one instance is up, but once only one is left nothing can take over from it. It also pages while a new instance takes longer than that to copy the data, after raising `postgres.instances` or during a restore.
+
 With backups on, four more rules page when Postgres can't copy its changes to the bucket or falls behind, or a nightly backup fails or goes missing. With the [monthly restore check](/self-host/backups/#a-restore-check-every-month) on, two more page when it fails or hasn't passed in 35 days. Their descriptions say what to run.
 
 The rules read the series the PodMonitors scrape. If you scrape the API another way, keep its `namespace` label.

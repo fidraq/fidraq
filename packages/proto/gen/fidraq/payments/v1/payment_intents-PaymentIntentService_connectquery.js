@@ -32,10 +32,3 @@ export const cancelPaymentIntent = PaymentIntentService.method.cancelPaymentInte
  * @generated from rpc fidraq.payments.v1.PaymentIntentService.ListAttempts
  */
 export const listAttempts = PaymentIntentService.method.listAttempts;
-
-/**
- * Lists the calls made to the gateway for an intent, newest first.
- *
- * @generated from rpc fidraq.payments.v1.PaymentIntentService.ListGatewayRequests
- */
-export const listGatewayRequests = PaymentIntentService.method.listGatewayRequests;

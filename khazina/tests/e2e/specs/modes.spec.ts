@@ -1,7 +1,8 @@
 import { Page } from '@playwright/test';
+import { Environment as KeyEnvironment } from '@fidraq/proto/fidraq/dashboard/developer/v1/api_keys_pb';
 import { CheckoutSessionService } from '@fidraq/proto/fidraq/payments/v1/checkout_sessions_pb';
 import { PaymentIntentService } from '@fidraq/proto/fidraq/payments/v1/payment_intents_pb';
-import { CheckoutSession_State, CustomerFields_Requirement, UiMode } from '@fidraq/proto/fidraq/payments/v1/types_pb';
+import { CheckoutSession_State, CustomerFields_Requirement, CheckoutSession_UiMode } from '@fidraq/proto/fidraq/payments/v1/types_pb';
 import { test, expect } from '../fixtures/test';
 import {
   api,
@@ -16,6 +17,7 @@ import {
   passChallenge,
   paymentElement,
   paymentMethodDomain,
+  publishableKey,
   sandboxMerchant,
   watchForPolicyViolations,
 } from '../fixtures/fidraq';
@@ -35,7 +37,7 @@ async function serveShop(page: Page, origin: string, body: string) {
   });
 }
 
-function elementsPage(baseURL: string, clientSecret: string, customer = '{}') {
+function elementsPage(baseURL: string, key: string, clientSecret: string, customer = '{}') {
   return `<!doctype html><meta charset="utf-8"><title>Shop</title>
 <h1>Your basket</h1>
 <div id="payment" style="max-width: 420px"></div>
@@ -44,7 +46,7 @@ function elementsPage(baseURL: string, clientSecret: string, customer = '{}') {
 <script src="${sdk(baseURL)}"></script>
 <script>
 (async () => {
-  const fidraq = Fidraq({ locale: 'en' })
+  const fidraq = Fidraq(${JSON.stringify(key)}, { locale: 'en' })
   const checkout = await fidraq.initCheckout({ clientSecret: ${JSON.stringify(clientSecret)}, appearance: { variables: { colorPrimary: '#0b6e4f', borderRadius: '10px' } } })
   checkout.on('change', (e) => { document.getElementById('status').textContent = e.status; document.getElementById('pay').disabled = e.status !== 'open' })
   const element = checkout.createPaymentElement()
@@ -53,7 +55,7 @@ function elementsPage(baseURL: string, clientSecret: string, customer = '{}') {
   element.mount('#payment')
   document.getElementById('pay').addEventListener('click', async () => {
     try {
-      const result = await checkout.confirm({ customer: ${customer} })
+      const result = await checkout.confirm({ customerDetails: ${customer} })
       if (result.type === 'error') document.getElementById('error').textContent = result.error.code + ':' + (result.error.field ?? '')
     } catch (e) {
       document.getElementById('error').textContent = e.name + ':' + e.code + ':' + e.message
@@ -63,14 +65,14 @@ function elementsPage(baseURL: string, clientSecret: string, customer = '{}') {
 </script>`;
 }
 
-function embeddedPage(baseURL: string, clientSecret: string) {
+function embeddedPage(baseURL: string, key: string, clientSecret: string) {
   return `<!doctype html><meta charset="utf-8"><title>Shop</title>
 <h1>Checkout</h1>
 <div id="checkout"></div>
 <script src="${sdk(baseURL)}"></script>
 <script>
 (async () => {
-  const fidraq = Fidraq({ locale: 'en' })
+  const fidraq = Fidraq(${JSON.stringify(key)}, { locale: 'en' })
   const embedded = await fidraq.initEmbeddedCheckout({ clientSecret: ${JSON.stringify(clientSecret)} })
   embedded.mount('#checkout')
 })()
@@ -80,10 +82,10 @@ function embeddedPage(baseURL: string, clientSecret: string) {
 test('a merchant builds their own page with fidraq.js elements, the element asks the name and email itself, and the customer pays through 3-D Secure', async ({ page, baseURL }, info) => {
   const merchant = await sandboxMerchant();
   await paymentMethodDomain(merchant, 'shop.example');
-  const session = await checkoutSession(merchant, '4.500', 'Order 4001', UiMode.ELEMENTS, `${shop}/thanks?session={CHECKOUT_SESSION_ID}`);
+  const session = await checkoutSession(merchant, '4.500', 'Order 4001', CheckoutSession_UiMode.ELEMENTS, `${shop}/thanks?session={CHECKOUT_SESSION_ID}`);
   expect(session.url).toBeFalsy();
   const violations = await watchForPolicyViolations(page);
-  await serveShop(page, shop, elementsPage(baseURL!, session.clientSecret));
+  await serveShop(page, shop, elementsPage(baseURL!, await publishableKey(merchant), session.clientSecret));
 
   await page.goto(`${shop}/basket`);
   await cardFormReady(page);
@@ -111,8 +113,8 @@ test('a merchant builds their own page with fidraq.js elements, the element asks
   const paid = await checkoutStatus(merchant, session.id);
   expect(paid.state).toBe(CheckoutSession_State.COMPLETE);
   const intent = await api(PaymentIntentService, merchant).getPaymentIntent({ paymentIntentId: paid.paymentIntent!.id });
-  expect(intent.payer?.email).toBe('faisal@example.com');
-  expect(intent.payer?.name).toBe('Faisal Alqahtani');
+  expect(intent.customerDetails?.email).toBe('faisal@example.com');
+  expect(intent.customerDetails?.name).toBe('Faisal Alqahtani');
   expect(violations).toEqual([]);
 });
 
@@ -120,7 +122,7 @@ test('a merchant who asks the details on their own page turns the fields off and
   const merchant = await sandboxMerchant();
   await paymentMethodDomain(merchant, 'shop.example');
   const session = await api(CheckoutSessionService, merchant).createCheckoutSession({
-    uiMode: UiMode.ELEMENTS,
+    uiMode: CheckoutSession_UiMode.ELEMENTS,
     amount: '2.250',
     currencyCode: 'BHD',
     description: 'Order 4003',
@@ -128,7 +130,7 @@ test('a merchant who asks the details on their own page turns the fields off and
     ttl: { seconds: 3600n },
     customerFields: { name: CustomerFields_Requirement.OFF, email: CustomerFields_Requirement.OFF },
   });
-  await serveShop(page, shop, elementsPage(baseURL!, session.clientSecret, `{ name: 'Turki Alotaibi', email: 'turki@example.com', phone: '+966 50 123 4567' }`));
+  await serveShop(page, shop, elementsPage(baseURL!, await publishableKey(merchant), session.clientSecret, `{ name: 'Turki Alotaibi', email: 'turki@example.com', phone: '+966 50 123 4567' }`));
 
   await page.goto(`${shop}/basket`);
   await cardFormReady(page);
@@ -141,31 +143,31 @@ test('a merchant who asks the details on their own page turns the fields off and
   await expect(page).toHaveURL(`${shop}/thanks?session=${session.id}`, { timeout: 60000 });
   const paid = await checkoutStatus(merchant, session.id);
   const intent = await api(PaymentIntentService, merchant).getPaymentIntent({ paymentIntentId: paid.paymentIntent!.id });
-  expect(intent.payer?.name).toBe('Turki Alotaibi');
-  expect(intent.payer?.email).toBe('turki@example.com');
-  expect(intent.payer?.phone, 'a phone the element does not show still goes through confirm').toBe('+966501234567');
+  expect(intent.customerDetails?.name).toBe('Turki Alotaibi');
+  expect(intent.customerDetails?.email).toBe('turki@example.com');
+  expect(intent.customerDetails?.phone, 'a phone the element does not show still goes through confirm').toBe('+966501234567');
 });
 
 test('confirm with a detail the element already asks for is a usage error, not a quiet choice between the two', async ({ page, baseURL }) => {
   const merchant = await sandboxMerchant();
   await paymentMethodDomain(merchant, 'shop.example');
-  const session = await checkoutSession(merchant, '1.750', 'Order 4004', UiMode.ELEMENTS, `${shop}/thanks`);
-  await serveShop(page, shop, elementsPage(baseURL!, session.clientSecret, `{ email: 'faisal@example.com' }`));
+  const session = await checkoutSession(merchant, '1.750', 'Order 4004', CheckoutSession_UiMode.ELEMENTS, `${shop}/thanks`);
+  await serveShop(page, shop, elementsPage(baseURL!, await publishableKey(merchant), session.clientSecret, `{ email: 'faisal@example.com' }`));
 
   await page.goto(`${shop}/basket`);
   await cardFormReady(page);
   await fillCard(paymentElement(page), frictionlessCard);
   await page.locator('#pay').click();
-  await expect(page.locator('#error')).toHaveText(/^FidraqUsageError:customer_field_in_element:confirm\(\) was given customer\.email, but the payment element already asks the customer for it\./);
+  await expect(page.locator('#error')).toHaveText(/^FidraqUsageError:customer_field_in_element:confirm\(\) was given customerDetails\.email, but the payment element already asks the customer for it\./);
   expect((await checkoutStatus(merchant, session.id)).state, 'nothing was sent to the bank').toBe(CheckoutSession_State.OPEN);
 });
 
 test('a merchant embeds the checkout, 3-D Secure opens over their page and the customer lands on their return page', async ({ page, baseURL }, info) => {
   const merchant = await sandboxMerchant();
   await paymentMethodDomain(merchant, 'shop.example');
-  const session = await checkoutSession(merchant, '6.000', 'Order 5001', UiMode.EMBEDDED_PAGE, `${shop}/thanks?session={CHECKOUT_SESSION_ID}`);
+  const session = await checkoutSession(merchant, '6.000', 'Order 5001', CheckoutSession_UiMode.EMBEDDED_PAGE, `${shop}/thanks?session={CHECKOUT_SESSION_ID}`);
   const violations = await watchForPolicyViolations(page);
-  await serveShop(page, shop, embeddedPage(baseURL!, session.clientSecret));
+  await serveShop(page, shop, embeddedPage(baseURL!, await publishableKey(merchant), session.clientSecret));
 
   await page.goto(`${shop}/checkout`);
   const embedded = page.frameLocator('#checkout iframe');
@@ -190,12 +192,13 @@ test('a merchant embeds the checkout, 3-D Secure opens over their page and the c
 test('confirm before the element is ready answers instead of hanging, and the element comes back after unmount or destroy', async ({ page, baseURL }) => {
   const merchant = await sandboxMerchant();
   await paymentMethodDomain(merchant, 'shop.example');
-  const session = await checkoutSession(merchant, '1.000', 'Order 4002', UiMode.ELEMENTS, `${shop}/thanks`);
+  const session = await checkoutSession(merchant, '1.000', 'Order 4002', CheckoutSession_UiMode.ELEMENTS, `${shop}/thanks`);
+  const key = await publishableKey(merchant);
   await serveShop(page, shop, `<!doctype html><meta charset="utf-8"><div id="payment"></div><p id="early"></p><button id="again">Again</button><button id="fresh">Fresh</button>
 <script src="${sdk(baseURL!)}"></script>
 <script>
 (async () => {
-  const checkout = await Fidraq({ locale: 'en' }).initCheckout({ clientSecret: ${JSON.stringify(session.clientSecret)} })
+  const checkout = await Fidraq(${JSON.stringify(key)}, { locale: 'en' }).initCheckout({ clientSecret: ${JSON.stringify(session.clientSecret)} })
   let element = checkout.createPaymentElement()
   element.mount('#payment')
   const result = await checkout.confirm()
@@ -216,15 +219,82 @@ test('confirm before the element is ready answers instead of hanging, and the el
   expect((await checkoutStatus(merchant, session.id)).state).toBe(CheckoutSession_State.OPEN);
 });
 
+test('a live publishable key cannot open a test session, in elements or embedded, and the test key pays', async ({ page, baseURL }) => {
+  const merchant = await sandboxMerchant();
+  await paymentMethodDomain(merchant, 'shop.example');
+  const [testKey, liveKey] = await Promise.all([publishableKey(merchant), publishableKey(merchant, KeyEnvironment.LIVE)]);
+  expect(testKey).toMatch(/^pk_test_[0-9A-Za-z]{28}$/);
+  expect(liveKey).toMatch(/^pk_live_[0-9A-Za-z]{28}$/);
+  const wrongMode = 'The publishable key is in one mode and the checkout session is in the other. Use the test key (pk_test_) with test sessions and the live key (pk_live_) with live sessions.';
+  const session = await checkoutSession(merchant, '3.250', 'Order 6101', CheckoutSession_UiMode.ELEMENTS, `${shop}/thanks?session={CHECKOUT_SESSION_ID}`);
+  const warnings: string[] = [];
+  page.on('console', (m) => {
+    if (m.type() === 'warning' && m.text().startsWith('Fidraq')) warnings.push(m.text());
+  });
+
+  await serveShop(page, shop, `<!doctype html><meta charset="utf-8"><div id="payment"></div><p id="loaderror"></p><p id="confirm"></p>
+<script src="${sdk(baseURL!)}"></script>
+<script>
+(async () => {
+  const checkout = await Fidraq(${JSON.stringify(liveKey)}, { locale: 'en' }).initCheckout({ clientSecret: ${JSON.stringify(session.clientSecret)} })
+  const element = checkout.createPaymentElement()
+  element.on('loaderror', async (e) => {
+    document.getElementById('loaderror').textContent = e.error.code + ': ' + e.error.message
+    const result = await checkout.confirm()
+    document.getElementById('confirm').textContent = result.type + ':' + (result.error?.code ?? '')
+  })
+  element.mount('#payment')
+})()
+</script>`);
+  await page.goto(`${shop}/basket`);
+  await expect(page.locator('#loaderror'), 'the merchant hears which mistake it is on the first load').toHaveText(`publishable_key_wrong_mode: ${wrongMode}`, { timeout: 30000 });
+  await expect(page.locator('#confirm'), 'confirm answers with the same error instead of hanging').toHaveText('error:publishable_key_wrong_mode');
+  await expect.poll(() => warnings, 'and the developer reads it in the console').toContain(`Fidraq (publishable_key_wrong_mode): ${wrongMode}`);
+  await expect(page.frameLocator('#payment iframe').locator('body')).toBeHidden();
+
+  const embeddedSession = await checkoutSession(merchant, '3.250', 'Order 6102', CheckoutSession_UiMode.EMBEDDED_PAGE, `${shop}/thanks?session={CHECKOUT_SESSION_ID}`);
+  warnings.length = 0;
+  await page.unroute(`${shop}/**`);
+  await serveShop(page, shop, embeddedPage(baseURL!, liveKey, embeddedSession.clientSecret));
+  await page.goto(`${shop}/checkout`);
+  const embedded = page.frameLocator('#checkout iframe');
+  await expect(embedded.locator('[data-banner]'), 'the embedded page says it inside its frame').toHaveText(wrongMode, { timeout: 30000 });
+  await expect.poll(() => warnings, 'and fidraq.js on the merchant page writes it to the console').toContain(`Fidraq (publishable_key_wrong_mode): ${wrongMode}`);
+
+  await page.unroute(`${shop}/**`);
+  await serveShop(page, shop, `<!doctype html><meta charset="utf-8"><p id="thrown"></p><script src="${sdk(baseURL!)}"></script>
+<script>
+const tried = []
+for (const key of [undefined, { locale: 'en' }, 'pk_staging_abc', ${JSON.stringify(session.id)}, 'sk_test_abc', ${JSON.stringify(testKey + ' ')}, ${JSON.stringify(testKey + '\u200f')}]) {
+  try { Fidraq(key); tried.push('ok') } catch (e) { tried.push(e.name + ':' + e.code) }
+}
+document.getElementById('thrown').textContent = tried.join(' ')
+</script>`);
+  await page.goto(`${shop}/keyless`);
+  await expect(page.locator('#thrown'), 'a missing or malformed key is a usage error before anything loads').toHaveText(Array(7).fill('FidraqUsageError:invalid_publishable_key').join(' '));
+
+  await page.unroute(`${shop}/**`);
+  await serveShop(page, shop, elementsPage(baseURL!, testKey, session.clientSecret));
+  await page.goto(`${shop}/basket`);
+  await cardFormReady(page);
+  await expect(page.locator('#status')).toHaveText('open');
+  const element = paymentElement(page);
+  await fillDetails(page);
+  await fillCard(element, frictionlessCard);
+  await page.locator('#pay').click();
+  await expect(page).toHaveURL(`${shop}/thanks?session=${session.id}`, { timeout: 60000 });
+  expect((await checkoutStatus(merchant, session.id)).state).toBe(CheckoutSession_State.COMPLETE);
+});
+
 test('a site the merchant never added cannot show their checkout, even with the client secret', async ({ page, baseURL }) => {
   const merchant = await sandboxMerchant();
   await paymentMethodDomain(merchant, 'shop.example');
-  const session = await checkoutSession(merchant, '1.000', 'Order 6001', UiMode.ELEMENTS, `${shop}/thanks`);
+  const session = await checkoutSession(merchant, '1.000', 'Order 6001', CheckoutSession_UiMode.ELEMENTS, `${shop}/thanks`);
   const refusals: string[] = [];
   page.on('console', (m) => {
     if (m.text().includes('frame-ancestors')) refusals.push(m.text());
   });
-  await serveShop(page, stranger, elementsPage(baseURL!, session.clientSecret));
+  await serveShop(page, stranger, elementsPage(baseURL!, await publishableKey(merchant), session.clientSecret));
 
   await page.goto(`${stranger}/basket`);
 

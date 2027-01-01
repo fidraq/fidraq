@@ -73,7 +73,7 @@ func (a *api) gatewayID() string { return publicid.Encode(publicid.Gateway, a.ga
 
 func TestANotificationSecretMovesTheGatewayFromNotSetUpToWaiting(t *testing.T) {
 	a := newAPI(t, 100)
-	require.Equal(t, gatewaypbv1.Notifications_STATE_NOT_SET_UP, a.notifications().State)
+	require.Equal(t, gatewaypbv1.Notifications_NOT_SET_UP, a.notifications().State)
 
 	_, err := a.gateways.SetGatewayNotificationSecret(a.asMerchant(), &gatewaypbv1.SetGatewayNotificationSecretRequest{GatewayId: a.gatewayID(), NotificationSecret: "too short"})
 	require.Equal(t, "NOTIFICATION_SECRET_INVALID", explain(t, err).reason)
@@ -84,11 +84,11 @@ func TestANotificationSecretMovesTheGatewayFromNotSetUpToWaiting(t *testing.T) {
 	require.Error(t, err, "members cannot change where payment updates come from")
 
 	a.saveNotificationSecret()
-	require.Equal(t, gatewaypbv1.Notifications_STATE_WAITING, a.notifications().State)
+	require.Equal(t, gatewaypbv1.Notifications_WAITING, a.notifications().State)
 
 	_, err = a.gateways.ClearGatewayNotificationSecret(a.asMerchant(), &gatewaypbv1.ClearGatewayNotificationSecretRequest{GatewayId: a.gatewayID()})
 	require.NoError(t, err)
-	require.Equal(t, gatewaypbv1.Notifications_STATE_NOT_SET_UP, a.notifications().State)
+	require.Equal(t, gatewaypbv1.Notifications_NOT_SET_UP, a.notifications().State)
 }
 
 func TestANotificationCheckedAgainstTheOldSecretMarksNothingAfterANewOne(t *testing.T) {
@@ -101,7 +101,7 @@ func TestANotificationCheckedAgainstTheOldSecretMarksNothingAfterANewOne(t *test
 	now := time.Now()
 	require.NoError(t, a.q.NoteGatewayNotificationReceived(a.ctx, store.NoteGatewayNotificationReceivedParams{ID: checked.ID, NotificationReceivedAt: &now, NotificationSecretSetAt: checked.NotificationSecretSetAt}))
 	require.NoError(t, a.q.NoteGatewayNotificationRefused(a.ctx, store.NoteGatewayNotificationRefusedParams{ID: checked.ID, NotificationRefusedAt: &now, NotificationSecretSetAt: checked.NotificationSecretSetAt}))
-	require.Equal(t, gatewaypbv1.Notifications_STATE_WAITING, a.notifications().State, "the new secret has proven nothing yet")
+	require.Equal(t, gatewaypbv1.Notifications_WAITING, a.notifications().State, "the new secret has proven nothing yet")
 }
 
 func TestOnlyACaptureThatBroughtNoUpdateMakesUpdatesMissing(t *testing.T) {
@@ -109,35 +109,35 @@ func TestOnlyACaptureThatBroughtNoUpdateMakesUpdatesMissing(t *testing.T) {
 	a.saveNotificationSecret()
 	_, err := a.db.Exec(a.ctx, "UPDATE gateways SET notification_secret_set_at = now() - interval '31 days', notification_received_at = now() - interval '30 days' WHERE id = $1", a.gateway.ID)
 	require.NoError(t, err)
-	require.Equal(t, gatewaypbv1.Notifications_STATE_RECEIVING, a.notifications().State, "a quiet month without sales is not a problem")
+	require.Equal(t, gatewaypbv1.Notifications_RECEIVING, a.notifications().State, "a quiet month without sales is not a problem")
 
 	paid := a.paid()
-	require.Equal(t, gatewaypbv1.Notifications_STATE_RECEIVING, a.notifications().State, "a capture sent just now still has time to bring its update")
+	require.Equal(t, gatewaypbv1.Notifications_RECEIVING, a.notifications().State, "a capture sent just now still has time to bring its update")
 	refused := a.seed.SetAttemptStatus(a.seed.Capturing(a.seed.SetAttemptStatus(a.seed.Attempt(a.seed.PaymentIntent(a.account.ID, store.EnvironmentTest), a.gateway.ID), store.PaymentAttemptStatusRequiresAction)), store.PaymentAttemptStatusFailed)
 	_, err = a.db.Exec(a.ctx, "UPDATE payment_attempts SET capture_sent_at = now() - interval '2 hours' WHERE id = $1", refused.ID)
 	require.NoError(t, err)
-	require.Equal(t, gatewaypbv1.Notifications_STATE_RECEIVING, a.notifications().State, "a capture MPGS refused made no transaction and brings no update")
+	require.Equal(t, gatewaypbv1.Notifications_RECEIVING, a.notifications().State, "a capture MPGS refused made no transaction and brings no update")
 
 	_, err = a.db.Exec(a.ctx, "UPDATE payment_attempts SET capture_sent_at = now() - interval '2 hours' WHERE id = $1", paid.ID)
 	require.NoError(t, err)
-	require.Equal(t, gatewaypbv1.Notifications_STATE_MISSING, a.notifications().State, "a capture two hours old with no update since is")
+	require.Equal(t, gatewaypbv1.Notifications_MISSING, a.notifications().State, "a capture two hours old with no update since is")
 
 	require.Equal(t, http.StatusOK, a.notify(a.gatewayID(), notificationSecret, paid.ID.String()))
-	require.Equal(t, gatewaypbv1.Notifications_STATE_RECEIVING, a.notifications().State)
+	require.Equal(t, gatewaypbv1.Notifications_RECEIVING, a.notifications().State)
 }
 
 func TestASecretSavedButNeverEnabledInThePortalDoesNotWaitForever(t *testing.T) {
 	a := newAPI(t, 100)
 	a.saveNotificationSecret()
 	paid := a.paid()
-	require.Equal(t, gatewaypbv1.Notifications_STATE_WAITING, a.notifications().State)
+	require.Equal(t, gatewaypbv1.Notifications_WAITING, a.notifications().State)
 	_, err := a.db.Exec(a.ctx, "UPDATE payment_attempts SET capture_sent_at = now() - interval '2 hours' WHERE id = $1", paid.ID)
 	require.NoError(t, err)
-	require.Equal(t, gatewaypbv1.Notifications_STATE_WAITING, a.notifications().State, "that payment came before the secret was saved")
+	require.Equal(t, gatewaypbv1.Notifications_WAITING, a.notifications().State, "that payment came before the secret was saved")
 
 	_, err = a.db.Exec(a.ctx, "UPDATE gateways SET notification_secret_set_at = now() - interval '3 hours' WHERE id = $1", a.gateway.ID)
 	require.NoError(t, err)
-	require.Equal(t, gatewaypbv1.Notifications_STATE_MISSING, a.notifications().State, "a payment after the secret, with no update in an hour, means the portal is not sending")
+	require.Equal(t, gatewaypbv1.Notifications_MISSING, a.notifications().State, "a payment after the secret, with no update in an hour, means the portal is not sending")
 }
 
 func TestAWrongSecretIsRefusedAndShowsOnTheGateway(t *testing.T) {
@@ -147,17 +147,17 @@ func TestAWrongSecretIsRefusedAndShowsOnTheGateway(t *testing.T) {
 
 	require.Equal(t, http.StatusUnauthorized, a.notify(a.gatewayID(), "", attempt.ID.String()))
 	require.Equal(t, http.StatusUnauthorized, a.notify(a.gatewayID(), strings.Repeat("x", 32), attempt.ID.String()))
-	require.Equal(t, gatewaypbv1.Notifications_STATE_REFUSED, a.notifications().State, "the merchant sees the secret does not match instead of waiting forever")
+	require.Equal(t, gatewaypbv1.Notifications_REFUSED, a.notifications().State, "the merchant sees the secret does not match instead of waiting forever")
 
 	require.Equal(t, http.StatusOK, a.notify(a.gatewayID(), notificationSecret, attempt.ID.String()))
 	n := a.notifications()
-	require.Equal(t, gatewaypbv1.Notifications_STATE_RECEIVING, n.State)
+	require.Equal(t, gatewaypbv1.Notifications_RECEIVING, n.State)
 	require.NotNil(t, n.LastReceiveTime)
 
 	a.saveNotificationSecret()
-	require.Equal(t, gatewaypbv1.Notifications_STATE_WAITING, a.notifications().State, "a new secret waits for its own first notification")
+	require.Equal(t, gatewaypbv1.Notifications_WAITING, a.notifications().State, "a new secret waits for its own first notification")
 	require.Equal(t, http.StatusOK, a.notify(a.gatewayID(), notificationSecret, attempt.ID.String()))
-	require.Equal(t, gatewaypbv1.Notifications_STATE_RECEIVING, a.notifications().State, "even within a minute of the last one")
+	require.Equal(t, gatewaypbv1.Notifications_RECEIVING, a.notifications().State, "even within a minute of the last one")
 }
 
 func TestAStrangerCannotMakeAWorkingGatewayLookRefused(t *testing.T) {
@@ -171,7 +171,7 @@ func TestAStrangerCannotMakeAWorkingGatewayLookRefused(t *testing.T) {
 	require.Equal(t, http.StatusUnauthorized, a.notify(a.gatewayID(), stranger, "0b4a8a1e-6a65-4c34-9a3f-2f8b6b1c9d10"))
 	theirs := a.othersAttempt(store.PaymentAttemptStatusCreated)
 	require.Equal(t, http.StatusUnauthorized, a.notify(a.gatewayID(), stranger, theirs.ID.String()))
-	require.Equal(t, gatewaypbv1.Notifications_STATE_RECEIVING, a.notifications().State)
+	require.Equal(t, gatewaypbv1.Notifications_RECEIVING, a.notifications().State)
 }
 
 func TestANotificationAsksForOneCheckOfItsAttempt(t *testing.T) {

@@ -27,6 +27,7 @@ import (
 	"github.com/fidraq/fidraq/khazina/internal/pkg/reason"
 	"github.com/fidraq/fidraq/khazina/internal/transport/apierr"
 	"github.com/fidraq/fidraq/khazina/internal/transport/checkout/pages"
+	"github.com/fidraq/fidraq/khazina/internal/transport/middleware"
 	"github.com/fidraq/fidraq/khazina/internal/transport/ratelimit"
 	"github.com/fidraq/fidraq/khazina/internal/transport/rpc"
 )
@@ -122,7 +123,7 @@ func (p *Pages) Mount(r chi.Router) {
 	r.Get("/l/{link}", p.link)
 	r.Get("/l/{link}/image.png", p.linkImage)
 	r.Head("/l/{link}/image.png", p.linkImage)
-	r.Post("/l/{link}", p.openLink)
+	r.With(middleware.DataOnly).Post("/l/{link}", p.openLink)
 }
 
 func (p *Pages) MountAssets(r chi.Router) {
@@ -134,8 +135,10 @@ func (p *Pages) MountAssets(r chi.Router) {
 }
 
 type pageData struct {
-	SessionID    string            `json:"sessionId"`
+	SessionID    string            `json:"sessionId,omitempty"`
+	Link         string            `json:"link,omitempty"`
 	ClientSecret string            `json:"clientSecret,omitempty"`
+	Key          string            `json:"key,omitempty"`
 	Embedded     bool              `json:"embedded"`
 	ReturnURL    string            `json:"returnUrl,omitempty"`
 	Lang         string            `json:"lang"`
@@ -176,7 +179,7 @@ func (p *Pages) view(w http.ResponseWriter, r *http.Request, framed bool) (conte
 		p.refuse(w, ctx, c, framed, refusedTooMany, nil)
 		return ctx, c, nil, false
 	}
-	ctx = payments.WithCaller(ctx, payments.Customer{SessionID: sessionID})
+	ctx = payments.WithCaller(ctx, payments.Customer{SessionID: sessionID, Key: payments.OwnPage{}})
 	view, err := p.sessions.View(ctx, payments.ViewCheckoutSessionRequest{ID: sessionID})
 	if err != nil {
 		p.refuse(w, ctx, c, framed, refusedError, err)
@@ -267,6 +270,10 @@ func (p *Pages) page(w http.ResponseWriter, r *http.Request, ctx context.Context
 	}
 	if !embedded {
 		data.ClientSecret = view.ClientSecret
+		if data.Key, err = encodeKey(view.Key); err != nil {
+			p.failed(w, ctx, c, err)
+			return
+		}
 	}
 	p.render(w, ctx, http.StatusOK, nil, pageAncestors(view), pages.CheckoutPage(pages.Checkout{
 		Copy:   c,
@@ -282,6 +289,7 @@ func (p *Pages) page(w http.ResponseWriter, r *http.Request, ctx context.Context
 			ShareImage:    share,
 		},
 		Screen:   screen,
+		Customer: customerFields(view.Customer, view.Entered, view.Form, view.Currency),
 		Embedded: embedded,
 		Element:  elementSource(screen, data.SessionID, c.Lang.String(), !embedded),
 		Data:     data,
@@ -427,7 +435,7 @@ func (p *Pages) returned(w http.ResponseWriter, r *http.Request) {
 	case !allowed:
 		log.Ctx(ctx).Warn().Msg("the bank's return was over the checkout limit; the checkout continues the attempt itself")
 	}
-	ctx = payments.WithCaller(ctx, payments.Customer{SessionID: sessionID})
+	ctx = payments.WithCaller(ctx, payments.Customer{SessionID: sessionID, Key: payments.OwnPage{}})
 	if err == nil && allowed {
 		if _, err := p.intents.ContinueAttempt(ctx, payments.ContinueAttemptRequest{ID: attemptID}); err != nil {
 			log.Ctx(ctx).Warn().Err(err).Msg("continuing an attempt after the bank's return failed; the checkout continues it itself")
@@ -441,11 +449,7 @@ func (p *Pages) returned(w http.ResponseWriter, r *http.Request) {
 	target := ""
 	switch view.UIMode {
 	case store.CheckoutUiModeHostedPage:
-		u := &url.URL{Path: "/c/" + publicid.Encode(publicid.Session, sessionID)}
-		if r.URL.Query().Has("lang") {
-			u.RawQuery = url.Values{"lang": {c.Lang.String()}}.Encode()
-		}
-		target = u.String()
+		target = keepLanguage(r, "/c/"+publicid.Encode(publicid.Session, sessionID), c)
 	default:
 		target = returnTarget(view.ReturnURL, sessionID)
 	}
@@ -460,11 +464,52 @@ func (p *Pages) returned(w http.ResponseWriter, r *http.Request) {
 
 func (p *Pages) link(w http.ResponseWriter, r *http.Request) {
 	ctx, c := p.language(r)
-	page, linkID, ok := p.showLink(w, r, ctx, c)
-	if !ok {
+	linkID, err := publicid.Decode(publicid.Link, chi.URLParam(r, "link"))
+	if err != nil {
+		p.notFound(w, ctx, c)
 		return
 	}
-	p.renderLink(w, r, ctx, c, http.StatusOK, page, linkID, "")
+	page, err := p.showLink(ctx, linkID)
+	if err != nil {
+		p.failed(w, ctx, c, err)
+		return
+	}
+	amount, err := page.Amount.Display(page.Currency, c.Lang)
+	if err != nil {
+		p.failed(w, ctx, c, err)
+		return
+	}
+	card, err := linkCard(c, page)
+	if err != nil {
+		p.failed(w, ctx, c, err)
+		return
+	}
+	summary := pages.Summary{
+		Legal:         p.legal,
+		Merchant:      page.MerchantName,
+		Description:   page.Description,
+		Amount:        amount,
+		TestMode:      page.TestMode,
+		OtherLanguage: withLanguage(r.URL, c.Other()),
+		ShareImage:    p.imageURL(c, "/l/"+publicid.Encode(publicid.Link, linkID), card),
+	}
+	if !page.Available {
+		p.render(w, ctx, http.StatusOK, nil, "'none'", pages.LinkPage(pages.Link{Copy: c, Assets: p.assets.Paths, Summary: summary}))
+		return
+	}
+	p.render(w, ctx, http.StatusOK, nil, "'none'", pages.CheckoutPage(pages.Checkout{
+		Copy:     c,
+		Assets:   p.assets.Paths,
+		Summary:  summary,
+		Screen:   pages.ScreenPay,
+		Customer: customerFields(payments.CustomerDetails{}, payments.CustomerDetails{}, page.Form, page.Currency),
+		Data: pageData{
+			Link:   keepLanguage(r, "/l/"+publicid.Encode(publicid.Link, linkID), c),
+			Lang:   c.Lang.String(),
+			Screen: pages.ScreenPay,
+			Text:   c.Texts(pages.HostedTexts),
+		},
+	}))
 }
 
 func (p *Pages) linkPreview(w http.ResponseWriter, r *http.Request) {
@@ -483,87 +528,91 @@ func (p *Pages) linkPreview(w http.ResponseWriter, r *http.Request) {
 	}))
 }
 
+type openedLink struct {
+	SessionID    string `json:"sessionId,omitempty"`
+	ClientSecret string `json:"clientSecret,omitempty"`
+	Key          string `json:"key,omitempty"`
+	Element      string `json:"element,omitempty"`
+	URL          string `json:"url,omitempty"`
+	Other        string `json:"otherLanguage,omitempty"`
+	Error        string `json:"error,omitempty"`
+}
+
 func (p *Pages) openLink(w http.ResponseWriter, r *http.Request) {
 	ctx, c := p.language(r)
 	if p.crossOrigin.Check(r) != nil {
-		p.message(w, ctx, c, http.StatusForbidden, "error_generic", "")
+		p.opened(w, ctx, http.StatusForbidden, openedLink{Error: c.T("error_generic")})
 		return
 	}
-	page, linkID, ok := p.showLink(w, r, ctx, c)
-	if !ok {
+	linkID, err := publicid.Decode(publicid.Link, chi.URLParam(r, "link"))
+	if err != nil {
+		p.opened(w, ctx, http.StatusNotFound, openedLink{Error: c.T("not_found_body")})
+		return
+	}
+	page, err := p.showLink(ctx, linkID)
+	if err != nil {
+		p.openFailed(w, ctx, err)
 		return
 	}
 	ip, err := rpc.PeerIP(r.Context())
 	if err != nil {
-		p.failed(w, ctx, c, err)
+		p.openFailed(w, ctx, err)
 		return
 	}
 	if !ratelimit.Allow(ratelimit.Check{Limiter: p.linkOpens, Key: ratelimit.IPKey(ip)}) {
-		p.renderLink(w, r, ctx, c, http.StatusTooManyRequests, page, linkID, c.T("too_many_requests"))
+		p.opened(w, ctx, http.StatusTooManyRequests, openedLink{Error: c.T("too_many_requests")})
 		return
 	}
 	session, err := p.links.Open(payments.WithCaller(ctx, payments.Visitor{}), payments.OpenPaymentLinkRequest{ID: linkID})
 	if perr := (*payments.Error)(nil); errors.As(err, &perr) && (perr.Reason == reason.NoActiveGateway || perr.Reason == reason.CurrencyNotAccepted) {
-		p.renderLink(w, r, ctx, c, http.StatusConflict, page, linkID, c.F("unavailable_body", map[string]string{"merchant": page.MerchantName}))
+		p.opened(w, ctx, http.StatusConflict, openedLink{Error: c.F("unavailable_body", map[string]string{"merchant": page.MerchantName})})
 		return
 	}
 	if err != nil {
-		code, message := apierr.Explain(ctx, err)
-		p.renderLink(w, r, ctx, c, statusOf(code), page, linkID, message)
+		p.openFailed(w, ctx, err)
 		return
 	}
-	target := &url.URL{Path: "/c/" + publicid.Encode(publicid.Session, session.ID)}
+	key, err := encodeKey(payments.PublishableKey{AccountID: session.AccountID, Environment: session.Environment})
+	if err != nil {
+		p.openFailed(w, ctx, err)
+		return
+	}
+	sessionID := publicid.Encode(publicid.Session, session.ID)
+	p.opened(w, ctx, http.StatusOK, openedLink{
+		SessionID:    sessionID,
+		ClientSecret: session.ClientSecret,
+		Key:          key,
+		Element:      elementSource(pages.ScreenPay, sessionID, c.Lang.String(), true),
+		URL:          keepLanguage(r, "/c/"+sessionID, c),
+		Other:        withLanguage(&url.URL{Path: "/c/" + sessionID}, c.Other()),
+	})
+}
+
+func (p *Pages) showLink(ctx context.Context, linkID uuid.UUID) (*payments.LinkPage, error) {
+	return p.links.Show(payments.WithCaller(ctx, payments.Visitor{}), payments.ShowPaymentLinkRequest{ID: linkID})
+}
+
+func (p *Pages) openFailed(w http.ResponseWriter, ctx context.Context, err error) {
+	code, message := apierr.Explain(ctx, err)
+	p.opened(w, ctx, statusOf(code), openedLink{Error: message})
+}
+
+func (p *Pages) opened(w http.ResponseWriter, ctx context.Context, status int, answer openedLink) {
+	h := w.Header()
+	h.Set("Content-Type", "application/json")
+	h.Set("Content-Language", i18n.Language(ctx).String())
+	w.WriteHeader(status)
+	if err := json.NewEncoder(w).Encode(answer); err != nil {
+		log.Ctx(ctx).Error().Err(err).Msg("answering a payment link's opening failed")
+	}
+}
+
+func keepLanguage(r *http.Request, path string, c pages.Copy) string {
+	target := &url.URL{Path: path}
 	if r.URL.Query().Has("lang") {
 		target.RawQuery = url.Values{"lang": {c.Lang.String()}}.Encode()
 	}
-	http.Redirect(w, r, target.String(), http.StatusSeeOther)
-}
-
-func (p *Pages) showLink(w http.ResponseWriter, r *http.Request, ctx context.Context, c pages.Copy) (*payments.LinkPage, uuid.UUID, bool) {
-	linkID, err := publicid.Decode(publicid.Link, chi.URLParam(r, "link"))
-	if err != nil {
-		p.notFound(w, ctx, c)
-		return nil, uuid.Nil, false
-	}
-	page, err := p.links.Show(payments.WithCaller(ctx, payments.Visitor{}), payments.ShowPaymentLinkRequest{ID: linkID})
-	if err != nil {
-		p.failed(w, ctx, c, err)
-		return nil, uuid.Nil, false
-	}
-	return page, linkID, true
-}
-
-func (p *Pages) renderLink(w http.ResponseWriter, r *http.Request, ctx context.Context, c pages.Copy, status int, page *payments.LinkPage, linkID uuid.UUID, problem string) {
-	amount, err := page.Amount.Display(page.Currency, c.Lang)
-	if err != nil {
-		p.failed(w, ctx, c, err)
-		return
-	}
-	card, err := linkCard(c, page)
-	if err != nil {
-		p.failed(w, ctx, c, err)
-		return
-	}
-	action := &url.URL{Path: "/l/" + publicid.Encode(publicid.Link, linkID)}
-	if r.URL.Query().Has("lang") {
-		action.RawQuery = url.Values{"lang": {c.Lang.String()}}.Encode()
-	}
-	p.render(w, ctx, status, nil, "'none'", pages.LinkPage(pages.Link{
-		Copy:   c,
-		Assets: p.assets.Paths,
-		Summary: pages.Summary{
-			Legal:         p.legal,
-			Merchant:      page.MerchantName,
-			Description:   page.Description,
-			Amount:        amount,
-			TestMode:      page.TestMode,
-			OtherLanguage: withLanguage(r.URL, c.Other()),
-			ShareImage:    p.imageURL(c, "/l/"+publicid.Encode(publicid.Link, linkID), card),
-		},
-		Available: page.Available,
-		Error:     problem,
-		Action:    action.String(),
-	}))
+	return target.String()
 }
 
 func (p *Pages) language(r *http.Request) (context.Context, pages.Copy) {

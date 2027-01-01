@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -22,6 +23,8 @@ import (
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 	"github.com/riverqueue/river/rivermigrate"
 	"github.com/rs/zerolog/log"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/metric"
 	"golang.org/x/sync/singleflight"
 
 	"github.com/fidraq/fidraq/khazina/internal/alerts"
@@ -60,6 +63,7 @@ func NewPoolWaiting(ctx context.Context, dsn string, wait time.Duration) (*pgxpo
 	if !strings.Contains(dsn, "pool_max_conns") {
 		cfg.MaxConns = defaultMaxConns
 	}
+	limitConnects(cfg.ConnConfig)
 	var waiting singleflight.Group
 	var away atomic.Bool
 	cfg.BeforeConnect = func(connecting context.Context, conn *pgx.ConnConfig) error {
@@ -72,13 +76,39 @@ func NewPoolWaiting(ctx context.Context, dsn string, wait time.Duration) (*pgxpo
 		})
 		return err
 	}
-	cfg.ShouldPing = always
-	cfg.PrepareConn = func(context.Context, *pgx.Conn) (bool, error) {
-		away.Store(false)
-		return true, nil
+	var pool *pgxpool.Pool
+	var generation atomic.Int64
+	var dropping sync.Mutex
+	cfg.AfterConnect = func(_ context.Context, conn *pgx.Conn) error {
+		conn.PgConn().CustomData()[generationKey] = generation.Load()
+		return nil
+	}
+	cfg.ShouldPing = never
+	cfg.PrepareConn = func(asking context.Context, conn *pgx.Conn) (bool, error) {
+		_, err := attempt(asking, func(try context.Context) (bool, error) { return true, conn.Ping(try) })
+		if err == nil {
+			away.Store(false)
+			return true, nil
+		}
+		if asking.Err() != nil {
+			return false, asking.Err()
+		}
+		if !errors.Is(err, context.DeadlineExceeded) {
+			return false, nil
+		}
+		opened, _ := conn.PgConn().CustomData()[generationKey].(int64)
+		dropping.Lock()
+		defer dropping.Unlock()
+		if generation.CompareAndSwap(opened, opened+1) {
+			idle := pool.Stat().IdleConns()
+			pool.Reset()
+			resets.Add(asking, 1)
+			log.Ctx(asking).Warn().Err(err).Int32("idle_dropped", idle).Msg("a pooled database connection did not answer its ping in time, so every idle connection was dropped: they all went to the same writer")
+		}
+		return false, nil
 	}
 	cfg.ConnConfig.Tracer = otelpgx.NewTracer(otelpgx.WithSpanNameFunc(QueryName))
-	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	pool, err = pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("open the database: %w", err)
 	}
@@ -99,12 +129,12 @@ func waitForWriter(ctx context.Context, cfg *pgconn.Config, wait time.Duration) 
 	pause := writerRetryFirst
 	waited := false
 	for {
-		conn, err := pgconn.ConnectConfig(ctx, cfg)
+		conn, err := attempt(ctx, func(try context.Context) (*pgconn.PgConn, error) { return pgconn.ConnectConfig(try, cfg) })
 		if err == nil {
 			if waited {
 				log.Ctx(ctx).Info().Dur("waited", time.Since(started)).Msg("the database accepts connections again")
 			}
-			_ = conn.Close(ctx)
+			_, _ = attempt(ctx, func(try context.Context) (bool, error) { return true, conn.Close(try) })
 			return nil
 		}
 		if !writerAway(err) {
@@ -116,14 +146,44 @@ func waitForWriter(ctx context.Context, cfg *pgconn.Config, wait time.Duration) 
 		}
 		select {
 		case <-ctx.Done():
-			if closed.Err() != nil {
-				return fmt.Errorf("the database pool closed while a request waited for the database: %s", err.Error())
-			}
-			return fmt.Errorf("%w for %s: %s", ErrDatabaseAway, wait, err.Error())
 		case <-time.After(pause):
+		}
+		if closed.Err() != nil {
+			return fmt.Errorf("the database pool closed while a request waited for the database: %s", err.Error())
+		}
+		if ctx.Err() != nil {
+			return fmt.Errorf("%w for %s: %s", ErrDatabaseAway, wait, err.Error())
 		}
 		pause = min(pause*2, writerRetryLast)
 	}
+}
+
+func limitConnects(cfg *pgx.ConnConfig) {
+	if cfg.ConnectTimeout <= 0 || cfg.ConnectTimeout > connectAttempt {
+		cfg.ConnectTimeout = connectAttempt
+	}
+	lookup := cfg.LookupFunc
+	cfg.LookupFunc = func(ctx context.Context, host string) ([]string, error) {
+		return attempt(ctx, func(try context.Context) ([]string, error) { return lookup(try, host) })
+	}
+}
+
+func connectOnce(ctx context.Context, cfg *pgx.ConnConfig) (*pgx.Conn, error) {
+	return attempt(ctx, func(try context.Context) (*pgx.Conn, error) { return pgx.ConnectConfig(try, cfg) })
+}
+
+func attempt[C any](ctx context.Context, connect func(context.Context) (C, error)) (C, error) {
+	ctx, cancel := context.WithTimeout(ctx, connectAttempt)
+	defer cancel()
+	return connect(ctx)
+}
+
+func Away(err error) bool {
+	if errors.Is(err, ErrDatabaseAway) {
+		return true
+	}
+	var connecting *pgconn.ConnectError
+	return errors.As(err, &connecting) && writerAway(connecting)
 }
 
 func writerAway(err error) bool {
@@ -131,11 +191,30 @@ func writerAway(err error) bool {
 	if !errors.As(err, &refused) {
 		return true
 	}
-	return refused.Code == cannotConnectNow
+	switch refused.Code {
+	case adminShutdown, crashShutdown, cannotConnectNow:
+		return true
+	}
+	return false
 }
 
-func always(context.Context, pgxpool.ShouldPingParams) bool {
-	return true
+func Full(err error) bool {
+	var connecting *pgconn.ConnectError
+	var refused *pgconn.PgError
+	return errors.As(err, &connecting) && errors.As(connecting, &refused) && refused.Code == tooManyConnections
+}
+
+var resets = func() metric.Int64Counter {
+	c, err := otel.Meter("github.com/fidraq/fidraq/khazina/internal/database").Int64Counter("fidraq.database.pool.resets",
+		metric.WithDescription("Times the pool dropped every idle connection because one did not answer its ping in time"), metric.WithUnit("{reset}"))
+	if err != nil {
+		otel.Handle(err)
+	}
+	return c
+}()
+
+func never(context.Context, pgxpool.ShouldPingParams) bool {
+	return false
 }
 
 func QueryName(sql string) string {
@@ -161,13 +240,20 @@ const migrateLock int64 = 4_736_120_955_817
 
 const (
 	databaseWait     = 2 * time.Minute
-	connectAttempt   = 5 * time.Second
+	connectAttempt   = 2 * time.Second
 	writerWait       = 20 * time.Second
 	writerRetryFirst = 50 * time.Millisecond
 	writerRetryLast  = 500 * time.Millisecond
 )
 
-const cannotConnectNow = "57P03"
+const (
+	adminShutdown      = "57P01"
+	crashShutdown      = "57P02"
+	cannotConnectNow   = "57P03"
+	tooManyConnections = "53300"
+)
+
+const generationKey = "fidraq.pool.generation"
 
 func Migrate(ctx context.Context, dsn string) (err error) {
 	holder, err := connectWhenUp(ctx, dsn)
@@ -182,12 +268,14 @@ func Migrate(ctx context.Context, dsn string) (err error) {
 }
 
 func connectWhenUp(ctx context.Context, dsn string) (*pgx.Conn, error) {
+	cfg, err := pgx.ParseConfig(dsn)
+	if err != nil {
+		return nil, fmt.Errorf("read the database address: %w", err)
+	}
 	ctx, cancel := context.WithTimeout(ctx, databaseWait)
 	defer cancel()
 	for {
-		attempt, cancelAttempt := context.WithTimeout(ctx, connectAttempt)
-		conn, err := pgx.Connect(attempt, dsn)
-		cancelAttempt()
+		conn, err := connectOnce(ctx, cfg)
 		if err == nil {
 			return conn, nil
 		}
@@ -213,7 +301,12 @@ func migrateAll(ctx context.Context, dsn string) error {
 }
 
 func migrateRiver(ctx context.Context, dsn string) error {
-	pool, err := pgxpool.New(ctx, dsn)
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		return fmt.Errorf("read the database address: %w", err)
+	}
+	limitConnects(cfg.ConnConfig)
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return fmt.Errorf("open the database: %w", err)
 	}
@@ -270,7 +363,11 @@ func Fingerprint() (string, error) {
 }
 
 func setDefaultSearchPath(ctx context.Context, dsn string) (err error) {
-	conn, err := pgx.Connect(ctx, dsn)
+	cfg, err := pgx.ParseConfig(dsn)
+	if err != nil {
+		return fmt.Errorf("read the database address: %w", err)
+	}
+	conn, err := connectOnce(ctx, cfg)
 	if err != nil {
 		return fmt.Errorf("connect to set the search path: %w", err)
 	}
@@ -291,7 +388,7 @@ func migrateArea(ctx context.Context, dsn string, a area) (err error) {
 		return fmt.Errorf("read the database address: %w", err)
 	}
 	cfg.RuntimeParams["search_path"] = a.schema
-	conn, err := pgx.ConnectConfig(ctx, cfg)
+	conn, err := connectOnce(ctx, cfg)
 	if err != nil {
 		return fmt.Errorf("connect: %w", err)
 	}

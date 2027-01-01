@@ -3,6 +3,7 @@
 
   const CHANNEL = "fidraq.v1"
   const data = JSON.parse(document.getElementById("checkout-data").textContent)
+  const KEY_REFUSALS = ["publishable_key_invalid", "publishable_key_wrong_mode"]
   const FINAL = new Set(["paid", "session_expired", "session_canceled", "unavailable"])
 
   const $ = (selector, root = document) => root.querySelector(selector)
@@ -22,6 +23,20 @@
     const element = $("[data-banner]")
     element.textContent = message ?? ""
     element.hidden = !message
+  }
+
+  function slot() {
+    return $("[data-payment-element]")
+  }
+
+  function loading(on) {
+    slot().toggleAttribute("data-loading", on && slot().hasAttribute("data-placeholder"))
+  }
+
+  function reveal() {
+    $(".element-placeholder")?.remove()
+    delete slot().dataset.placeholder
+    loading(false)
   }
 
   function payButton() {
@@ -247,7 +262,7 @@
     return report
   }
 
-  async function start(clientSecret) {
+  async function start({ secret, key }) {
     const label = payLabel()
     label.dataset.label = label.textContent
     $("[data-pay-form]").addEventListener("submit", pay)
@@ -260,10 +275,27 @@
     $("[data-pay-here]").addEventListener("click", payHere)
     $("[data-wait]").addEventListener("click", wait)
 
-    const fidraq = window.Fidraq({ locale: data.lang })
-    state.checkout = await fidraq.initCheckout({ clientSecret })
+    let fidraq
+    try {
+      fidraq = window.Fidraq(key, { locale: data.lang })
+    } catch (error) {
+      reveal()
+      banner(t("error_generic"))
+      console.warn(`Fidraq: the embedded checkout was opened without a publishable key. ${error.message}`)
+      toParent({ type: "refused", reason: KEY_REFUSALS[0], message: error.message })
+      return
+    }
+    state.checkout = await fidraq.initCheckout({ clientSecret: secret })
     state.checkout.on("change", onChange)
     const element = state.checkout.createPaymentElement()
+    element.on("ready", reveal)
+    element.on("loaderror", ({ error }) => {
+      reveal()
+      if (KEY_REFUSALS.includes(error.code)) {
+        banner(error.message)
+        toParent({ type: "refused", reason: error.code, message: error.message })
+      }
+    })
     element.mount("[data-payment-element]")
   }
 
@@ -280,24 +312,75 @@
         window.removeEventListener("message", onMessage)
         parentOrigin = event.origin
         reportSize?.()
-        resolve(message.secret)
+        resolve({ secret: message.secret, key: message.key })
       }
       window.addEventListener("message", onMessage)
       toParent({ type: "hello" })
     })
   }
 
+  function shown() {
+    return new Promise((resolve) => {
+      const check = () => {
+        if (!("prerendering" in document && document.prerendering) && document.visibilityState === "visible") {
+          document.removeEventListener("visibilitychange", check)
+          document.removeEventListener("prerenderingchange", check)
+          resolve(undefined)
+        }
+      }
+      document.addEventListener("visibilitychange", check)
+      document.addEventListener("prerenderingchange", check)
+      check()
+    })
+  }
+
+  async function openLink() {
+    await shown()
+    let response
+    try {
+      response = await fetch(data.link, { method: "POST", headers: { Accept: "application/json" } })
+    } catch {
+      reveal()
+      banner(t("error_offline"))
+      return
+    }
+    const answer = await response.json().catch(() => ({}))
+    if (!response.ok || !answer.sessionId) {
+      reveal()
+      banner(answer.error || t("error_generic"))
+      return
+    }
+    data.sessionId = answer.sessionId
+    history.replaceState(history.state, "", answer.url)
+    const language = $("a.language")
+    if (language) {
+      language.href = answer.otherLanguage
+    }
+    const frame = document.createElement("iframe")
+    frame.dataset.fidraqElement = ""
+    frame.src = answer.element
+    frame.title = ""
+    frame.allow = "payment"
+    frame.setAttribute("allowtransparency", "true")
+    slot().append(frame)
+    return { secret: answer.clientSecret, key: answer.key }
+  }
+
   const reportSize = watchSize()
-  const begin = (secret) => {
+  const begin = (opened) => {
     if (!FINAL.has(data.screen)) {
-      start(secret)
+      loading(true)
+      start(opened)
     } else if (data.screen === "paid") {
       paid(returnedHere())
     }
   }
   if (data.embedded) {
     secretFromParent().then(begin)
+  } else if (data.link) {
+    loading(true)
+    openLink().then((opened) => opened && begin(opened))
   } else {
-    begin(data.clientSecret)
+    begin({ secret: data.clientSecret, key: data.key })
   }
 })()

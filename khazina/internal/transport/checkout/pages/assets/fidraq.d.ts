@@ -23,19 +23,25 @@ export interface CustomerDetails {
   phone?: string;
 }
 
+/**
+ * The session as the customer's browser sees it. Fields that state the same
+ * fact as the API carry the API's name and value, but this is a smaller,
+ * flatter object than the API's CheckoutSession: the amount and currency sit
+ * on it directly, and it never holds the client secret or metadata.
+ */
 export interface CheckoutSession {
   id: string;
-  uiMode: "hosted_page" | "embedded_page" | "elements";
-  status: "open" | "complete" | "expired" | "canceled";
+  environment: "TEST" | "LIVE";
+  uiMode: "HOSTED_PAGE" | "EMBEDDED_PAGE" | "ELEMENTS";
+  state: "OPEN" | "COMPLETE" | "EXPIRED" | "CANCELED";
   amount: string;
-  currency: string;
+  currencyCode: string;
   description: string;
-  merchantName: string;
-  testMode: boolean;
+  merchantDisplayName: string;
   cardBrands: string[];
-  customer: CustomerDetails;
+  customerDetails: CustomerDetails;
   returnUrl: string;
-  expiresAt: string;
+  expireTime: string;
 }
 
 export type CheckoutStatus =
@@ -68,10 +74,13 @@ export type FidraqErrorCode =
   | "confirm_in_progress"
   | "element_not_mounted"
   | "element_not_ready"
+  | "publishable_key_invalid"
+  | "publishable_key_wrong_mode"
   | "network"
   | "api_error";
 
 export type FidraqUsageErrorCode =
+  | "invalid_publishable_key"
   | "invalid_client_secret"
   | "invalid_mount_target"
   | "invalid_handler"
@@ -104,7 +113,7 @@ export interface CheckoutChange {
 export type ConfirmResult = { type: "success" } | { type: "error"; error: FidraqError };
 
 export interface ConfirmOptions {
-  customer?: CustomerDetails;
+  customerDetails?: CustomerDetails;
   takeOver?: boolean;
   redirect?: "always" | "if_required";
 }
@@ -142,7 +151,7 @@ export interface Fidraq {
 
 declare global {
   interface Window {
-    Fidraq: (options?: FidraqOptions) => Fidraq;
+    Fidraq: (publishableKey: string, options?: FidraqOptions) => Fidraq;
   }
-  function Fidraq(options?: FidraqOptions): Fidraq;
+  function Fidraq(publishableKey: string, options?: FidraqOptions): Fidraq;
 }
