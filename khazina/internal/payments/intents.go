@@ -76,6 +76,9 @@ type (
 	ContinueAttemptRequest struct {
 		ID uuid.UUID
 	}
+	RecordReturnRequest struct {
+		ID uuid.UUID
+	}
 	CancelAttemptRequest struct {
 		ID uuid.UUID
 	}
@@ -440,6 +443,18 @@ func (i *Intents) ContinueAttempt(ctx context.Context, r ContinueAttemptRequest)
 		return nil, err
 	}
 	return checkoutAttempt(toAttempt(row))
+}
+
+func (i *Intents) RecordReturn(ctx context.Context, r RecordReturnRequest) error {
+	customer, err := customerFrom(ctx)
+	if err != nil {
+		return err
+	}
+	row, err := i.c.customerAttempt(ctx, customer, r.ID)
+	if err != nil {
+		return err
+	}
+	return i.c.recordReturn(ctx, row.ID)
 }
 
 func (i *Intents) CancelAttempt(ctx context.Context, r CancelAttemptRequest) (*CheckoutAttempt, error) {

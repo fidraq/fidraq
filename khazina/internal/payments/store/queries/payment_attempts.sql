@@ -61,6 +61,7 @@ SET status = sqlc.arg(status),
     gateway_failure_code = sqlc.narg(gateway_failure_code),
     capturing_at = sqlc.narg(capturing_at),
     capture_sent_at = sqlc.narg(capture_sent_at),
+    expires_at = sqlc.arg(expires_at),
     version = version + 1,
     updated_at = sqlc.arg(updated_at)
 WHERE id = sqlc.arg(id) AND version = sqlc.arg(version)

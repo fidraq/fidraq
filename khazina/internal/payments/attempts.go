@@ -29,6 +29,9 @@ const (
 	maxAttemptsPerIntent = 10
 	stuckAfter           = 2 * time.Minute
 	notFoundFinalAfter   = 10 * time.Minute
+	returnedAnswerWait   = 20 * time.Second
+	returnedRecheck      = returnedAnswerWait / 2
+	recordReturnWithin   = 10 * time.Second
 )
 
 type newAttempt struct {
@@ -218,7 +221,7 @@ func (c *core) start(ctx context.Context, attemptID uuid.UUID, in gateway.StartI
 		}
 		var err error
 		if !current.ExpiresAt.After(l.now) {
-			claimed, err = l.write(ctx, expiry(current))
+			claimed, err = l.write(ctx, timeUp(current))
 			return err
 		}
 		claimed, err = l.q.MarkPaymentAttemptStarted(ctx, store.MarkPaymentAttemptStartedParams{ID: attemptID, StartedAt: &l.now, UpdatedAt: l.now})
@@ -239,11 +242,28 @@ func (c *core) start(ctx context.Context, attemptID uuid.UUID, in gateway.StartI
 	return c.afterAuthentication(ctx, cl, step, err)
 }
 
+func (c *core) recordReturn(ctx context.Context, attemptID uuid.UUID) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), recordReturnWithin)
+	defer cancel()
+	return c.inAttempt(ctx, attemptID, func(l *locked, current store.PaymentAttempt) error {
+		p, ok := bankReturn(current, l.now)
+		if !ok || !current.ExpiresAt.After(l.now) {
+			return nil
+		}
+		a, err := l.write(ctx, p)
+		if err != nil {
+			return err
+		}
+		return l.queue(ctx, CheckAttemptArgs{AttemptID: a.ID}, l.now.Add(returnedRecheck))
+	})
+}
+
 func (c *core) resume(ctx context.Context, attemptID uuid.UUID, by resumer) (store.PaymentAttempt, error) {
 	var a store.PaymentAttempt
-	var waiting time.Duration
+	var waiting, left time.Duration
 	err := c.inAttempt(ctx, attemptID, func(l *locked, current store.PaymentAttempt) error {
 		a = current
+		left = current.ExpiresAt.Sub(l.now)
 		if wait, ok := deviceCheckWait(current); ok && by == resumedByServer && l.now.Before(current.UpdatedAt.Add(wait)) {
 			waiting = current.UpdatedAt.Add(wait).Sub(l.now)
 			return nil
@@ -252,7 +272,7 @@ func (c *core) resume(ctx context.Context, attemptID uuid.UUID, by resumer) (sto
 			return nil
 		}
 		var err error
-		a, err = l.write(ctx, expiry(current))
+		a, err = l.write(ctx, timeUp(current))
 		return err
 	})
 	if err != nil {
@@ -268,7 +288,12 @@ func (c *core) resume(ctx context.Context, attemptID uuid.UUID, by resumer) (sto
 	if err != nil {
 		return a, err
 	}
-	step, err := cl.adapter.Continue(tagged(ctx, a), cl.input)
+	asking, done := ctx, func() {}
+	if backFromBank(a) {
+		asking, done = context.WithTimeout(ctx, left)
+	}
+	defer done()
+	step, err := cl.adapter.Continue(tagged(asking, a), cl.input)
 	return c.afterAuthentication(ctx, cl, step, err)
 }
 
@@ -301,7 +326,7 @@ func (c *core) afterAuthentication(ctx context.Context, cl call, step gateway.St
 			logger.Info().Str("status", string(current.Status)).Msg("answer for an attempt that already ended ignored")
 			return nil
 		case !current.ExpiresAt.After(l.now):
-			a, err = l.write(ctx, expiry(current))
+			a, err = l.write(ctx, timeUp(current))
 			return err
 		case final(p, callErr, err):
 		case current.Version != asked.Version:

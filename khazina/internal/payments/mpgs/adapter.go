@@ -123,6 +123,7 @@ func deviceCheckStep(ctx context.Context, at gateway.Attempt, init mpgs.Transact
 		Status:               gateway.StatusRequiresAction,
 		GatewayData:          raw,
 		PaymentMethodDetails: shownCard(ctx, init.SourceOfFunds.Provided.Card),
+		Authentication:       threeDSecure(init, nil, nil),
 		NextAction: &gateway.NextAction{DeviceCheck: &gateway.DeviceCheck{
 			URL:       d.Payer.MethodURL,
 			Fields:    map[string]string{"threeDSMethodData": d.Payer.Method},

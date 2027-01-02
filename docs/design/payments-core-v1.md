@@ -187,7 +187,7 @@ Card numbers go from the customer's browser straight into MPGS's own fields and 
 
 When the customer presses Pay, Fidraq checks the card token with MPGS before anything exists, so a bad token is refused without leaving a row behind. Then it inserts the attempt in one transaction that locks the intent and checks everything again: the gateway call took time, and the intent may have been canceled or paid meanwhile. The amount always comes from the intent, never from the browser. A repeated request id returns the attempt already made, so a double click never even reaches these checks (6.4).
 
-3-D Secure is two MPGS calls in a row. If the bank approves without a challenge, the attempt goes straight to capture. If MPGS cannot say yet, the attempt waits as `processing` and the page asks again. The bank's return URL (`/c/cs_x/attempts/att_y/return`) needs no other proof: it only makes Fidraq read the result from MPGS again, so a forged call changes nothing (5.10).
+3-D Secure is two MPGS calls in a row. If the bank approves without a challenge, the attempt goes straight to capture. If MPGS cannot say yet, the attempt waits as `processing` and the page asks again. The bank's return URL (`/c/cs_x/attempts/att_y/return`) needs no other proof: it makes Fidraq read the result from MPGS again and gives an unanswered challenge 20 seconds to get one (6.3), so the worst a forged call can do is end an open challenge with nothing charged (5.10).
 
 Once the customer is authenticated, capture runs in the same call, with no extra trip through the browser. The move to `capturing` is committed before PAY is sent. That one rule is what makes 5.2 work.
 
@@ -314,7 +314,7 @@ Every attempt status has a screen and a way forward, whether the page is our hos
 - Nothing is canceled behind the customer's back. Only the cancel button, switching method, or taking over cancels an attempt; a closed tab's attempt just expires.
 - Any tab, reload or other device opens straight on the active attempt's screen: a challenge reopens, a capture shows the confirming screen. Opening never creates an attempt, only Pay does, and nothing about an attempt goes in the URL.
 - A reopened challenge has a Start again button, in case the bank refuses a second open. On the Credimax sandbox a challenge reopened in a new tab still worked, but the sandbox is not a real bank (MPGS: the test cards "do not replicate the behavior of Access Control Servers"), so the button stays.
-- A challenge left alone may never answer: on the sandbox, one left for 12 minutes sent nothing back. So the page never waits on the bank. The challenge always has its cancel button, and an abandoned attempt expires after 15 minutes.
+- A challenge left alone may never answer: on the sandbox, one left for 12 minutes sent nothing back. So the page never waits on the bank. The challenge always has its cancel button, and an abandoned attempt expires after 15 minutes. Once the customer is back from the bank, the page shows that it is checking, with a cancel button, and the server ends the attempt if no answer comes (6.3).
 
 ### 5.10 Who can act on a session
 
@@ -327,7 +327,7 @@ Holding the secret lets someone see the shop, amount and description, pay, see a
 - Browsers may call the checkout API only from the checkout's own origin. A merchant's page never calls it directly: fidraq.js talks to our frame, and the frame calls the API (5.13).
 - Every call to the checkout API also carries the merchant's publishable key (6.4.2), which must be the key of the session's own account and mode. The key adds no secrecy, since whoever holds the secret got the key from the same page. It says whose page this is before anything is paid, and it catches a test integration pointed at a live session on the first load. Fidraq's own pages (the hosted page, the element and challenge frames, the bank's return) are opened by their address and carry no key; the hosted page gets its session's key from the server.
 
-Attempts are not tied to the browser that started them. The bank's return happens inside the bank's frame, where browsers often block cookies, so a cookie-bound secret would break real payments. The return URL carries the ids instead, and it only re-reads the result.
+Attempts are not tied to the browser that started them. The bank's return happens inside the bank's frame, where browsers often block cookies, so a cookie-bound secret would break real payments. The return URL carries the ids instead. It re-reads the result and starts the short wait of 6.3, and can do nothing else.
 
 The code: `payments/secrets.go`, `payments/access.go`.
 
@@ -359,7 +359,7 @@ The hosted checkout is server-rendered with small scripts and no build step. It 
 | `/c/{session}` | A hosted session's page. Draws the whole first screen and never calls the gateway. |
 | `/e/{session}` | An embedded session's page, made to sit inside the merchant's page. It waits for fidraq.js to hand it the secret. |
 | `/c/{session}/element`, `/c/{session}/challenge` | The payment element and the 3-D Secure frame (5.13). |
-| `/c/{session}/attempts/{attempt}/return` | Where the bank sends the customer after 3-D Secure. It trusts nothing it was posted and only re-reads the result. |
+| `/c/{session}/attempts/{attempt}/return` | Where the bank sends the customer after 3-D Secure. It trusts nothing it was posted: it notes that the customer is back (6.3) and re-reads the result. |
 | `/l/{link}` | The link page: the checkout's own page with no session yet. Its script POSTs to the same address, which makes a session and answers with its secret, then mounts the payment element and moves the address to `/c/{session}`. An inactive or expired link shows that it isn't available. |
 | `/l/preview` | The dashboard's live preview of a link being edited (5.13). |
 | `/c/{session}/image.png`, `/l/{link}/image.png` | The picture WhatsApp and other apps show for a shared link, drawn in Go. It shows the state the page shows, from the same screen and icon: the dot in the amount is vermilion while it can be paid, green once paid, amber while the merchant can't take cards, and dark once it is over (expired, canceled, link unavailable). The page's end screens use the same colours from the same brand tokens. The page names the picture with a version of what it draws, so an app that reads the page again after a change gets the new picture. A preview already sent in a chat keeps its old picture, and apps that cache a page's preview by its address may show the old one until they read the page again. |
@@ -567,7 +567,7 @@ One unit of work is the only code that writes attempt, intent and session status
 - `Start` is claimed under the lock first (`started_at`). A second `Start` never reaches the gateway, so no gateway transaction id is ever sent twice.
 - Every answer carries the attempt's `version` as it was when the call was made. A final answer (ready to charge, or failed) is a fact and applies to any attempt that is still open. A non-final answer (a challenge, still pending) is dropped if the attempt changed meanwhile, so an outdated challenge never replaces newer state.
 - An answer that changes nothing writes nothing, so "still at the bank" never raises the version and never hides an answer another caller is bringing.
-- An answer for an attempt past its `expires_at` expires it instead. An answer for an attempt that already ended changes nothing.
+- An answer for an attempt past its `expires_at` ends it instead, as the table below says. An answer for an attempt that already ended changes nothing.
 - Before capture, a failed `Start`, an invalid step, a move the table forbids, or a "ready to charge" step that does not say how the customer was authenticated fails the attempt with `processing_error`. No money can have moved.
 - A `Continue` that gets no answer changes nothing. The attempt stays open, the caller gets `ErrGateway`, and the customer can retry or let it expire. Reading a result again is always safe.
 - Only the caller whose write moved the attempt into `capturing` sends PAY. Everyone else finds it already `capturing` and only reads it.
@@ -589,15 +589,26 @@ The fake gateway (`gateway/gatewaytest`) counts every call it receives and recor
 | `created` | `capturing` | authenticated without a challenge, or a method with no authentication step |
 | `requires_action` | `processing` | the customer came back and the result is not known yet |
 | `requires_action` | `capturing` | the customer came back authenticated |
-| `processing` | `requires_action` | the gateway asks the customer for another step |
+| `processing` | `requires_action` | the gateway asks the customer for another step, before they came back from a challenge |
 | `processing` | `capturing` | authenticated |
 | `created`, `requires_action`, `processing` | `failed` | declined or errored before capture, or left `created` for two minutes (5.6) |
-| `created`, `requires_action`, `processing` | `expired` | `expires_at` passed, or its session expired |
+| `processing` | `failed` | `expires_at` passed: the bank never answered, `authentication_unavailable` |
+| `created`, `requires_action` | `expired` | `expires_at` passed |
+| `created`, `requires_action`, `processing` | `expired` | its session expired |
 | `created`, `requires_action`, `processing` | `canceled` | the customer or the merchant |
 | `capturing` | `succeeded` | approved |
 | `capturing` | `failed` | a definite decline, a capture that never left, or nothing at the gateway 10 minutes after `capturing_at` (6.7) |
 
 An attempt may also stay in an open status while its details change: a device check becomes a challenge inside `requires_action`. `succeeded`, `failed`, `expired` and `canceled` are final. `capturing` is never canceled or expired; only the gateway's answer ends it.
+
+**Back from the bank with no answer.** Sometimes the bank sends the customer back and MPGS still says `AUTHENTICATION_PENDING`, for good: two results of the sandbox's simulator do this, and were still pending when we stopped asking. So the return itself moves the attempt to `processing`, clears `next_action` and brings `expires_at` forward to 20 seconds from now, before the gateway is asked.
+
+- `expires_at` only ever moves closer, and only the first return moves it. Returning again, polls, notifications and sweeps never extend it.
+- Only the return starts this wait. A customer who never came back may still be reading an SMS, so nothing changes for them.
+- During the wait, a challenge that is still pending keeps the attempt in `processing`, so the customer is never sent back to the bank for it.
+- An answer inside the wait counts as always. When the wait is over the attempt is `failed` with `authentication_unavailable`, and no later answer can charge it. It still counts as one of the payment's 10 tries.
+- The page's own reads end it on time, and a read that hangs is given up when the wait is over. With the page closed, a job reads once more after 10 seconds and the minute sweep ends it.
+- 20 seconds comes from the sandbox: in 75 returns with a real result, the first read already had it, in 0.9 seconds at the slowest. That leaves room for a slow bank and four more reads.
 
 **The intent follows its attempts**, in the same transaction, as Stripe's does ([PaymentIntent lifecycle](https://docs.stripe.com/payments/paymentintents/lifecycle)): "If the payment attempt fails (for example, due to a decline), the PaymentIntent's status returns to `requires_payment_method` so that the payment can be retried."
 
@@ -633,7 +644,7 @@ Our own stable codes, part of the public API: few, snake_case, only ever added, 
 | `expired_card` | The card has expired. |
 | `incorrect_cvc` | Wrong security code. |
 | `authentication_failed` | The customer failed or did not complete 3-D Secure. |
-| `authentication_unavailable` | 3-D Secure could not run for this card. |
+| `authentication_unavailable` | 3-D Secure could not run for this card, or the bank never gave its answer. |
 | `blocked` | Blocked by risk or fraud rules. |
 | `customer_aborted` | The customer aborted at the bank or gateway. |
 | `card_not_supported` | The card type or method is not enabled for this merchant. |
@@ -1162,7 +1173,7 @@ Background work runs on [River](https://riverqueue.com), a job queue in Postgres
 |---|---|---|
 | `payments.attempts_reconcile_due` | every minute | queues `payments.attempts_reconcile` for each attempt `capturing` for over a minute |
 | `payments.attempts_reconcile` | queued by the sweep | asks the adapter and settles the attempt (5.2) |
-| `payments.attempts_check` | a gateway notification; the sweep, for attempts about to expire; after a device check's wait limit | one read from the gateway for one attempt (6.8, 6.8.1) |
+| `payments.attempts_check` | a gateway notification; the sweep, for attempts about to expire; after a device check's wait limit; 10 seconds after the customer came back from the bank | one read from the gateway for one attempt (6.8, 6.8.1) |
 | `payments.attempts_watch_capture` | an hour after an attempt starts capturing | alerts `capture_unresolved` if it still is |
 | `payments.attempts_recheck_capture` | an hour, then a day, after a sent capture ends `failed` | reads the capture again; alerts once if it turned up (6.7) |
 | `payments.expiry_due` | every minute | queues `payments.sessions_expire`, `payments.attempts_expire` and `payments.attempts_fail_stuck` for rows past their time (5.6), and the last look of 6.8.1 |

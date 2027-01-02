@@ -208,6 +208,7 @@ func changeOf(a store.PaymentAttempt) attemptChange {
 		GatewayFailureCode:   a.GatewayFailureCode,
 		CapturingAt:          a.CapturingAt,
 		CaptureSentAt:        a.CaptureSentAt,
+		ExpiresAt:            a.ExpiresAt,
 	}}
 }
 

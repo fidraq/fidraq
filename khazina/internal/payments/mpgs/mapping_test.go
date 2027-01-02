@@ -51,10 +51,10 @@ func TestAuthenticationMapping(t *testing.T) {
 		"successful":            {status: "AUTHENTICATION_SUCCESSFUL", recommendation: "PROCEED", want: gateway.StatusCapturing, authStatus: ptr.To(gateway.AuthenticationAuthenticated)},
 		"attempted":             {status: "AUTHENTICATION_ATTEMPTED", recommendation: "PROCEED", want: gateway.StatusCapturing, authStatus: ptr.To(gateway.AuthenticationAttempted)},
 		"exempt":                {status: "AUTHENTICATION_EXEMPT", recommendation: "PROCEED", want: gateway.StatusCapturing, liabilityShift: ptr.To(false)},
-		"failed":                {status: "AUTHENTICATION_FAILED", recommendation: "DO_NOT_PROCEED", want: gateway.StatusFailed, failure: gateway.FailureAuthenticationFailed},
-		"rejected":              {status: "AUTHENTICATION_REJECTED", recommendation: "DO_NOT_PROCEED", want: gateway.StatusFailed, failure: gateway.FailureAuthenticationFailed},
-		"unavailable":           {status: "AUTHENTICATION_UNAVAILABLE", recommendation: "PROCEED", want: gateway.StatusFailed, failure: gateway.FailureAuthenticationUnavailable},
-		"not supported":         {status: "AUTHENTICATION_NOT_SUPPORTED", recommendation: "DO_NOT_PROCEED", want: gateway.StatusFailed, failure: gateway.FailureAuthenticationUnavailable},
+		"failed":                {status: "AUTHENTICATION_FAILED", recommendation: "DO_NOT_PROCEED", want: gateway.StatusFailed, failure: gateway.FailureAuthenticationFailed, authStatus: ptr.To(gateway.AuthenticationFailed)},
+		"rejected":              {status: "AUTHENTICATION_REJECTED", recommendation: "DO_NOT_PROCEED", want: gateway.StatusFailed, failure: gateway.FailureAuthenticationFailed, authStatus: ptr.To(gateway.AuthenticationFailed)},
+		"unavailable":           {status: "AUTHENTICATION_UNAVAILABLE", recommendation: "PROCEED", want: gateway.StatusFailed, failure: gateway.FailureAuthenticationUnavailable, authStatus: ptr.To(gateway.AuthenticationUnavailable)},
+		"not supported":         {status: "AUTHENTICATION_NOT_SUPPORTED", recommendation: "DO_NOT_PROCEED", want: gateway.StatusFailed, failure: gateway.FailureAuthenticationUnavailable, authStatus: ptr.To(gateway.AuthenticationUnavailable)},
 		"check later":           {status: "AUTHENTICATION_INITIATED", recommendation: "CHECK_TRANSACTION_STATUS_LATER", want: gateway.StatusProcessing},
 		"do not proceed":        {status: "AUTHENTICATION_INITIATED", recommendation: "DO_NOT_PROCEED", want: gateway.StatusFailed, failure: gateway.FailureCardDeclined},
 		"abandon order":         {status: "", recommendation: "DO_NOT_PROCEED_ABANDON_ORDER", want: gateway.StatusFailed, failure: gateway.FailureCardDeclined},
@@ -77,6 +77,10 @@ func TestAuthenticationMapping(t *testing.T) {
 			}
 			if tc.failure != "" {
 				require.Equal(t, tc.failure, step.Failure.Code)
+				if tc.authStatus != nil {
+					require.Equal(t, gateway.AuthenticationThreeDSecure, step.Authentication.Method, "3-D Secure ran")
+					require.Equal(t, tc.authStatus, step.Authentication.Status)
+				}
 			}
 			require.Equal(t, tc.alerts, bytes.Contains(logs.Bytes(), []byte(`"alert":"gateway_unexpected"`)), logs.String())
 		})

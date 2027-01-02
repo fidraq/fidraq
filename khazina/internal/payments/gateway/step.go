@@ -26,6 +26,7 @@ type Step struct {
 	PaymentMethodDetails *PaymentMethodDetails
 	Authentication       *Authentication
 	Failure              *Failure
+	PendingCode          string
 }
 
 func (s Step) Validate() error {

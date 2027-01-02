@@ -17,6 +17,7 @@ type PaymentIntentService interface {
 	CreateAttempt(ctx context.Context, r CreateAttemptRequest) (*CheckoutAttempt, error)
 	GetAttempt(ctx context.Context, r GetAttemptRequest) (*CheckoutAttempt, error)
 	ContinueAttempt(ctx context.Context, r ContinueAttemptRequest) (*CheckoutAttempt, error)
+	RecordReturn(ctx context.Context, r RecordReturnRequest) error
 	CancelAttempt(ctx context.Context, r CancelAttemptRequest) (*CheckoutAttempt, error)
 	ListAttempts(ctx context.Context, r ListAttemptsRequest) (List[Attempt], error)
 	ListGatewayRequests(ctx context.Context, r ListGatewayRequestsRequest) (List[GatewayRequest], error)

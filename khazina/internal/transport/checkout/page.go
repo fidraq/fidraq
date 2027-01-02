@@ -450,7 +450,10 @@ func (p *Pages) returned(w http.ResponseWriter, r *http.Request) {
 	case !allowed:
 		log.Ctx(ctx).Warn().Msg("the bank's return was over the checkout limit; the checkout continues the attempt itself")
 	}
-	ctx = payments.WithCaller(ctx, payments.Customer{SessionID: sessionID, Key: payments.OwnPage{}})
+	ctx = payments.WithCaller(context.WithoutCancel(ctx), payments.Customer{SessionID: sessionID, Key: payments.OwnPage{}})
+	if err := p.intents.RecordReturn(ctx, payments.RecordReturnRequest{ID: attemptID}); err != nil {
+		log.Ctx(ctx).Warn().Err(err).Msg("the customer's return from the bank could not be saved; the attempt ends at its usual time")
+	}
 	if err == nil && allowed {
 		if _, err := p.intents.ContinueAttempt(ctx, payments.ContinueAttemptRequest{ID: attemptID}); err != nil {
 			log.Ctx(ctx).Warn().Err(err).Msg("continuing an attempt after the bank's return failed; the checkout continues it itself")

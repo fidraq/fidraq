@@ -48,6 +48,8 @@ const (
 	Cancelled       ChallengeResult = "CANCELLED_AUTHENTICATION"
 	NotAvailable    ChallengeResult = "AUTHENTICATION_NOT_AVAILABLE"
 	Rejected        ChallengeResult = "AUTHENTICATION_REJECTED"
+	ServerError     ChallengeResult = "AUTHENTICATION_SERVER_ERROR"
+	PolicyError     ChallengeResult = "API_GW_ASM_POLICY_ERROR"
 )
 
 const PublicIP = "8.8.8.8"

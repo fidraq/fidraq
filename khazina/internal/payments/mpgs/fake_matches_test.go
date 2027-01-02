@@ -20,6 +20,7 @@ type stepShape struct {
 	AuthStatus     *gateway.AuthenticationStatus
 	HasECI         bool
 	LiabilityShift *bool
+	PendingCode    string
 	Error          string
 }
 
@@ -34,7 +35,7 @@ func shapeOf(s gateway.Step, err error) stepShape {
 		}
 		return stepShape{Error: "unexpected: " + err.Error()}
 	}
-	shape := stepShape{Status: s.Status}
+	shape := stepShape{Status: s.Status, PendingCode: s.PendingCode}
 	if s.NextAction != nil {
 		shape.NextAction = s.NextAction.Kind()
 	}
@@ -58,6 +59,8 @@ func TestFakeMatchesRecordedReality(t *testing.T) {
 		"challenge_authenticated":   gatewaytest.ChallengeThenApprove,
 		"challenge_unauthenticated": gatewaytest.ChallengeFails,
 		"challenge_cancelled":       gatewaytest.ChallengeFails,
+		"challenge_server_error":    gatewaytest.ChallengeNeverAnswers,
+		"challenge_policy_error":    gatewaytest.ChallengeNeverAnswers,
 		"capture_not_found":         gatewaytest.Approve,
 	} {
 		t.Run(name, func(t *testing.T) {
