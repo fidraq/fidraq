@@ -196,6 +196,9 @@
           show("confirming")
           break
         }
+        if (state.takeOver || !$("[data-screen=in_progress]").hidden) {
+          break
+        }
         $("[data-screen=in_progress] .actions").hidden = false
         $("[data-waiting]").hidden = true
         show("in_progress")

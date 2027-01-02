@@ -8,6 +8,7 @@
   const SLOW_POLL_MS = 6000
   const CONTINUE_MS = 5000
   const NETWORK_RETRIES = 2
+  const CLAIM_WAIT_MS = 1000
   const CALL_LIMIT_MS = 35000
   const HELLO_MS = 250
   const FOCUS_CHECK_MS = 100
@@ -161,6 +162,23 @@
   const own = idSet("attempts")
   const returned = idSet("returned")
   const checkedDevices = new Set()
+  const claimed = new Set()
+
+  function claim(attemptId) {
+    if (claimed.has(attemptId) || !navigator.locks) {
+      return Promise.resolve(true)
+    }
+    return new Promise((resolve) => {
+      const wait = new AbortController()
+      setTimeout(() => wait.abort(), CLAIM_WAIT_MS)
+      const keep = () => {
+        claimed.add(attemptId)
+        resolve(true)
+        return new Promise(() => {})
+      }
+      navigator.locks.request(`fidraq.attempt.${attemptId}`, { signal: wait.signal }, keep).catch((error) => resolve(error.name !== "AbortError"))
+    })
+  }
 
   function post(message) {
     if (state.parent) {
@@ -847,6 +865,7 @@
         state.takeover = null
         state.pending = null
         own.add(attempt.id)
+        claim(attempt.id)
         follow(attempt)
         return
       } catch (error) {
@@ -1128,7 +1147,7 @@
         return false
     }
     if (checkout.activeAttempt && checkout.activeAttempt.id !== state.attempt?.id) {
-      if (own.has(checkout.activeAttempt.id)) {
+      if (own.has(checkout.activeAttempt.id) && (await claim(checkout.activeAttempt.id))) {
         follow(checkout.activeAttempt)
       } else {
         watch(checkout.activeAttempt)
