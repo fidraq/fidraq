@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.1.0-rc.7](https://github.com/fidraq/fidraq/compare/v0.1.0-rc.6...v0.1.0-rc.7) (2027-01-02)
+
+
+### Features
+
+* **checkout:** shared links preview the checkout's real state ([#61](https://github.com/fidraq/fidraq/issues/61)) ([cb4d494](https://github.com/fidraq/fidraq/commit/cb4d494b78b07768aa8837252840adfb0d7d8d25))
+
+
+### Fixes
+
+* **checkout:** a bank check with no answer ends by itself ([#63](https://github.com/fidraq/fidraq/issues/63)) ([976f98c](https://github.com/fidraq/fidraq/commit/976f98c7171bb0eee9f15fe34b2839300c4b5ea1))
+* **checkout:** the card form never moves the cursor by itself ([#60](https://github.com/fidraq/fidraq/issues/60)) ([8bd07a3](https://github.com/fidraq/fidraq/commit/8bd07a379e9d53d4c3a6495b3e09b7fa1905796d))
+* **checkout:** the payment link preview shows every box the customer will fill in ([#58](https://github.com/fidraq/fidraq/issues/58)) ([4f9c544](https://github.com/fidraq/fidraq/commit/4f9c544835d5501eab319f5dd1b07d8f44df7631))
+* **payments:** read the time inside the create transaction ([#62](https://github.com/fidraq/fidraq/issues/62)) ([913e3ed](https://github.com/fidraq/fidraq/commit/913e3ed33214005b4d75259f08fde27422072f08))
+
 ## [0.1.0-rc.6](https://github.com/fidraq/fidraq/compare/v0.1.0-rc.5...v0.1.0-rc.6) (2027-01-01)
 
 
