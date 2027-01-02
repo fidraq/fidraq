@@ -1116,6 +1116,22 @@ func TestTheMerchantSeesWhoPaid(t *testing.T) {
 	require.Equal(t, CustomerDetails{Name: "Abu al-Baqa Saleh Al-Rundi", Phone: "+966500000009"}, s.view(unpaid).Entered)
 }
 
+func TestARetryThatMissedTheReplayNeverFreesAKeptKey(t *testing.T) {
+	s := newShop(t)
+	keyed := func(r *CreateCheckoutSessionRequest) { r.Key = "order-1001" }
+	first := s.session(keyed)
+	key, err := newIdempotent("order-1001", opCreateSession, make([]byte, 32))
+	require.NoError(t, err)
+	now, err := s.sessions.c.now(s.ctx)
+	require.NoError(t, err)
+
+	err = s.sessions.c.inTx(s.ctx, func(q *store.Queries) error {
+		return s.sessions.c.claim(s.ctx, q, s.account.ID, store.EnvironmentTest, *key, uuid.New(), now)
+	})
+	require.True(t, keyTaken(err), "a retry that looked before the first call committed meets the kept key instead of freeing it: %v", err)
+	require.Equal(t, first.ID, s.session(keyed).ID)
+}
+
 func TestAReplayedKeyMustAskForTheSameThing(t *testing.T) {
 	s := newShop(t)
 	cs := s.session()

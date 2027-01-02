@@ -9,11 +9,13 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connectproto"
 	"connectrpc.com/vanguard"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 	rpcstatus "google.golang.org/genproto/googleapis/rpc/status"
 
@@ -122,6 +124,25 @@ func (a *api) rest(method, path string, headers map[string]string, body string) 
 		require.NoError(a.t, json.Unmarshal(raw, &out.body), string(raw))
 	}
 	return out
+}
+
+func (a *api) raceBehind(callers int, hold func(tx pgx.Tx), call func(i int)) {
+	a.t.Helper()
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	tx, err := a.deps.dbPool.Begin(a.ctx)
+	require.NoError(a.t, err)
+	defer func() { _ = tx.Rollback(a.ctx) }()
+	hold(tx)
+	for i := range callers {
+		wg.Go(func() { call(i) })
+	}
+	require.Eventually(a.t, func() bool {
+		var waiting int
+		err := a.db.QueryRow(a.ctx, "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND (query LIKE '-- name: DeleteExpiredIdempotencyKey %' OR query LIKE '-- name: CreateIdempotencyKey %')").Scan(&waiting)
+		return err == nil && waiting == callers
+	}, 30*time.Second, 10*time.Millisecond, "every caller should wait behind the held idempotency key")
+	require.NoError(a.t, tx.Rollback(a.ctx))
 }
 
 func bearer(secret string) map[string]string {
@@ -291,19 +312,25 @@ func TestAnIdempotencyKeyIsFreeAgainAfter24Hours(t *testing.T) {
 	require.NotEqual(t, first.str("id"), later.str("id"))
 
 	age()
+	srv := a.server()
 	const tries = 8
 	ids := make([]string, tries)
-	var wg sync.WaitGroup
+	errs := make([]error, tries)
+	a.raceBehind(tries, func(tx pgx.Tx) {
+		_, err := tx.Exec(a.ctx, "SELECT key FROM idempotency_keys WHERE key = 'order-1001' FOR UPDATE")
+		require.NoError(t, err)
+	}, func(i int) {
+		cs, err := srv.sessions.CreateCheckoutSession(with(a.ctx, keyed), &paymentspbv1.CreateCheckoutSessionRequest{Amount: "6.000", CurrencyCode: "BHD", Description: "Order 1001, third try"})
+		errs[i] = err
+		if err == nil {
+			ids[i] = cs.Id
+		}
+	})
 	for i := range tries {
-		wg.Go(func() {
-			ids[i] = a.rest(http.MethodPost, "/v1/checkoutSessions", keyed, `{"amount":"6.000","currencyCode":"BHD","description":"Order 1001, third try"}`).str("id")
-		})
+		require.NoError(t, errs[i])
+		require.Equal(t, ids[0], ids[i], "retries that all reached the expired key at once still make one session")
 	}
-	wg.Wait()
-	for _, id := range ids {
-		require.Equal(t, ids[0], id, "retries racing for an expired key still make one session")
-	}
-	require.NotEmpty(t, ids[0])
+	require.NotEqual(t, later.str("id"), ids[0])
 	var sessions int
 	require.NoError(t, a.db.QueryRow(a.ctx, "SELECT count(*) FROM checkout_sessions").Scan(&sessions))
 	require.Equal(t, 3, sessions)
