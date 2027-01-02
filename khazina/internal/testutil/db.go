@@ -22,7 +22,7 @@ import (
 	"github.com/fidraq/fidraq/khazina/internal/database"
 )
 
-const baseDSN = "postgres://test_user:test_password@localhost:5433/test_khazina?sslmode=disable"
+const baseDSN = "postgres://test_user:test_password@127.0.0.1:5433/test_khazina?sslmode=disable"
 
 const (
 	buildLock     int64 = 917431742001

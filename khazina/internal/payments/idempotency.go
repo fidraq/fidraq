@@ -51,7 +51,11 @@ func newIdempotent(key, operation string, hash []byte) (*idempotent, error) {
 	return &idempotent{key: key, operation: operation, hash: hash}, nil
 }
 
-func (c *core) earlier(ctx context.Context, accountID uuid.UUID, env store.Environment, k idempotent, now time.Time) (uuid.UUID, error) {
+func (c *core) earlier(ctx context.Context, accountID uuid.UUID, env store.Environment, k idempotent) (uuid.UUID, error) {
+	now, err := c.now(ctx)
+	if err != nil {
+		return uuid.Nil, err
+	}
 	row, err := c.queries.FindIdempotencyKey(ctx, store.FindIdempotencyKeyParams{AccountID: accountID, Environment: env, Key: k.key, Now: now})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return uuid.Nil, ErrNotFound

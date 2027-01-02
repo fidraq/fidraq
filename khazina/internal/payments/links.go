@@ -76,17 +76,10 @@ func (l *Links) Create(ctx context.Context, r CreatePaymentLinkRequest) (*Paymen
 	if err != nil {
 		return nil, err
 	}
-	now, err := l.c.now(ctx)
-	if err != nil {
-		return nil, err
-	}
 	if key != nil {
-		if earlier, err := l.byKey(ctx, r.AccountID, r.Environment, *key, now); !errors.Is(err, ErrNotFound) {
+		if earlier, err := l.byKey(ctx, r.AccountID, r.Environment, *key); !errors.Is(err, ErrNotFound) {
 			return earlier, err
 		}
-	}
-	if err := l.c.futureExpiry(ctx, r.ExpiresAt); err != nil {
-		return nil, err
 	}
 	if _, err := l.c.routedGateway(ctx, r.AccountID, r.Environment, in.Currency); err != nil {
 		return nil, err
@@ -94,35 +87,47 @@ func (l *Links) Create(ctx context.Context, r CreatePaymentLinkRequest) (*Paymen
 	var row store.PaymentLink
 	err = l.c.inTx(ctx, func(q *store.Queries) error {
 		var err error
-		nameField, emailField, phoneField := in.Fields.columns()
-		row, err = q.CreatePaymentLink(ctx, store.CreatePaymentLinkParams{
-			AccountID:   r.AccountID,
-			Environment: r.Environment,
-			AmountMinor: in.Amount,
-			Currency:    in.Currency,
-			Description: in.Description,
-			Metadata:    in.Metadata,
-			ExpiresAt:   r.ExpiresAt,
-			NameField:   nameField,
-			EmailField:  emailField,
-			PhoneField:  phoneField,
-		})
-		if err != nil {
-			return fmt.Errorf("create link: %w", err)
-		}
-		if key == nil {
-			return nil
-		}
-		return l.c.claim(ctx, q, r.AccountID, r.Environment, *key, row.ID, now)
+		row, err = l.insert(ctx, q, r, in, key)
+		return err
 	})
 	if key != nil && keyTaken(err) {
-		return l.byKey(ctx, r.AccountID, r.Environment, *key, now)
+		return l.byKey(ctx, r.AccountID, r.Environment, *key)
 	}
 	if err != nil {
 		return nil, err
 	}
 	link := l.c.toLink(row)
 	return &link, nil
+}
+
+func (l *Links) insert(ctx context.Context, q *store.Queries, r CreatePaymentLinkRequest, in linkInput, key *idempotent) (store.PaymentLink, error) {
+	now, err := q.Now(ctx)
+	if err != nil {
+		return store.PaymentLink{}, fmt.Errorf("read the clock: %w", err)
+	}
+	if err := futureExpiry(r.ExpiresAt, now); err != nil {
+		return store.PaymentLink{}, err
+	}
+	nameField, emailField, phoneField := in.Fields.columns()
+	row, err := q.CreatePaymentLink(ctx, store.CreatePaymentLinkParams{
+		AccountID:   r.AccountID,
+		Environment: r.Environment,
+		AmountMinor: in.Amount,
+		Currency:    in.Currency,
+		Description: in.Description,
+		Metadata:    in.Metadata,
+		ExpiresAt:   r.ExpiresAt,
+		NameField:   nameField,
+		EmailField:  emailField,
+		PhoneField:  phoneField,
+	})
+	if err != nil {
+		return store.PaymentLink{}, fmt.Errorf("create link: %w", err)
+	}
+	if key == nil {
+		return row, nil
+	}
+	return row, l.c.claim(ctx, q, r.AccountID, r.Environment, *key, row.ID, now)
 }
 
 type linkInput struct {
@@ -164,8 +169,8 @@ func (in linkInput) fingerprint() ([]byte, error) {
 	}{in.Amount, in.Currency, in.Description, in.ExpiresAt, in.Metadata, in.Fields})
 }
 
-func (l *Links) byKey(ctx context.Context, accountID uuid.UUID, env store.Environment, key idempotent, now time.Time) (*PaymentLink, error) {
-	id, err := l.c.earlier(ctx, accountID, env, key, now)
+func (l *Links) byKey(ctx context.Context, accountID uuid.UUID, env store.Environment, key idempotent) (*PaymentLink, error) {
+	id, err := l.c.earlier(ctx, accountID, env, key)
 	if err != nil {
 		return nil, err
 	}
@@ -267,9 +272,6 @@ func (l *Links) Update(ctx context.Context, r UpdatePaymentLinkRequest) (*Paymen
 	if err != nil {
 		return nil, err
 	}
-	if err := l.c.futureExpiry(ctx, r.ExpiresAt); err != nil {
-		return nil, err
-	}
 	var row store.PaymentLink
 	err = l.c.inTx(ctx, func(q *store.Queries) error {
 		current, err := q.LockPaymentLink(ctx, owned.ID)
@@ -279,6 +281,9 @@ func (l *Links) Update(ctx context.Context, r UpdatePaymentLinkRequest) (*Paymen
 		now, err := q.NowAfterLocking(ctx)
 		if err != nil {
 			return fmt.Errorf("read the clock: %w", err)
+		}
+		if err := futureExpiry(r.ExpiresAt, now); err != nil {
+			return err
 		}
 		p := store.UpdatePaymentLinkParams{ID: current.ID, IsActive: current.IsActive, ExpiresAt: current.ExpiresAt, UpdatedAt: now}
 		if r.IsActive != nil {
@@ -366,13 +371,9 @@ func openUntil(link store.PaymentLink, now time.Time) (time.Time, error) {
 	return until, nil
 }
 
-func (c *core) futureExpiry(ctx context.Context, at *time.Time) error {
+func futureExpiry(at *time.Time, now time.Time) error {
 	if at == nil {
 		return nil
-	}
-	now, err := c.now(ctx)
-	if err != nil {
-		return err
 	}
 	if !at.After(now) {
 		return invalid(reason.ExpiryInPast)

@@ -82,12 +82,8 @@ func (s *Sessions) Create(ctx context.Context, r CreateCheckoutSessionRequest) (
 	if err != nil {
 		return nil, err
 	}
-	now, err := s.c.now(ctx)
-	if err != nil {
-		return nil, err
-	}
 	if key != nil {
-		if earlier, err := s.byKey(ctx, r.AccountID, r.Environment, *key, now); !errors.Is(err, ErrNotFound) {
+		if earlier, err := s.byKey(ctx, r.AccountID, r.Environment, *key); !errors.Is(err, ErrNotFound) {
 			return earlier, err
 		}
 	}
@@ -96,7 +92,10 @@ func (s *Sessions) Create(ctx context.Context, r CreateCheckoutSessionRequest) (
 	}
 	var session CheckoutSession
 	err = s.c.inTx(ctx, func(q *store.Queries) error {
-		var err error
+		now, err := q.Now(ctx)
+		if err != nil {
+			return fmt.Errorf("read the clock: %w", err)
+		}
 		session, err = s.c.createCheckout(ctx, q, newCheckout{
 			AccountID:   r.AccountID,
 			Environment: r.Environment,
@@ -118,7 +117,7 @@ func (s *Sessions) Create(ctx context.Context, r CreateCheckoutSessionRequest) (
 		return s.c.claim(ctx, q, r.AccountID, r.Environment, *key, session.ID, now)
 	})
 	if key != nil && keyTaken(err) {
-		return s.byKey(ctx, r.AccountID, r.Environment, *key, now)
+		return s.byKey(ctx, r.AccountID, r.Environment, *key)
 	}
 	if err != nil {
 		return nil, err
@@ -189,8 +188,8 @@ func (r CreateCheckoutSessionRequest) clean() (sessionInput, error) {
 	return in, err
 }
 
-func (s *Sessions) byKey(ctx context.Context, accountID uuid.UUID, env store.Environment, key idempotent, now time.Time) (*CheckoutSession, error) {
-	id, err := s.c.earlier(ctx, accountID, env, key, now)
+func (s *Sessions) byKey(ctx context.Context, accountID uuid.UUID, env store.Environment, key idempotent) (*CheckoutSession, error) {
+	id, err := s.c.earlier(ctx, accountID, env, key)
 	if err != nil {
 		return nil, err
 	}

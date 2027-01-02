@@ -1117,6 +1117,96 @@ func TestTheMerchantSeesWhoPaid(t *testing.T) {
 	require.Equal(t, CustomerDetails{Name: "Abu al-Baqa Saleh Al-Rundi", Phone: "+966500000009"}, s.view(unpaid).Entered)
 }
 
+func TestARetryThatMissedTheReplayNeverFreesAKeptKey(t *testing.T) {
+	s := newShop(t)
+	keyed := func(r *CreateCheckoutSessionRequest) { r.Key = "order-1001" }
+	first := s.session(keyed)
+	key, err := newIdempotent("order-1001", opCreateSession, make([]byte, 32))
+	require.NoError(t, err)
+	now, err := s.sessions.c.now(s.ctx)
+	require.NoError(t, err)
+
+	err = s.sessions.c.inTx(s.ctx, func(q *store.Queries) error {
+		return s.sessions.c.claim(s.ctx, q, s.account.ID, store.EnvironmentTest, *key, uuid.New(), now)
+	})
+	require.True(t, keyTaken(err), "a retry that looked before the first call committed meets the kept key instead of freeing it: %v", err)
+	require.Equal(t, first.ID, s.session(keyed).ID)
+}
+
+func TestACreateTakesItsTimeFromItsOwnTransaction(t *testing.T) {
+	s := newShop(t)
+	tx, err := s.db.Pool.Begin(s.ctx)
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback(s.ctx) }()
+	_, err = tx.Exec(s.ctx, "LOCK TABLE gateways IN ACCESS EXCLUSIVE MODE")
+	require.NoError(t, err)
+
+	type made struct {
+		session *CheckoutSession
+		link    *PaymentLink
+		err     error
+	}
+	done := make(chan made, 2)
+	go func() {
+		cs, err := s.sessions.Create(s.asUser(), CreateCheckoutSessionRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest, Money: Money{Amount: "1.250", Currency: "BHD"}, Key: "order-1001"})
+		done <- made{session: cs, err: err}
+	}()
+	go func() {
+		link, err := s.links.Create(s.asUser(), CreatePaymentLinkRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest, Money: Money{Amount: "5.000", Currency: "BHD"}, Description: "Gym", Key: "gym-1001"})
+		done <- made{link: link, err: err}
+	}()
+	s.waitForLockWaits(2)
+	var waited time.Time
+	require.NoError(t, s.db.Pool.QueryRow(s.ctx, "SELECT NOW()").Scan(&waited))
+	require.NoError(t, tx.Commit(s.ctx))
+
+	for range 2 {
+		m := <-done
+		require.NoError(t, m.err)
+		if m.session != nil {
+			require.False(t, m.session.CreatedAt.Before(waited), "the session is made at the time its transaction started, not when the request began")
+			require.Equal(t, m.session.CreatedAt.Add(sessionLifetime), m.session.ExpiresAt)
+		}
+	}
+	for _, key := range []string{"order-1001", "gym-1001"} {
+		var created, expires time.Time
+		require.NoError(t, s.db.Pool.QueryRow(s.ctx, "SELECT created_at, expires_at FROM idempotency_keys WHERE key = $1", key).Scan(&created, &expires))
+		require.False(t, created.Before(waited), "the key %s is kept from the time its transaction started", key)
+		require.Equal(t, created.Add(KeyKept), expires)
+	}
+}
+
+func TestALinkThatExpiresWhileItsCreateWaitsIsRefused(t *testing.T) {
+	s := newShop(t)
+	var expires time.Time
+	require.NoError(t, s.db.Pool.QueryRow(s.ctx, "SELECT NOW() + interval '300 milliseconds'").Scan(&expires))
+	tx, err := s.db.Pool.Begin(s.ctx)
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback(s.ctx) }()
+	_, err = tx.Exec(s.ctx, "LOCK TABLE gateways IN ACCESS EXCLUSIVE MODE")
+	require.NoError(t, err)
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := s.links.Create(s.asUser(), CreatePaymentLinkRequest{AccountID: s.account.ID, Environment: store.EnvironmentTest, Money: Money{Amount: "5.000", Currency: "BHD"}, Description: "Gym", ExpiresAt: &expires})
+		done <- err
+	}()
+	s.waitForLockWaits(1)
+	require.Eventually(t, func() bool {
+		var passed bool
+		err := s.db.Pool.QueryRow(s.ctx, "SELECT NOW() > $1", expires).Scan(&passed)
+		return err == nil && passed
+	}, 10*time.Second, 10*time.Millisecond)
+	require.NoError(t, tx.Commit(s.ctx))
+
+	var problem *Error
+	require.ErrorAs(t, <-done, &problem)
+	require.Equal(t, reason.ExpiryInPast, problem.Reason, "the expiry is checked against the time the link is written")
+	var links int
+	require.NoError(t, s.db.Pool.QueryRow(s.ctx, "SELECT count(*) FROM payment_links").Scan(&links))
+	require.Zero(t, links)
+}
+
 func TestAReplayedKeyMustAskForTheSameThing(t *testing.T) {
 	s := newShop(t)
 	cs := s.session()
@@ -1209,7 +1299,7 @@ func TestTheInsertWaitsForAGatewayBeingSwitchedOff(t *testing.T) {
 		})
 		done <- err
 	}()
-	s.waitForLockWait()
+	s.waitForLockWaits(1)
 	require.NoError(t, tx.Commit(s.ctx))
 
 	require.ErrorIs(t, <-done, ErrConflict)
@@ -1230,7 +1320,7 @@ func TestALinkSwitchedOffWhileOpeningOpensNothing(t *testing.T) {
 		_, err := s.links.Open(WithCaller(s.ctx, Visitor{}), OpenPaymentLinkRequest{ID: link.ID})
 		done <- err
 	}()
-	s.waitForLockWait()
+	s.waitForLockWaits(1)
 	require.NoError(t, tx.Commit(s.ctx))
 
 	require.ErrorIs(t, <-done, ErrConflict)
@@ -1263,12 +1353,12 @@ func TestTheSameKeyRacingOnTwoPaymentsIsRefused(t *testing.T) {
 	require.ErrorIs(t, <-done, ErrIdempotencyMismatch)
 }
 
-func (s *shop) waitForLockWait() {
+func (s *shop) waitForLockWaits(callers int) {
 	s.t.Helper()
 	require.Eventually(s.t, func() bool {
 		var waiting int
 		err := s.db.Pool.QueryRow(s.ctx, "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()").Scan(&waiting)
-		return err == nil && waiting > 0
+		return err == nil && waiting >= callers
 	}, 10*time.Second, 10*time.Millisecond)
 }
 

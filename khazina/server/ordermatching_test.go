@@ -3,11 +3,11 @@ package server
 import (
 	"net/http"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/types/known/durationpb"
 
@@ -124,21 +124,51 @@ func TestRacingRetriesMakeOneSession(t *testing.T) {
 	const tries = 8
 	ids := make([]string, tries)
 	errs := make([]error, tries)
-	var wg sync.WaitGroup
-	for i := range tries {
-		wg.Go(func() {
-			cs, err := srv.sessions.CreateCheckoutSession(withKey(a.ctx, secret), shopSession(key, nil))
-			errs[i] = err
-			if err == nil {
-				ids[i] = cs.Id
-			}
-		})
-	}
-	wg.Wait()
+	a.raceBehind(tries, func(tx pgx.Tx) {
+		_, err := tx.Exec(a.ctx, "INSERT INTO idempotency_keys (account_id, environment, key, operation, request_hash, resource_id, created_at, expires_at) VALUES ($1, 'test', $2, 'checkout_session.create', $3, $4, now(), now() + interval '1 day')", a.account.ID, key, make([]byte, 32), uuid.New())
+		require.NoError(t, err)
+	}, func(i int) {
+		cs, err := srv.sessions.CreateCheckoutSession(withKey(a.ctx, secret), shopSession(key, nil))
+		errs[i] = err
+		if err == nil {
+			ids[i] = cs.Id
+		}
+	})
 	for i := range tries {
 		require.NoError(t, errs[i])
-		require.Equal(t, ids[0], ids[i])
+		require.Equal(t, ids[0], ids[i], "retries that all reached a new key at once still make one session")
 	}
+	var sessions int
+	require.NoError(t, a.db.QueryRow(a.ctx, "SELECT count(*) FROM checkout_sessions").Scan(&sessions))
+	require.Equal(t, 1, sessions)
+}
+
+func TestRacingRetriesMakeOneLink(t *testing.T) {
+	a := newAPI(t, 100)
+	srv := a.server()
+	secret := a.key(developerpbv1.Environment_TEST)
+	key := uuid.NewString()
+
+	const tries = 8
+	ids := make([]string, tries)
+	errs := make([]error, tries)
+	a.raceBehind(tries, func(tx pgx.Tx) {
+		_, err := tx.Exec(a.ctx, "INSERT INTO idempotency_keys (account_id, environment, key, operation, request_hash, resource_id, created_at, expires_at) VALUES ($1, 'test', $2, 'payment_link.create', $3, $4, now(), now() + interval '1 day')", a.account.ID, key, make([]byte, 32), uuid.New())
+		require.NoError(t, err)
+	}, func(i int) {
+		link, err := srv.links.CreatePaymentLink(withKey(a.ctx, secret), &paymentspbv1.CreatePaymentLinkRequest{Amount: "5.000", CurrencyCode: "BHD", Description: "Gym month", IdempotencyKey: key})
+		errs[i] = err
+		if err == nil {
+			ids[i] = link.Id
+		}
+	})
+	for i := range tries {
+		require.NoError(t, errs[i])
+		require.Equal(t, ids[0], ids[i], "retries that all reached a new key at once still make one link")
+	}
+	var links int
+	require.NoError(t, a.db.QueryRow(a.ctx, "SELECT count(*) FROM payment_links").Scan(&links))
+	require.Equal(t, 1, links)
 }
 
 func TestTheHostedPageSendsTheCustomerBackToTheShop(t *testing.T) {
