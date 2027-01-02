@@ -107,7 +107,9 @@ func authenticationResult(from, to store.PaymentAttempt) (string, bool) {
 		return "", false
 	}
 	switch to.Status {
-	case capturing, failed:
+	case failed:
+		return string(ptr.Deref(to.AuthenticationStatus)), to.AuthenticationStatus != nil
+	case capturing:
 		return string(ptr.Deref(to.AuthenticationStatus)), true
 	case expired, canceled:
 		return "abandoned", true

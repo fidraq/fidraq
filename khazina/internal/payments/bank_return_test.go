@@ -2,6 +2,7 @@ package payments
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"sync"
 	"testing"
@@ -23,11 +24,14 @@ func (gatewayDown) Continue(context.Context, gateway.Attempt) (gateway.Step, err
 	return gateway.Step{}, errors.New("gateway is down")
 }
 
-type gatewayHangs struct{ gateway.Adapter }
+type gatewayHangs struct {
+	gateway.Adapter
+	until *time.Time
+}
 
-func (gatewayHangs) Continue(ctx context.Context, _ gateway.Attempt) (gateway.Step, error) {
-	<-ctx.Done()
-	return gateway.Step{}, ctx.Err()
+func (g gatewayHangs) Continue(ctx context.Context, _ gateway.Attempt) (gateway.Step, error) {
+	*g.until, _ = ctx.Deadline()
+	return gateway.Step{}, context.DeadlineExceeded
 }
 
 func (w *world) returned(a store.PaymentAttempt) store.PaymentAttempt {
@@ -170,12 +174,16 @@ func TestAGatewayThatHangsAfterTheReturnIsAskedOnlyUntilTheWaitIsOver(t *testing
 	intent, _ := w.checkout()
 	a := w.started(intent.ID, gatewaytest.ChallengeThenApprove)
 	w.returned(a)
-	w.exec("UPDATE payment_attempts SET expires_at = $2 WHERE id = $1", a.ID, w.now().Add(300*time.Millisecond))
+	w.exec("UPDATE payment_attempts SET expires_at = expires_at - INTERVAL '5 seconds', updated_at = updated_at - INTERVAL '5 seconds' WHERE id = $1", a.ID)
 
-	got, err := w.coreWith(gatewayHangs{w.fake}).resume(w.ctx, a.ID, resumedByCustomer)
+	var until time.Time
+	got, err := w.coreWith(gatewayHangs{w.fake, &until}).resume(w.ctx, a.ID, resumedByCustomer)
 	require.ErrorIs(t, err, ErrGateway)
 	require.Equal(t, processing, got.Status)
+	require.False(t, until.IsZero(), "the read has a limit")
+	require.LessOrEqual(t, time.Until(until), 15*time.Second, "the read gets what is left of the wait, not a fresh 20 seconds")
 
+	w.letTheWaitPass(a.ID)
 	ended, err := w.core.currentAttempt(w.ctx, w.attempt(a.ID))
 	require.NoError(t, err)
 	require.Equal(t, failed, ended.Status)
@@ -360,6 +368,35 @@ func TestAClosedPageStillGetsALookAndAnEnd(t *testing.T) {
 	require.Len(t, queued(t, w, ExpireAttemptArgs{}.Kind()), 1)
 	require.NoError(t, work(t, w.ctx, &expireAttempt{c: w.core}, ExpireAttemptArgs{AttemptID: a.ID}))
 	require.Equal(t, failed, w.attempt(a.ID).Status)
+}
+
+func TestAReturnGetsItsOwnLookEvenWhenACheckIsAlreadyQueuedOrRunning(t *testing.T) {
+	for _, state := range []string{"scheduled", "running"} {
+		t.Run(state, func(t *testing.T) {
+			w := newWorld(t)
+			intent, _ := w.checkout()
+			a := w.started(intent.ID, gatewaytest.ChallengeOpenOnceThenApprove)
+			require.NoError(t, w.core.queueAt(w.ctx, CheckAttemptArgs{AttemptID: a.ID}, w.now().Add(time.Second)))
+			if state == "running" {
+				w.exec("UPDATE river.river_job SET state = 'running', attempted_at = now() WHERE kind = $1", CheckAttemptArgs{}.Kind())
+			}
+
+			back := w.returned(a)
+			w.returned(a)
+			require.NoError(t, work(t, w.ctx, &checkAttempt{c: w.core}, CheckAttemptArgs{AttemptID: a.ID}))
+			require.Equal(t, processing, w.attempt(a.ID).Status, "the earlier check finds no answer yet")
+
+			checks := queued(t, w, CheckAttemptArgs{}.Kind())
+			require.Len(t, checks, 2, "one look for the return, however often the customer returns")
+			look := checks[1]
+			require.WithinDuration(t, back.ExpiresAt.Add(-10*time.Second), look.ScheduledAt, time.Second)
+			var args CheckAttemptArgs
+			require.NoError(t, json.Unmarshal([]byte(look.Args), &args))
+			require.NoError(t, work(t, w.ctx, &checkAttempt{c: w.core}, args))
+			require.Equal(t, succeeded, w.attempt(a.ID).Status)
+			require.Equal(t, 1, w.fake.Charges(a.ID))
+		})
+	}
 }
 
 func TestARecordedReturnSurvivesTheCustomerClosingTheirTab(t *testing.T) {

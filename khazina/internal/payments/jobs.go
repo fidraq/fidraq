@@ -54,7 +54,8 @@ type (
 		AttemptID uuid.UUID `json:"attempt_id"`
 	}
 	CheckAttemptArgs struct {
-		AttemptID uuid.UUID `json:"attempt_id"`
+		AttemptID   uuid.UUID `json:"attempt_id"`
+		AfterReturn bool      `json:"after_return,omitempty"`
 	}
 	WatchCaptureArgs struct {
 		AttemptID uuid.UUID `json:"attempt_id"`

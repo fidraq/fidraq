@@ -258,7 +258,8 @@ Canceling is refused while an attempt is capturing or after one succeeded: money
 
 ### 5.6 Expiry
 
-- An attempt expires 15 minutes after it starts, or with its session if that is sooner. Every call checks the time as well, so an expired attempt is refused even before the job runs.
+- An attempt has 15 minutes from its start, or until its session ends if that is sooner. When the customer comes back from the bank, that end moves closer, to 20 seconds after their return (6.3). Every call checks the time as well, so an attempt past its end is refused even before the job runs.
+- What it ends as depends on where it was. From `created` or `requires_action` it is `expired`, with no event. From `processing` it is `failed` with `authentication_unavailable`, and the merchant gets `payment_intent.payment_failed`. Up to v0.1.0-rc.6 that one also expired with no event.
 - An attempt still `created` two minutes after it started is failed. Starting one is two gateway calls of at most 30 seconds each, so if it is still `created`, the server died in the middle. Nothing would ever resume it, and it would block the intent. Failing it is safe because no money call happens before capture. If the late answer turns out to say the payment went through, Fidraq alerts a person (`capture_after_end`) to refund it.
 - A session expires after 24 hours by default, or sooner if its link ends sooner. The merchant can choose anything from 15 minutes (one attempt's life) to 30 days, for example for a payment request that waits a week.
 - Reading a session applies its expiry too, in the same locked transaction the job uses, so nobody ever sees an open session that is already over.
@@ -283,6 +284,7 @@ Apple Pay comes through MPGS in the next release. The plan:
 | The bank approves without a challenge | No challenge screen; the attempt goes straight to capture. |
 | The customer fails or cancels the OTP | The attempt fails; they can try another card. |
 | The customer closes the tab during 3-D Secure | The attempt expires after 15 minutes. |
+| The bank sends the customer back and never gives an answer | The attempt fails 20 seconds after the return; they can try again (6.3). |
 | The customer comes back from the bank after the attempt expired | Refused; the page shows the session again so they can retry. |
 | A double click on Pay, or a network retry | The same request id returns the same attempt. |
 | The session was already paid | The page says it's paid. No form. |
@@ -312,7 +314,7 @@ Every attempt status has a screen and a way forward, whether the page is our hos
 
 - While an attempt is open, the page checks it every two seconds, which only reads our database. While it is `processing`, the page also asks the gateway again at most every five seconds (6.8).
 - Nothing is canceled behind the customer's back. Only the cancel button, switching method, or taking over cancels an attempt; a closed tab's attempt just expires.
-- Any tab, reload or other device opens straight on the active attempt's screen: a challenge reopens, a capture shows the confirming screen. Opening never creates an attempt, only Pay does, and nothing about an attempt goes in the URL.
+- Any tab, reload or other device opens straight on the active attempt's screen: a challenge reopens after a reload, a capture shows the confirming screen, and any other tab or device says the payment is in progress elsewhere. Only one tab of a browser shows a challenge: it holds a [Web Lock](https://developer.mozilla.org/en-US/docs/Web/API/Web_Locks_API) on the attempt, so a duplicated tab, which copies the first one's storage, doesn't open it again. Opening never creates an attempt, only Pay does, and nothing about an attempt goes in the URL.
 - A reopened challenge has a Start again button, in case the bank refuses a second open. On the Credimax sandbox a challenge reopened in a new tab still worked, but the sandbox is not a real bank (MPGS: the test cards "do not replicate the behavior of Access Control Servers"), so the button stays.
 - A challenge left alone may never answer: on the sandbox, one left for 12 minutes sent nothing back. So the page never waits on the bank. The challenge always has its cancel button, and an abandoned attempt expires after 15 minutes. Once the customer is back from the bank, the page shows that it is checking, with a cancel button, and the server ends the attempt if no answer comes (6.3).
 
@@ -607,8 +609,10 @@ An attempt may also stay in an open status while its details change: a device ch
 - Only the return starts this wait. A customer who never came back may still be reading an SMS, so nothing changes for them.
 - During the wait, a challenge that is still pending keeps the attempt in `processing`, so the customer is never sent back to the bank for it.
 - An answer inside the wait counts as always. When the wait is over the attempt is `failed` with `authentication_unavailable`, and no later answer can charge it. It still counts as one of the payment's 10 tries.
-- The page's own reads end it on time, and a read that hangs is given up when the wait is over. With the page closed, a job reads once more after 10 seconds and the minute sweep ends it.
+- So the merchant gets `payment_intent.payment_failed` for it, and the attempt's `expire_time` in the API can move earlier once, when the customer returns. It never moves later.
+- The page's own reads end it on time, and a read that hangs is given up when the wait is over. With the page closed, a job reads once more after 10 seconds and the minute sweep ends it. That job is the return's own (`after_return`), so a check that was already queued or running never takes its place.
 - 20 seconds comes from the sandbox: in 75 returns with a real result, the first read already had it, in 0.9 seconds at the slowest. That leaves room for a slow bank and four more reads.
+- Nothing in the return says whether the bank finished or refused to show its page a second time. After a reload during the challenge, a bank that refuses the second open therefore starts the 20 seconds too, and a customer who approves in the bank's app later than that is not charged and has to pay again. Waiting longer would bring back the wait with no end.
 
 **The intent follows its attempts**, in the same transaction, as Stripe's does ([PaymentIntent lifecycle](https://docs.stripe.com/payments/paymentintents/lifecycle)): "If the payment attempt fails (for example, due to a decline), the PaymentIntent's status returns to `requires_payment_method` so that the payment can be retried."
 
@@ -804,7 +808,7 @@ Keys live in identity, because a key is who the caller is: `khazina/internal/ide
 | Type | When |
 |---|---|
 | `payment_intent.succeeded` | the payment was paid |
-| `payment_intent.payment_failed` | an attempt failed; one per failed attempt, and the customer can try again |
+| `payment_intent.payment_failed` | an attempt failed, including one whose bank check got no answer in time (6.3); one per failed attempt, and the customer can try again |
 | `payment_intent.canceled` | the payment will never be paid |
 | `checkout_session.completed` | the session's payment was paid |
 | `checkout_session.expired` | the session ran out unpaid |
@@ -967,18 +971,20 @@ Authenticate Payer also carries what the bank's risk engine asks for: the custom
 
 **Reading an answer.** The adapter first checks the answer is ours: order id, transaction `auth`, type `AUTHENTICATION`, currency, and the amount once it has been sent. A mismatch is an error and alerts (`gateway_mismatch`), so nothing is decided on it. Then the authentication status is read before the recommendation, and the first row that matches wins. The order matters: on the sandbox a failed challenge returns `AUTHENTICATION_FAILED` together with `DO_NOT_PROCEED`, and read the other way every failed OTP would tell the customer "Card declined".
 
-| MPGS | Step |
-|---|---|
-| `AUTHENTICATION_PENDING` with challenge data | `requires_action`: a `form_post` of `creq` to the bank's ACS URL |
-| `AUTHENTICATION_PENDING` with no challenge, now or saved | `failed`, `processing_error`, and alerts |
-| `AUTHENTICATION_SUCCESSFUL` | ready to charge, `authenticated` |
-| `AUTHENTICATION_ATTEMPTED` | ready to charge, `attempted` |
-| `AUTHENTICATION_EXEMPT` | ready to charge, with `liability_shift = false`: an exemption was granted, so the merchant keeps the fraud liability |
-| `AUTHENTICATION_FAILED`, `AUTHENTICATION_REJECTED` | `failed`, `authentication_failed` |
-| `AUTHENTICATION_UNAVAILABLE`, `AUTHENTICATION_NOT_SUPPORTED` | `failed`, `authentication_unavailable` |
-| any other status, recommendation `CHECK_TRANSACTION_STATUS_LATER` | stays `processing`; the page asks again while it polls (5.9) |
-| any other status, recommendation `DO_NOT_PROCEED` or `DO_NOT_PROCEED_ABANDON_ORDER` | `failed`, `card_declined` |
-| anything else | `failed`, `processing_error`, and alerts (`gateway_unexpected`): no money moves during authentication, so failing is safe, and the alert shows a case this table missed |
+| MPGS | Step | Authentication |
+|---|---|---|
+| `AUTHENTICATION_PENDING` with challenge data | `requires_action`: a `form_post` of `creq` to the bank's ACS URL | `three_d_secure`, no result yet |
+| `AUTHENTICATION_PENDING` with no challenge, now or saved | `failed`, `processing_error`, and alerts | none |
+| `AUTHENTICATION_SUCCESSFUL` | ready to charge, `authenticated` | `three_d_secure`, `authenticated` |
+| `AUTHENTICATION_ATTEMPTED` | ready to charge, `attempted` | `three_d_secure`, `attempted` |
+| `AUTHENTICATION_EXEMPT` | ready to charge, with `liability_shift = false`: an exemption was granted, so the merchant keeps the fraud liability | `three_d_secure`, no result |
+| `AUTHENTICATION_FAILED`, `AUTHENTICATION_REJECTED` | `failed`, `authentication_failed` | `three_d_secure`, `failed` |
+| `AUTHENTICATION_UNAVAILABLE`, `AUTHENTICATION_NOT_SUPPORTED` | `failed`, `authentication_unavailable` | `three_d_secure`, `unavailable` |
+| any other status, recommendation `CHECK_TRANSACTION_STATUS_LATER` | stays `processing`; the page asks again while it polls (5.9) | `three_d_secure`, no result yet |
+| any other status, recommendation `DO_NOT_PROCEED` or `DO_NOT_PROCEED_ABANDON_ORDER` | `failed`, `card_declined` | none |
+| anything else | `failed`, `processing_error`, and alerts (`gateway_unexpected`): no money moves during authentication, so failing is safe, and the alert shows a case this table missed | none |
+
+The last column is what the attempt keeps as its authentication method and result, on failed attempts too, so the merchant sees that 3-D Secure ran and how it ended. "None" changes nothing that was stored before. An attempt whose time runs out in `processing` gets the result `unavailable`.
 
 Refusing a card whose bank cannot run 3-D Secure is a business decision. It gives up some sales, often on foreign cards, so the merchant never carries the fraud liability. A per-merchant setting to accept these can come later (section 8).
 

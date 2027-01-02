@@ -254,7 +254,7 @@ func (c *core) recordReturn(ctx context.Context, attemptID uuid.UUID) error {
 		if err != nil {
 			return err
 		}
-		return l.queue(ctx, CheckAttemptArgs{AttemptID: a.ID}, l.now.Add(returnedRecheck))
+		return l.queue(ctx, CheckAttemptArgs{AttemptID: a.ID, AfterReturn: true}, l.now.Add(returnedRecheck))
 	})
 }
 
