@@ -286,6 +286,10 @@
   box-shadow: var(--field-shadow);
 }
 
+.button.secondary:disabled {
+  opacity: 0.6;
+}
+
 .button.secondary:hover:not(:disabled) {
   background: var(--wash);
 }

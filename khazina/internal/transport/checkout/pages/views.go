@@ -27,6 +27,7 @@ const (
 	ScreenUnavailable     Screen = "unavailable"
 	ScreenLinkUnavailable Screen = "link_unavailable"
 	ScreenExhausted       Screen = "exhausted"
+	ScreenFailed          Screen = "failed"
 )
 
 type Look struct {
@@ -45,6 +46,7 @@ var looks = map[Screen]Look{
 	ScreenUnavailable:     {Tone: linkimage.Unavailable, Icon: brand.IconProhibit, Title: "unavailable_title", Body: "unavailable_body", Share: "share_title_unavailable"},
 	ScreenLinkUnavailable: {Tone: linkimage.Final, Icon: brand.IconLinkBreak, Title: "link_unavailable_title", Body: "link_unavailable_body", Share: "share_title_link_unavailable"},
 	ScreenExhausted:       {Tone: linkimage.Final, Icon: brand.IconProhibit, Title: "exhausted_title", Body: "exhausted_body"},
+	ScreenFailed:          {Tone: linkimage.Unavailable, Icon: brand.IconExclamation, Title: "failed_title"},
 }
 
 func (s Screen) Look() Look {

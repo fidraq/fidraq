@@ -11,7 +11,9 @@
   const t = (key) => data.text[key] ?? data.text.error_generic
 
   const SUCCESS_PAUSE_MS = 900
-  const state = { checkout: null, takeOver: false, paying: false, ready: false, returnUrl: data.returnUrl ?? "", done: false }
+  const SLOW_CHECK_MS = 5000
+  const CANCEL_LIMIT_MS = 10000
+  const state = { checkout: null, takeOver: false, paying: false, ready: false, returnUrl: data.returnUrl ?? "", done: false, slowCheck: 0 }
 
   function show(name) {
     for (const section of $$("[data-screen]")) {
@@ -119,7 +121,29 @@
     return window.matchMedia("(prefers-reduced-motion: reduce)").matches
   }
 
+  function paying() {
+    return state.paying && !$("[data-screen=pay]").hidden
+  }
+
+  function showChecking(cancelable) {
+    $("[data-screen=verifying] [data-cancel]").hidden = !cancelable
+    show("verifying")
+  }
+
+  function canceling(on) {
+    for (const button of $$("[data-cancel]")) {
+      button.disabled = on
+      button.textContent = on ? t("canceling") : button.dataset.label
+    }
+  }
+
   function onChange(change) {
+    if (!["notice", "error"].includes(change.status)) {
+      clearTimeout(state.slowCheck)
+    }
+    if (!["notice", "error", "processing", "requires_action"].includes(change.status)) {
+      canceling(false)
+    }
     if (data.embedded && change.session?.returnUrl) {
       state.returnUrl = change.session.returnUrl
     }
@@ -141,27 +165,29 @@
         break
       case "processing":
         banner()
-        if (!state.paying) {
-          $("[data-screen=verifying] [data-cancel]").hidden = !change.cancelable
-          show("verifying")
+        if (!paying()) {
+          showChecking(change.cancelable)
+        } else if (change.cancelable) {
+          state.slowCheck = setTimeout(() => showChecking(true), SLOW_CHECK_MS)
         }
         break
       case "requires_action":
         banner()
-        if (!state.paying) {
-          show("challenge")
-        }
+        show("challenge")
         break
       case "confirming":
-        if (!state.paying) {
+        banner()
+        if (!paying()) {
           show("confirming")
         }
         break
       case "succeeded":
       case "complete":
+        banner()
         paid(true)
         break
       case "failed":
+        banner()
         $("[data-failure]").textContent = change.error?.message ?? t("error_generic")
         show("failed")
         break
@@ -218,19 +244,24 @@
   }
 
   async function cancel() {
-    for (const button of $$("[data-cancel]")) {
-      button.disabled = true
-    }
-    const result = await state.checkout.cancel()
-    for (const button of $$("[data-cancel]")) {
-      button.disabled = false
-    }
+    banner()
+    canceling(true)
+    let limit
+    const late = new Promise((resolve) => {
+      limit = setTimeout(() => resolve({ type: "error", error: { message: t("error_offline") } }), CANCEL_LIMIT_MS)
+    })
+    const result = await Promise.race([state.checkout.cancel(), late])
+    clearTimeout(limit)
     if (result.type === "error") {
-      banner(result.error.message)
+      canceling(false)
+      if ($("[data-screen=verifying]:not([hidden]), [data-screen=challenge]:not([hidden])")) {
+        banner(result.error.message)
+      }
     }
   }
 
   function retry() {
+    state.ready = true
     banner()
     show("pay")
     readyToPay()
@@ -267,6 +298,7 @@
     label.dataset.label = label.textContent
     $("[data-pay-form]").addEventListener("submit", pay)
     for (const element of $$("[data-cancel]")) {
+      element.dataset.label = element.textContent
       element.addEventListener("click", cancel)
     }
     for (const element of $$("[data-retry]")) {

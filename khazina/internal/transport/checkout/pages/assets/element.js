@@ -8,6 +8,7 @@
   const SLOW_POLL_MS = 6000
   const CONTINUE_MS = 5000
   const NETWORK_RETRIES = 2
+  const CALL_LIMIT_MS = 35000
   const HELLO_MS = 250
   const FOCUS_CHECK_MS = 100
   const HELLO_LIMIT = 120
@@ -85,6 +86,18 @@
   }
 
   async function call(method, body) {
+    let limit
+    const late = new Promise((_, reject) => {
+      limit = setTimeout(() => reject(offline()), CALL_LIMIT_MS)
+    })
+    try {
+      return await Promise.race([ask(method, body), late])
+    } finally {
+      clearTimeout(limit)
+    }
+  }
+
+  async function ask(method, body) {
     let response
     try {
       response = await fetch(API + method, {
@@ -103,7 +116,10 @@
     } catch {
       throw offline()
     }
-    const payload = await response.json().catch(() => ({}))
+    const payload = await response.json().catch(() => (response.ok ? null : {}))
+    if (!payload) {
+      throw offline()
+    }
     if (response.ok) {
       return payload
     }
@@ -1050,12 +1066,11 @@
   }
 
   async function endedAttempt() {
-    const open = await refreshCheckout()
-    if (open) {
-      const error = errorOf("payment_canceled", t("ended_body"))
+    const error = errorOf("payment_canceled", t("ended_body"))
+    if ((await refreshCheckout()) !== false) {
       emit("open", { error })
-      settle({ type: "error", error })
     }
+    settle({ type: "error", error })
   }
 
   function finish() {
@@ -1093,7 +1108,7 @@
         return false
       }
       emit("error", { error: errorOf(error.network ? "network" : "api_error", error.message) })
-      return false
+      return null
     }
     state.checkout = checkout
     post({ type: "session", session: summaryOf(checkout) })
@@ -1225,7 +1240,9 @@
       post({ type: "result", id, result: { type: "success" } })
     } catch (error) {
       state.canceling = null
-      schedulePoll(POLL_MS)
+      if (state.attempt?.id === current.id) {
+        follow(state.attempt)
+      }
       post({ type: "result", id, result: { type: "error", error: errorOf("api_error", error.message) } })
     }
   }

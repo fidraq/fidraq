@@ -29,9 +29,10 @@ templ CheckoutPage(v Checkout) {
 				}
 			}
 		}
-		@screen("failed", false) {
+		@screen(ScreenFailed, false) {
 			<div class="status">
-				<h1 class="status-title">{ v.Copy.T("failed_title") }</h1>
+				@mark(ScreenFailed.Look())
+				<h1 class="status-title">{ v.Copy.T(ScreenFailed.Look().Title) }</h1>
 				<p class="status-body" data-failure></p>
 			</div>
 			<div class="actions">
