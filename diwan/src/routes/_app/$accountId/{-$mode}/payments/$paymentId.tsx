@@ -263,7 +263,7 @@ function Attempts({ attempts }: { attempts: Attempt[] }) {
               {attempt.failureCode && <span className="text-muted-foreground">{failureLabel(attempt.failureCode)}</span>}
               <span className="flex justify-between gap-3 text-xs text-muted-foreground">
                 <span>
-                  {m.attempt_authentication()}: {attempt.authentication ? authenticationLabel(attempt.authentication.result) : "—"}
+                  {m.attempt_authentication()}: {authenticationLabel(attempt)}
                 </span>
                 <span className="tabular-nums">{formatDateTime(attempt.createTime)}</span>
               </span>
@@ -290,15 +290,8 @@ function Attempts({ attempts }: { attempts: Attempt[] }) {
                 <TableCell>
                   <AttemptState state={attempt.state} />
                 </TableCell>
-                <TableCell className="text-muted-foreground">{attempt.authentication ? authenticationLabel(attempt.authentication.result) : "—"}</TableCell>
-                <TableCell className="text-muted-foreground">
-                  {attempt.failureCode ? failureLabel(attempt.failureCode) : "—"}
-                  {attempt.gatewayFailureCode && (
-                    <span className="ms-2 font-mono text-xs" dir="ltr">
-                      {attempt.gatewayFailureCode}
-                    </span>
-                  )}
-                </TableCell>
+                <TableCell className="text-muted-foreground">{authenticationLabel(attempt)}</TableCell>
+                <TableCell className="text-muted-foreground">{attempt.failureCode ? failureLabel(attempt.failureCode) : "—"}</TableCell>
                 <TableCell className="text-end text-muted-foreground tabular-nums">{formatDateTime(attempt.createTime)}</TableCell>
               </TableRow>
             )

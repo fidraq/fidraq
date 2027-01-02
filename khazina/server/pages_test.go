@@ -399,7 +399,7 @@ func TestAReturnOverTheLimitLeavesTheAttemptForTheCheckoutToContinue(t *testing.
 	require.Equal(t, 0, a.fake.Continues(attemptID))
 	waiting, err := a.checkout.GetAttempt(a.asCustomer(a.secretOf(cs)), &checkoutpbv1.GetAttemptRequest{AttemptId: attempt.Id})
 	require.NoError(t, err)
-	require.Equal(t, checkoutpbv1.Attempt_REQUIRES_ACTION, waiting.State, "nothing is decided without the gateway; the checkout continues it")
+	require.Equal(t, checkoutpbv1.Attempt_PROCESSING, waiting.State, "the return is kept, nothing is decided without the gateway; the checkout continues it")
 }
 
 func TestAReturnForAnotherSessionsAttemptDoesNothing(t *testing.T) {
@@ -414,6 +414,22 @@ func TestAReturnForAnotherSessionsAttemptDoesNothing(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, got.status, "the page still tells the frame to refresh")
 	require.Equal(t, 0, a.fake.Continues(attemptID))
+}
+
+func TestAFailedTryLeavesTheSharedPictureOpen(t *testing.T) {
+	a := newAPI(t, 30)
+	cs := a.hostedSession()
+	before := ogImage.FindStringSubmatch(a.visit(http.MethodGet, "/c/"+cs.Id+"?lang=en", nil, nil).body)
+	require.Len(t, before, 2)
+	attempt := a.pay(cs, "tok-3ds-fails", gatewaytest.ChallengeFails)
+	a.visit(http.MethodPost, "/c/"+cs.Id+"/attempts/"+attempt.Id+"/return", nil, url.Values{})
+	failed, err := a.checkout.GetAttempt(a.asCustomer(a.secretOf(cs)), &checkoutpbv1.GetAttemptRequest{AttemptId: attempt.Id})
+	require.NoError(t, err)
+	require.Equal(t, checkoutpbv1.Attempt_FAILED, failed.State)
+
+	after := ogImage.FindStringSubmatch(a.visit(http.MethodGet, "/c/"+cs.Id+"?lang=en", nil, nil).body)
+
+	require.Equal(t, before, after, "a checkout that can still be paid is shared as open, picture and all")
 }
 
 func TestCheckoutPagesAreRateLimited(t *testing.T) {

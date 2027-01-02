@@ -302,13 +302,15 @@ func toAttempt(r store.PaymentAttempt) (*Attempt, error) {
 			ECI:            ptr.Deref(r.ECI),
 			LiabilityShift: r.LiabilityShift,
 		},
-		FailureCode:        ptr.Deref(r.FailureCode),
-		GatewayFailureCode: ptr.Deref(r.GatewayFailureCode),
-		GatewayReference:   ptr.Deref(r.GatewayReference),
-		Customer:           CustomerDetails{Name: ptr.Deref(r.CustomerName), Phone: ptr.Deref(r.CustomerPhone), Email: ptr.Deref(r.CustomerEmail)},
-		ExpiresAt:          r.ExpiresAt,
-		CreatedAt:          r.CreatedAt,
-		UpdatedAt:          r.UpdatedAt,
+		FailureCode:      ptr.Deref(r.FailureCode),
+		GatewayReference: ptr.Deref(r.GatewayReference),
+		Customer:         CustomerDetails{Name: ptr.Deref(r.CustomerName), Phone: ptr.Deref(r.CustomerPhone), Email: ptr.Deref(r.CustomerEmail)},
+		ExpiresAt:        r.ExpiresAt,
+		CreatedAt:        r.CreatedAt,
+		UpdatedAt:        r.UpdatedAt,
+	}
+	if r.Status == store.PaymentAttemptStatusFailed {
+		a.GatewayFailureCode = ptr.Deref(r.GatewayFailureCode)
 	}
 	if r.NextAction != nil {
 		a.NextAction = &gateway.NextAction{}

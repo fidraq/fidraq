@@ -23,6 +23,7 @@ const (
 	ChallengeThenApprove
 	ChallengeFails
 	ChallengeOpenOnceThenApprove
+	ChallengeNeverAnswers
 	PendingThenApprove
 	PendingThenChallenge
 	PendingTwiceThenApprove
@@ -255,7 +256,7 @@ func (f *Fake) CheckDevices() {
 
 func (at *attempt) authenticate() gateway.Step {
 	switch at.outcome {
-	case ChallengeThenApprove, ChallengeFails, ChallengeOpenOnceThenApprove:
+	case ChallengeThenApprove, ChallengeFails, ChallengeOpenOnceThenApprove, ChallengeNeverAnswers:
 		at.challenged = true
 		return challenge()
 	case PendingThenApprove, PendingThenChallenge, PendingTwiceThenApprove:
@@ -298,7 +299,12 @@ func (f *Fake) Continue(_ context.Context, a gateway.Attempt) (gateway.Step, err
 		return gateway.Step{}, fmt.Errorf("%w: continue without a challenge", ErrOutOfOrder)
 	}
 	if at.outcome == ChallengeFails {
-		return failed(gateway.FailureAuthenticationFailed, "AUTHENTICATION_FAILED"), nil
+		step := failed(gateway.FailureAuthenticationFailed, "AUTHENTICATION_FAILED")
+		step.Authentication = threeDSecure(ptr.To(gateway.AuthenticationFailed), ptr.To("00"))
+		return step, nil
+	}
+	if at.outcome == ChallengeNeverAnswers {
+		return challenge(), nil
 	}
 	if at.outcome == ChallengeOpenOnceThenApprove && at.continues == 1 {
 		return challenge(), nil
@@ -397,6 +403,8 @@ func challenge() gateway.Step {
 		Status:               gateway.StatusRequiresAction,
 		GatewayData:          gatewayData(),
 		PaymentMethodDetails: &details,
+		PendingCode:          "AUTHENTICATION_PENDING",
+		Authentication:       threeDSecure(nil, nil),
 		NextAction: &gateway.NextAction{FormPost: &gateway.FormPost{
 			URL:    "https://acs.fake.gateway.test/challenge",
 			Fields: map[string]string{"creq": "fake-creq"},
@@ -410,6 +418,7 @@ func deviceCheck() gateway.Step {
 		Status:               gateway.StatusRequiresAction,
 		GatewayData:          gatewayData(),
 		PaymentMethodDetails: &details,
+		Authentication:       threeDSecure(nil, nil),
 		NextAction: &gateway.NextAction{DeviceCheck: &gateway.DeviceCheck{
 			URL:       "https://acs.fake.gateway.test/method",
 			Fields:    map[string]string{"threeDSMethodData": "fake-method-data"},
@@ -420,7 +429,7 @@ func deviceCheck() gateway.Step {
 
 func pending() gateway.Step {
 	details := card()
-	return gateway.Step{Status: gateway.StatusProcessing, GatewayData: gatewayData(), PaymentMethodDetails: &details}
+	return gateway.Step{Status: gateway.StatusProcessing, GatewayData: gatewayData(), PaymentMethodDetails: &details, PendingCode: "AUTHENTICATION_INITIATED", Authentication: threeDSecure(nil, nil)}
 }
 
 func authenticated() gateway.Step {
@@ -429,16 +438,16 @@ func authenticated() gateway.Step {
 		Status:               gateway.StatusCapturing,
 		GatewayData:          gatewayData(),
 		PaymentMethodDetails: &details,
-		Authentication: &gateway.Authentication{
-			Method: gateway.AuthenticationThreeDSecure,
-			Status: ptr.To(gateway.AuthenticationAuthenticated),
-			ECI:    ptr.To("05"),
-		},
+		Authentication:       threeDSecure(ptr.To(gateway.AuthenticationAuthenticated), ptr.To("05")),
 	}
 }
 
 func succeeded() gateway.Step {
 	return gateway.Step{Status: gateway.StatusSucceeded, GatewayData: gatewayData()}
+}
+
+func threeDSecure(status *gateway.AuthenticationStatus, eci *string) *gateway.Authentication {
+	return &gateway.Authentication{Method: gateway.AuthenticationThreeDSecure, Status: status, ECI: eci}
 }
 
 func failed(code gateway.FailureCode, gatewayCode string) gateway.Step {

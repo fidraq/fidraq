@@ -1,5 +1,5 @@
 import type { Icon } from '@phosphor-icons/react/lib';
-import { CheckIcon, HourglassMediumIcon, LinkBreakIcon, ProhibitIcon, XIcon } from '@phosphor-icons/react/ssr';
+import { CheckIcon, ExclamationMarkIcon, HourglassMediumIcon, LinkBreakIcon, ProhibitIcon, XIcon } from '@phosphor-icons/react/ssr';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
@@ -7,6 +7,7 @@ export const iconViewBox = 256;
 
 const sources = {
   check: CheckIcon,
+  exclamation: ExclamationMarkIcon,
   hourglass: HourglassMediumIcon,
   x: XIcon,
   prohibit: ProhibitIcon,

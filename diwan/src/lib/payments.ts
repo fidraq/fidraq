@@ -1,4 +1,4 @@
-import { Authentication_Result, type Attempt, type CardDetails } from "@fidraq/proto/fidraq/payments/v1/types_pb"
+import { Attempt_State, Authentication_Method, Authentication_Result, type Attempt, type CardDetails } from "@fidraq/proto/fidraq/payments/v1/types_pb"
 import { m } from "@/paraglide/messages"
 
 const brands: Record<string, string> = {
@@ -53,6 +53,10 @@ const authentication: Record<Authentication_Result, () => string> = {
   [Authentication_Result.UNAVAILABLE]: m.authentication_unavailable,
 }
 
-export function authenticationLabel(result: Authentication_Result): string {
-  return authentication[result]()
+export function authenticationLabel({ authentication: asked, state }: Attempt): string {
+  if (!asked) return "—"
+  const charged = state === Attempt_State.SUCCEEDED || state === Attempt_State.CAPTURING
+  const exempt = asked.liabilityShift !== undefined
+  if (asked.method === Authentication_Method.THREE_D_SECURE && asked.result === Authentication_Result.RESULT_UNSPECIFIED && !charged && !exempt) return m.authentication_unfinished()
+  return authentication[asked.result]()
 }

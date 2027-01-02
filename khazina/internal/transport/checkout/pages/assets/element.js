@@ -8,6 +8,8 @@
   const SLOW_POLL_MS = 6000
   const CONTINUE_MS = 5000
   const NETWORK_RETRIES = 2
+  const CLAIM_WAIT_MS = 1000
+  const CALL_LIMIT_MS = 35000
   const HELLO_MS = 250
   const FOCUS_CHECK_MS = 100
   const HELLO_LIMIT = 120
@@ -85,6 +87,18 @@
   }
 
   async function call(method, body) {
+    let limit
+    const late = new Promise((_, reject) => {
+      limit = setTimeout(() => reject(offline()), CALL_LIMIT_MS)
+    })
+    try {
+      return await Promise.race([ask(method, body), late])
+    } finally {
+      clearTimeout(limit)
+    }
+  }
+
+  async function ask(method, body) {
     let response
     try {
       response = await fetch(API + method, {
@@ -103,7 +117,10 @@
     } catch {
       throw offline()
     }
-    const payload = await response.json().catch(() => ({}))
+    const payload = await response.json().catch(() => (response.ok ? null : {}))
+    if (!payload) {
+      throw offline()
+    }
     if (response.ok) {
       return payload
     }
@@ -145,6 +162,23 @@
   const own = idSet("attempts")
   const returned = idSet("returned")
   const checkedDevices = new Set()
+  const claimed = new Set()
+
+  function claim(attemptId) {
+    if (claimed.has(attemptId) || !navigator.locks) {
+      return Promise.resolve(true)
+    }
+    return new Promise((resolve) => {
+      const wait = new AbortController()
+      setTimeout(() => wait.abort(), CLAIM_WAIT_MS)
+      const keep = () => {
+        claimed.add(attemptId)
+        resolve(true)
+        return new Promise(() => {})
+      }
+      navigator.locks.request(`fidraq.attempt.${attemptId}`, { signal: wait.signal }, keep).catch((error) => resolve(error.name !== "AbortError"))
+    })
+  }
 
   function post(message) {
     if (state.parent) {
@@ -831,6 +865,7 @@
         state.takeover = null
         state.pending = null
         own.add(attempt.id)
+        claim(attempt.id)
         follow(attempt)
         return
       } catch (error) {
@@ -1050,12 +1085,11 @@
   }
 
   async function endedAttempt() {
-    const open = await refreshCheckout()
-    if (open) {
-      const error = errorOf("payment_canceled", t("ended_body"))
+    const error = errorOf("payment_canceled", t("ended_body"))
+    if ((await refreshCheckout()) !== false) {
       emit("open", { error })
-      settle({ type: "error", error })
     }
+    settle({ type: "error", error })
   }
 
   function finish() {
@@ -1093,7 +1127,7 @@
         return false
       }
       emit("error", { error: errorOf(error.network ? "network" : "api_error", error.message) })
-      return false
+      return null
     }
     state.checkout = checkout
     post({ type: "session", session: summaryOf(checkout) })
@@ -1113,7 +1147,7 @@
         return false
     }
     if (checkout.activeAttempt && checkout.activeAttempt.id !== state.attempt?.id) {
-      if (own.has(checkout.activeAttempt.id)) {
+      if (own.has(checkout.activeAttempt.id) && (await claim(checkout.activeAttempt.id))) {
         follow(checkout.activeAttempt)
       } else {
         watch(checkout.activeAttempt)
@@ -1225,7 +1259,9 @@
       post({ type: "result", id, result: { type: "success" } })
     } catch (error) {
       state.canceling = null
-      schedulePoll(POLL_MS)
+      if (state.attempt?.id === current.id) {
+        follow(state.attempt)
+      }
       post({ type: "result", id, result: { type: "error", error: errorOf("api_error", error.message) } })
     }
   }

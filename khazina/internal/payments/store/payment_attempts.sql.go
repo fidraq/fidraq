@@ -787,9 +787,10 @@ SET status = $1,
     gateway_failure_code = $11,
     capturing_at = $12,
     capture_sent_at = $13,
+    expires_at = $14,
     version = version + 1,
-    updated_at = $14
-WHERE id = $15 AND version = $16
+    updated_at = $15
+WHERE id = $16 AND version = $17
 RETURNING id, account_id, environment, payment_intent_id, gateway_id, payment_method_type, status, cancellation_reason, gateway_data, gateway_reference, next_action, payment_method_details, authentication_method, authentication_status, eci, liability_shift, failure_code, gateway_failure_code, payer_ip, payer_user_agent, idempotency_key, request_hash, customer_email, customer_name, customer_phone, expires_at, version, capture_sent_at, started_at, capturing_at, created_at, updated_at
 `
 
@@ -807,6 +808,7 @@ type UpdatePaymentAttemptParams struct {
 	GatewayFailureCode   *string
 	CapturingAt          *time.Time
 	CaptureSentAt        *time.Time
+	ExpiresAt            time.Time
 	UpdatedAt            time.Time
 	ID                   uuid.UUID
 	Version              int64
@@ -827,6 +829,7 @@ func (q *Queries) UpdatePaymentAttempt(ctx context.Context, arg UpdatePaymentAtt
 		arg.GatewayFailureCode,
 		arg.CapturingAt,
 		arg.CaptureSentAt,
+		arg.ExpiresAt,
 		arg.UpdatedAt,
 		arg.ID,
 		arg.Version,

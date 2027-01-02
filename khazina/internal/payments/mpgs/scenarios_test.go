@@ -76,6 +76,23 @@ func wantFailure(code gateway.FailureCode, gatewayCode string) func(*testing.T, 
 	}
 }
 
+func wantChallengeFailure(code gateway.FailureCode, gatewayCode string, status gateway.AuthenticationStatus) func(*testing.T, outcome) {
+	return func(t *testing.T, o outcome) {
+		t.Helper()
+		wantFailure(code, gatewayCode)(t, o)
+		require.Equal(t, gateway.AuthenticationThreeDSecure, o.step.Authentication.Method)
+		require.Equal(t, status, *o.step.Authentication.Status)
+	}
+}
+
+func wantStillPending(t *testing.T, o outcome) {
+	t.Helper()
+	wantChallenge(t, o)
+	require.Equal(t, "AUTHENTICATION_PENDING", o.step.PendingCode)
+	require.Equal(t, gateway.AuthenticationThreeDSecure, o.step.Authentication.Method)
+	require.Nil(t, o.step.Authentication.Status)
+}
+
 func wantAuthenticated(t *testing.T, o outcome) {
 	t.Helper()
 	wantStatus(gateway.StatusCapturing)(t, o)
@@ -130,6 +147,16 @@ func wantErr(target error) func(*testing.T, outcome) {
 	}
 }
 
+func challengeEnds(name string, result mpgstest.ChallengeResult, vsFake bool, want func(*testing.T, outcome)) scenario {
+	return scenario{name: name, card: mpgstest.ChallengeCard, expiry: mpgstest.Approved, calls: []call{
+		{do: prepare, want: wantSession},
+		{do: start, want: wantDeviceCheck, vsFake: vsFake},
+		{do: resume, want: wantChallenge, vsFake: vsFake},
+		{do: answer, result: result},
+		{do: resume, want: want, vsFake: vsFake},
+	}}
+}
+
 func payFailure(name string, expiry mpgstest.Expiry, code gateway.FailureCode, gatewayCode string) scenario {
 	return scenario{name: name, card: mpgstest.FrictionlessCard, expiry: expiry, calls: []call{
 		{do: prepare, want: wantSession},
@@ -181,15 +208,19 @@ var scenarios = []scenario{
 		{do: start, want: wantDeviceCheck, vsFake: true},
 		{do: resume, want: wantChallenge, vsFake: true},
 		{do: answer, result: mpgstest.Unauthenticated},
-		{do: resume, want: wantFailure(gateway.FailureAuthenticationFailed, "AUTHENTICATION_FAILED"), vsFake: true},
+		{do: resume, want: wantChallengeFailure(gateway.FailureAuthenticationFailed, "AUTHENTICATION_FAILED", gateway.AuthenticationFailed), vsFake: true},
 	}},
 	{name: "challenge_cancelled", card: mpgstest.ChallengeCard, expiry: mpgstest.Approved, calls: []call{
 		{do: prepare, want: wantSession},
 		{do: start, want: wantDeviceCheck, vsFake: true},
 		{do: resume, want: wantChallenge, vsFake: true},
 		{do: answer, result: mpgstest.Cancelled},
-		{do: resume, want: wantFailure(gateway.FailureAuthenticationFailed, "AUTHENTICATION_FAILED"), vsFake: true},
+		{do: resume, want: wantChallengeFailure(gateway.FailureAuthenticationFailed, "AUTHENTICATION_FAILED", gateway.AuthenticationFailed), vsFake: true},
 	}},
+	challengeEnds("challenge_not_available", mpgstest.NotAvailable, false, wantChallengeFailure(gateway.FailureAuthenticationUnavailable, "AUTHENTICATION_UNAVAILABLE", gateway.AuthenticationUnavailable)),
+	challengeEnds("challenge_rejected", mpgstest.Rejected, false, wantChallengeFailure(gateway.FailureAuthenticationFailed, "AUTHENTICATION_REJECTED", gateway.AuthenticationFailed)),
+	challengeEnds("challenge_server_error", mpgstest.ServerError, true, wantStillPending),
+	challengeEnds("challenge_policy_error", mpgstest.PolicyError, true, wantStillPending),
 	payFailure("pay_declined", mpgstest.Declined, gateway.FailureCardDeclined, "DECLINED"),
 	payFailure("pay_expired_card", mpgstest.ExpiredCard, gateway.FailureExpiredCard, "EXPIRED_CARD"),
 	payFailure("pay_timed_out", mpgstest.TimedOut, gateway.FailureProcessingError, "TIMED_OUT"),

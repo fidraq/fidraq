@@ -16,6 +16,7 @@ import (
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway"
 	"github.com/fidraq/fidraq/khazina/internal/payments/gateway/gatewaytest"
 	"github.com/fidraq/fidraq/khazina/internal/payments/store"
+	"github.com/fidraq/fidraq/khazina/internal/pkg/ptr"
 )
 
 var (
@@ -97,6 +98,19 @@ func TestOutcomesAreCountedOnceTheyCommit(t *testing.T) {
 	require.Equal(t, int64(1), sumOf(after, "fidraq.payments.failures", declined...)-sumOf(before, "fidraq.payments.failures", declined...))
 	require.Equal(t, int64(2), sumOf(after, "fidraq.payments.capture.duration")-sumOf(before, "fidraq.payments.capture.duration"))
 	require.Equal(t, int64(2), sumOf(after, "fidraq.payments.authentications")-sumOf(before, "fidraq.payments.authentications"))
+}
+
+func TestATryThatFailsWithNoAuthenticationResultIsNotCountedAsOne(t *testing.T) {
+	from := store.PaymentAttempt{Status: requiresAction, AuthenticationMethod: ptr.To(store.AuthenticationMethodThreeDSecure)}
+	to := from
+	to.Status = failed
+	_, counted := authenticationResult(from, to)
+	require.False(t, counted)
+
+	to.AuthenticationStatus = ptr.To(store.AuthenticationStatusUnavailable)
+	result, counted := authenticationResult(from, to)
+	require.True(t, counted)
+	require.Equal(t, "unavailable", result)
 }
 
 func TestARolledBackChangeIsNeverCounted(t *testing.T) {

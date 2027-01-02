@@ -123,7 +123,7 @@ func (c *core) expireAttempt(ctx context.Context, attemptID uuid.UUID) error {
 		if !isOpen(current.Status) || current.ExpiresAt.After(l.now) {
 			return nil
 		}
-		_, err := l.write(ctx, expiry(current))
+		_, err := l.write(ctx, timeUp(current))
 		return err
 	})
 }

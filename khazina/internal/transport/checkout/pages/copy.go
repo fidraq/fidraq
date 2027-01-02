@@ -113,7 +113,7 @@ var (
 		Prefixes: []string{"failure_"},
 	}
 	HostedTexts = Words{
-		Keys: []string{"error_generic", "error_offline", "paid_title", "paying"},
+		Keys: []string{"error_generic", "error_offline", "paid_title", "paying", "canceling"},
 	}
 )
 

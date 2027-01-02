@@ -56,6 +56,8 @@ payButton.onclick = async () => {
 
 <Diagram name="three-d-secure" />
 
+Sometimes the bank sends the customer back and the gateway never gets its answer. That try fails 20 seconds after the customer is back, with nothing charged and a `payment_intent.payment_failed` [webhook](/webhooks/), and they can pay again at once.
+
 ## What the customer is asked for
 
 Banks want the cardholder's name and an email or phone for 3-D Secure, so by default the checkout asks for the name on the card and the email, both required, and a payment without them is refused with a message the customer can read. The phone is off unless you ask for it. Set `customerFields` when you create a session or link to choose for yourself: each of `name`, `email` and `phone` is `OFF`, `OPTIONAL` or `REQUIRED`, and each field you leave unset keeps its default. Each field is its own box; the phone box has a country picker in front of the number.

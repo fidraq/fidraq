@@ -39,6 +39,7 @@ func stepUpdate(a store.PaymentAttempt, s gateway.Step, now time.Time) (attemptC
 	p := &c.next
 	p.Status = stepStatuses[s.Status]
 	p.NextAction = nil
+	p.GatewayFailureCode = nil
 
 	if s.GatewayData != nil {
 		p.GatewayData = s.GatewayData
@@ -49,6 +50,13 @@ func stepUpdate(a store.PaymentAttempt, s gateway.Step, now time.Time) (attemptC
 			return attemptChange{}, fmt.Errorf("encode next action: %w", err)
 		}
 		p.NextAction = b
+	}
+	if s.Status == gateway.StatusRequiresAction && backFromBank(a) {
+		p.Status = processing
+		p.NextAction = nil
+	}
+	if p.Status == processing {
+		p.GatewayFailureCode = orNil(s.PendingCode)
 	}
 	if s.PaymentMethodDetails != nil {
 		b, err := json.Marshal(s.PaymentMethodDetails)
@@ -68,10 +76,7 @@ func stepUpdate(a store.PaymentAttempt, s gateway.Step, now time.Time) (attemptC
 	}
 	if s.Failure != nil {
 		p.FailureCode = ptr.To(string(s.Failure.Code))
-		p.GatewayFailureCode = nil
-		if s.Failure.GatewayCode != "" {
-			p.GatewayFailureCode = ptr.To(s.Failure.GatewayCode)
-		}
+		p.GatewayFailureCode = orNil(s.Failure.GatewayCode)
 	}
 	if p.Status == capturing && a.Status != capturing {
 		p.CapturingAt = &now
@@ -105,4 +110,35 @@ func expiry(a store.PaymentAttempt) attemptChange {
 	p.Status = expired
 	p.NextAction = nil
 	return c
+}
+
+func timeUp(a store.PaymentAttempt) attemptChange {
+	if a.Status != processing {
+		return expiry(a)
+	}
+	c := changeOf(a)
+	p := &c.next
+	p.Status = failed
+	p.NextAction = nil
+	p.FailureCode = ptr.To(string(gateway.FailureAuthenticationUnavailable))
+	p.AuthenticationStatus = ptr.To(store.AuthenticationStatusUnavailable)
+	return c
+}
+
+func bankReturn(a store.PaymentAttempt, now time.Time) (attemptChange, bool) {
+	if _, checking := deviceCheckWait(a); checking || backFromBank(a) || a.Status != requiresAction && a.Status != processing {
+		return attemptChange{}, false
+	}
+	c := changeOf(a)
+	p := &c.next
+	p.Status = processing
+	p.NextAction = nil
+	if limit := now.Add(returnedAnswerWait); limit.Before(a.ExpiresAt) {
+		p.ExpiresAt = limit
+	}
+	return c, true
+}
+
+func backFromBank(a store.PaymentAttempt) bool {
+	return a.Status == processing && !a.ExpiresAt.After(a.UpdatedAt.Add(returnedAnswerWait))
 }

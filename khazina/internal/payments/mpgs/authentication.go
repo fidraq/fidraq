@@ -40,6 +40,8 @@ func authenticationStep(ctx context.Context, at gateway.Attempt, r mpgs.Transact
 			return failedStep(step, gateway.FailureProcessingError, status), nil
 		}
 		step.Status = gateway.StatusRequiresAction
+		step.PendingCode = status
+		step.Authentication = threeDSecure(r, nil, nil)
 		step.NextAction = &gateway.NextAction{FormPost: &gateway.FormPost{URL: d.Challenge.URL, Fields: map[string]string{"creq": d.Challenge.CReq}}}
 	case "AUTHENTICATION_SUCCESSFUL":
 		step.Status = gateway.StatusCapturing
@@ -51,8 +53,10 @@ func authenticationStep(ctx context.Context, at gateway.Attempt, r mpgs.Transact
 		step.Status = gateway.StatusCapturing
 		step.Authentication = threeDSecure(r, nil, ptr.To(false))
 	case "AUTHENTICATION_FAILED", "AUTHENTICATION_REJECTED":
+		step.Authentication = threeDSecure(r, ptr.To(gateway.AuthenticationFailed), nil)
 		return failedStep(step, gateway.FailureAuthenticationFailed, status), nil
 	case "AUTHENTICATION_UNAVAILABLE", "AUTHENTICATION_NOT_SUPPORTED":
+		step.Authentication = threeDSecure(r, ptr.To(gateway.AuthenticationUnavailable), nil)
 		return failedStep(step, gateway.FailureAuthenticationUnavailable, status), nil
 	default:
 		return byRecommendation(ctx, step, r), nil
@@ -64,6 +68,8 @@ func byRecommendation(ctx context.Context, step gateway.Step, r mpgs.Transaction
 	switch r.Response.GatewayRecommendation {
 	case "CHECK_TRANSACTION_STATUS_LATER":
 		step.Status = gateway.StatusProcessing
+		step.PendingCode = authenticationStatus(r)
+		step.Authentication = threeDSecure(r, nil, nil)
 		return step
 	case "DO_NOT_PROCEED", "DO_NOT_PROCEED_ABANDON_ORDER":
 		return failedStep(step, gateway.FailureCardDeclined, r.Response.GatewayCode)

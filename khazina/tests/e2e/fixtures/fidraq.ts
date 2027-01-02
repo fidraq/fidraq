@@ -274,10 +274,10 @@ export async function passChallenge(page: Page | FrameLocator) {
   await bank.locator('#acssubmit').click();
 }
 
-export async function failChallenge(page: Page | FrameLocator) {
+export async function answerChallenge(page: Page | FrameLocator, result: string) {
   const bank = challengeWindow(page);
   await expect(bank.locator('#acssubmit')).toBeVisible({ timeout: 60000 });
-  await bank.locator('select[name="selectAuthResult"]').selectOption('UNAUTHENTICATED');
+  await bank.locator('select[name="selectAuthResult"]').selectOption(result);
   await bank.locator('#acssubmit').click();
 }
 
