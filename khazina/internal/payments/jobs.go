@@ -266,7 +266,7 @@ func (c *core) recheck(ctx context.Context, a store.PaymentAttempt) (bool, error
 		return false, err
 	}
 	step, err := cl.adapter.Status(tagged(ctx, a), cl.input)
-	if errors.Is(err, gateway.ErrTransactionNotFound) {
+	if noOutcome(err) {
 		return false, nil
 	}
 	if err != nil {

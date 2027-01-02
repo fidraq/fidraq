@@ -54,6 +54,12 @@ func (statusPaid) Status(context.Context, gateway.Attempt) (gateway.Step, error)
 	return gateway.Step{Status: gateway.StatusSucceeded, GatewayData: json.RawMessage(`{"v":1}`)}, nil
 }
 
+type statusUnclear struct{ gateway.Adapter }
+
+func (statusUnclear) Status(context.Context, gateway.Attempt) (gateway.Step, error) {
+	return gateway.Step{}, gateway.ErrOutcomeUnclear
+}
+
 type slowCapture struct {
 	gateway.Adapter
 	during func()

@@ -1137,6 +1137,25 @@ func TestAPaymentReadWhileItIsBeingMadeIsNeverAFailure(t *testing.T) {
 	require.Equal(t, store.PaymentIntentStatusSucceeded, w.intent(intent.ID).Status)
 }
 
+func TestAnUnclearAnswerFailsThePaymentOnlyAfterTenMinutes(t *testing.T) {
+	w := newWorld(t)
+	intent, _ := w.checkout()
+	a := w.pay(intent.ID, gatewaytest.NeverAnswers)
+	unclear := &reconcileWorker{c: w.coreWith(statusUnclear{w.fake})}
+
+	w.exec("UPDATE payment_attempts SET capturing_at = $2 WHERE id = $1", a.ID, w.now().Add(-9*time.Minute))
+	require.NoError(t, work(t, w.ctx, unclear, ReconcileArgs{AttemptID: a.ID}))
+	require.Equal(t, capturing, w.attempt(a.ID).Status)
+	_, err := w.insert(intent.ID)
+	require.Error(t, err, "no second payment while the first may still go through")
+
+	w.exec("UPDATE payment_attempts SET capturing_at = $2 WHERE id = $1", a.ID, w.now().Add(-11*time.Minute))
+	require.NoError(t, work(t, w.ctx, unclear, ReconcileArgs{AttemptID: a.ID}))
+	ended := w.attempt(a.ID)
+	require.Equal(t, failed, ended.Status)
+	require.Equal(t, "processing_error", *ended.FailureCode)
+}
+
 func TestReconcileWhenTheGatewayIsDown(t *testing.T) {
 	w := newWorld(t)
 	intent, _ := w.checkout()
@@ -1157,7 +1176,7 @@ func TestSettlingAnEndedAttemptChangesNothing(t *testing.T) {
 	_, err := w.core.settleWithFailure(w.ctx, a.ID, gateway.ErrNotSent)
 	require.NoError(t, err)
 	w.exec("UPDATE payment_attempts SET capturing_at = $2 WHERE id = $1", a.ID, w.now().Add(-time.Hour))
-	_, err = w.core.settleNotFound(w.ctx, a.ID)
+	_, err = w.core.settleNoOutcome(w.ctx, a.ID, gateway.ErrTransactionNotFound)
 	require.NoError(t, err)
 
 	require.Equal(t, succeeded, w.attempt(a.ID).Status)

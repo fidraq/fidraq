@@ -14,6 +14,7 @@ import (
 
 var (
 	ErrTransactionNotFound = errors.New("gateway has no record of this transaction")
+	ErrOutcomeUnclear      = errors.New("gateway cannot say yet how this transaction ended")
 	ErrInvalidToken        = errors.New("payment token is unknown, used up or not this merchant's")
 	ErrInvalidCredentials  = errors.New("the gateway refused the merchant id or password")
 )

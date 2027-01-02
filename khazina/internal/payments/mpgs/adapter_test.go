@@ -95,6 +95,25 @@ func TestStatusOnlyTrustsNotFoundForThisCapture(t *testing.T) {
 	require.ErrorIs(t, err, gateway.ErrTransactionNotFound)
 }
 
+func TestAReadOfUnknownSaysNothingAboutTheCapture(t *testing.T) {
+	for code, unclear := range map[string]bool{"UNKNOWN": true, "DECLINED": false, "TIMED_OUT": false} {
+		t.Run(code, func(t *testing.T) {
+			body, err := json.Marshal(captureAnswer(payment, "FAILURE", code, "0.000"))
+			require.NoError(t, err)
+			a, _ := adapterAnswering(t, http.StatusOK, string(body))
+
+			step, err := a.Status(context.Background(), payment)
+
+			if unclear {
+				require.ErrorIs(t, err, gateway.ErrOutcomeUnclear)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, gateway.StatusFailed, step.Status)
+		})
+	}
+}
+
 func TestCaptureLeavesOutAReferenceMPGSWouldRefuse(t *testing.T) {
 	at := payment
 	at.GatewayData = json.RawMessage(`{"v":1,"session":"SESSION1"}`)

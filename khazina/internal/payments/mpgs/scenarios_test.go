@@ -158,12 +158,16 @@ func challengeEnds(name string, result mpgstest.ChallengeResult, vsFake bool, wa
 }
 
 func payFailure(name string, expiry mpgstest.Expiry, code gateway.FailureCode, gatewayCode string) scenario {
+	read := wantFailure(code, gatewayCode)
+	if gatewayCode == "UNKNOWN" {
+		read = wantErr(gateway.ErrOutcomeUnclear)
+	}
 	return scenario{name: name, card: mpgstest.FrictionlessCard, expiry: expiry, calls: []call{
 		{do: prepare, want: wantSession},
 		{do: start, want: wantDeviceCheck, vsFake: true},
 		{do: resume, want: wantAuthenticated, vsFake: true},
 		{do: capture, want: wantFailure(code, gatewayCode), vsFake: true},
-		{do: status, want: wantFailure(code, gatewayCode)},
+		{do: status, want: read},
 	}}
 }
 
