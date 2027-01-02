@@ -948,7 +948,7 @@ How the MPGS adapter turns a PAY answer into a step. The code is `khazina/intern
 
 **MPGS's own safety net.** On the sandbox a second PAY with a new transaction id on a captured order is rejected ("Order already has an existing successful initial transaction"), and repeating the same transaction id returns the first payment without charging again. The design does not rely on either, since we never send a second PAY on an attempt (5.2).
 
-**Reconcile.** The job is generic: it finds attempts `capturing` for over a minute and calls the adapter's `Status`. For MPGS that is [Retrieve Transaction](https://credimax.gateway.mastercard.com/api/documentation/apiDocumentation/rest-json/version/100/operation/Transaction%3a%20%20Retrieve%20Transaction.html) for transaction `capture` in the attempt's order, checked and read with the same two tables.
+**Reconcile.** The job is generic: it finds attempts `capturing` for over a minute and calls the adapter's `Status`. For MPGS that is [Retrieve Transaction](https://credimax.gateway.mastercard.com/api/documentation/apiDocumentation/rest-json/version/100/operation/Transaction%3a%20%20Retrieve%20Transaction.html) for transaction `capture` in the attempt's order, checked and read with the same two tables. One thing differs while the PAY itself may still be running: on the sandbox (2027-01-02) a read during a PAY answered `result: FAILURE`, gateway code `UNKNOWN`, nothing captured, and the PAY came back approved half a second later. So a check in the first minute of `capturing` (a notification, or the check after a device check) settles a success but never a failure; the next sweep reads again.
 
 **Not found.** MPGS answers a missing transaction with HTTP 400, `INVALID_REQUEST` and "Unable to find order ... and transaction ..." (confirmed on the sandbox; `khazina/internal/clients/mpgs/hurl/retrieve-transaction.hurl` repeats the check). `INVALID_REQUEST` also means a malformed request, so the adapter reads it as not found only when the explanation names this order and this transaction. Any other error from the read alerts instead of guessing.
 
@@ -1009,7 +1009,7 @@ Receiving one queues a single check job for the named attempt, and only if the a
 | Attempt is | The job |
 |---|---|
 | `requires_action`, `processing` | continues it, as the browser does after the challenge |
-| `capturing` | reconciles it |
+| `capturing` | reconciles it; in the first minute only a success settles it (6.7) |
 | ended, with a capture that was sent | reads the capture once more |
 | anything else | does nothing |
 

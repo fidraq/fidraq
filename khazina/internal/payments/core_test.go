@@ -1107,6 +1107,7 @@ func TestReconcileFindsADecline(t *testing.T) {
 	intent, _ := w.checkout()
 	a := w.pay(intent.ID, gatewaytest.TimeoutThenDeclined)
 	require.Equal(t, capturing, a.Status)
+	w.exec("UPDATE payment_attempts SET capturing_at = $2 WHERE id = $1", a.ID, w.now().Add(-reconcileAfter))
 
 	a, err := w.core.reconcile(w.ctx, a.ID)
 	require.NoError(t, err)
@@ -1114,6 +1115,26 @@ func TestReconcileFindsADecline(t *testing.T) {
 	require.Equal(t, failed, a.Status)
 	require.Equal(t, "card_declined", *a.FailureCode)
 	require.Equal(t, 0, w.fake.Charges(a.ID))
+}
+
+func TestAPaymentReadWhileItIsBeingMadeIsNeverAFailure(t *testing.T) {
+	w := newWorld(t)
+	intent, _ := w.checkout()
+	a := w.started(intent.ID, gatewaytest.ChallengeThenApprove)
+	slow := &slowCapture{Adapter: w.fake}
+	read := false
+	slow.during = func() {
+		read = true
+		require.NoError(t, work(t, w.ctx, &checkAttempt{c: w.coreWith(slow)}, CheckAttemptArgs{AttemptID: a.ID}))
+		require.Equal(t, capturing, w.attempt(a.ID).Status, "the bank is still deciding")
+	}
+
+	a, err := w.coreWith(slow).resume(w.ctx, a.ID, resumedByServer)
+
+	require.NoError(t, err)
+	require.True(t, read)
+	require.Equal(t, succeeded, a.Status)
+	require.Equal(t, store.PaymentIntentStatusSucceeded, w.intent(intent.ID).Status)
 }
 
 func TestReconcileWhenTheGatewayIsDown(t *testing.T) {

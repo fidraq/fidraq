@@ -408,6 +408,10 @@ func (c *core) reconcile(ctx context.Context, attemptID uuid.UUID) (store.Paymen
 	if a.Status != capturing {
 		return a, nil
 	}
+	now, err := c.now(ctx)
+	if err != nil {
+		return a, err
+	}
 	cl, err := c.prepareCall(ctx, a)
 	if err != nil {
 		return a, err
@@ -418,6 +422,10 @@ func (c *core) reconcile(ctx context.Context, attemptID uuid.UUID) (store.Paymen
 	}
 	if err != nil {
 		return a, newError(ErrGateway, reason.GatewayUnavailable).because(err)
+	}
+	if step.Status == gateway.StatusFailed && now.Sub(*a.CapturingAt) < reconcileAfter {
+		attemptLog(ctx, a).Info().Msg("the gateway reads a capture as failed while it may still be running, left for the next reconcile")
+		return a, nil
 	}
 	return c.settle(ctx, attemptID, step)
 }
