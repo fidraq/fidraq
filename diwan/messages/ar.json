@@ -193,7 +193,7 @@
   "failure_expired_card": "البطاقة منتهية الصلاحية",
   "failure_incorrect_cvc": "رمز الأمان غير صحيح",
   "failure_authentication_failed": "لم يتمكن البنك من التأكد من هوية العميل",
-  "failure_authentication_unavailable": "لم يصل رد من البنك على التحقق الآمن",
+  "failure_authentication_unavailable": "تعذّر إكمال التحقق الآمن لهذه البطاقة",
   "failure_blocked": "حُظرت بقواعد مكافحة الاحتيال",
   "failure_customer_aborted": "توقف العميل عند البنك",
   "failure_card_not_supported": "هذه البطاقة غير مفعّلة لحسابك",

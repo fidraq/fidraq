@@ -193,7 +193,7 @@
   "failure_expired_card": "The card has expired",
   "failure_incorrect_cvc": "Wrong security code",
   "failure_authentication_failed": "The bank couldn't confirm it was the customer",
-  "failure_authentication_unavailable": "No answer from the bank's 3-D Secure check",
+  "failure_authentication_unavailable": "3-D Secure couldn't be completed for this card",
   "failure_blocked": "Blocked by fraud rules",
   "failure_customer_aborted": "The customer stopped at the bank",
   "failure_card_not_supported": "This card isn't enabled for your account",
