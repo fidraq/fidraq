@@ -54,8 +54,28 @@ func (statusPaid) Status(context.Context, gateway.Attempt) (gateway.Step, error)
 	return gateway.Step{Status: gateway.StatusSucceeded, GatewayData: json.RawMessage(`{"v":1}`)}, nil
 }
 
+type statusUnclear struct{ gateway.Adapter }
+
+func (statusUnclear) Status(context.Context, gateway.Attempt) (gateway.Step, error) {
+	return gateway.Step{}, gateway.ErrOutcomeUnclear
+}
+
+type slowCapture struct {
+	gateway.Adapter
+	during func()
+}
+
+func (s *slowCapture) Capture(ctx context.Context, a gateway.Attempt) (gateway.Step, error) {
+	s.during()
+	return s.Adapter.Capture(ctx, a)
+}
+
+func (*slowCapture) Status(context.Context, gateway.Attempt) (gateway.Step, error) {
+	return gateway.Step{Status: gateway.StatusFailed, GatewayData: json.RawMessage(`{"v":1}`), Failure: &gateway.Failure{Code: gateway.FailureProcessingError, GatewayCode: "UNKNOWN"}}, nil
+}
+
 func (w *world) coreWith(adapter gateway.Adapter) *core {
-	return &core{db: w.db.Pool, queries: w.q, accounts: identity.NewAccounts(w.db.Pool), jobs: testutil.Jobs(w.t, w.db.Pool), gateways: resolver{adapter: adapter}, secrets: testSecrets}
+	return &core{db: w.db.Pool, queries: w.q, accounts: identity.NewAccounts(w.db.Pool), jobs: testutil.Jobs(w.t, w.db.Pool), gateways: resolver{adapter: adapter}, secrets: testSecrets, events: testEvents{}}
 }
 
 func TestACaptureIsWatchedFromTheMomentItStarts(t *testing.T) {

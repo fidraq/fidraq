@@ -231,7 +231,11 @@ func (a *Adapter) Status(ctx context.Context, at gateway.Attempt) (gateway.Step,
 	if err != nil {
 		return gateway.Step{}, err
 	}
-	return captureStep(ctx, at, r)
+	step, err := captureStep(ctx, at, r)
+	if err == nil && step.Failure != nil && step.Failure.GatewayCode == "UNKNOWN" {
+		return gateway.Step{}, gateway.ErrOutcomeUnclear
+	}
+	return step, err
 }
 
 func (a *Adapter) Capabilities(ctx context.Context) (gateway.Capabilities, error) {

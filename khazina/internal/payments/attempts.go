@@ -28,7 +28,7 @@ const (
 	attemptLifetime      = 15 * time.Minute
 	maxAttemptsPerIntent = 10
 	stuckAfter           = 2 * time.Minute
-	notFoundFinalAfter   = 10 * time.Minute
+	noOutcomeFinalAfter  = 10 * time.Minute
 	returnedAnswerWait   = 20 * time.Second
 	returnedRecheck      = returnedAnswerWait / 2
 	recordReturnWithin   = 10 * time.Second
@@ -408,16 +408,24 @@ func (c *core) reconcile(ctx context.Context, attemptID uuid.UUID) (store.Paymen
 	if a.Status != capturing {
 		return a, nil
 	}
+	now, err := c.now(ctx)
+	if err != nil {
+		return a, err
+	}
 	cl, err := c.prepareCall(ctx, a)
 	if err != nil {
 		return a, err
 	}
 	step, err := cl.adapter.Status(tagged(ctx, a), cl.input)
-	if errors.Is(err, gateway.ErrTransactionNotFound) {
-		return c.settleNotFound(ctx, attemptID)
+	if noOutcome(err) {
+		return c.settleNoOutcome(ctx, attemptID, err)
 	}
 	if err != nil {
 		return a, newError(ErrGateway, reason.GatewayUnavailable).because(err)
+	}
+	if step.Status == gateway.StatusFailed && now.Sub(*a.CapturingAt) < reconcileAfter {
+		attemptLog(ctx, a).Info().Msg("the gateway reads a capture as failed while it may still be running, left for the next reconcile")
+		return a, nil
 	}
 	return c.settle(ctx, attemptID, step)
 }
@@ -472,18 +480,22 @@ func (c *core) settleWithFailure(ctx context.Context, attemptID uuid.UUID, cause
 	return a, err
 }
 
-func (c *core) settleNotFound(ctx context.Context, attemptID uuid.UUID) (store.PaymentAttempt, error) {
+func noOutcome(err error) bool {
+	return errors.Is(err, gateway.ErrTransactionNotFound) || errors.Is(err, gateway.ErrOutcomeUnclear)
+}
+
+func (c *core) settleNoOutcome(ctx context.Context, attemptID uuid.UUID, cause error) (store.PaymentAttempt, error) {
 	var a store.PaymentAttempt
 	err := c.inAttempt(ctx, attemptID, func(l *locked, current store.PaymentAttempt) error {
 		a = current
-		if current.Status != capturing || l.now.Sub(*current.CapturingAt) <= notFoundFinalAfter {
+		if current.Status != capturing || l.now.Sub(*current.CapturingAt) <= noOutcomeFinalAfter {
 			return nil
 		}
 		if current.CaptureSentAt == nil {
-			attemptLog(ctx, current).Warn().Msg("the gateway reported a payment we never captured and cannot find it now, a person decides")
+			attemptLog(ctx, current).Warn().Err(cause).Msg("the gateway reported a payment we never captured and cannot confirm it now, a person decides")
 			return nil
 		}
-		attemptLog(ctx, current).Warn().Msg("gateway has no capture after ten minutes, failing the attempt")
+		attemptLog(ctx, current).Warn().Err(cause).Msg("no outcome from the gateway after ten minutes, failing the attempt")
 		var err error
 		a, err = l.write(ctx, processingError(current))
 		return err
