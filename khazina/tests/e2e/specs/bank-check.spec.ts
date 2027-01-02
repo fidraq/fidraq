@@ -28,15 +28,15 @@ import {
 import { embeddedPage, elementsPage, serveShop, shop } from '../fixtures/shop';
 
 const notConfirmed = "Your bank couldn't confirm it's you. Try again or use another card.";
-const noAnswer = "Your bank didn't finish confirming it's you, so your card wasn't charged. Try again or use another card.";
+const notCompleted = "Your bank couldn't complete the check that it's you, so your card wasn't charged. Try again or use another card.";
 const neverAnswered = ['AUTHENTICATION_SERVER_ERROR', 'API_GW_ASM_POLICY_ERROR'];
 
 const failures = [
   { result: 'UNAUTHENTICATED', says: notConfirmed, code: 'authentication_failed', gateway: 'AUTHENTICATION_FAILED', bank: Authentication_Result.FAILED },
   { result: 'CANCELLED_AUTHENTICATION', says: notConfirmed, code: 'authentication_failed', gateway: 'AUTHENTICATION_FAILED', bank: Authentication_Result.FAILED },
   { result: 'AUTHENTICATION_REJECTED', says: notConfirmed, code: 'authentication_failed', gateway: 'AUTHENTICATION_REJECTED', bank: Authentication_Result.FAILED },
-  { result: 'AUTHENTICATION_NOT_AVAILABLE', says: noAnswer, code: 'authentication_unavailable', gateway: 'AUTHENTICATION_UNAVAILABLE', bank: Authentication_Result.UNAVAILABLE },
-  ...neverAnswered.map((result) => ({ result, says: noAnswer, code: 'authentication_unavailable', gateway: 'AUTHENTICATION_PENDING', bank: Authentication_Result.UNAVAILABLE })),
+  { result: 'AUTHENTICATION_NOT_AVAILABLE', says: notCompleted, code: 'authentication_unavailable', gateway: 'AUTHENTICATION_UNAVAILABLE', bank: Authentication_Result.UNAVAILABLE },
+  ...neverAnswered.map((result) => ({ result, says: notCompleted, code: 'authentication_unavailable', gateway: 'AUTHENTICATION_PENDING', bank: Authentication_Result.UNAVAILABLE })),
 ];
 
 const screen = (page: Page | FrameLocator, name: string) => page.locator(`[data-screen="${name}"]`);
@@ -122,9 +122,10 @@ for (const result of neverAnswered) {
     await expect(screen(page, 'verifying')).toBeVisible({ timeout: 30000 });
 
     await page.reload();
-    await expect(cancelButton(page).or(page.locator('[data-pay]:enabled')), 'the page waits with a way out, or the try already ended while it loaded').toBeVisible({ timeout: 30000 });
-    if (await cancelButton(page).isVisible()) {
-      await expect(screen(page, 'failed')).toBeVisible({ timeout: 45000 });
+    const ended = '[data-screen="failed"]:visible, [data-pay]:enabled:visible';
+    await expect(page.locator(`[data-screen="verifying"] [data-cancel]:visible, ${ended}`), 'the page waits with a way out, or the try already ended while it loaded').toBeVisible({ timeout: 30000 });
+    await expect(page.locator(ended)).toBeVisible({ timeout: 45000 });
+    if (await screen(page, 'failed').isVisible()) {
       await screen(page, 'failed').locator('[data-retry]').click();
     }
     await cardFormReady(page);
@@ -237,6 +238,57 @@ test('a tab that lost its try to another tab can still pay when that one is canc
   await page.bringToFront();
   await expect(page.locator('[data-pay]')).toBeEnabled({ timeout: 30000 });
   await page.locator('[data-pay]').click();
+  await passChallenge(page);
+  await expectPaid(page);
+  expect(await chargesSent(merchant, session.id)).toHaveLength(1);
+});
+
+test('a choice made in another tab stays while the bank is checked in the first one', async ({ page, context }) => {
+  const merchant = await sandboxMerchant();
+  const session = await payUpToTheBank(page, merchant, 'Order three tabs');
+  await expect(challengeWindow(page).locator('#acssubmit')).toBeVisible({ timeout: 60000 });
+  const openTab = async () => {
+    const tab = await context.newPage();
+    await tab.goto(session.url);
+    await expect(screen(tab, 'in_progress')).toBeVisible({ timeout: 30000 });
+    return tab;
+  };
+  const sawTheCheck = (tab: Page) => tab.waitForResponse(async (r) => r.url().endsWith('/GetAttempt') && (await r.json()).state === 'PROCESSING', { timeout: 30000 });
+  const waits = await openTab();
+  await waits.locator('[data-wait]').click();
+  await expect(waits.locator('[data-pay-here]')).toBeHidden();
+  const paysHere = await openTab();
+  await paysHere.locator('[data-pay-here]').click();
+  await expect(screen(paysHere, 'pay')).toBeVisible();
+
+  const checks = [sawTheCheck(waits), sawTheCheck(paysHere)];
+  await page.bringToFront();
+  await answerChallenge(page, neverAnswered[0]);
+  await Promise.all(checks);
+  await waits.waitForTimeout(500);
+  await expect(waits.locator('[data-waiting]'), 'still waiting, as the customer chose').toBeVisible();
+  await expect(waits.locator('[data-pay-here]')).toBeHidden();
+  await expect(screen(paysHere, 'pay'), 'the form the customer is filling in stays').toBeVisible();
+
+  await expect(screen(page, 'failed')).toBeVisible({ timeout: 45000 });
+  await expect(screen(waits, 'pay')).toBeVisible({ timeout: 30000 });
+  expect(await chargesSent(merchant, session.id)).toEqual([]);
+});
+
+test('a duplicated tab never opens the same bank check a second time', async ({ page }) => {
+  const merchant = await sandboxMerchant();
+  const session = await payUpToTheBank(page, merchant, 'Order duplicated tab');
+  await expect(challengeWindow(page).locator('#acssubmit')).toBeVisible({ timeout: 60000 });
+
+  const opened = page.waitForEvent('popup');
+  await page.evaluate(() => void window.open(location.href));
+  const copy = await opened;
+  await expect(screen(copy, 'in_progress')).toBeVisible({ timeout: 30000 });
+  expect(await copy.evaluate(() => Object.keys(sessionStorage).some((key) => key.startsWith('fidraq.attempts.'))), 'the copy believes the try is its own').toBe(true);
+  await expect(copy.getByRole('dialog')).toHaveCount(0);
+  await copy.close();
+
+  await page.reload();
   await passChallenge(page);
   await expectPaid(page);
   expect(await chargesSent(merchant, session.id)).toHaveLength(1);
